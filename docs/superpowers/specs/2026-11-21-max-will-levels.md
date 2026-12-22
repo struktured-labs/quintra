@@ -505,6 +505,24 @@ crescent. Modest L4 presence only; see §8.
 | L3 | Rush + weaker shear (14 px, no eclipse flash) | 34 | shear MAX+0 |
 | L4 | Shipped Rush + Cross-Rend, larger X and lingering scars | 42 | shear 20→32 px, 3-tick local shake / hit-stop on connect, scars linger through f42 on L4 OAM 24–35 (32×32 X at the 44 px apex). Mechanics and two-beat timing stay. |
 
+**As shipped (#1682).** The table predates the Sword Dive / Whirlwind
+split (#438), so its ticks became the dive's flight, out and home:
+
+| Lv | Dive reach (per axis on a diagonal) | Flight | Guard | Beat one | Beat two | Whirlwind cap |
+| --- | --- | --- | --- | --- | --- | --- |
+| L1 | 32 px (24) | 16 ticks | frontal guard, no i-frames | one lane, MAX+1, no crescent | none | 120 ticks |
+| L2 | 48 px (36) | 24 | i-frames | three lanes + Will wave | none | 240 |
+| L3 | 68 px (51) | 34 | i-frames | same | shear 14 px, MAX+0, no flash | 360 |
+| L4 | 104 px (72) | 52 | i-frames | same | shear 32 px, MAX+1, 32×32 X, 3-tick hit-stop on connect | 480 |
+
+- The dive blade takes §4's 77 / 136 / 197 / 256ths. Beat one is whole
+  from L2, so a body in the lane takes about 22 / 76 / 88 / 100% of L4.
+- L4's six scars flank the lane from the shear to f42 at least. They use
+  the OBJ cells the entity pass left free below 32 rather than a fixed
+  24–35 window, so they never displace an enemy or a boss body.
+- The level is latched at the cast: that cast's own XP, or a kill during
+  it, changes neither the art nor its recast lock.
+
 Other heroes keep the L1–L4 mechanical sketches below, but size,
 range, and pre-LCK damage should also sit evenly between that hero's
 L1 and L4 (~30% of that L4 at L1, then 53 / 77 / 100). Do not leave

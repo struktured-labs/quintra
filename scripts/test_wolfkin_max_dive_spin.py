@@ -204,7 +204,9 @@ def dive_tests(pb):
     # while flying, the lane fan fires once.
     arm(pb)
     origin = pos(pb)
-    far = crawler(pb, 10, PX + 90, PY + 8)   # beyond the lanes' 54 px range
+    # Beyond the lanes' 54 px range, and short of the L4 shear's 32 px round
+    # the turn point (#1682), so only the blade can reach it.
+    far = crawler(pb, 10, PX + 78, PY + 8)
     cast(pb, "right")
     pb.button_release("a")
     origin = cast_origin(pb, origin)

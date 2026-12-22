@@ -10,8 +10,8 @@
 // player.will_level stays the banked Will pips (Waygear tiers); this cap is
 // separate and never gates a fire.
 //
-// Corvin, Picsean and Vespine fire a levelled art on its own clocks. The other
-// champions keep the shipped full art and the L4 charge and recast clocks
+// Wolfkin, Corvin, Picsean and Vespine fire a levelled art on its own clocks.
+// Sauran keeps the shipped full art and the L4 charge and recast clocks
 // (will_levels_clock).
 
 #define MAXWILL_MIN 1
@@ -29,6 +29,14 @@ void will_levels_on_load(void) BANKED;    // Continue: clamp cap, clear L4 XP
 // j is the defeated enemy's slot; the kind (§3.3) is read from it.
 void will_levels_on_kill(u8 j) BANKED;
 void will_levels_on_max_cast(void) BANKED;  // +2 on a committed cap-level MAX
+
+// Wolfkin (§4, #1682), read once at the cast. Dive blade damage at the cap's
+// 30 / 53 / 77 / 100% (L4 is unscaled), and the px of the full reach the cap
+// leaves out, so a dive is 16 / 24 / 34 / 52 ticks out and home.
+u8  will_levels_dive_damage(u8 dmg) BANKED;
+u8  will_levels_dive_cut(u8 diag) BANKED;
+// Whirlwind hold cap: 120 / 240 / 360 / 480 ticks.
+u16 will_levels_spin_ticks(void) BANKED;
 
 // Tide Vortex shape for the cap (§4), latched by will_levels_vortex at
 // each cast: lifetime, growth ticks, /256 damage factor (0 = the full L4

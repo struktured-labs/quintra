@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Max-Will levels for Picsean's Tide Vortex, Corvin's Murderstorm Eclipse
-and Vespine's Royal Stinger.
+"""Max-Will levels for Picsean's Tide Vortex, Corvin's Murderstorm Eclipse,
+Vespine's Royal Stinger and Wolfkin's Sword Dive and Whirlwind.
 
 Spec: docs/superpowers/specs/2026-11-21-max-will-levels.md (§3.3-§3.8, §4).
 
@@ -18,8 +18,13 @@ Checks on the live ROM:
   extension and the corona in OAM 24..31;
 - Vespine (#1680) grows from a short dart (L1) to a lodged stinger (L2), the
   Venom Sac (L3) and Brood Rupture's four droplet pops (L4);
-- their first Will pips charge faster at L1 (spend 16 vs 40), while another
-  hero keeps the full-art clock at any level;
+- Wolfkin's Sword Dive flies 32 / 48 / 68 / 104 px; L1 is one claw lane
+  behind a frontal guard, L2 adds the full fan, wave and i-frames, L3 the
+  small shear, L4 the 32 px shear with hit-stop and six lingering scars;
+- his Whirlwind's hold cap is 120 / 240 / 360 / 480 ticks, and a level
+  gained by the cast (or mid-spin) never changes the art or lock in flight;
+- their first Will pips charge faster at L1 (spend 16 vs 40), while
+  Sauran keeps the full-art clock at any level;
 - Continue keeps the level and XP, an older 49-byte player save resumes
   at L1 / 0, and an out-of-range level is clamped to L4.
 """
@@ -37,8 +42,9 @@ from test_picsean_tide_vortex import (
 )
 
 import test_will_max_v2 as fx
+import test_wolfkin_max_dive_spin as wolf
 from test_sauran_aftershock import pin, press_max_held, run_art_by_pass
-from test_will_max import clear_arena
+from test_will_max import clear_arena, player_shots
 
 LEVEL = PLAYER + MAXWILL_OFFSET
 XP = PLAYER + MAXWILL_XP_OFFSET
@@ -484,6 +490,291 @@ def brood_rupture(base):
           and loss(got["hits"][1], 49, 53) == base + 1, str(got["hits"]))
 
 
+
+DIVE_REACH = (32, 48, 68, 104)
+ART_TICKS = (16, 24)                 # L1 and L2 end with the flight
+SHEAR_NEAR, SHEAR_FAR = 12, 28       # px off the turn point: L3 / L4 only
+ART_T = addr("_will_maxfx_t")
+HITSTOP = addr("_g_hitstop")
+SCAR_TILE, ART_OAM = 200, 32
+
+
+def scars(pb):
+    """Lingering lane scars as drawn: claw cels below the art's own cells,
+    once the Will wave (same tile numbers, gone by f14) is over."""
+    if not pb.memory[wolf.LIVE] or pb.memory[ART_T] < 18:
+        return 0
+    return sum(1 for k in range(4, ART_OAM)
+               if 0 < pb.memory[OAM + k * 4] < 160
+               and pb.memory[OAM + k * 4 + 2] == SCAR_TILE)
+
+
+def lock_left(pb):
+    return (get16(pb, READY_AT) - get16(pb, FRAME)) & 0xFFFF
+
+
+def wolfkin_dive(level, reach):
+    """One dive along a clear lane, with two bodies beside its turn point."""
+    pb = boot(0, maxwill=level)
+    try:
+        wolf.arm(pb)
+        set_level(pb, level, 78 if level == 1 else 0)
+        pin = wolf.PX + 8 + reach + 20       # wolfkin_max.c dive_turn
+        pin = min(pin, 160 - 12)
+        cy = wolf.PY + 8
+        near = wolf.crawler(pb, 10, pin - 3, cy + SHEAR_NEAR - 3)
+        far = wolf.crawler(pb, 11, pin - 3, cy - SHEAR_FAR - 3)
+        wolf.cast(pb, "right")
+        pb.button_release("a")
+        x0, _ = wolf.cast_origin(pb, (wolf.PX, wolf.PY))
+        fan, lock = len(wolf.spikes(pb)), lock_left(pb)
+        lanes = len([s for s in player_shots(pb)
+                     if s not in wolf.blade(pb)])
+        after_cast = pb.memory[LEVEL], get16(pb, XP)
+        seen_iframes, dx, most_scars, stop, last_scar_t = 0, 0, 0, 0, 0
+        blinks = 0            # frames with no scar between the first and last
+        gap = 0
+        for _ in range(300):
+            if not pb.memory[wolf.MODE] and not pb.memory[wolf.LIVE]:
+                break
+            dx = max(dx, wolf.pos(pb)[0] - x0)
+            if pb.memory[wolf.MODE]:
+                seen_iframes = max(seen_iframes, pb.memory[wolf.IFRAMES])
+            n = scars(pb)
+            if n:
+                blinks, gap = blinks + (gap if most_scars else 0), 0
+            else:
+                gap += 1
+            most_scars = max(most_scars, n)
+            if n == 6:
+                last_scar_t = pb.memory[ART_T]
+            stop = max(stop, pb.memory[HITSTOP])
+            pb.tick()
+        art_t = pb.memory[ART_T]
+        hits = 200 - pb.memory[near + 14], 200 - pb.memory[far + 14]
+        print(f"      L{level}: dx={dx} lanes={lanes} fan={fan} lock={lock} "
+              f"iframes={seen_iframes} shear={hits} scars={most_scars}"
+              f"@{last_scar_t} hitstop={stop} art={art_t}")
+        # A step is 4 px, so the turn lands on the reach exactly.
+        check(f"Wolfkin L{level} dive reaches {reach} px", dx == reach,
+              f"dx={dx}")
+        check(f"Wolfkin L{level} lands on the origin",
+              wolf.pos(pb)[0] == x0 and not pb.memory[wolf.MODE])
+        check(f"Wolfkin L{level} i-frames", bool(seen_iframes) == (level > 1),
+              f"iframes={seen_iframes}")
+        check(f"Wolfkin L{level} lanes", lanes == (1 if level == 1 else 6),
+              f"lanes={lanes}")
+        want = 120 + 60 * level
+        check(f"Wolfkin L{level} recast lock", want - 20 <= lock <= want,
+              f"lock={lock}")
+        check(f"Wolfkin L{level} shear reach",
+              (hits[0] > 0, hits[1] > 0) == (level >= 3, level == 4),
+              f"hits={hits}")
+        check(f"Wolfkin L{level} lingering scars",
+              most_scars == (6 if level == 4 else 0), f"{most_scars}")
+        if level <= 2:
+            check(f"Wolfkin L{level} art lasts {ART_TICKS[level - 1]} ticks",
+                  art_t == ART_TICKS[level - 1], f"t={art_t}")
+        if level == 4:
+            check("Wolfkin L4 scars linger to f40 or later",
+                  last_scar_t >= 40, f"t={last_scar_t}")
+            check("Wolfkin L4 scars never blink out once drawn", blinks == 0,
+                  f"{blinks} empty frames")
+            check("Wolfkin L4 shear stops the world 3 ticks on connect",
+                  stop >= 2, f"hitstop={stop}")
+        if level == 1:
+            check("Wolfkin's cast pays 2 XP and only the next dive grows",
+                  after_cast == (2, 0), f"{after_cast}")
+        return hits[0]
+    finally:
+        pb.stop(save=False)
+
+
+def fly(pb, on_tick=None):
+    """Run the live dive and its art out. Returns (max |dx|, max |dy|,
+    most scars drawn, max hit-stop, the art's tick at the landing)."""
+    ox, oy = get16(pb, wolf.ORIGIN_X), get16(pb, wolf.ORIGIN_Y)
+    dx = dy = most = stop = 0
+    landed_t = None
+    for _ in range(300):
+        flying = pb.memory[wolf.MODE]
+        if not flying and landed_t is None:
+            landed_t = pb.memory[ART_T]
+        if not flying and not pb.memory[wolf.LIVE]:
+            break
+        if on_tick:
+            on_tick()
+        x, y = wolf.pos(pb)
+        dx, dy = max(dx, abs(x - ox)), max(dy, abs(y - oy))
+        most, stop = max(most, scars(pb)), max(stop, pb.memory[HITSTOP])
+        pb.tick()
+    return dx, dy, most, stop, landed_t
+
+
+def wolfkin_diagonal():
+    for level, reach in enumerate((24, 36, 51, 72), 1):
+        pb = boot(0, maxwill=level)
+        try:
+            wolf.arm(pb, x=40, y=24)
+            pb.button_press("down")
+            wolf.cast(pb, "right")
+            pb.button_release("down")
+            pb.button_release("a")
+            dx, dy, most, stop, _ = fly(pb)
+            check(f"Wolfkin L{level} diagonal dive reaches {reach} px an axis",
+                  (dx, dy) == (reach, reach), f"dx={dx} dy={dy}")
+            check(f"Wolfkin L{level} diagonal: no hit-stop on empty air",
+                  stop == 0, f"hitstop={stop}")
+            if level == 4:
+                check("Wolfkin L4 diagonal draws its six scars", most == 6,
+                      f"scars={most}")
+        finally:
+            pb.stop(save=False)
+
+
+def wolfkin_wall():
+    """A wall 40 px ahead turns L2-L4 early: the wake ends with the flight,
+    and L4's scars still linger to f42."""
+    for level in (2, 3, 4):
+        pb = boot(0, maxwill=level)
+        try:
+            wolf.arm(pb)
+            for row in range(17):
+                pb.memory[wolf.TILEMAP + row * 20 + 9] = wolf.WALL_TILE
+            wolf.cast(pb, "right")
+            pb.button_release("a")
+            dx, _, most, _, landed_t = fly(pb)
+            end = pb.memory[ART_T]
+            check(f"Wolfkin L{level} wall turn", 0 < dx < 48, f"dx={dx}")
+            if level == 2:
+                check("Wolfkin L2 wake ends with a cut-short flight",
+                      end <= landed_t + 1 and end < 24,
+                      f"landed at {landed_t}, art ended at {end}")
+            else:
+                check(f"Wolfkin L{level} wall art end",
+                      end == (42 if level == 4 else 32), f"t={end}")
+            check(f"Wolfkin L{level} wall scars",
+                  most == (6 if level == 4 else 0), f"scars={most}")
+        finally:
+            pb.stop(save=False)
+
+
+def wolfkin_no_connect():
+    """A shear that reaches a body but cannot hurt it (no free slot for the
+    carrier here; a shut Colossus takes the same early return) does not stop
+    the world."""
+    pb = boot(0, maxwill=4)
+    try:
+        wolf.arm(pb)
+        near = wolf.crawler(pb, 10, 148 - 3, wolf.PY + 8 + SHEAR_NEAR - 3)
+        wolf.cast(pb, "right")
+        pb.button_release("a")
+
+        def fill():
+            if not 26 <= pb.memory[ART_T] <= 34:
+                return
+            for k in range(32):
+                e = wolf.ENTITIES + k * wolf.ENTITY_SIZE
+                if not pb.memory[e + 1] & 1:
+                    for i in range(wolf.ENTITY_SIZE):
+                        pb.memory[e + i] = 0
+                    pb.memory[e], pb.memory[e + 1] = 4, 0x01   # inert FX
+                    pb.memory[e + 16] = 40
+        _, _, most, stop, _ = fly(pb, fill)
+        check("Wolfkin L4 shear with no carrier does no damage",
+              pb.memory[near + 14] == 200, f"hp={pb.memory[near + 14]}")
+        check("Wolfkin L4 shear that does not connect has no hit-stop",
+              stop == 0, f"hitstop={stop}")
+    finally:
+        pb.stop(save=False)
+
+
+def wolfkin_lane_damage(level):
+    """HP a body in the lane loses to the whole dive."""
+    pb = boot(0, maxwill=level)
+    try:
+        wolf.arm(pb)
+        body = wolf.crawler(pb, 10, wolf.PX + 30, wolf.PY + 4)
+        wolf.cast(pb, "right")
+        pb.button_release("a")
+        for _ in range(300):
+            if not pb.memory[wolf.MODE] and not pb.memory[wolf.LIVE]:
+                break
+            pb.tick()
+        return 200 - pb.memory[body + 14]
+    finally:
+        pb.stop(save=False)
+
+
+def wolfkin_guard():
+    """L1 has a frontal guard, not i-frames: only a shot from behind lands."""
+    for level, side, hurt in ((1, 1, False), (1, -1, True), (2, -1, False)):
+        pb = boot(0, maxwill=level)
+        try:
+            wolf.arm(pb)
+            hp0 = pb.memory[wolf.HP]
+            wolf.cast(pb, "right")
+            pb.button_release("a")
+            hit = False
+            for _ in range(120):
+                if not pb.memory[wolf.MODE]:
+                    break                    # landed: both legs covered
+                x, y = wolf.pos(pb)
+                wolf.hostile_shot(pb, 14, x + 5 + 6 * side, y + 9)
+                pb.tick()
+                # The landing tick ends the guard and the i-frames.
+                hit = hit or (pb.memory[wolf.HP] < hp0
+                              and pb.memory[wolf.MODE] != 0)
+            check(f"Wolfkin L{level}: a shot from {'ahead' if side > 0 else 'behind'}"
+                  f" {'lands' if hurt else 'does nothing'}", hit == hurt)
+        finally:
+            pb.stop(save=False)
+
+
+def wolfkin_spin(level):
+    pb = boot(0, maxwill=level)
+    try:
+        wolf.arm(pb, x=72)
+        set_level(pb, level)
+        wolf.cast(pb, None)
+        cap = get16(pb, wolf.SPIN_TICKS)
+        check(f"Wolfkin L{level} whirlwind cap", 0 <= 120 * level - cap <= 6,
+              f"cap={cap}")
+        if level < 4:
+            check(f"Wolfkin L{level} whirlwind pays 2 XP", get16(pb, XP) == 2)
+            pb.memory[LEVEL] = level + 1    # a kill mid-spin levels him up
+        put16(pb, wolf.SPIN_TICKS, 4)
+        for _ in range(60):
+            pb.tick()
+            if not pb.memory[wolf.MODE]:
+                break
+        lock, want = lock_left(pb), 120 + 60 * level
+        check(f"Wolfkin L{level} whirlwind locks for the level cast",
+              pb.memory[wolf.SLOW] == 1 and want - 6 <= lock <= want,
+              f"lock={lock}")
+        pb.button_release("a")
+    finally:
+        pb.stop(save=False)
+
+
+def wolfkin_levels():
+    shear = [wolfkin_dive(lv, r) for lv, r in enumerate(DIVE_REACH, 1)]
+    check("Wolfkin L4 shears harder than L3", shear[3] > shear[2], str(shear))
+    dmg = [wolfkin_lane_damage(lv) for lv in (1, 2, 3, 4)]
+    # Beat one (lanes and wave) is whole from L2, so only the blade and the
+    # shear grow after it: about 22 / 76 / 88 / 100% of L4 on this body.
+    share = [d / dmg[3] for d in dmg]
+    check("Wolfkin dive damage climbs with every level, L1 clearly modest",
+          dmg == sorted(set(dmg)) and 0.15 <= share[0] <= 0.35, f"{dmg}")
+    print(f"      lane damage {dmg}")
+    wolfkin_diagonal()
+    wolfkin_wall()
+    wolfkin_no_connect()
+    wolfkin_guard()
+    for level in (1, 2, 3, 4):
+        wolfkin_spin(level)
+
+
 def charge_clock():
     c1, c4 = charge_gain(2, 1), charge_gain(2, 4)
     check("Corvin L1 charges ~2.5x faster than L4",
@@ -495,8 +786,11 @@ def charge_clock():
     check("Vespine L1 charges ~2.5x faster than L4",
           v4 > 0 and 2.0 <= v1 / v4 <= 3.0, f"l1={v1} l4={v4}")
     w1, w4 = charge_gain(0, 1), charge_gain(0, 4)
-    check("Wolfkin keeps the full-art clock at L1", w1 == w4,
-          f"l1={w1} l4={w4}")
+    check("Wolfkin L1 charges ~2.5x faster than L4",
+          w4 > 0 and 2.0 <= w1 / w4 <= 3.0, f"l1={w1} l4={w4}")
+    s1, s4 = charge_gain(1, 1), charge_gain(1, 4)
+    check("Sauran keeps the full-art clock at L1", s1 == s4,
+          f"l1={s1} l4={s4}")
 
 
 def dump_sram(pb):
@@ -561,10 +855,11 @@ def main():
     l4_caps_xp()
     corvin_levels()
     brood_rupture(vespine_levels())
+    wolfkin_levels()
     charge_clock()
     continue_compat()
-    print("[will-max-levels] PASS Corvin, Picsean and Vespine L1-L4 mastery: XP, art scale, "
-          "charge clock and Continue")
+    print("[will-max-levels] PASS Wolfkin, Corvin, Picsean and Vespine L1-L4 mastery: XP, art "
+          "scale, charge clock and Continue")
 
 
 if __name__ == "__main__":

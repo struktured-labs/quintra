@@ -9,6 +9,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/combat.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
@@ -23,8 +24,8 @@
 #include "game/will.h"
 #include "game/will_corvin.h"
 #include "game/will_levels.h"
-#include "game/claw_forms.h"
 #include "game/will_maxfx.h"
+#include "game/will_wolfkin.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -46,6 +47,7 @@
 u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
                                 u8 j, u8 *giant_hits) BANKED;
 
+
 u8 will_maxfx_live;
 u8 will_maxfx_t;
 u8 will_maxfx_dir;            // aim of the live art (dir8), for tests
@@ -56,13 +58,14 @@ static u8 fx_giant_hits;
 static u8 fx_reach;
 static u8 fx_washed;
 static u8 fx_anchor;
-static u8 fx_stop;           // Sauran: spear stopped / Vespine: planted
+u8 fx_stop;           // Sauran: spear stopped / Vespine: planted
 static u8 fx_pyl;            // Sauran: bit0 pylon A placed, bit1 pylon B
-static u8 fx_level;          // art level latched at the cast (its XP may raise it)
+u8 fx_level;          // art level latched at the cast (its XP may raise it)
+static u8 fx_landed;         // the last hit_ring took HP off a body
 static u8 fx_ctile, fx_cflip;
-static i8 fx_dx, fx_dy;      // aim (dir8 unit)
-static i16 fx_cx, fx_cy;     // cast centre, world px (always floor)
-static i16 fx_px, fx_py;     // spear tip / stinger / apex / blade target
+i8 fx_dx, fx_dy;      // aim (dir8 unit)
+i16 fx_cx, fx_cy;     // cast centre, world px (always floor)
+i16 fx_px, fx_py;     // spear tip / stinger / apex / blade target
 static i16 fx_ax, fx_ay;     // Sauran pylon A
 static i16 fx_bx, fx_by;     // Sauran pylon B
 static i16 fx_kx, fx_ky;     // carrier park point (floor)
@@ -116,42 +119,17 @@ static const u8 fx_tiles_vespine[64] = {
     0x3C, 0x00, 0x5A, 0x3C, 0xA5, 0x7E, 0xC3, 0x7E,
     0x91, 0x7E, 0x85, 0x7E, 0x5A, 0x3C, 0x3C, 0x00,
 };
-static const u8 fx_tiles_wolfkin[64] = {
-    0xC0, 0x00, 0x80, 0x60, 0x48, 0x30, 0x24, 0x18,
-    0x12, 0x0C, 0x09, 0x06, 0x05, 0x02, 0x03, 0x00,
-    0xC0, 0x40, 0xE0, 0xE0, 0x70, 0x78, 0x38, 0x3C,
-    0x1C, 0x1E, 0x0E, 0x0F, 0x05, 0x07, 0x03, 0x03,
-    0xC0, 0xC0, 0xF0, 0xE0, 0x74, 0x78, 0x7A, 0x3C,
-    0x3C, 0x1E, 0x0E, 0x1E, 0x07, 0x0E, 0x07, 0x04,
-    0x90, 0x81, 0x02, 0x20, 0x48, 0x08, 0x02, 0x80,
-    0x01, 0x11, 0x44, 0x40, 0x80, 0x08, 0x21, 0x20,
-};
 
+
+static const u16 pal_white[4] = {
+    BGR555(0, 0, 0), BGR555(18, 16, 28), BGR555(28, 26, 31), BGR555(31, 31, 31),
+};
 // OBJ palette 2 per art (0 transparent, 1 dark, 2 mid, 3 bright).
 static const u16 pal_sauran[4] = {
     BGR555(0, 0, 0), BGR555(10, 5, 1), BGR555(28, 18, 4), BGR555(31, 30, 18),
 };
 static const u16 pal_vespine[4] = {
     BGR555(0, 0, 0), BGR555(8, 1, 10), BGR555(28, 6, 22), BGR555(22, 31, 6),
-};
-static const u16 pal_wolfkin[4] = {
-    BGR555(0, 0, 0), BGR555(9, 5, 14), BGR555(24, 8, 31), BGR555(31, 23, 31),
-};
-// #210 slice 3: the Sword Dive's crescent and blade take the Claw Sword
-// form's colour (class_palettes.c rows 8-10, reordered dark, mid, bright).
-// Fangclaw, and any MAX after a weapon swap, keep the violet above.
-static const u16 pal_claw_form[3][4] = {
-    { BGR555(0, 0, 0), BGR555(12, 2, 3), BGR555(30, 7, 7), BGR555(31, 24, 22) },
-    { BGR555(0, 0, 0), BGR555(12, 12, 9), BGR555(27, 27, 22), BGR555(31, 31, 31) },
-    { BGR555(0, 0, 0), BGR555(7, 4, 2), BGR555(19, 11, 5), BGR555(29, 21, 11) },
-};
-static const u16 *wolfkin_max_pal(void) {
-    u8 f = CLAW_FORM();
-    if (f && f <= 3 && player_has_claw_sword()) return pal_claw_form[f - 1];
-    return pal_wolfkin;
-}
-static const u16 pal_white[4] = {
-    BGR555(0, 0, 0), BGR555(18, 16, 28), BGR555(28, 26, 31), BGR555(31, 31, 31),
 };
 // BG washes: floor then wall, four colours each.
 static const u16 wash_ochre[8] = {
@@ -315,6 +293,7 @@ static void fx_hit(u8 j, u8 dmg) {
     entity_t *c;
     entity_t *ej = &entities[j];
     i16 dx, dy;
+    u8 hp = ej->hp;
     if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j))) return;    // #1445: the shut stone's armour
     if (!carrier_ensure()) return;
     c = &entities[fx_carrier];
@@ -329,6 +308,7 @@ static void fx_hit(u8 j, u8 dmg) {
     c->vx = (i8)(dx > 0 ? 1 : dx < 0 ? -1 : 0);
     c->vy = (i8)(dy > 0 ? 1 : dy < 0 ? -1 : 0);
     combat_apply_player_shot_hit(c, fx_carrier, ej, j, &fx_giant_hits);
+    if (ej->hp != hp || !(ej->flags & EF_ACTIVE)) fx_landed = 1;
     if (carrier_ok()) carrier_park();
     else fx_carrier = 0xFF;
 }
@@ -347,6 +327,7 @@ static u8 is_body(const entity_t *e) {
 static u8 hit_ring(i16 x, i16 y, u8 r, u8 *mask, u8 dmg) {
     u8 i, first = 0xFF;
     entity_t *e = entities;
+    fx_landed = 0;
     for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
         if (!is_body(e) || MASK_HAS(mask, i)) continue;
         if (vdist(BODY_X(e) - x, BODY_Y(e) - y) > r) continue;
@@ -413,14 +394,15 @@ static void sauran_mid(i16 *mx, i16 *my) {
 }
 
 static void fx_end(void) {
+    u8 corona = will_maxfx_live == 3 && fx_level == 4;
     if (carrier_ok()) entity_kill(fx_carrier);
     fx_carrier = 0xFF;
     unwash();
     hide_all();
+    will_maxfx_live = 0;         // first: no scars on this clearing draw
     will_maxfx_draw();
-    if (will_maxfx_live == 3 && fx_level == 4) will_corona_draw(0, 0, 0xFF);
+    if (corona) will_corona_draw(0, 0, 0xFF);
     will_maxfx_oam_lo = WILL_MAXFX_OAM_LO;
-    will_maxfx_live = 0;
     picsean_vortex_ticks = 0;
     picsean_vortex_abort = 0;
     // Weapon and hero OBJ palettes come back from the champion appearance.
@@ -836,82 +818,33 @@ static void corvin_tick(u8 t) {
 }
 
 // ---- Wolfkin: Moonfang Cross-Rend (beat two) --------------------------------
-// The Sword Dive (wolfkin_max.c) reports its turnaround; the crescent hangs
-// there and shears WOLFKIN_SHEAR_DELAY ticks later (never before f24, so the
-// Will wave's crescent cels are gone and the art has its own tiles).
-#define WOLFKIN_SHEAR_DELAY 6
-static u8 wolfkin_shear_t(void) {
-    // fx_stop holds turn tick + 1; 0 while the hero is still flying out.
-    if (!fx_stop) return 0xFF;
-    return (u8)((fx_stop < 19 ? 18 : (u8)(fx_stop - 1)) + WOLFKIN_SHEAR_DELAY);
-}
-
-void will_maxfx_wolfkin_turn(i16 x, i16 y) BANKED {
-    if (will_maxfx_live != 1 || fx_stop) return;
-    if (x < 12) x = 12;
-    if (y < 12) y = 12;
-    if (x > (i16)room_world_width - 12) x = (i16)room_world_width - 12;
-    if (y > (i16)room_world_height - 12) y = (i16)room_world_height - 12;
-    fx_px = x;
-    fx_py = y;
-    fx_stop = (u8)(will_maxfx_t + 1);
-}
-
-static void wolfkin_tick(u8 t) {
-    i16 qx = (i16)(-fx_dy * 4), qy = (i16)(fx_dx * 4);
-    u8 shear = wolfkin_shear_t();
-    if (t == 6) unwash();
-    if (t == 17) {
-        // The Will wave's crescent cels are done (14 frames): borrow 200..203.
-        set_sprite_data(WILL_MAXFX_TILE, 4, fx_tiles_wolfkin);
-        palette_obj_load(2, wolfkin_max_pal());
-    }
-    if (shear == 0xFF) goto draw;   // still flying out: no beat two yet
-    if (t == (u8)(shear - 6)) palette_obj_load(2, pal_white);
-    if (t == shear) {
+// The art and its timing are will_wolfkin.c's (bank 55); the hits, washes and
+// voices are here, beside the helpers every hero shares. Returns 1 at the end.
+static u8 wolfkin_tick(u8 t) {
+    u8 beat;
+    hide_all();
+    beat = will_wolfkin_tick(t);
+    if (t == 6 || beat == WILL_WOLFKIN_CLEAR) unwash();
+    if (beat == WILL_WOLFKIN_SHEAR) {
         // The crescent shears at the turnaround: one chord on each body near.
-        fx_kx = fx_floor(fx_px, fx_py) ? fx_px : (i16)player.x + 8;
-        fx_ky = fx_floor(fx_px, fx_py) ? fx_py : (i16)player.y + 8;
+        u8 floor = fx_floor(fx_px, fx_py);
+        fx_kx = floor ? fx_px : (i16)player.x + 8;
+        fx_ky = floor ? fx_py : (i16)player.y + 8;
         fx_ctile = FX_T(3);
         fx_cflip = 0;
-        hit_ring(fx_px, fx_py, fx_reach, hit_a, (u8)(fx_damage + 1));
-        wash(wash_eclipse);
+        hit_ring(fx_px, fx_py, fx_reach, hit_a,
+            (u8)(fx_damage + (fx_level == 4)));
         room_shake(2, 6);
+        if (fx_level == 4) {
+            wash(wash_eclipse);
+            // On connect only: a shut Colossus' armour takes no damage.
+            if (fx_landed && g_hitstop < 3) g_hitstop = 3;
+        }
         fx_ch1(0x16, 0x40, 0xD3, 1800, 10);
         fx_ch4(0x81, 0x1B, 8);
     }
-    if (t == (u8)(shear + 2)) palette_obj_load(2, wolfkin_max_pal());
-    if (t == (u8)(shear + 4)) unwash();
-draw:
     if (carrier_ok()) carrier_park();
-    hide_all();
-    if (t <= 16 || shear == 0xFF) {
-        // Two claw scars flicker in the dive's wake.
-        if (!(t & 1)) {
-            i16 hx = (i16)player.x + 8, hy = (i16)player.y + 8;
-            put(0, (i16)(hx - fx_dx * 14 + qx), (i16)(hy - fx_dy * 14 + qy),
-                SPR_FX_SWING, fx_dx < 0 ? S_FLIPX : 0);
-            put(1, (i16)(hx - fx_dx * 28 - qx), (i16)(hy - fx_dy * 28 - qy),
-                SPR_FX_SWING, fx_dx < 0 ? S_FLIPX : 0);
-        }
-    } else if (t < shear) {
-        // The crescent hangs at the turnaround, a crossed pair of claws.
-        u8 tile = (t >= (u8)(shear - 6)) ? FX_T(1) : WILL_MAXFX_TILE;
-        if (t >= (u8)(shear - 6) || (t & 1)) {
-            put(0, (i16)(fx_px - 3), fx_py, tile, 0);
-            put(1, (i16)(fx_px + 3), fx_py, tile, S_FLIPX);
-        }
-    } else {
-        // The 16x16 X shears closed, then shatters outward and blinks.
-        u8 s = (u8)(t - shear);
-        u8 tile = (s < 3) ? FX_T(2) : FX_T(3);
-        if (s >= 3 && (t & 1)) return;
-        put(0, (i16)(fx_px - 4 - s), (i16)(fx_py - 4 - s), tile, 0);
-        put(1, (i16)(fx_px + 4 + s), (i16)(fx_py - 4 - s), tile, S_FLIPX);
-        put(2, (i16)(fx_px - 4 - s), (i16)(fx_py + 4 + s), tile, S_FLIPY);
-        put(3, (i16)(fx_px + 4 + s), (i16)(fx_py + 4 + s), tile,
-            S_FLIPX | S_FLIPY);
-    }
+    return beat == WILL_WOLFKIN_OVER;
 }
 
 // ---- entry points ------------------------------------------------------------
@@ -993,17 +926,9 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
             break;
         default: {
             // Wolfkin: beat one (the guarded dash and the Will wave) is
-            // already live; this adds the scars and the f34 cross-rend.
-            u8 reach = (fx_dx && fx_dy) ? 31 : 44;
-            fx_reach = (u8)(20 + ((level - 1) << 2));
-            fx_px = (i16)(fx_cx + fx_dx * (i8)reach);
-            fx_py = (i16)(fx_cy + fx_dy * (i8)reach);
-            if (fx_px < 12) fx_px = 12;
-            if (fx_py < 12) fx_py = 12;
-            if (fx_px > (i16)room_world_width - 12)
-                fx_px = (i16)room_world_width - 12;
-            if (fx_py > (i16)room_world_height - 12)
-                fx_py = (i16)room_world_height - 12;
+            // already live; this adds the scars and, from mastery L3, the
+            // cross-rend (14 px at L3, 32 px at L4).
+            fx_reach = (u8)((fx_level == 4 ? 32 : 14) + ((level - 1) << 2));
             fx_carrier = 0xFF;
             wash(wash_moon);
             // A snarling dash-cut instead of the shared roar.
@@ -1047,12 +972,7 @@ void will_maxfx_tick(void) BANKED {
             if (t >= corvin_life[(u8)(fx_level - 1)]) { fx_end(); return; }
             break;
         default:
-            wolfkin_tick(t);
-            if (t >= WILL_MAXFX_WOLFKIN_TICKS
-                || (fx_stop && t >= (u8)(wolfkin_shear_t() + 8))) {
-                fx_end();
-                return;
-            }
+            if (wolfkin_tick(t)) { fx_end(); return; }
             break;
     }
     will_maxfx_t = (u8)(t + 1);
@@ -1065,6 +985,7 @@ void will_maxfx_draw(void) BANKED {
     if (will_maxfx_live == 3 && fx_level == 4 && will_maxfx_t > 40)
         will_maxfx_oam_lo = will_corona_draw(fx_px, fx_py,
             (u8)(will_maxfx_t - 41));
+    if (will_maxfx_live == 1 && fx_level == 4) will_wolfkin_draw_scars();
     // Cinder Rex can own 32..35: leave its cels alone where no FX is lit.
     if (cinder_pack_active) {
         u8 k;

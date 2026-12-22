@@ -25,6 +25,7 @@ PERKS = RUN + 95                      # run_state.stage_perks, low byte
 STILL, MIRE, GLOAM = 1 << 3, 1 << 4, 1 << 5
 ATTUNED = 0b111111                    # six relics: tier II
 FRACTION = addr("_will_charge_fraction")
+LOOPS = addr("_loop_frame_counter")
 TAP_CD_BASE = (36, 45, 30, 30, 40)    # magic.c tap_cd[]
 # Paired reads of per-frame counters: a lag frame in one run of the pair
 # shifts it by one. Every expected gain is 5 or more, except Cure's single
@@ -33,13 +34,16 @@ LAG = 1
 
 
 def will_gain(pb, perks, frames=60):
+    """Will banked, and the loop passes it took: a lag frame (or a pass still
+    finishing when the pokes land) must not read as a slower charge."""
     arena(pb)
     pb.memory[PERKS] = perks
     pb.memory[PLAYER + PL_SHIELD] = 0
     pb.memory[PLAYER + PL_WILL] = 0
     pb.memory[FRACTION] = 0
+    start = pb.memory[LOOPS]
     pb.tick(frames)
-    return pb.memory[PLAYER + PL_WILL]
+    return pb.memory[PLAYER + PL_WILL], (pb.memory[LOOPS] - start) & 0xFF
 
 
 def tap_cd(pb, perks):
@@ -94,10 +98,14 @@ def check(c):
     pb = boot(c)
     name = HEROES[c]
     try:
-        will, still = will_gain(pb, 0), will_gain(pb, STILL)
+        (will, n0), (still, n1) = will_gain(pb, 0), will_gain(pb, STILL)
         assert will > 20, f"{name}: Will barely charged ({will})"
-        assert abs(still * 4 - will * 5) <= 8, (
-            f"{name}: Still Heart Will {will} -> {still}, want +25%")
+        # will_support.c: a quarter of the whole per-frame gain, rounded down.
+        gain = 16 + pb.memory[PLAYER + 7]
+        want = will * (gain + (gain >> 2)) / gain * n1 / n0
+        assert abs(still - want) <= 2, (
+            f"{name}: Still Heart Will {will} in {n0} passes -> {still} in "
+            f"{n1}, want {want:.1f}")
 
         plain, mire = tap_cd(pb, 0), tap_cd(pb, MIRE)
         assert abs(plain - mire - (TAP_CD_BASE[c] >> 2)) <= LAG, (

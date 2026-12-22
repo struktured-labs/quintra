@@ -723,8 +723,12 @@ BOOT_STAGE_CLOCK = 181
 
 def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
                   difficulty: str, class_id: int,
-                  arrival: bool = False) -> tuple[PyBoy, io.BytesIO, int]:
-    """Enter a qualified stage through the live cartridge's dungeon gate."""
+                  arrival: bool = False,
+                  full_art: bool = False) -> tuple[PyBoy, io.BytesIO, int]:
+    """Enter a qualified stage through the live cartridge's dungeon gate.
+
+    ``full_art`` boots a Wolfkin fixture on the L4 max-Will clock
+    (quintra_maxwill.py); the checkpoints keep the run's own level."""
     rs, player = addrs["_run_state"], addrs["_player"]
     entities, tilemap = addrs["_entities"], addrs["_room_tilemap"]
     pyboy, ram = new_emulator(rom)
@@ -751,7 +755,12 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     pyboy.tick(6)
     pyboy.button_release("a")
     from quintra_vignettes import mute_after_class_select
-    mute_after_class_select(pyboy, rom, settle=90)
+    if full_art:
+        from quintra_maxwill import settle_full_art
+        mute_after_class_select(pyboy, rom)
+        settle_full_art(pyboy, rom, 90)
+    else:
+        mute_after_class_select(pyboy, rom, settle=90)
 
     target = stage_entry_room(stage)
     # The world gate now places the seeded entry rather than incrementing

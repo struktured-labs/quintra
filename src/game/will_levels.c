@@ -1,9 +1,8 @@
 #pragma bank 40
 
 // Max-Will mastery (spec docs/superpowers/specs/2026-11-21-max-will-levels.md).
-// Every hero earns cap XP. Corvin's Murderstorm, Picsean's Tide Vortex and
-// Vespine's Royal Stinger scale by it (art, charge and recast clocks).
-// Tables are indexed [level - 1].
+// Every hero earns cap XP. Every art but Sauran's scales by it, with its
+// charge and recast clocks. Tables are indexed [level - 1].
 
 #include <gb/gb.h>
 
@@ -15,9 +14,11 @@
 #include "game/player.h"
 #include "game/will.h"
 #include "game/will_levels.h"
+#include "game/wolfkin_max.h"
 #include "enemies.h"
 #include "render/large_boss.h"
 
+#define CLASS_WOLFKIN 0
 #define CLASS_CORVIN 2
 #define CLASS_PICSEAN 3
 #define CLASS_VESPINE 4
@@ -42,6 +43,15 @@ static const u16 vx_ease[MAXWILL_MAX] = { 1024, 512, 342, 256 };
 // L3 three arms of every ring (until the cel budget runs out).
 static const u8 vx_arms[MAXWILL_MAX]  = { 4, 2, 3, 4 };
 
+// §4 Sword Dive: reach out and home at the dive's own pace fills 16, 24 and
+// 34 ticks (4 px a tick, 3 per axis on a diagonal); L4 is the shipped flight.
+static const u8 dive_cut[2][MAXWILL_MAX] = {
+    { WOLFKIN_DIVE_REACH - 32, WOLFKIN_DIVE_REACH - 48,
+      WOLFKIN_DIVE_REACH - 68, 0 },
+    { WOLFKIN_DIVE_REACH_DIAG - 24, WOLFKIN_DIVE_REACH_DIAG - 36,
+      WOLFKIN_DIVE_REACH_DIAG - 51, 0 },
+};
+
 u8 vortex_life, vortex_grow, vortex_mul;
 u16 vortex_ease_step;
 static u8 vortex_heavy_cap;
@@ -61,8 +71,8 @@ u8 will_levels_art(void) BANKED {
 }
 
 static u8 art_scales(void) {
-    return player.class_id == CLASS_CORVIN || player.class_id == CLASS_PICSEAN
-        || player.class_id == CLASS_VESPINE;
+    return player.class_id == CLASS_WOLFKIN || player.class_id == CLASS_CORVIN
+        || player.class_id == CLASS_PICSEAN || player.class_id == CLASS_VESPINE;
 }
 
 u8 will_levels_clock(void) BANKED {
@@ -120,6 +130,25 @@ void will_levels_on_max_cast(void) BANKED {
     award(2);
 }
 
+// The cap's share of a hit (§4): 30 / 53 / 77%, minimum 1; L4 bypasses it.
+static u8 scale(u8 dmg, u8 mul) {
+    if (!mul) return dmg;
+    dmg = (u8)(((u16)dmg * mul + 128) >> 8);
+    return dmg ? dmg : 1;
+}
+
+u8 will_levels_dive_damage(u8 dmg) BANKED {
+    return scale(dmg, vx_mul[level_index()]);
+}
+
+u8 will_levels_dive_cut(u8 diag) BANKED {
+    return dive_cut[diag ? 1 : 0][level_index()];
+}
+
+u16 will_levels_spin_ticks(void) BANKED {
+    return (u16)((u16)will_levels_art() * (WOLFKIN_SPIN_MAX_TICKS / MAXWILL_MAX));
+}
+
 u8 will_levels_vortex(void) BANKED {
     u8 k = level_index();
     vortex_life = vx_life[k];
@@ -133,10 +162,7 @@ u8 will_levels_vortex(void) BANKED {
 }
 
 u8 will_levels_vortex_damage(u8 dmg, u8 heavy) BANKED {
-    if (vortex_mul) {
-        dmg = (u8)(((u16)dmg * vortex_mul + 128) >> 8);
-        if (!dmg) dmg = 1;
-    }
+    dmg = scale(dmg, vortex_mul);
     if (heavy && dmg > vortex_heavy_cap) dmg = vortex_heavy_cap;
     return dmg;
 }
