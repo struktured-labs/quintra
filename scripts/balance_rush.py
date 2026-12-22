@@ -54,11 +54,14 @@ PL_ATK, PL_DEF, PL_SPD, PL_LCK, PL_WEAPON, PL_INV = 5, 6, 7, 8, 21, 24
 CARD_NAMES = {20: "IRON HEART", 21: "SPEED RING", 22: "POWERSTONE", 23: "TOUGH SKIN",
               24: "LUCKY COIN", 25: "MANA GEM", 26: "WARD CHARM", 27: "SWIFT FANG",
               28: "HUNTERS EYE", 29: "VAMP SIGIL", 30: "RIFT FLAIL", 31: "ASTRAL SPEAR",
-              45: "BOOMERANG", 46: "HOOKSHOT", 47: "MORNINGSTAR", 48: "BOMB BAG"}
+              45: "BOOMERANG", 46: "HOOKSHOT", 47: "MORNINGSTAR", 48: "BOMB BAG",
+              40: "RIFT BOMB", 41: "ECHO CHIME", 42: "MIRROR SHARD", 43: "BLAST SEED",
+              44: "RIFT LENS"}
 # "greedy": a player reading the cards. Weapons and ATK first; a heart when
 # the next fight would start low.
 POST_REWIND_FRAMES = 3600     # #812: kill beat + walk to the intermission
-GREEDY = [31, 30, 27, 22, 29, 20, 23, 26, 21, 47, 48, 45, 46, 25, 28, 24]
+GREEDY = [31, 30, 27, 22, 29, 20, 23, 26, 21, 44, 43, 47, 48, 45, 46, 25, 28, 24,
+          40, 42, 41]
 
 
 def sram2(mem, off, n=1):

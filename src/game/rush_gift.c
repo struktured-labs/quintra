@@ -73,7 +73,7 @@ static const u16 dress_bg_pal[6][4] = {
 
 // Icon colours 1..3 per gift (colour 0 is clear): detail, dark, main.
 // Order: ids 20..31, then 45..48.
-static const u16 gift_pal[16][3] = {
+static const u16 gift_pal[21][3] = {
     { BGR555(31, 22, 22), BGR555(12, 1, 3),  BGR555(30, 6, 8)   }, // iron heart
     { BGR555(26, 31, 31), BGR555(3, 8, 16),  BGR555(10, 22, 31) }, // speed ring
     { BGR555(31, 28, 14), BGR555(14, 4, 1),  BGR555(31, 14, 4)  }, // powerstone
@@ -90,6 +90,11 @@ static const u16 gift_pal[16][3] = {
     { BGR555(31, 31, 31), BGR555(7, 8, 11),  BGR555(20, 22, 25) }, // hookshot
     { BGR555(31, 30, 20), BGR555(10, 9, 4),  BGR555(26, 24, 12) }, // morningstar
     { BGR555(12, 12, 20), BGR555(4, 4, 8),   BGR555(31, 14, 6)  }, // bomb bag
+    { BGR555(31, 22, 18), BGR555(10, 2, 2),  BGR555(30, 8, 6)   }, // rift bomb
+    { BGR555(31, 31, 24), BGR555(8, 4, 14),  BGR555(22, 16, 31) }, // echo chime
+    { BGR555(28, 31, 31), BGR555(4, 8, 14),  BGR555(14, 24, 30) }, // mirror shard
+    { BGR555(31, 28, 16), BGR555(12, 4, 1),  BGR555(31, 16, 4)  }, // blast seed
+    { BGR555(30, 26, 31), BGR555(8, 2, 14),  BGR555(24, 12, 31) }, // rift lens
 };
 
 static u8 *dress_map(void) {
@@ -153,6 +158,7 @@ static void dress_common(void) {
 static u8 gift_ix(u8 id) {
     if (id >= 20u && id <= 31u) return (u8)(id - 20u);
     if (id >= 45u && id <= 48u) return (u8)(id - 33u);
+    if (id >= 40u && id <= 44u) return (u8)(id - 24u);
     return 0;
 }
 
