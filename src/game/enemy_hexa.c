@@ -14,6 +14,7 @@
 #include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/hexa_brood_art.h"
+#include "game/hexa_fall.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -282,6 +283,7 @@ void hexa_refresh_attrs(void) BANKED {
 
 void hexa_boss_clear(void) BANKED {
     hexa_boss_active = 0;
+    hexa_fall_t = 0;   // a death beat never outlives its room
 }
 
 void hexa_sanctum_enter(void) BANKED {
@@ -294,6 +296,7 @@ void hexa_sanctum_enter(void) BANKED {
     room_camera_y = (u8)(HERO_START_Y + 8 - ROOM_VIEW_H_PX / 2);
     room_bg_origin_x = 0;
     room_bg_origin_y = 0;
+    hexa_fall_t = 0;   // a beat cut short by a death never resumes on a live fight
     procgen_current_room_is_boss = 1;
     ARENA_ON = 0;   // #1301: never a stale arena byte
     ARENA_BODY = 0;

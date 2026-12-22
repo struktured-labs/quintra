@@ -1183,8 +1183,9 @@ def test_hexa_kill_and_migration():
         pb.memory[slot + 16] = 90
         pb.memory[slot + 25] = 0xFF
         pb.memory[slot + 26] = 255
-        # An 8x8 shot on the open heart's 16x16 box.
-        for _ in range(120):
+        # An 8x8 shot on the open heart's 16x16 box. The death beat (the
+        # heads breaking, hexa_fall.c) holds the card about 170 room ticks.
+        for _ in range(600):
             pb.tick()
             if pb.memory[SCREEN] == SCREEN_VICTORY:
                 pb.tick(8)
