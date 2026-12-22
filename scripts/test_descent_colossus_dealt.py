@@ -34,6 +34,8 @@ DESCENT_DEALT_PCT = (100, 100, 100, 67, 33, 33, 25, 22, 100)
 CARRY = addr("_descent_dealt_carry")
 OFF = 0xFF
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
+# rush_escalate.h: [0] ward slot, [1] rallies done (both bits).
+RUSH_ESC = addr("_rush_esc_state")
 CONVERGENCE = 0x01                     # PROJ_FLAG_CONVERGENCE (ai_data[3])
 SHOT_DAMAGE = 3                        # under every giant's per-hit cap
 WYRM_SKIN = 3                          # frost_wyrm.h: the BG-tile Colossus
@@ -72,7 +74,11 @@ offset = [OFFSETS[0]]
 
 def hold_wyrm_open(pb, boss):
     """The Frost Wyrm takes hits only on its open head (#1505), and Bogheart
-    only on its open valve (#1575): hold them there."""
+    only on its open valve (#1575): hold them there. In the Rush arm, both
+    rallies (#1130) count as done: the probe HP is under the first rally's
+    line, and a rally's ward refuses every shot."""
+    if pb.memory[RUSH_STATE] == RUSH_LIVE:
+        pb.memory[RUSH_ESC], pb.memory[RUSH_ESC + 1] = 0, 3
     if pb.memory[boss + 19] == BOG_SKIN:
         pb.memory[BOG_MODE], pb.memory[BOG_T], pb.memory[BOG_OPEN] = BM_SLACK, 2, 60
         return

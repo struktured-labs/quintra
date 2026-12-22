@@ -1,4 +1,6 @@
-#pragma bank 10
+#pragma bank 56
+// Cold bank 56: bank 10 fell under its 256 B floor on main 7d3e579a0.
+// Every entry point is BANKED and the art is static to this file.
 #include <gb/gb.h>
 
 #include "core/types.h"
