@@ -28,6 +28,9 @@ no firm one will do (prefer_firm). No ROM:
      #1527's, whose route here walks off the hatch anyway (both about 20
      frames) and never stops on loose floor (a cell cracks under the feet at
      once, and #1527 escapes it). Arms 1-4 are the ones red on #1527.
+     Which rooms a seed visits moves with any change to the cart's frame
+     timing, so the runs in LIVE_SEEDS are played until both the room and a
+     hatch have been met; a fall or a moving-cell death fails in any of them.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy \\
@@ -155,8 +158,11 @@ def route_goals() -> None:
 HATCH = 43
 HOLE_MAX = 4                  # trap_holes.h
 HATCH_SHUT = 1 << 4           # HOLE_HATCH << 4 | HOLE_SHUT
-LIVE = ("picsean", "court", 1)
+LIVE = ("picsean", "court")
+# Seed 1 is the #1548 report's; 4-7 meet a hatch in their first room.
+LIVE_SEEDS = (1, 4, 5, 6, 7, 2, 3, 8)
 REPORT_ROOM = 165             # Bloodmoon: the #1548 report's crumble field
+REPORT_FRAMES = 600
 SETTLE = 60
 MAX_FRAMES = 7200
 LEAVE_BY = 60                 # frames on the hatch, well inside HATCH_SHUT_PASSES (120)
@@ -177,12 +183,30 @@ def shut_hatch(mem, holes: int, tiles: list[int], width: int, hero_cell):
 
 
 def live() -> None:
+    """Runs until REPORT_ROOM was played and a hatch planted, or no seed is left."""
+    best = 0
+    hatch = False
+    for seed in LIVE_SEEDS:
+        fails = len(FAILS)
+        frames, planted = live_run(seed, best < REPORT_FRAMES, not hatch)
+        if len(FAILS) > fails:
+            return
+        best, hatch = max(best, frames), hatch or planted
+        if best >= REPORT_FRAMES and hatch:
+            break
+    check(best >= REPORT_FRAMES, f"room {REPORT_ROOM} played {best} frames with "
+          f"moving cells, no fall, no death (need {REPORT_FRAMES})")
+    check(hatch, "a shut hatch was met and planted (add seeds to LIVE_SEEDS if not)")
+
+
+def live_run(seed: int, want_report: bool, want_hatch: bool) -> tuple[int, bool]:
     """One qa_sweep-style run: room REPORT_ROOM is walked as the pilot plays
-    it, then the first shut hatch met is planted under the feet."""
+    it, and the first shut hatch met is planted under the feet. Ends once it
+    has what is still wanted. Returns (frames in REPORT_ROOM, hatch left)."""
     from quintra_pyboy_env import QuintraPyBoyEnv
     from qa_sweep import DIALOG, ROOM, seed_run
 
-    hero, kind, seed = LIVE
+    hero, kind = LIVE
     print(f"[live] {hero} s8 {kind} seed {seed}")
     env = QuintraPyBoyEnv(ROOT / "rom" / "working" / "quintra.gbc")
     env.load_state(ROOT / "tmp" / "stage-states" / f"quintra-stage-08-{kind}-{hero}.pyboy")
@@ -202,7 +226,7 @@ def live() -> None:
             on = tiles[feet[1] * width + feet[0]] if obs.get("hole_count") else -1
             if on == rp.BGT_PIT:
                 check(False, f"a fall in room {obs['room']} at frame {frame}")
-                return
+                return report_frames, False
             if obs["hp"] == 0:
                 # A death on a moving cell is this test's; one to a Shade
                 # elsewhere only ends the run (the checks below judge it).
@@ -237,17 +261,17 @@ def live() -> None:
                 elif mem[holes + HOLE_MAX + planted[1]] != HATCH_SHUT or took > LEAVE_BY:
                     check(False, f"still on the planted hatch in room {planted[3]} "
                           f"{took} frames after the plant")
-                    return
-            if planted and len(planted) == 5 and report_frames and obs["room"] != REPORT_ROOM:
+                    return report_frames, False
+            if ((not want_hatch or (planted and len(planted) == 5))
+                    and (not want_report or report_frames)
+                    and obs["room"] != REPORT_ROOM):
                 break
             action = rp.controller_action(obs, frame)
         elif screen == DIALOG and frame % 16 < 4:
             action = 0x10
         env._set_action(action)
         pb.tick()
-    check(report_frames >= 600, f"room {REPORT_ROOM} played {report_frames} "
-          "frames with moving cells, no fall, no death (need 600)")
-    check(planted is not None, "a shut hatch was met and planted (re-pin LIVE if not)")
+    return report_frames, planted is not None and len(planted) == 5
 
 
 def main() -> int:
