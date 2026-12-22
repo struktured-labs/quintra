@@ -113,29 +113,36 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
     return walkable
 
 
+def raw_grid(obs: dict, ids: tuple[int, ...] = _TILE_IDS
+             ) -> tuple[list[int], int, int]:
+    """The room's tiles as the cart has them (mapped through `ids`), before
+    observation_grid marks the warning floor."""
+    world = obs.get("world_tiles", [])
+    width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
+    height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
+    if len(world) == width * height:
+        return [ids[tile] for tile in world], width, height
+    # Compatibility with older recorded observations and compact unit fixtures.
+    return [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
+
+
 def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation.
 
     #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
     as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
-    go round it like spikes.
+    go round it like spikes. #1495: so does a moving hole in its warning
+    (hole_warning_cells).
 
-    The fading plates, the Hydra coil, Hexa's limbs and the Kiln King's body
+    The warning floor, the Hydra coil, Hexa's limbs and the Kiln King's body
     are the pilot's own keep-out cells, painted over floor the cart walks.
     overlays=False leaves them out: the cart's collision alone, which is what
     qa_sweep's in_wall test must judge (#1595). The cart's collision includes
     a standing huge boss's statue box (statue_box), drawn to VRAM only, so
     that is painted as wall instead: it stops the feet probes as
     GOLEM_STATUE_BOX does, and no body probe."""
-    world = obs.get("world_tiles", [])
-    width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
-    height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
     ids = _DUNGEON_TILE_IDS if overlays and not obs.get("world_mode") else _TILE_IDS
-    if len(world) == width * height:
-        tiles = [ids[tile] for tile in world]
-    else:
-        # Compatibility with older recorded observations and compact unit fixtures.
-        tiles, width, height = [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
+    tiles, width, height = raw_grid(obs, ids)
     if not overlays:
         box = obs.get("statue_box")
         if box:
@@ -144,7 +151,7 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
                 for cx in range(bx, min(bx + bw, width)):
                     tiles[cy * width + cx] = STATUE_WALL_AS
         return tiles, width, height
-    for cx, cy in fading_plate_cells(obs, tiles, width, height):
+    for cx, cy in warning_floor_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
         tiles[cy * width + cx] = HYDRA_COIL_AS
@@ -300,21 +307,75 @@ def fading_plate_cells(obs: dict, tiles: list[int], width: int,
             if x < width and y < height and tiles[y * width + x] == BGT_SWITCH]
 
 
+# #1495: floors with holes (trap_holes.c, #1379). Loose floor cracks under the
+# feet (BGT_CRACKING, a hit click) and falls away CRUMBLE_CRACK_PASSES later;
+# a trapdoor shows BGT_HATCH_WARN (a tick) before it opens. A hero who steps
+# off lives. WALKABLE has both tiles, so the pilot stood on a cracking cell
+# firing at Shades until it fell from 14 HP (normal-sauran-s8-court seed 1,
+# Bloodmoon room 165): every one of the lane 5 soak's three pit deaths.
+BGT_CRACKING, BGT_HATCH_WARN = 42, 44
+# #1548: a shut trapdoor (BGT_HATCH) opens on its own timer, shut -> warning
+# -> open, whoever stands on it: safe to cross, not to stand on. It reads as
+# warning floor too. Intact loose floor (BGT_CRUMBLE) only cracks under the
+# feet, so routes may cross it, but no route to a firing pose or pickup pose
+# ends on it while a firm one will do (prefer_firm). A lane that opens while
+# the hero crosses it still stops the hero there: the cart cracks the cell at
+# once and fading_escape (#1527) takes it off.
+BGT_CRUMBLE, BGT_HATCH = 41, 43
+HOLE_WARNING_TILES = {BGT_CRACKING, BGT_HATCH, BGT_HATCH_WARN}
+
+
+def hole_warning_cells(obs: dict, tiles: list[int],
+                       width: int) -> list[tuple[int, int]]:
+    """The moving holes showing their warning in raw_grid's tiles: about to
+    open, so a pit to the pilot already. Only a room with moving cells
+    (hole_count) reads 42/44 so: elsewhere they are Hexa's body art."""
+    if not obs.get("hole_count") or obs.get("world_mode"):
+        return []
+    return [(i % width, i // width) for i, tile in enumerate(tiles)
+            if tile in HOLE_WARNING_TILES]
+
+
+def crumble_cells(obs: dict, tiles: list[int], width: int) -> set[tuple[int, int]]:
+    """#1548: intact loose floor in a room with moving cells. A goal cell
+    (x, y) stands at pose (8x - 2, 8y - 8), whose feet centre is on tile
+    (x, y): standing there starts the crack."""
+    if not obs.get("hole_count") or obs.get("world_mode"):
+        return set()
+    return {(i % width, i // width) for i, tile in enumerate(tiles)
+            if tile == BGT_CRUMBLE}
+
+
+def prefer_firm(obs: dict, tiles: list[int], width: int,
+                goals: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """#1548: the goal cells not on intact loose floor, or all of them when
+    every one is."""
+    loose = crumble_cells(obs, tiles, width)
+    return (goals - loose) or goals if loose else goals
+
+
+def warning_floor_cells(obs: dict, tiles: list[int], width: int,
+                        height: int) -> list[tuple[int, int]]:
+    """Floor about to drop away, in raw_grid's tiles: #1227's live fading
+    plates and #1495's holes in their warning. The pilot leaves it
+    (fading_escape) and keeps off it (onto_fading_plate)."""
+    return (fading_plate_cells(obs, tiles, width, height)
+            + hole_warning_cells(obs, tiles, width))
+
+
 def fading_escape(obs: dict, walkable: set[int]) -> int:
     """#1227: a direction off a live warning plate under the feet centre, or 0.
+    #1495: or off a moving hole in its warning (warning_floor_cells).
 
     move_walkable lets a hero on hazard floor move any way, which is enough
     for spikes; on a plate that is about to drop, the pilot must leave. Take
     the nearest edge whose neighbour tile is plain walkable floor."""
-    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
-        return 0
-    tiles, width, height = observation_grid(obs)
+    raw, width, height = raw_grid(obs)
     fx, fy = obs["x"] + 8, obs["y"] + 12
     tx, ty = fx // 8, fy // 8
-    if (tx, ty) not in fading_plate_cells(
-            obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
-            width, height):
+    if (tx, ty) not in warning_floor_cells(obs, raw, width, height):
         return 0
+    tiles, width, height = observation_grid(obs)
     best = None
     for bit, dx, dy, dist in ((ACTION_LEFT, -1, 0, fx % 8 + 1),
                               (ACTION_RIGHT, 1, 0, 8 - fx % 8),
@@ -327,7 +388,43 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
         if tile in walkable and tile not in HAZARD_FLOOR:
             if best is None or dist < best[0]:
                 best = (dist, bit)
-    return best[1] if best else 0
+    if best:
+        return best[1]
+    # #1495: a moving hole is a 2x2 cell, and a field joins several. On a
+    # quarter whose outer neighbours are pit or wall and inner ones are the
+    # cell's own cracking quarters, no single step lands on safe floor: walk
+    # through the warning floor to the nearest safe tile instead.
+    return _escape_path(tiles, width, height, tx, ty, walkable)
+
+
+ESCAPE_DEPTH = 8              # tiles: past a 4x4 hole block with room
+
+
+def _escape_path(tiles: list[int], width: int, height: int, tx: int, ty: int,
+                 walkable: set[int]) -> int:
+    """The first step of the shortest path from (tx, ty), through warning
+    floor (HAZARD_FLOOR) but never a pit or a wall, to safe walkable floor;
+    0 if there is none within ESCAPE_DEPTH tiles."""
+    steps = ((ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+             (ACTION_UP, 0, -1), (ACTION_DOWN, 0, 1))
+    seen = {(tx, ty)}
+    frontier = [(tx, ty, 0)]
+    for _ in range(ESCAPE_DEPTH):
+        nxt = []
+        for x, y, first in frontier:
+            for bit, dx, dy in steps:
+                nx, ny = x + dx, y + dy
+                if not (0 <= nx < width and 0 <= ny < height) or (nx, ny) in seen:
+                    continue
+                seen.add((nx, ny))
+                tile = tiles[ny * width + nx]
+                if tile not in walkable:
+                    continue
+                if tile not in HAZARD_FLOOR:
+                    return first or bit
+                nxt.append((nx, ny, first or bit))
+        frontier = nxt
+    return 0
 
 
 def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
@@ -375,17 +472,13 @@ def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
     warning plate onto one within `reach` px. Route steps already go round
     the plates (observation_grid), but aim taps and kiting press raw
     directions; beside a plate that see-sawed the feet on and off its edge
-    until the drop (normal-vespine-s6-entry, the #1384 ROM)."""
-    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
-        return False
+    until the drop (normal-vespine-s6-entry, the #1384 ROM). #1495: a moving
+    hole in its warning counts too (warning_floor_cells)."""
     dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
     dy = (1 if pad & ACTION_DOWN else 0) - (1 if pad & ACTION_UP else 0)
     if not dx and not dy:
         return False
-    tiles, width, height = observation_grid(obs)
-    plates = set(fading_plate_cells(
-        obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
-        width, height))
+    plates = set(warning_floor_cells(obs, *raw_grid(obs)))
     if not plates:
         return False
     fx, fy = obs["x"] + 8, obs["y"] + 12
@@ -2003,6 +2096,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
         outside = {cell for cell in goals if outside_cell(cell)}
         _route_outside["found"] = bool(outside)
         goals = outside or goals
+    # #1548: after the retreat radius, which outranks it. Dropping loose
+    # poses first could empty `outside` and bring back the #893 shuttle.
+    goals = prefer_firm(obs, tiles, room_w, goals)
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
         # exists. Do not walk out of it here. Goals are tested at the cell's
@@ -2063,6 +2159,7 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
                     and py + 16 > pickup["y"]
                     and py < pickup["y"] + 6):
                 goals.add((x, y))
+    goals = prefer_firm(obs, tiles, room_w, goals)
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
              max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
     if start in goals:

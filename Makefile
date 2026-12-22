@@ -244,6 +244,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_room_traps.py
+	$(PYBOY_RUN) scripts/test_pilot_crumble_stance.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py

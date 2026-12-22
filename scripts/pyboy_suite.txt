@@ -413,6 +413,8 @@ scripts/test_pilot_floor_patch.py
 # #1495: room 202's thorn bloom and fault line send most phases to 203, so
 # the scan for two that enter room 201 runs past 600 s (402 s locally).
 scripts/test_pilot_room201.py timeout=1200
+scripts/test_pilot_crumble_floor.py
+scripts/test_pilot_crumble_stance.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
 scripts/test_pilot_doom.py
