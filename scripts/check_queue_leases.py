@@ -58,6 +58,25 @@ the first 30 bytes of LL_SCRATCH_DIST with ll_dist:
      law_lock_parity (cargo) runs the generator itself on 27,000 host
      cases against the Rust reference.
 
+It also checks two screen leases (#1499 item 4), bytes live only while
+their own screens run:
+
+ 10. Class select's BG palette cache (bg_pal_cache, 0..63, SCREEN_CLASS_SELECT)
+     and the intro's palette set, which the Compass slideshow borrows
+     (intro_pal, 64..127, SCREEN_INTRO and SCREEN_MAP). For each: the
+     functions of the owner modules that name the range are reachable only
+     from their screens; from those screens no other function that names
+     the range or any lower byte (it may index up into the range) is
+     reachable, apart from the owner modules' own bytes (the intro's fade
+     buffer at 0..63) and the Law Lock generator when its declared spans
+     miss the range, and neither is any single-call borrower (the flood
+     indexes the whole queue); and no interrupt handler reaches a function
+     that names the range. Not checked here: that each screen's entry
+     rewrites its bytes before they are read (intro_enter clears the set,
+     map_marks_begin resets the slideshow, class select fills all eight
+     palettes before arming); test_screen_palette_leases.py and the
+     Compass tests cover that.
+
 usage: check_queue_leases.py OBJDIR [SRCDIR]
 """
 import collections
@@ -78,6 +97,17 @@ KEPT = {
     "class select rows": ((64, 261), ("game/class_select", "game/class_select_crowns",
                                       "game/class_select_rows", "render/palette_vblank")),
     "room leases": ((608, QUEUE_BYTES - 1), ()),
+}
+
+# Screen leases (rule 10): name -> ((lo, hi), owner screens, owner modules).
+SCREEN_LEASES = {
+    "class select BG palette cache": ((0, 63), {"SCREEN_CLASS_SELECT"},
+                                      ("game/class_select", "render/palette_vblank")),
+    "intro palette set": ((64, 127), {"SCREEN_INTRO", "SCREEN_MAP"},
+                          ("game/intro", "render/intro_title", "render/intro_busts",
+                           "render/intro_valley", "render/intro_shrine",
+                           "render/intro_chosen", "render/intro_cliff",
+                           "game/map_slides")),
 }
 
 # (name, bytes) for each LL_SCRATCH_* lease.
@@ -433,6 +463,51 @@ def check_law_overlay(graph, fqrefs, offs, objdir):
           f"{checked} search-then-read functions keep labelling first")
 
 
+def check_screen_leases(graph, srcdir, fqrefs, law_spans):
+    """Rule 10: bytes live only while their own screens run."""
+    scr = screens(srcdir)
+    isrs = named(graph, set(ISRS))
+    one_call = named(graph, set(ONE_CALL))
+    for name, ((lo, hi), own_screens, owners) in SCREEN_LEASES.items():
+        namers = {f for f, offs in fqrefs.items() if any(lo <= o <= hi for o in offs)}
+        users = {f for f in namers if f[0] in owners}
+        if not users:
+            fail(f"no owner of the {name} ({lo}..{hi}) names it: update rule 10")
+            continue
+        own_roots, other_roots = set(), set(DISPATCH & set(graph))
+        for s_, fns in scr.items():
+            (own_roots if s_ in own_screens else other_roots).update(named(graph, set(fns)))
+        other_roots -= own_roots
+        other_roots |= isrs
+        # Owner functions only from their screens.
+        outside = reach(graph, other_roots - own_roots)
+        for u in sorted(users):
+            if u in outside:
+                fail(f"{u[0]}:{u[1]} names the {name} ({lo}..{hi}) but is reachable "
+                     f"off {sorted(own_screens)}: {path(graph, other_roots, {u})}")
+        # Nothing else on those screens can write the range. A function that
+        # names any byte at or below hi may index up into it from there, so
+        # it counts too; the Law Lock generator is exempt only when its
+        # declared spans (rules 1 and 2) all miss the range.
+        inner = reach(graph, own_roots)
+        law_clear = all(s1 < lo or s0 > hi for s0, s1 in law_spans)
+        low = {f for f, offs in fqrefs.items() if any(o <= hi for o in offs)}
+        for f in sorted((low - users) & inner):
+            if f[0] in owners or (f[0] == LAW_MODULE and law_clear):
+                continue    # owners lay out their own bytes (intro's in_cur)
+            fail(f"{f[0]}:{f[1]} names queue bytes at or below {hi} and runs on "
+                 f"{sorted(own_screens)}, over the {name} ({lo}..{hi}): "
+                 f"{path(graph, own_roots, {f})}")
+        for f in sorted(one_call & inner):
+            fail(f"{f[1]} borrows the whole queue and runs on {sorted(own_screens)}: "
+                 f"{path(graph, own_roots, {f})}")
+        # No interrupt handler touches the range.
+        for f in sorted(namers & reach(graph, isrs)):
+            fail(f"an interrupt handler reaches {f[0]}:{f[1]}, which names the {name}")
+        print(f"[queue-leases] {name} {lo}..{hi}: {len(users)} users, only on "
+              f"{sorted(own_screens)}")
+
+
 def main():
     objdir = sys.argv[1] if len(sys.argv) > 1 else "obj"
     srcdir = sys.argv[2] if len(sys.argv) > 2 else "src"
@@ -460,7 +535,9 @@ def main():
         for mod in owners:
             outside = sorted(o for o in qrefs.get(mod, ()) if not lo <= o <= hi
                              and not any(l2 <= o <= h2 for (l2, h2), ow in KEPT.values()
-                                         if mod in ow))
+                                         if mod in ow)
+                             and not any(l2 <= o <= h2 for (l2, h2), _, ow in
+                                         SCREEN_LEASES.values() if mod in ow))
             if outside:
                 fail(f"{mod} now reads queue bytes {outside}, outside its lease: "
                      "update spawn_reach.h and this check")
@@ -496,6 +573,7 @@ def main():
 
     check_floor(graph, srcdir, qrefs, fqrefs)
     check_law_overlay(graph, fqrefs, offs, objdir)
+    check_screen_leases(graph, srcdir, fqrefs, list(spans.values()))
 
     # 5. Completeness.
     others = sorted(f"{m}:{f}" for m, f in indirect if (m, f) not in DISPATCH)

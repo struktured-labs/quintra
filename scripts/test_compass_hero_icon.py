@@ -31,7 +31,9 @@ BGT_MAP_HERE = 50
 MAP_GROUND = (0x61, 0x08)          # BGR555(1, 3, 2), little-endian bytes
 SCREEN, RS, PLAYER = map(addr, ("_loop_current_screen", "_run_state",
                                 "_player"))
-SLIDE_N = addr("_intro_pal") + 62      # map_slide_n: slide_state.n in intro_pal (#572)
+# map_slide_n: slide_state.n in intro_pal (#572), which is the spawn flood's
+# queue bytes 64..127 (spawn_reach.h SCRATCH_INTRO_PAL, #1499)
+SLIDE_N = addr("_reach_queue") + 64 + 62
 
 
 def bg_tile(pb, tile):
