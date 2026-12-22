@@ -157,12 +157,11 @@ def start_rush(e):
     check(e.m[RUSH_STATE] != 0, "rush_active set by title B")
     check(e.m[PL + PL_HP] == e.m[PL + PL_HP_MAX], "rush starts at full HP")
     e.tick(10)
-    # The weapon name has its own row: "A WEAPON ASTRAL SPEAR" (21 chars)
-    # and Corvin's FEATHERBARB wrapped past column 19 (lane 5 QA).
-    blank = font_tiles(" ")[0]
-    check(e.shows(5, 1, "A WEAPON") and all(t == blank for t in e.row(5, 9, 11))
-          and e.row(6, 3, 1)[0] != blank and all(t == blank for t in e.row(6, 0, 3)),
-          f"reveal: A WEAPON on row 5, the name on row 6 (row5={e.row(5)} row6={e.row(6)})")
+    # The build screen's kit panel (#1708): the A mark, then the weapon's
+    # name from column 5, all inside the frame (column 19 is its edge).
+    check(e.shows(6, 2, "STARTING KIT") and e.shows(7, 1, "A")
+          and e.row(7, 5, 1) != font_tiles(" ") and e.row(7, 18, 1) == font_tiles(" "),
+          f"reveal: the A weapon heads the kit panel (row7={e.row(7)})")
     e.tap("a")
     return before
 

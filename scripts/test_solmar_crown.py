@@ -239,7 +239,7 @@ def rush() -> None:
         pb.tick(30)
         check(pb.memory[RUSH_STATE] != 0 and pb.memory[PL + PL_SOLMAR] == 0x83,
               "PICK takes him into the rush")
-        check(tile_row(pb, 3)[13:19] == letters("SOLMAR"), "the reveal reads SOLMAR")
+        check(tile_row(pb, 4)[2:8] == letters("SOLMAR"), "the build screen reads SOLMAR")
         press(pb, "a")
         for _ in range(900):
             if pb.memory[SCREEN] == SCREEN_ROOM and pb.memory[IS_BOSS] == 1:
