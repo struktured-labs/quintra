@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Boss Rush escalation (src/game/rush_escalate.c), in real rush fights.
+"""Boss Rush rallies (src/game/rush_escalate.c), in real rush fights.
 
-Pins, for the Storm Serpent (fight 2), the Sun Golem (fight 7) and The
-Unnamer (fight 9):
+Pins, for Briar Crown (fight 2), the Sun Golem (fight 7) and The Unnamer
+(fight 9):
   * rallies fire at 2/3 and 1/3 HP, ward the boss (HP floor, shot gate),
     raise warned minions, and drop the ward when the minions fall or after
     480 frames;
-  * every arena closer warns for at least 60 frames before it burns, a hero
-    standing in the burn is hurt and a hero standing in the safe area is not;
-  * the Serpent's Fang Strike lane locks at its warning: a hero who stays in
-    the lane is hit, a hero who steps off it is not;
+  * the ward counts the rally's own minions, not a boss's adds of the same
+    kind (the Unnamer's Halos);
+  * a rally due during a Doom Strike waits for the Doom to end, and a hero on
+    the safe cells is untouched through the omen and the strike;
+  * no Rush-only floor closer: the bosses' own (boss bar v2) replace them;
   * the campaign (no rush) never rallies.
 
   uv run --with pyboy==2.7.0 python scripts/test_rush_escalation.py
@@ -26,13 +27,14 @@ from test_boss_rush import (  # noqa: E402
     ROOM, BOSS, ROOT,
 )
 
-# The state (rush_escalate.h): [0] ward, [7] attack timeline, [10] zone stage.
+# The state (rush_escalate.h): [0] ward, [7..9] the rally's minion slots + 1.
 RUSH_ESC = sym("_rush_esc_state")
 WARD = RUSH_ESC + 0
-ATK_T = RUSH_ESC + 7
-ZONE_STAGE = RUSH_ESC + 10
+MINION_SLOTS = RUSH_ESC + 7
+DOOM = sym("_reach_queue") + 614      # SCRATCH_DOOM: state, ticks, length, rects
+DOOM_OMEN, DOOM_RECOVER = 1, 2
 ROPE, SUNWHEEL, VOID_HALO = 9, 24, 31
-PL_HP_MAX, PL_HP, PL_X, PL_Y, PL_IFRAMES = 1, 2, 9, 11, 14
+PL_HP_MAX, PL_HP, PL_X, PL_Y, PL_IFRAMES = 1, 2, 9, 11, 15
 ENT_PROJECTILE, ENT_ENEMY = 1, 2
 BGT_SPIKES, BGPAL_DOOR, BGPAL_CRACK = 31, 3, 4
 SHOTS = os.environ.get("RUSH_SHOTS")
@@ -111,6 +113,11 @@ GOLEM_SCRATCH = sym("_reach_queue") + int(re.search(
     (ROOT / "src/game/spawn_reach.h").read_text()).group(1))
 
 
+def rally_slots(e):
+    """The entity slots the ward counts."""
+    return [v - 1 for v in (e.m[MINION_SLOTS + i] for i in range(3)) if v]
+
+
 def calm(e, kind=None):
     """Remove enemy shots (and, given a kind, those minions) so only the
     mechanic under test can hurt the hero. In the Golem fight its two huge
@@ -120,10 +127,11 @@ def calm(e, kind=None):
             e.m[GOLEM_SCRATCH + f * 5 + 3] = 0   # GH_FS = GH_REST
     for i in range(N_ENT):
         b = ENT + i * ENT_SIZE
+        # Type and flags: a slot left EF_ACTIVE is never handed out again.
         if e.m[b] == ENT_PROJECTILE and not (e.m[b + 1] & 0x10):
-            e.m[b] = 0
+            e.m[b] = e.m[b + 1] = 0
         elif kind is not None and e.m[b] == ENT_ENEMY and e.m[b + 17] == kind:
-            e.m[b] = 0
+            e.m[b] = e.m[b + 1] = 0
 
 
 def bg_cells(e):
@@ -158,7 +166,8 @@ def rally(e, slot, b, kind, frac, label, kill_minions):
     target = hmax - hmax // 3 if frac == 1 else hmax // 3
     put_hero(e, 104, 64)
     e.m[b + 14] = target
-    e.tick(2)
+    # The act turns first (one boss tick), then the rally; a lag frame or two.
+    e.until(lambda: e.m[WARD], 8)
     check(e.m[WARD] == slot + 1, f"{label}: rally {frac} wards the boss (ward={e.m[WARD]})")
     ward_hp = e.m[b + 14]
     e.m[b + 14] = 1
@@ -166,11 +175,12 @@ def rally(e, slot, b, kind, frac, label, kill_minions):
     check(e.m[b + 14] == ward_hp, f"{label}: ward holds HP at {ward_hp} (got {e.m[b + 14]})")
     x0 = pos(e, b)
     e.tick(20)
-    check(pos(e, b) == x0 and not minions(e, kind),
+    check(pos(e, b) == x0 and not rally_slots(e),
           f"{label}: boss holds still for the roar, minions not yet up")
     shot(e, f"{label}_roar{frac}")
     e.tick(30)
-    born = minions(e, kind)
+    born = rally_slots(e)
+    check(set(born) <= set(minions(e, kind)), f"{label}: the ward counts live minions of its kind")
     check(2 <= len(born) <= 3, f"{label}: rally {frac} raised {len(born)} minions (2..3)")
     shot(e, f"{label}_minions{frac}")
     if kill_minions:
@@ -190,174 +200,140 @@ def rally(e, slot, b, kind, frac, label, kill_minions):
     return born
 
 
-def zone_dodge(e, b, kind, label, stay_hot):
-    """Wait for a floor closer; stand the hero in a warned cell or in a cell
-    it never warns; report (warn frames, hurt)."""
-    calm(e, kind)
-    first_warn = None
-    for f in range(900):
-        calm(e, kind)
-        heal(e)
-        e.tick()
-        if warned(bg_cells(e)):
-            first_warn = f
-            break
-    check(first_warn is not None, f"{label}: closer warns")
-    if first_warn is None:
+def doom_waits(e, b, label, begin):
+    """A rally comes due in the middle of an omen. It waits for the Doom to
+    end; the hero on the first safe rectangle is not hurt by the strike."""
+    hmax = e.m[b + 23]
+    due = hmax - hmax // 3
+    check(due + 1 <= hmax - hmax // 4, f"{label}: Act II opens before the first rally is due")
+    ok = begin(due + 1)
+    check(ok, f"{label}: a Doom Strike begins in the Rush")
+    if not ok:
         return
-    # The warning creeps one row per game tick; wait until it stops growing.
-    warn_frames, n, still = 0, 0, 0
-    while still < 12 and warn_frames < 200:
-        calm(e, kind)
-        heal(e)
-        e.tick()
-        warn_frames += 1
-        cells = bg_cells(e)
-        if burning(cells):
-            break
-        m = len(warned(cells))
-        still = still + 1 if m == n else 0
-        n = m
-    hot = warned(cells)
-    bx, by = pos(e, b)
-    floor = {k for k, (t, a) in cells.items() if t in (1, 19, 20) and a == 0}
-    pool = sorted(hot if stay_hot else floor - hot,
-                  key=lambda c: -((c[0] * 8 - bx - 12) ** 2 + (c[1] * 8 - by - 12) ** 2))
-    tx, ty = pool[0]
-    hx, hy = tx * 8 + 4 - 8, ty * 8 + 4 - 12
-    shot(e, f"{label}_warn")
-    hurt, burnt = False, False
-    for f in range(400):
-        calm(e, kind)
-        put_hero(e, hx, hy)
+    tx, ty, w, h = (e.m[DOOM + 4 + i] for i in range(4))
+    length, omen, early, lost = e.m[DOOM + 2], 0, False, 0
+    e.m[PL + PL_HP] = e.m[PL + PL_HP_MAX]
+    struck = False
+    for _ in range(500):
+        e.m[b + 14] = due                  # the rally is due from here on
+        put_hero(e, tx * 8 + w * 4 - 8, ty * 8 + h * 4 - 12)
+        # Unshielded through the strike frame; what follows it (the Golem's
+        # fists land on their shadows) is another attack.
+        e.m[PL + PL_IFRAMES] = 60 if struck else 0
         hp = e.m[PL + PL_HP]
         e.tick()
-        if e.m[PL + PL_HP] < hp:
-            hurt = True
-        cells = bg_cells(e)
-        if burning(cells):
-            if not burnt:
-                shot(e, f"{label}_burn")
-            burnt = True
-        elif not burnt:
-            warn_frames += 1
-        if burnt and not warned(cells) and not burning(cells):
+        if not struck:
+            lost += max(0, hp - e.m[PL + PL_HP])
+        if e.m[DOOM] == DOOM_OMEN:
+            omen += 1
+        elif e.m[DOOM] == DOOM_RECOVER:
+            struck = True
+        if e.m[DOOM] and e.m[WARD]:
+            early = True
+        if not e.m[DOOM]:
             break
-    check(burnt, f"{label}: closer burns")
-    check(warn_frames >= 60, f"{label}: warned {warn_frames} frames before burning (>= 60)")
-    return hurt
+    check(struck and not e.m[DOOM], f"{label}: the omen struck and ended")
+    check(omen + 8 >= length >= 150, f"{label}: the omen ran unfrozen to its strike ({omen} of {length})")
+    check(lost == 0, f"{label}: a hero on the safe cells is not hurt (lost {lost})")
+    check(not early, f"{label}: no rally while the Doom runs")
+    n = -1
+    for f in range(10):
+        if e.m[WARD]:
+            n = f
+            break
+        e.m[b + 14] = due
+        e.tick()
+    check(n >= 0, f"{label}: the rally starts once the Doom is over ({n} f)")
 
 
-def serpent():
+def no_closer(e, b, kind, label):
+    """Between the rallies, in Act II: no Rush-only spikes in the floor."""
+    hmax = e.m[b + 23]
+    seen = 0
+    for f in range(600):
+        calm(e, kind)
+        heal(e)
+        e.m[b + 14] = hmax // 2 + 4
+        e.tick()
+        if f % 10 == 0:
+            cells = bg_cells(e)
+            seen = max(seen, len(warned(cells)) + len(burning(cells)))
+    check(seen == 0, f"{label}: no Rush-only floor closer ({seen} spiked cells)")
+
+
+def briar():
     e = reach_fight(1)
     slot, b = giant(e)
-    check(e.m[b + 19] == 1, "fight 2 is the Storm Serpent")
-    rally(e, slot, b, ROPE, 1, "serpent", kill_minions=True)
-    # Fang Strike: stand still in the lane, then step off it.
-    for dodge in (False, True):
-        heal(e)
-        put_hero(e, 40 if dodge else 160, 100)
-        e.until(lambda: e.m[ATK_T] == 0, 300)
-        n = e.until(lambda: 0 < e.m[ATK_T] <= 2, 600)
-        check(n >= 0, f"serpent: Fang Strike starts ({n} f)")
-        bx, by = pos(e, b)
-        shot(e, f"serpent_lane_{int(dodge)}")
-        hit, moved, still, path = False, 0, True, []
-        start = pos(e, b)
-        hx, hy = e.m[PL + PL_X] | (e.m[PL + PL_X + 1] << 8), e.m[PL + PL_Y]
-        if dodge:
-            # Step 40 px across the lane while it warns.
-            cx, cy = hx + 8 - (bx + 12), hy + 12 - (by + 12)
-            if abs(cx) >= abs(cy):
-                hy = hy + 40 if hy < 60 else hy - 40
-            else:
-                hx = hx + 48 if hx < 100 else hx - 48
-        for f in range(90):
-            calm(e, ROPE)
-            put_hero(e, hx, hy)
-            hp = e.m[PL + PL_HP]
-            before = pos(e, b)
-            e.tick()
-            after = pos(e, b)
-            path.append(after)
-            step = max(abs(after[0] - before[0]), abs(after[1] - before[1]))
-            if f < 30 and step:
-                still = False
-            moved = max(moved, step)
-            if e.m[PL + PL_HP] < hp:
-                hit = True
-            if e.m[ATK_T] == 0:
-                break
-        check(still, "serpent: head holds still while the lane warns")
-        check(moved >= 4, f"serpent: the lunge is fast ({moved} px/frame)")
-        if dodge:
-            check(not hit, "serpent: a hero who steps off the lane is not hit")
-        else:
-            check(hit, f"serpent: a hero who stays in the lane is hit (hero {hx},{hy}, head {path[::6]})")
-    rally(e, slot, b, ROPE, 2, "serpent", kill_minions=False)
+    check(e.m[b + 19] == 1, "fight 2 is Briar Crown")
+    rally(e, slot, b, ROPE, 1, "briar", kill_minions=True)
+    rally(e, slot, b, ROPE, 2, "briar", kill_minions=False)
     e.pb.stop(save=False)
 
 
 def golem():
+    since = sym("_sun_state") + int(re.search(
+        r"#define SS_SINCE +(\d+)", (ROOT / "src/game/sun_golem.c").read_text()).group(1))
+
+    def judgment(hp):
+        for _ in range(900):
+            heal(e)
+            e.m[b + 14] = hp
+            e.m[since], e.m[since + 1] = 1300 & 0xFF, 1300 >> 8
+            e.tick()
+            if e.m[DOOM] == DOOM_OMEN:
+                return True
+        return False
+
     e = reach_fight(6)
     slot, b = giant(e)
     check(e.m[b + 19] == 6, "fight 7 is the Sun Golem")
-    before = bg_cells(e)
+    doom_waits(e, b, "golem", judgment)
+    e.pb.stop(save=False)
+    e = reach_fight(6)
+    slot, b = giant(e)
     rally(e, slot, b, SUNWHEEL, 1, "golem", kill_minions=True)
-    hurt = zone_dodge(e, b, SUNWHEEL, "golem grid hot", stay_hot=True)
-    check(hurt, "golem: a hero on a warned square is burned")
-    hurt = zone_dodge(e, b, SUNWHEEL, "golem grid safe", stay_hot=False)
-    check(not hurt, "golem: a hero on an unwarned square is not burned")
-    e.tick(20)
-    check(bg_cells(e) == before, "golem: the floor is restored after the grid")
+    no_closer(e, b, SUNWHEEL, "golem")
     e.pb.stop(save=False)
 
 
 def unnamer():
+    def collapse(hp):
+        e.m[sym("_ub_force")] = 1
+        for _ in range(900):
+            heal(e)
+            e.m[b + 14] = hp
+            e.tick()
+            if e.m[DOOM] == DOOM_OMEN:
+                return True
+        return False
+
     e = reach_fight(8)
     slot, b = giant(e)
     check(e.m[b + 19] == 8, "fight 9 is The Unnamer")
+    doom_waits(e, b, "unnamer", collapse)
+    e.pb.stop(save=False)
+
+    e = reach_fight(8)
+    slot, b = giant(e)
     rally(e, slot, b, VOID_HALO, 1, "unnamer", kill_minions=True)
-    for safe in (False, True):
-        calm(e, VOID_HALO)
-        n = -1
-        for f in range(900):
-            calm(e, VOID_HALO)
-            heal(e)
-            e.tick()
-            if e.m[b + 21] == 1 and e.m[ZONE_STAGE] == 1:
-                n = f
-                break
-        check(n >= 0, "unnamer: Unmaking warns with World Collapse")
-        e.tick(18)
-        pocket = e.m[b + 22] & 3
-        sx, sy = (20, 188)[pocket & 1], (20, 100)[pocket >> 1]
-        shot(e, f"unnamer_warn_{int(safe)}")
-        if safe:
-            hx, hy = sx, sy
-        else:  # the quadrant diagonal from the pocket
-            hx, hy = (188, 20)[pocket & 1], (100, 20)[pocket >> 1]
-        hurt_at, warn_frames = None, 18
-        for f in range(200):
-            calm(e, VOID_HALO)
-            put_hero(e, hx, hy)
-            hp = e.m[PL + PL_HP]
-            charging = e.m[b + 21] == 1
-            e.tick()
-            if burning(bg_cells(e)) == set():
-                warn_frames += 1
-            if e.m[PL + PL_HP] < hp and hurt_at is None:
-                hurt_at = (f, charging)
-            if e.m[b + 21] != 1:
-                break
-        if safe:
-            check(hurt_at is None, f"unnamer: the pocket is safe through the burn and blast ({hurt_at})")
-        else:
-            check(hurt_at is not None and hurt_at[1],
-                  f"unnamer: the diagonal quadrant burns before the blast ({hurt_at})")
-            check(warn_frames >= 30, f"unnamer: {warn_frames} frames of warning before the first burn")
-    e.tick(30)
-    check(not warned(bg_cells(e)) and not burning(bg_cells(e)), "unnamer: floor clears after the blast")
+    no_closer(e, b, VOID_HALO, "unnamer")
+    # The last rally, with a Halo of the boss's own beside the rally's.
+    e.m[b + 14] = e.m[b + 23] // 3
+    e.until(lambda: e.m[WARD] and len(rally_slots(e)) >= 2, 120)
+    mine = rally_slots(e)
+    check(len(mine) >= 2, f"unnamer: the second rally raised {len(mine)} Halos")
+    free = next(i for i in range(N_ENT - 1, -1, -1)
+                if not e.m[ENT + i * ENT_SIZE + 1] & 1)
+    for i in range(ENT_SIZE):
+        e.m[ENT + free * ENT_SIZE + i] = e.m[ENT + mine[0] * ENT_SIZE + i]
+    e.tick(2)
+    check(e.m[WARD] and free not in rally_slots(e),
+          "unnamer: the ward holds and does not count the boss's own Halo")
+    for i in mine:
+        e.m[ENT + i * ENT_SIZE] = e.m[ENT + i * ENT_SIZE + 1] = 0
+    e.tick(4)
+    check(e.m[WARD] == 0 and free in minions(e, VOID_HALO),
+          "unnamer: the ward falls with the rally's Halos, the boss's own still up")
     e.pb.stop(save=False)
 
 
@@ -379,7 +355,7 @@ def campaign():
 
 
 def main():
-    which = sys.argv[1:] or ["serpent", "golem", "unnamer", "campaign"]
+    which = sys.argv[1:] or ["briar", "golem", "unnamer", "campaign"]
     for name in which:
         print(f"[rush-escalation] {name}", flush=True)
         globals()[name]()
