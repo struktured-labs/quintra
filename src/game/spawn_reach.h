@@ -38,7 +38,16 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes   0..23   also a huge boss wreck's box row, tiles and attrs
 //                   (boss_wreck.c, #1443): written and read inside one
 //                   stamp or slump call, which never floods
+//   bytes   0..63   also class select's BG palette cache (bg_pal_cache,
+//                   palette.h, #1499 item 4): class select fills all eight
+//                   palettes before it arms the commit, and only its own
+//                   VBlank step (palette_vblank.c) reads them
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
+//   bytes  64..127  also the intro's palette set (intro_pal, intro_data.h,
+//                   #1499 item 4), which the Compass slideshow (map_slides.c)
+//                   borrows in turn: intro_enter clears it and map_view's
+//                   enter resets the slideshow, and neither screen runs
+//                   class select or a flood
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
 //   byte   195      class select selected-name length (#282 freed its byte)
 //   bytes 196..261  Game Over palettes, shards and animation state (#189);
@@ -176,6 +185,10 @@ extern u16 reach_queue[];
 #define LL_SCRATCH_COMP  552     // 30, ends at byte 581
 #define SCRATCH_INTRO_CUR   (reach_queue)
 #define SCRATCH_CS_ROWS     ((u8 *)(reach_queue + 32))
+typedef u16 scratch_pal4_t[4];
+#define SCRATCH_CS_BG_PAL   ((scratch_pal4_t *)reach_queue)  // bytes 0..63
+#define SCRATCH_INTRO_PAL   (reach_queue + 32)           // bytes 64..127
+#define SCRATCH_INTRO_PAL_BYTES 64
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
 #define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)

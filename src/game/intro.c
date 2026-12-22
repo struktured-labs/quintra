@@ -31,7 +31,6 @@
 
 BANKREF(intro_enter)
 
-u16 intro_pal[32];
 u8 attract_mute;
 u8 attract_demo;
 

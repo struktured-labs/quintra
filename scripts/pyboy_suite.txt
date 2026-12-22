@@ -176,6 +176,7 @@ scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_enemy_wall_samples.py
+scripts/test_shade_clear.py
 scripts/test_balance_arena_wardens.py
 scripts/test_cinder_peel_holds.py
 scripts/test_farfold_cache.py
@@ -198,6 +199,7 @@ scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_law_scratch_lease.py
 scripts/test_trap_floor_lease.py
+scripts/test_screen_palette_leases.py
 scripts/test_leech_detach.py
 scripts/test_chaser_hurtbox.py
 scripts/test_lethal_floor.py
@@ -446,6 +448,7 @@ scripts/test_hexa_music.py
 scripts/test_hexa_carapace.py
 scripts/test_hexa_sanctum.py
 scripts/test_hexa_brood_art.py
+scripts/test_hexa_fall.py
 scripts/test_colossus_flag.py
 scripts/test_actor_window.py
 scripts/test_oam_cap_will_over_body.py

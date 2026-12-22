@@ -1,0 +1,112 @@
+# #1306 / #1300: Hexa Dragmar's five heads, BROKEN, for the death beat. When the
+# heart dies each head flashes and breaks; its live BG cells are floored and this
+# head, defeated (cracked, X eyes, a chip knocked off), is stamped at the head's
+# centre into the ids the fight no longer needs (the head's own tiles and the
+# pose tiles), so a head may use about 21 distinct 8x8 tiles (the import
+# script checks the budget). One BG palette per head: the live head's.
+# Refs: assets/hexa/refs (<head>_live.png = the live head, coil masked to floor;
+# floor.png = the sanctum floor).
+# Judges: Claude only (claude -p); the Dec 16 spend rule allows paid image
+# generation and nothing else.
+# Run: QUINTRA_HEXA_REFS=$PWD/assets/hexa/refs SPRITE_EVAL_CONFIG=tools/sprite_eval/quintra-hexa-ko-heads.yaml \
+#        SPRITE_EVAL_NO_EXPORT=1 scripts/sprite_eval.sh run --subject wolf --view ko --out tmp/sprite_eval/hexa-ko/wolf
+# Winner -> scripts/gen_hexa_ko_art.py --import wolf:RUN:ID
+project: quintra-hexa-ko-heads
+target: {width: 48, height: 48, colors: 3}
+outline_index: 0
+render_scale: 8
+background: {png: "${QUINTRA_HEXA_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color top-down action game background art, true low-resolution pixel art shown
+  enlarged with big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid pure black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is one {width}x{height} pixel head of a five-headed dragon boss
+  from the same game (alive, it is the head in the reference).
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): THE SAME head, now DEFEATED and BROKEN, at the same {width}x{height} pixel size: {look}.
+  {view_desc} {variant}{features_line}
+  It must read instantly at 1x on a tiny Game Boy screen as the same head, knocked out and broken, by its
+  SHAPE, not by colour. Stylized and cute, never gory: no blood, no wounds.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, no texture
+  noise, no single stray pixels. No text, no labels, no borders, no stars or effects outside its square.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+  pitch_min: 5
+  background_max: 60
+views:
+  ko:
+    desc: "Seen from the same angle as the reference, the same facing, knocked out."
+    beats: none
+    symmetric: false
+    variants:
+      xeyes: "Knocked out: both eyes are X marks, the tongue lolls out, the jaw hangs slack, a crack runs across the head."
+      chipped: "Broken: a chunk has been knocked off the top of the head, a zigzag crack runs through it, the eyes are X marks, the head droops."
+gates:
+  palette_mean_max: 55
+  height_tol: 48
+  mass_lo: 0.5
+  mass_hi: 1.4
+  width_min: 0.6
+  speckle_max: 20
+  orphans_max: 3
+  outline_ring_min: 0.2
+  contrast_min: 0
+judges:
+  panel: [claude]
+  claude_model: opus
+appeal:
+  weight: 3
+  desc: "reads instantly as the same head, now knocked out and broken, by its shape; stylized and cute, never gory"
+  games: ["The Legend of Zelda: Link's Awakening (GB)", "Final Fantasy Adventure (GB)", "Kirby's Dream Land (GB)"]
+budget:
+  n: 6
+  top: 3
+  refine_passes: 1
+  refine_n: 3
+  max_usd: 3.2
+  cap_usd: 400   # grokbot, Dec 18: Carmelo raised the shared art budget to $400
+  ledger: ~/.local/share/argon_usage.jsonl
+subjects:
+  wolf:
+    palette: ["#7b4a39", "#ee9431", "#f6e6c5"]   # BG 1 (orange), colours 1..3
+    look: "the Wolfkin head: an orange wolf-fox face with two pointed ears, a cream muzzle and a fanged grin, facing right; now knocked out: X eyes, tongue out, one ear bent, a crack across the forehead"
+    colors_desc: "ONE dark brown colour (outline), ONE orange colour (fur), ONE cream highlight (muzzle, fangs)"
+    gates: {speckle_max: 32}   # spiky fur tufts are 1-2 px features; the live head is as spiky
+    anchor: "${QUINTRA_HEXA_REFS}/wolf_live.png"
+    references: {REFERENCE: "${QUINTRA_HEXA_REFS}/wolf_live.png"}
+    features: {names: [pointed ears, cream muzzle]}
+  lizard:
+    palette: ["#5a83cd", "#52c541", "#cdeec5"]   # BG 2 (cool)
+    look: "the Sauran head: a green crocodile-lizard head with long toothy jaws and pale ridges, facing left; now knocked out: X eyes, jaws hanging open, tongue out, a crack along the snout"
+    colors_desc: "ONE blue colour (outline and shadow), ONE green colour (scales), ONE pale mint highlight (teeth and ridges)"
+    anchor: "${QUINTRA_HEXA_REFS}/lizard_live.png"
+    references: {REFERENCE: "${QUINTRA_HEXA_REFS}/lizard_live.png"}
+    features: {names: [long toothy jaws]}
+  crow:
+    palette: ["#de4a73", "#eed518", "#eec5de"]   # BG 3 (yellow)
+    look: "the Corvin head: a pale pink bird head with a big curved yellow beak, facing right; now knocked out: X eye, the beak cracked and hanging open, feathers ruffled"
+    colors_desc: "ONE rose-red colour (outline), ONE yellow colour (beak), ONE pale pink colour (feathers)"
+    anchor: "${QUINTRA_HEXA_REFS}/crow_live.png"
+    references: {REFERENCE: "${QUINTRA_HEXA_REFS}/crow_live.png"}
+    features: {names: [big curved beak]}
+  fish:
+    palette: ["#5a83cd", "#52c541", "#cdeec5"]   # BG 2 (cool)
+    look: "the Picsean head: a blue sea-dragon fish head with spiky pale fins and a round open mouth, facing right; now knocked out: X eyes, mouth agape, fins drooping, a crack across the head"
+    colors_desc: "ONE blue colour (outline and body), ONE green colour (accents), ONE pale mint colour (fins)"
+    anchor: "${QUINTRA_HEXA_REFS}/fish_live.png"
+    references: {REFERENCE: "${QUINTRA_HEXA_REFS}/fish_live.png"}
+    features: {names: [spiky fins]}
+  wasp:
+    palette: ["#de4a73", "#eed518", "#eec5de"]   # BG 3 (yellow)
+    look: "the Vespine head: a yellow striped wasp head with curled antennae, one big eye and small mandibles; now knocked out: X eye, antennae drooping and bent, a crack through the stripes"
+    colors_desc: "ONE rose-red colour (outline), ONE yellow colour (stripes and body), ONE pale pink colour (eye shine)"
+    anchor: "${QUINTRA_HEXA_REFS}/wasp_live.png"
+    references: {REFERENCE: "${QUINTRA_HEXA_REFS}/wasp_live.png"}
+    features: {names: [curled antennae, stripes]}

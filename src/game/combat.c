@@ -50,6 +50,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/combat_cut.h"
 #include "game/hue_mimic.h"
 #include "game/boss_arena.h"
+#include "game/hexa_fall.h"
 #include "game/duskharrow.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
@@ -218,6 +219,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             else if (entities[j].ai_data[2] == WYRM_SKIN) wyrm_fall();
             // #1467: Briar Crown wilts into its wreck where it fell.
             else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
+            // #1300: Hexa Dragmar's heads break before the card.
+            else if (hexa_boss_active && j == hexa_core_entity) hexa_fall_start();
             // #1582: Duskharrow leaves its robe and scythe where it fell.
             else if (entities[j].ai_data[2] == DUSK_SKIN) dusk_fall(j);
             // #1583: the Sun Golem's temple goes quiet (grid, idols, pillars).

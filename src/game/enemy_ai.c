@@ -465,6 +465,8 @@ static void turret_tick(entity_t *e, const enemy_def_t *def) {
 // While gone the shade parks at y=200 — offscreen, uncollidable,
 // unhittable — then materializes a fair distance from the player.
 
+// #1495: a rematerialized Shade keeps this many px clear of the hurtbox.
+#define SHADE_CLEAR 6
 static void teleport_tick(entity_t *e, const enemy_def_t *def) {
     if (e->ai_data[2] == 0) {
         chaser_tick(e, 48);                       // slow stalk
@@ -485,14 +487,22 @@ static void teleport_tick(entity_t *e, const enemy_def_t *def) {
         e->ai_data[1] = 0;
         while (tries--) {
             u8 span = (u8)(def->ai_p1 << 1);      // appear_dist each way
-            i16 nx = (i16)player.x
-                + (i16)(rng_next_u8() % span) - (i16)def->ai_p1;
-            i16 ny = (i16)player.y
-                + (i16)(rng_next_u8() % span) - (i16)def->ai_p1;
-            i16 adx, ady;
-            adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-            ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
-            if (adx + ady < 16) continue;          // never on top of you
+            i8 dx = (i8)(rng_next_u8() % span) - (i8)def->ai_p1;
+            i8 dy = (i8)(rng_next_u8() % span) - (i8)def->ai_p1;
+            i16 nx = (i16)player.x + dx;
+            i16 ny = (i16)player.y + dy;
+            // Never on, or one stalk from, the hurtbox (#1495). The old test,
+            // |dx| + |dy| >= 16 on the top-left corners, still let the 6x6
+            // body land at (+0..10, +4..14), inside aabb_overlap_player's
+            // x+5..10, y+9..14 (about 1 in 60 draws): a touch on the frame
+            // it appeared. Reject the body's box within SHADE_CLEAR px of
+            // the hurtbox (18 frames of its 1-px-per-3-tick stalk after the
+            // 6-frame shimmer): dx -6..16. Its top edge goes up to -5, so the
+            // body never overlaps the hero's 16x16 sprite either: dy -5..20.
+            // dx/dy are i8: appear_dist must stay under 64.
+            if ((u8)(dx + SHADE_CLEAR) < 11 + 2 * SHADE_CLEAR
+                && (u8)(dy + 5) < 26)
+                continue;
             if (nx < 8 || nx >= (i16)(room_world_width - 8)) continue;
             if (ny < 8 || ny >= (i16)(room_world_height - 8)) continue;
             // #1078: the whole body must fit, as enemy_try_step will

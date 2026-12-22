@@ -9,6 +9,7 @@
 #include "game/boss_arena.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_fall.h"
 #include "game/room.h"
 #include "render/palette.h"
 
@@ -18,6 +19,14 @@ u8 hexa_draw_stamp;
 
 u8 hexa_boss_draw(u8 oam) BANKED {
     if (!hexa_boss_active) return oam;
+    if (hexa_fall_t) {
+        // The death beat keeps the sanctum until it ends (and then lets it
+        // go itself: the kill's rewards can take the core's slot). Its
+        // debris has the slots the cues had.
+        oam = hexa_fall_draw(oam, HEXA_OAM_END);
+        while (oam < HEXA_OAM_END) move_sprite(oam++, 0, 0);
+        return oam;
+    }
     if (hexa_core_entity >= MAX_ENTITIES
         || !(entities[hexa_core_entity].flags & EF_ACTIVE)) {
         hexa_boss_active = 0;

@@ -33,7 +33,9 @@ from test_compass_map import (
 from test_stage_archetypes import PL, RS, addr, generated_room
 
 SCREEN = addr("_loop_current_screen")
-SLIDE_N = addr("_intro_pal") + 62      # map_slide_n: slide_state.n in intro_pal (#572)
+# map_slide_n: slide_state.n in intro_pal (#572), which is the spawn flood's
+# queue bytes 64..127 (spawn_reach.h SCRATCH_INTRO_PAL, #1499)
+SLIDE_N = addr("_reach_queue") + 64 + 62
 GOAL = addr("_reach_queue") + 184 + 9   # map_view_goal (map_frame.h)
 BGT_MAP_SHOP = 127
 SEEN = (20, 29, 31, 33)             # run_state dungeon_seen bytes, 8 cells each
