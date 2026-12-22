@@ -364,14 +364,12 @@ static u8 enemy_anim_stage(void) {
     return s;
 }
 
-// Frame A's unit for eid in this dungeon. st is enemy_anim_stage(), or 254
-// until the caller needs it (only enemies with per-dungeon looks do).
-// Callers test enemy_anim_var[eid] first, so other enemies pay no call.
-static u8 enemy_anim_unit_for(u8 eid, u8 u, u8 *st) {
-    u8 row = enemy_anim_var[eid];
-    if (*st == 254) *st = enemy_anim_stage();
-    if (*st == 255) return u;
-    return enemy_anim_stage_unit[(u8)((u8)(row - 1) * 9 + *st)];
+// Frame A's unit for eid in this dungeon. Callers test enemy_anim_var[eid]
+// first, so other enemies pay no call.
+static u8 enemy_anim_unit_for(u8 eid, u8 u) {
+    u8 st = enemy_anim_stage();
+    if (st == 255) return u;
+    return enemy_anim_stage_unit[(u8)((u8)(enemy_anim_var[eid] - 1) * 9 + st)];
 }
 
 // Called by the entity renderer on every 16th frame. Each enemy type present
@@ -379,7 +377,6 @@ static u8 enemy_anim_unit_for(u8 eid, u8 u, u8 *st) {
 // sprite_tile was re-pointed (bosses, special poses) are left alone.
 void enemy_anim_tick(void) BANKED {
     u8 i, eid, n, u, m;
-    u8 st = 254;
     /* 6 bytes cover EID 0..47; N_EIDS is 42 so IDs 40-41 must not wrap. */
     u8 done[6];
     u8 beat = (u8)((entity_anim_counter >> 4) & 1);
@@ -394,7 +391,7 @@ void enemy_anim_tick(void) BANKED {
         m = enemy_anim_bit[eid & 7];
         if (done[eid >> 3] & m) continue;
         done[eid >> 3] |= m;
-        if (enemy_anim_var[eid]) u = enemy_anim_unit_for(eid, u, &st);
+        if (enemy_anim_var[eid]) u = enemy_anim_unit_for(eid, u);
         n = enemy_anim_tiles[eid];
         if (beat) u = (u8)(u + n);
         set_sprite_data(e->sprite_tile, n, enemy_anim_atlas + ((u16)u << 4));
@@ -407,11 +404,10 @@ void enemy_anim_tick(void) BANKED {
 // Upload this beat's frame now; the next tick carries on from it.
 void enemy_anim_prime(u8 eid) BANKED {
     u8 u, n;
-    u8 st = 254;
     if (eid >= sizeof(enemy_anim_unit)) return;
     u = enemy_anim_unit[eid];
     if (u == 0xFF) return;
-    if (enemy_anim_var[eid]) u = enemy_anim_unit_for(eid, u, &st);
+    if (enemy_anim_var[eid]) u = enemy_anim_unit_for(eid, u);
     n = enemy_anim_tiles[eid];
     if ((entity_anim_counter >> 4) & 1) u = (u8)(u + n);
     set_sprite_data(enemy_anim_slot[eid], n, enemy_anim_atlas + ((u16)u << 4));
