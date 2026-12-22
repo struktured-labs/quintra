@@ -34,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from loop_sync import LoopSync  # noqa: E402
+from quintra_maxwill import pin_full_art  # noqa: E402
 from quintra_pyboy_env import (  # noqa: E402
     ACTION_A, ACTION_UP, DEFAULT_ROM, QuintraPyBoyEnv)
 import test_fold_star_depth as D  # noqa: E402
@@ -73,6 +74,7 @@ def on_lane(cell, core):
 
 def setup(env, hp_after_tell):
     obs = env.reset(0)
+    pin_full_art(env.pb, DEFAULT_ROM)
     pb, en, rs = env.pb, env.addrs["_entities"], env.addrs["_run_state"]
     hx, hy = obs["x"], obs["y"]
     sync = LoopSync(pb, DEFAULT_ROM.with_suffix(".noi").read_text())

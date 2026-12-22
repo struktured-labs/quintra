@@ -15,6 +15,7 @@ from collections import Counter, deque
 
 from pyboy import PyBoy
 from quintra_topology import STAGE_BOSS_ROOM
+from quintra_maxwill import pin_full_art  # noqa: E402
 from quintra_vignettes import mute_vignettes
 
 import test_riftwild_dens as dens
@@ -74,6 +75,7 @@ def boot_to_room(pb):
     pb.memory[lfc + 1] = (dens.ENTER_CLOCK >> 8) & 0xFF
     pb.button("a")
     assert until(pb, lambda: scr() == SCR_ROOM, 900), scr()
+    pin_full_art(pb, ROM)
     tick(pb, 60)
 
 

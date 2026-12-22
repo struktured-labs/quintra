@@ -79,6 +79,9 @@ def boot(class_id, clock=None, maxwill=4):
     def mute(pb):
         if not muted[0] and pb.memory[SCREEN] in (3, 5, 6):
             mute_vignettes(pb, ROM)
+            # From the first frame, so no Will is banked on the L1 clock.
+            if maxwill is not None:
+                pb.memory[PLAYER + MAXWILL_OFFSET] = maxwill
             muted[0] = True
     # The old 90-tick wait: 26 frames after the room showed (#1071).
     wait_room_shown(pb, after=26, each=mute)

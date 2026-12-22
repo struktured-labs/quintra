@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_maxwill import pin_full_art  # noqa: E402
 from quintra_vignettes import reach_title, mute_vignettes
 from quintra_vram import vram
 from quintra_topology import (
@@ -95,6 +96,7 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False,
             muted = True
     if not muted:
         mute_vignettes(pb, ROM)
+    pin_full_art(pb, ROM)
     if easy:
         pb.memory[RS + 26] = 1   # run_state.difficulty = DIFFICULTY_EASY
 

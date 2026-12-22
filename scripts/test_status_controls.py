@@ -212,12 +212,12 @@ def main() -> int:
               f"MP: one point every {n_mp} frames, Tired every {t_mp}")
 
         def will_gain(tired):
-            # Count increments frame by frame: a full gauge banks a pip and
-            # resets will_charge, so a before/after read can show 0.
+            # 60 frames stay short of a full gauge at every mastery clock
+            # (past it, will_charge only flickers round WILL_MAX).
             pb.memory[PLAYER + 42] = 0
             pb.memory[WILL_FRAC] = 0
             gained, last = 0, 0
-            for _ in range(240):
+            for _ in range(60):
                 pb.memory[TIRED] = (TIRED_STEPS + TIRED_IMMUNE) if tired else 0
                 pb.memory[PLAYER + 48] = 0           # will_level below the cap
                 pb.tick()
@@ -226,7 +226,7 @@ def main() -> int:
                 last = now
             return gained
         n_w, t_w = will_gain(False), will_gain(True)
-        check(n_w and 0.4 <= t_w / n_w <= 0.65, f"Will over 240 frames: {n_w} vs Tired {t_w}")
+        check(n_w and 0.4 <= t_w / n_w <= 0.65, f"Will over 60 frames: {n_w} vs Tired {t_w}")
 
         # --- Tired: countdown into the rest window ---------------------------
         pb.memory[TIRED] = TIRED_IMMUNE + 2
