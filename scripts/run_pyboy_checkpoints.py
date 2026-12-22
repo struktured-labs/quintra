@@ -76,6 +76,15 @@ _move = {"walkable": WALKABLE}
 HAZARD_FLOOR = {31}
 HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch (#1659) or a thorn reads
 THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
+# observation_grid's per-tile map, by raw tile byte: the collision id alone,
+# or (#1495) with a dungeon thorn as hazard floor. A thorn bloom's ring borrows
+# the Riftwild snow id, which is walkable ground only in the Riftwild; in a
+# dungeon room it is always a thorn (trap_thorn.c). One table lookup, since
+# the pilot builds the grid ~270 times a frame: a second pass over the tiles
+# cost the balance smokes 1.6x the CPU.
+_TILE_IDS = [tile & 0x7F for tile in range(256)]
+_DUNGEON_TILE_IDS = [HAZARD_FLOOR_AS if tile == THORN_TILE else tile
+                     for tile in _TILE_IDS]
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
@@ -121,11 +130,12 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
+    ids = _DUNGEON_TILE_IDS if overlays and not obs.get("world_mode") else _TILE_IDS
     if len(world) == width * height:
-        tiles = [tile & 0x7F for tile in world]
+        tiles = [ids[tile] for tile in world]
     else:
         # Compatibility with older recorded observations and compact unit fixtures.
-        tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+        tiles, width, height = [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
     if not overlays:
         box = obs.get("statue_box")
         if box:
@@ -149,11 +159,6 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
             for cx in range(tx, min(tx + w, width)):
                 if tiles[cy * width + cx] in WALKABLE:
                     tiles[cy * width + cx] = HAZARD_FLOOR_AS
-    if not obs.get("world_mode"):
-        # #1495: a thorn bloom's ring borrows the Riftwild snow id, which is
-        # walkable ground only in the Riftwild. In a dungeon room it is
-        # always a thorn (trap_thorn.c): spikes to the pilot.
-        tiles = [HAZARD_FLOOR_AS if t == THORN_TILE else t for t in tiles]
     return tiles, width, height
 
 
