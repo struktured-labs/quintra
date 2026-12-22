@@ -14,9 +14,8 @@
 // row is already painted hot. room_tilemap is untouched; restore reads it
 // back. Mire roots (mire_roots.c) set the precedent.
 //
-// WRAM is at the stack floor (#572), so state is a dozen bytes of borrowed
-// scratch and the painter writes VRAM a cell at a time instead of through a
-// row buffer.
+// The painter writes VRAM a cell at a time instead of through a row buffer,
+// to spare WRAM (#572).
 
 #include <gb/gb.h>
 
@@ -30,27 +29,24 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/rush_escalate.h"
-#include "game/spawn_reach.h"
 #include "game/golem_huge.h"
 #include "game/hydra_huge.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 
-// The whole state is RUSH_ESC_BYTES of borrowed scratch (SCRATCH_RUSH_ESC,
-// spawn_reach.h), not WRAM: main sits at the stack floor. A Rush fight is
-// always a boss arena, where no other borrower writes these bytes, and the
-// fight's first tick (esc_tick) clears all of them. Outside the Rush they
-// are other rooms' state: rush_ward_slot1 is only read behind rush_active.
+// The whole state (rush_escalate.h). The fight's first tick (esc_tick)
+// clears it.
+u8 rush_esc_state[RUSH_ESC_BYTES];
 // [0] rush_ward_slot1, [7] rush_esc_atk_t, [10] rush_zone_stage: rush_escalate.h
-#define esc_rallies     (SCRATCH_RUSH_ESC[1])  // bit0: 2/3 rally done, bit1: 1/3 rally done
-#define esc_ward_hp     (SCRATCH_RUSH_ESC[2])  // HP floor while the ward is up
-#define esc_ward_timer  (SCRATCH_RUSH_ESC[3])  // ward life in 2-frame steps
-#define esc_roar        (SCRATCH_RUSH_ESC[4])  // roar frames left (boss frozen)
-#define esc_sites       (SCRATCH_RUSH_ESC[5])  // corner bit mask of the minion sites
-#define esc_clock       (SCRATCH_RUSH_ESC[6])  // cadence between closers / strikes
-#define zone_shape      (SCRATCH_RUSH_ESC[8])  // ZONE_GRID or ZONE_UNMAKE
-#define zone_param      (SCRATCH_RUSH_ESC[9])  // grid parity (+2 pending flip) / safe quadrant / lane x
-#define zone_cursor     (SCRATCH_RUSH_ESC[11]) // next row to repaint; 17 = painted (Serpent: lane y)
+#define esc_rallies     (rush_esc_state[1])  // bit0: 2/3 rally done, bit1: 1/3 rally done
+#define esc_ward_hp     (rush_esc_state[2])  // HP floor while the ward is up
+#define esc_ward_timer  (rush_esc_state[3])  // ward life in 2-frame steps
+#define esc_roar        (rush_esc_state[4])  // roar frames left (boss frozen)
+#define esc_sites       (rush_esc_state[5])  // corner bit mask of the minion sites
+#define esc_clock       (rush_esc_state[6])  // cadence between closers / strikes
+#define zone_shape      (rush_esc_state[8])  // ZONE_GRID or ZONE_UNMAKE
+#define zone_param      (rush_esc_state[9])  // grid parity (+2 pending flip) / safe quadrant / lane x
+#define zone_cursor     (rush_esc_state[11]) // next row to repaint; 17 = painted (Serpent: lane y)
 
 #define ZONE_GRID   1u
 #define ZONE_UNMAKE 2u
@@ -326,10 +322,9 @@ static void unmake_tick(entity_t *e) {
 static u8 esc_tick(entity_t *e) {
     u8 stage = e->ai_data[2], id, max, hp = e->hp;
     if (!e->x_frac) {
-        // First tick of a fight (boss_phase_tick resets the same way). The
-        // scratch held another room's state until now: clear all of it.
+        // First tick of a fight (boss_phase_tick resets the same way).
         u8 k;
-        for (k = 0; k < RUSH_ESC_BYTES; ++k) SCRATCH_RUSH_ESC[k] = 0;
+        for (k = 0; k < RUSH_ESC_BYTES; ++k) rush_esc_state[k] = 0;
         zone_cursor = ZONE_ROWS;
     }
     if (stage > STAGE_VOID) return 0;

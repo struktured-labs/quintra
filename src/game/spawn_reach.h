@@ -89,13 +89,6 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   only in Riftwild builds, which never host a Kennel;
 //                   kite_prepare rebuilds all 12 bytes on every entry, so a
 //                   reward snap inside the Kennel leaves them intact
-//   bytes 614..625  also Boss Rush escalation's rally, ward and floor-closer
-//                   state (rush_escalate.h): a Rush fight is always a boss
-//                   arena, where the threat cues end at 613, the arena
-//                   camera starts at 642, and the Kite, Tide, Tone, magma
-//                   and sentry pockets (all non-boss rooms) never run. The
-//                   fight's first tick clears all 12, and every read outside
-//                   rush_escalate.c sits behind rush_active
 //   bytes 620..641  the Tone Path pocket's state (tone_room.h, #1013):
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
@@ -213,7 +206,6 @@ typedef u16 scratch_pal4_t[4];
 #define SCRATCH_DOOM        ((u8 *)reach_queue + 614)
 #define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
-#define SCRATCH_RUSH_ESC    ((u8 *)reach_queue + 614)
 #define SCRATCH_WRECK_ROWS  ((u8 *)reach_queue)
 // SCRATCH_TRAP_FLOOR: trap_hazards.h's TRAP_FLOOR_BITS_OFS / _BUILT_OFS.
 
