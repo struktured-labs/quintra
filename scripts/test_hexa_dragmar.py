@@ -219,9 +219,11 @@ def enter_sanctum(pb):
 
 def hold_safe(pb):
     pb.memory[PL + 2] = pb.memory[PL + 1] or 8
-    # Bit 2 of iframes hides the hero. Leave that bit clear after the
-    # combat decrement so the occupied player slots stay measurable.
-    pb.memory[PL + 15] = 2
+    # Bit 2 of iframes hides the hero. 11, 10, 9 and 8 all have it clear, so
+    # the player slots stay measurable through three combat decrements. The
+    # old 2 lasted one: a frame that ran two left 0, a real hit landed and the
+    # hero blinked (#1703).
+    pb.memory[PL + 15] = 11
 
 
 def limb_states(pb):

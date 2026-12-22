@@ -165,7 +165,8 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
     // drawn straight to VRAM, so the tile probes below never see it).
     if (GOLEM_STATUE_FLAG() && golem_statue_box(x, y)) return 0;
     // The 12 probes: feet at y+8/y+15 must be walkable, the body at y/y+7
-    // must not be a pillar or block, each at x+2/x+8/x+13. Inside the compact
+    // must not be a pillar or block, each at x+2/x+8/x+13. (y+7's row is
+    // covered by the feet test, see below.) Inside the compact
     // map each row pointer replaces three tile lookups, and a repeated row is
     // one test.
     if (x <= CLEAR_FAST_X && y <= CLEAR_FAST_Y) {
@@ -183,15 +184,10 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
             row = room_tilemap[ty2];
             if (!row_feet(row, tx0, tx1, tx2)) return 0;
         }
-        ty = (u8)(uy >> 3);
-        row = room_tilemap[ty];
-        if (!row_body(row, tx0, tx1, tx2)) return 0;
-        ty2 = (u8)((uy + 7) >> 3);
-        if (ty2 != ty) {
-            row = room_tilemap[ty2];
-            if (!row_body(row, tx0, tx1, tx2)) return 0;
-        }
-        return 1;
+        // The body's second row (y+7) needs no test of its own: when it is
+        // not the y row it is the y+8 row the feet just passed, and no
+        // walkable tile is a body block.
+        return row_body(room_tilemap[(u8)(uy >> 3)], tx0, tx1, tx2);
     }
     // Scrolling rooms (#527): the same 12 probes, but each distinct tile is
     // fetched once (3 columns, at most 3 rows) and compact-map tiles are read
@@ -214,15 +210,11 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
             wide_row(t, ty2, tx0, tx1, tx2);
             if (!row_feet(t, 0, 1, 2)) return 0;
         }
-        ty = (u8)(uy >> 3);
-        wide_row(t, ty, tx0, tx1, tx2);
-        if (!row_body(t, 0, 1, 2)) return 0;
-        ty2 = (u8)((uy + 7) >> 3);
-        if (ty2 != ty) {
-            wide_row(t, ty2, tx0, tx1, tx2);
-            if (!row_body(t, 0, 1, 2)) return 0;
-        }
-        return 1;
+        // As above: the y+7 row was the first feet row. Every ground enemy's
+        // step in a scrolling room pays this, so the fetch it saves is what
+        // keeps a crowded one at video rate (test_fold_bloom_busy).
+        wide_row(t, (u8)(uy >> 3), tx0, tx1, tx2);
+        return row_body(t, 0, 1, 2);
     }
 }
 
