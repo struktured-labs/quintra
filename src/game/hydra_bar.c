@@ -9,6 +9,7 @@
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
+#include "game/boss_rush.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hydra_bar.h"
@@ -23,6 +24,7 @@
 
 u8 hb_force;
 u8 hb_dooms;
+u8 hb_close;
 static u8 hb_room = 0xFF;
 static u8 hb_act;
 static u16 hb_t;                 // frames into the act
@@ -76,7 +78,14 @@ static void fresh(void) {
     hb_rain_t = hb_vent_t = 0;
 }
 
-static void act_change(void) {
+static void act_change(entity_t *core) {
+    // #1659: the act refill (Normal campaign only), before hb_act moves on.
+    if (boss_act > hb_act && !EASY && !rush_active && hb_force != 0xFF
+        && run_state.bosses_beaten < BOSSES_TO_WIN) {
+        u16 h = (u16)core->hp + HY_PHASE_HP;
+        u8 top = core->ai_data[6];
+        core->hp = h > top ? top : (u8)h;
+    }
     boss_doom_cancel();
     boss_floor_clear_all();
     clear_adds();
@@ -92,7 +101,10 @@ static void heads_back(void) {
     u8 i;
     for (i = 0; i < 3; ++i) {
         u8 *h = hh_head(i);
-        if (h[HH_HS] != HH_IDLE && h[HH_HS] != HH_DEAD) h[HH_HS] = HH_BACK;
+        if (h[HH_HS] != HH_IDLE && h[HH_HS] != HH_DEAD) {
+            h[HH_HS] = HH_BACK;
+            h[HH_HT] = 0;        // #1659: straight home, no stuck window
+        }
     }
 }
 
@@ -129,11 +141,27 @@ static void vent(void) {
     sfx_play(SFX_TICK);
 }
 
+// #1659: the heads whose mouth (x + 4, y + 8) is within 40 px of the hero's
+// centre: finale_acts.c's Three Heads skips their lanes (bank 32 is full).
+static void mark_close(void) {
+    u8 i, m = 0;
+    const u8 *h;
+    i16 dx, dy;
+    for (i = 0; i < 3; ++i) {
+        h = hh_head(i);
+        dx = (i16)h[HH_HX] + 4 - ((i16)player.x + 8);
+        dy = (i16)h[HH_HY] + 8 - ((i16)player.y + 12);
+        if (dx > -40 && dx < 40 && dy > -40 && dy < 40) m |= (u8)(1 << i);
+    }
+    hb_close = m;
+}
+
 u8 hydra_bar_tick(entity_t *core) BANKED {
     u8 d;
+    mark_close();
     if (!procgen_current_room_is_boss) return 0;
     if (hb_room != run_state.room_counter) fresh();
-    if (boss_act != hb_act) act_change();
+    if (boss_act != hb_act) act_change(core);
     if (hb_t < 0xFFFF) hb_t++;
     d = DOOM_STATE ? boss_doom_tick() : DOOM_IDLE;
     if (d == DOOM_STRUCK || d == DOOM_SPARED) {
@@ -172,4 +200,11 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         vent();
     }
     return 0;
+}
+
+void hydra_bar_hp(entity_t *core) BANKED {
+    if (rush_active || run_state.bosses_beaten >= BOSSES_TO_WIN) return;
+    core->hp = HY_HP;
+    if (EASY) core->hp = (u8)((u16)HY_HP * HY_EASY_HP_PCT / 100u);
+    if (core->ai_data[6]) core->ai_data[6] = core->hp;
 }

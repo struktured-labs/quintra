@@ -87,12 +87,14 @@ def visible_map_cells(mem) -> set[tuple[int, int]]:
     return {(x, y) for y in rows for x in cols}
 
 
-def engine_bg_body_tiles(mem, reach_queue: int, room_counter: int) -> int:
+def engine_bg_body_tiles(mem, reach_queue: int, room_counter: int,
+                         pixels: bool = False) -> int:
     """Huge-body cells inside gh_box on the shown BG map (#1471).
 
     SCRATCH_GOLEM is shared scratch (the room traps' state in other rooms),
     valid only while a huge Colossus lives: read the box only when gh_statue
     is up for this very room, as the cart's own checks do (HK_LIVE et al).
+    With pixels, the sum of the cells' drawn pixels instead (#1649).
     """
     scratch = reach_queue + SCRATCH_GOLEM_OFFSET
     if (mem[scratch + GH_STATUE] != GH_STATUE_UP
@@ -110,7 +112,7 @@ def engine_bg_body_tiles(mem, reach_queue: int, room_counter: int) -> int:
             cell = base + y * 32 + x
             if ((x, y) in shown and mem[1, cell] & ATTR_VRAM_BANK1
                     and mem[0, cell] in HUGE_BODY_IDS):
-                count += 1
+                count += bg_cell_pixels(mem, cell) if pixels else 1
     return count
 
 
@@ -122,9 +124,10 @@ def engine_bg_body_tiles(mem, reach_queue: int, room_counter: int) -> int:
 MODULE_BODY_PALETTES = frozenset((5, 6))
 
 
-def module_bg_body_tiles(mem, boxes) -> int:
+def module_bg_body_tiles(mem, boxes, pixels: bool = False) -> int:
     """Bank-1, palette 5/6 cells inside the given body boxes on the shown
-    BG map. A box comes from the live module's own symbols (module_boxes)."""
+    BG map. A box comes from the live module's own symbols (module_boxes).
+    With pixels, the sum of the cells' drawn pixels instead (#1649)."""
     base = 0x9C00 if mem[0xFF40] & 0x08 else 0x9800
     shown = visible_map_cells(mem)
     count = 0
@@ -137,7 +140,8 @@ def module_bg_body_tiles(mem, boxes) -> int:
                 attr = mem[1, base + key[1] * 32 + key[0]]
                 if (key in shown and attr & ATTR_VRAM_BANK1
                         and attr & 7 in MODULE_BODY_PALETTES):
-                    count += 1
+                    count += (bg_cell_pixels(mem, base + key[1] * 32 + key[0])
+                              if pixels else 1)
     return count
 
 
@@ -161,6 +165,76 @@ def body_tiles_in_frame(mem, tilemap: int, reach_queue: int,
                 engine_bg_body_tiles(mem, reach_queue, mem[run_state + 1]),
                 module_bg_body_tiles(mem, boxes))
             + obj_body_tiles(mem))
+
+
+# Body pixels (#1649). Every reaper pose is the same 20 OBJ tiles (bank-1
+# 40..59), so a tile count cannot tell the standing reaper from its thin
+# teleport wisp: the gallery kept a wisp, a 20-tile sliver. Pixels can: the
+# panel is the frame with the most drawn body pixels, and each must clear
+# BODY_PIXEL_FLOOR.
+TILE_BYTES = 16
+# Measured on #1650's ROM over the reaper's live window: its wisp draws at
+# most 152 body pixels, its fold 435, its standing poses up to 766. The nine
+# panels draw 487 (Briar's coil) to 2962 (the Sun Golem).
+BODY_PIXEL_FLOOR = 300
+REAPER_POSE_FOLD = 4             # reaper_anim.h: fold and wisp are the warp
+
+
+def tile_opaque_rows(mem, bank: int, addr: int) -> list[int]:
+    """Per row, the mask of the tile's pixels whose colour index is not 0."""
+    return [mem[bank, addr + 2 * row] | mem[bank, addr + 2 * row + 1]
+            for row in range(8)]
+
+
+def obj_body_pixels(mem) -> int:
+    """Drawn pixels of on-screen boss-atlas OBJ (tiles 40..87): colour
+    index != 0 (OBJ colour 0 is transparent), clipped to the LCD above the
+    HUD window. 8x16 OBJ (LCDC bit 2) read the tile pair."""
+    lcdc, wy, wx = mem[0xFF40], mem[0xFF4A], mem[0xFF4B]
+    bottom = wy if (lcdc & 0x20 and wy < 144 and wx <= 7) else 144
+    tall = bool(lcdc & 0x04)
+    count = 0
+    for slot in range(40):
+        oam = 0xFE00 + slot * 4
+        y, x, tile, attr = (mem[oam + i] for i in range(4))
+        if not (y and x and 40 <= tile < 88):
+            continue
+        sx, sy = x - 8, y - 16
+        bank = 1 if attr & ATTR_VRAM_BANK1 else 0
+        tiles = (tile & 0xFE, tile | 1) if tall else (tile,)
+        for half, t in enumerate(tiles):
+            for row, mask in enumerate(tile_opaque_rows(mem, bank, 0x8000 + t * TILE_BYTES)):
+                py = sy + half * 8 + row
+                if not (0 <= py < bottom) or not mask:
+                    continue
+                for bit in range(8):
+                    if mask >> bit & 1 and 0 <= sx + 7 - bit < 160:
+                        count += 1
+    return count
+
+
+def bg_cell_pixels(mem, cell: int) -> int:
+    """Pixels of a BG map cell whose colour index is not 0 (the body, not
+    its clear background), from the tile data its attribute's bank holds."""
+    tile, attr = mem[0, cell], mem[1, cell]
+    bank = 1 if attr & ATTR_VRAM_BANK1 else 0
+    if mem[0xFF40] & 0x10:
+        addr = 0x8000 + tile * TILE_BYTES
+    else:
+        addr = 0x9000 + (tile - 256 if tile > 127 else tile) * TILE_BYTES
+    return sum(bin(mask).count("1") for mask in tile_opaque_rows(mem, bank, addr))
+
+
+def body_pixels_in_frame(mem, tilemap: int, reach_queue: int,
+                         run_state: int, boxes=()) -> int:
+    """Colossus body pixels the next frame shows, from the same sources as
+    body_tiles_in_frame. A legacy room-tilemap body (cells 55..63 in WRAM,
+    with no VRAM cell to decode) counts as whole cells, whether on screen
+    or not: it bypasses the pixel decoder, as the tile count did."""
+    return (max(legacy_bg_body_tiles(mem, tilemap) * 64,
+                engine_bg_body_tiles(mem, reach_queue, mem[run_state + 1], True),
+                module_bg_body_tiles(mem, boxes, True))
+            + obj_body_pixels(mem))
 
 
 def gallery_canvas(panels: list[Image.Image]) -> Image.Image:
@@ -198,6 +272,7 @@ def main() -> None:
     serpent_tail_visible = symbol_address(args.rom, "_serpent_tail_visible")
     cinder_phase = symbol_address(args.rom, "_cinder_phase")
     cinder_timer = symbol_address(args.rom, "_cinder_timer")
+    reaper_loaded = symbol_address(args.rom, "_reaper_loaded")
     module_syms = {name: symbol_address(args.rom, name) for name in (
         "_kiln_on", "_kiln_dead", "_kiln_tx", "_kiln_ty", "_wy_dead",
         "_wy_sunk", "_wy_tx", "_wy_ty", "_bog_dead")}
@@ -205,6 +280,7 @@ def main() -> None:
     panels: list[Image.Image] = []
     animated_panels: list[list[Image.Image]] = []
     counts: list[int] = []
+    pixel_counts: list[int] = []
     for stage, name in enumerate(NAMES):
         pyboy, _, _ = boot_to_stage(args.rom, addrs, stage, "normal", 0)
         try:
@@ -219,6 +295,7 @@ def main() -> None:
             assert pyboy.memory[giants[0] + 19] == stage, \
                 f"stage {stage + 1} gallery loaded the wrong boss pattern"
             body_tiles = 0
+            body_pixels = 0
             selected_frame = 0
             selected_core = (0, 0)
             image = pyboy.screen.image.convert("RGB").copy()
@@ -228,7 +305,7 @@ def main() -> None:
             # single entry-frame capture falsely presented it as the roster's
             # one small boss. Sample two seconds and retain the live frame
             # with the largest Colossus body on screen.
-            measured = (0, (0, 0))
+            measured = (0, 0, False, (0, 0))
             for frame in range(121):
                 assert pyboy.memory[screen] == 5, \
                     f"stage {stage + 1} left its live boss room during capture"
@@ -251,26 +328,41 @@ def main() -> None:
                 # bank: Crystal is 16 bank-0 tiles, the large bodies 24
                 # bank-1 tiles), or both. Count whichever is in frame (#659);
                 # the old check assumed a BG body for every stage but 2-3.
+                boxes = module_boxes(pyboy.memory, module_syms, stage)
                 current_tiles = body_tiles_in_frame(
-                    pyboy.memory, tilemap, reach_queue, run_state,
-                    module_boxes(pyboy.memory, module_syms, stage))
+                    pyboy.memory, tilemap, reach_queue, run_state, boxes)
+                current_pixels = body_pixels_in_frame(
+                    pyboy.memory, tilemap, reach_queue, run_state, boxes)
                 if stage == 2 and pyboy.memory[cinder_phase] != 2:
                     # Select the Kiln King, risen from the fused pack, for
                     # the static panel.
-                    current_tiles = 0
+                    current_tiles = current_pixels = 0
+                # #1649: the teleport tell and arrival (fold, wisp) are the
+                # reaper's own 20 tiles drawn thin. Keep the still to a
+                # standing pose; the animation keeps the warp. The fold (435
+                # pixels) clears BODY_PIXEL_FLOOR: this gate, not the floor,
+                # keeps it out. A pose's tiles are uploaded in the boss tick,
+                # so the screen can already show the next pose: accept a
+                # frame only when both its own sample and the next one stand.
+                standing = (stage != 5
+                            or pyboy.memory[reaper_loaded] < REAPER_POSE_FOLD)
                 # The OAM read here is what the next tick draws; the screen
                 # in hand was drawn from the previous tick's OAM. Judge the
                 # screen by the OAM it actually shows, or a panel can be
                 # saved one frame before its body appears (Void Lord did).
-                (shown_tiles, shown_core), measured = measured, (
-                    current_tiles,
+                (shown_tiles, shown_pixels, shown_stands, shown_core), \
+                    measured = measured, (
+                    current_tiles, current_pixels, standing,
                     (pyboy.memory[giants[0] + 3]
                      | pyboy.memory[giants[0] + 4] << 8,
                      pyboy.memory[giants[0] + 7]
                      | pyboy.memory[giants[0] + 8] << 8),
                 )
-                if shown_tiles > body_tiles:
+                # The most drawn body wins (#1649); tiles break a tie.
+                if (shown_stands and standing and
+                        (shown_pixels, shown_tiles) > (body_pixels, body_tiles)):
                     body_tiles = shown_tiles
+                    body_pixels = shown_pixels
                     selected_frame = frame
                     selected_core = shown_core
                     image = pyboy.screen.image.convert("RGB").copy()
@@ -390,6 +482,10 @@ def main() -> None:
                     pyboy.memory[player + 15] = 255
                     pyboy.tick()
                 body_tiles = max(body_tiles, pyboy.memory[serpent_tail_visible])
+                # The staged coil is the still: judge its own pixels, not the
+                # best of the unstaged window (#1649 review).
+                body_pixels = body_pixels_in_frame(
+                    pyboy.memory, tilemap, reach_queue, run_state)
                 selected_frame = 121
                 selected_core = (
                     pyboy.memory[giants[0] + 3]
@@ -411,13 +507,18 @@ def main() -> None:
                     (f"stage {stage + 1} drew no Colossus body in frame "
                      f"(BG 55..63 cells, huge-body stamp, bar-v2 body, boss OBJ): "
                      f"{body_tiles}")
+            assert body_pixels >= BODY_PIXEL_FLOOR, \
+                (f"stage {stage + 1} panel shows a sliver: {body_pixels} body "
+                 f"pixels ({body_tiles} tiles), floor {BODY_PIXEL_FLOOR}")
             assert len(stage_animation) == ANIMATION_FRAMES
             assert image.size == (160, 144)
             panels.append(image)
             animated_panels.append(stage_animation)
             counts.append(body_tiles)
-            print(f"[boss-gallery] {stage + 1} {name}: {body_tiles} body tiles "
-                  f"at frame {selected_frame}, core={selected_core}")
+            pixel_counts.append(body_pixels)
+            print(f"[boss-gallery] {stage + 1} {name}: {body_tiles} body tiles, "
+                  f"{body_pixels} body pixels at frame {selected_frame}, "
+                  f"core={selected_core}")
         finally:
             pyboy.stop(save=False)
 
@@ -445,7 +546,7 @@ def main() -> None:
     )
     animated_temp.replace(args.animated_out)
     print(f"[boss-gallery] wrote {args.out} and {args.animated_out} "
-          f"frames={ANIMATION_FRAMES} bodies={counts}")
+          f"frames={ANIMATION_FRAMES} bodies={counts} pixels={pixel_counts}")
 
 
 if __name__ == "__main__":

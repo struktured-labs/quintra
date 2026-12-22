@@ -95,6 +95,7 @@ scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
 scripts/test_bogheart.py
+scripts/test_bog_swallow.py
 scripts/test_duskharrow.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
@@ -403,6 +404,7 @@ scripts/test_pilot_still_body.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
+scripts/test_pilot_floor_patch.py
 scripts/test_pilot_room201.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
@@ -455,5 +457,6 @@ scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py
 scripts/test_verify_in_ci.py
 scripts/test_music_song_mode.py
+scripts/test_orc_late_windup.py
 scripts/test_tracker_rest_dac.py
 scripts/test_pilot_village_exit.py

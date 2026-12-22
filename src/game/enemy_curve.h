@@ -17,6 +17,9 @@ void enemy_curve_room_body(u8 idx) BANKED;
 void enemy_curve_elite_hp(u8 idx) BANKED;
 // Half-hearts added to a hostile hit after DEF on Normal (#1268).
 u8 enemy_curve_hit_bonus(void) BANKED;
+// A Charger's wind-up ticks: telegraph_ticks, plus ORC_LATE_WINDUP for an
+// Orc while the late hit floor applies (#1660).
+u8 enemy_curve_windup(u8 id, u8 ticks) BANKED;
 
 // Elite and alpha bodies double HP; past the ramp that can exceed a u8.
 // An alpha pack leader (procgen.c): tinted, double HP, +1 damage.
