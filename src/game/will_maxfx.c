@@ -21,6 +21,7 @@
 #include "game/room.h"
 #include "game/status.h"
 #include "game/will.h"
+#include "game/will_corvin.h"
 #include "game/will_levels.h"
 #include "game/claw_forms.h"
 #include "game/will_maxfx.h"
@@ -37,6 +38,8 @@
 //          then Brood Rupture's droplet pops at L4 (spec 2026-11-21 §4).
 // Corvin   Murderstorm Eclipse: Night Veil, Shadow Effigy, four
 //          scythe-feathers that fan out, glint, then snap onto the Mark.
+//          Levels (#1681): L1 two and L2 four feathers fanned ahead, L3 a
+//          shorter Eclipse, L4 the full one with a corona (will_corvin.c).
 // Wolfkin  Moonfang Cross-Rend: beat two of Moonfang Rush (beat one is
 //          wolfkin_wave.c): claw scars, then the crescent shears at f34.
 
@@ -54,8 +57,8 @@ static u8 fx_reach;
 static u8 fx_washed;
 static u8 fx_anchor;
 static u8 fx_stop;           // Sauran: spear stopped / Vespine: planted
-static u8 vespine_lv;        // art level, latched before cast XP can raise it
 static u8 fx_pyl;            // Sauran: bit0 pylon A placed, bit1 pylon B
+static u8 fx_level;          // art level latched at the cast (its XP may raise it)
 static u8 fx_ctile, fx_cflip;
 static i8 fx_dx, fx_dy;      // aim (dir8 unit)
 static i16 fx_cx, fx_cy;     // cast centre, world px (always floor)
@@ -66,6 +69,7 @@ static i16 fx_kx, fx_ky;     // carrier park point (floor)
 static u8 hit_a[(MAX_ENTITIES + 7) / 8];
 static u8 hit_b[(MAX_ENTITIES + 7) / 8];
 u8 will_maxfx_oam[WILL_MAXFX_OAM_N * 4];   // the art's cells; oam_cap reads it (#1357)
+u8 will_maxfx_oam_lo;        // first cell drawn; below 32 only under the corona
 static const i8 sauran_ashock_off4[4] = { -40, -16, 16, 40 };
 /* Diagonal steps are ~0.7x so the wall stays ~40 px Euclidean (40/sqrt(2)). */
 static const i8 sauran_ashock_off4d[4] = { -28, -12, 12, 28 };
@@ -112,16 +116,6 @@ static const u8 fx_tiles_vespine[64] = {
     0x3C, 0x00, 0x5A, 0x3C, 0xA5, 0x7E, 0xC3, 0x7E,
     0x91, 0x7E, 0x85, 0x7E, 0x5A, 0x3C, 0x3C, 0x00,
 };
-static const u8 fx_tiles_corvin[64] = {
-    0x03, 0x00, 0x09, 0x06, 0x11, 0x0E, 0x22, 0x1C,
-    0x44, 0x38, 0x80, 0x70, 0xA0, 0x40, 0x80, 0x00,
-    0x03, 0x01, 0x0B, 0x07, 0x17, 0x0E, 0x3A, 0x1C,
-    0x74, 0x38, 0xE0, 0x70, 0xE0, 0x40, 0x80, 0x80,
-    0x3C, 0x00, 0x42, 0x3C, 0x7E, 0x24, 0x42, 0x3C,
-    0xC3, 0x3C, 0xA5, 0x18, 0x24, 0x18, 0x66, 0x00,
-    0x3C, 0x00, 0x42, 0x3C, 0x7E, 0x3C, 0x42, 0x3C,
-    0x42, 0x3C, 0xC3, 0x18, 0x24, 0x18, 0x24, 0x00,
-};
 static const u8 fx_tiles_wolfkin[64] = {
     0xC0, 0x00, 0x80, 0x60, 0x48, 0x30, 0x24, 0x18,
     0x12, 0x0C, 0x09, 0x06, 0x05, 0x02, 0x03, 0x00,
@@ -139,9 +133,6 @@ static const u16 pal_sauran[4] = {
 };
 static const u16 pal_vespine[4] = {
     BGR555(0, 0, 0), BGR555(8, 1, 10), BGR555(28, 6, 22), BGR555(22, 31, 6),
-};
-static const u16 pal_corvin[4] = {
-    BGR555(0, 0, 0), BGR555(3, 1, 8), BGR555(14, 7, 26), BGR555(29, 28, 31),
 };
 static const u16 pal_wolfkin[4] = {
     BGR555(0, 0, 0), BGR555(9, 5, 14), BGR555(24, 8, 31), BGR555(31, 23, 31),
@@ -423,6 +414,8 @@ static void fx_end(void) {
     unwash();
     hide_all();
     will_maxfx_draw();
+    if (will_maxfx_live == 3 && fx_level == 4) will_corona_draw(0, 0, 0xFF);
+    will_maxfx_oam_lo = WILL_MAXFX_OAM_LO;
     will_maxfx_live = 0;
     picsean_vortex_ticks = 0;
     picsean_vortex_abort = 0;
@@ -577,8 +570,8 @@ static void sauran_tick(u8 t) {
 // Mastery (spec 2026-11-21 §4): L1 a short dart, L2 the lodging stinger,
 // L3 adds the pincers and the Venom Sac, L4 adds Brood Rupture.
 static u8 vespine_life(void) {
-    if (vespine_lv == 1) return 18;
-    if (vespine_lv == 2) return 28;
+    if (fx_level == 1) return 18;
+    if (fx_level == 2) return 28;
     return WILL_MAXFX_VESPINE_TICKS;
 }
 
@@ -614,25 +607,25 @@ static void brood_pop(i8 side) {
 
 static void vespine_tick(u8 t) {
     u8 k;
-    u8 sac = vespine_lv >= 3;
+    u8 sac = fx_level >= 3;
     if (sac && t <= 6) eat_shots((i16)player.x + 8, (i16)player.y + 8, 18, 1);
     if (!fx_stop) {
         // The stinger flies about 6px a tick and lodges in the first body.
         // L1's dart is slower, stops after 16px and never lodges.
         u8 j = hit_ring(fx_px, fx_py, 9, hit_a,
-            (u8)(fx_damage + (sac ? 4 : vespine_lv)));
+            (u8)(fx_damage + (sac ? 4 : fx_level)));
         if (j != 0xFF) {
             if (entities[j].flags & EF_ACTIVE) {
                 status_enemy_apply(j, QSTATUS_POISON, 60);
-                if (vespine_lv > 1) fx_anchor = j;
+                if (fx_level > 1) fx_anchor = j;
             }
             fx_stop = 1;
         } else {
-            u8 step = vespine_lv == 1 ? ((fx_dx && fx_dy) ? 3 : 4)
+            u8 step = fx_level == 1 ? ((fx_dx && fx_dy) ? 3 : 4)
                 : ((fx_dx && fx_dy) ? 4 : 6);
             i16 nx = (i16)(fx_px + fx_dx * (i8)step);
             i16 ny = (i16)(fx_py + fx_dy * (i8)step);
-            if (t >= (u8)(vespine_lv == 1 ? 4 : 8) || !fx_floor(nx, ny))
+            if (t >= (u8)(fx_level == 1 ? 4 : 8) || !fx_floor(nx, ny))
                 fx_stop = 1;
             else { fx_px = nx; fx_py = ny; }
         }
@@ -642,7 +635,7 @@ static void vespine_tick(u8 t) {
             fx_spawn(SPR_FX_IMPACT, 2, (i16)(fx_px - 4), (i16)(fx_py - 4), 8);
             fx_ch4(0x81, 0x22, 6);
             // The dart breaks on contact: free the carrier that drew it.
-            if (vespine_lv == 1 && carrier_ok()) {
+            if (fx_level == 1 && carrier_ok()) {
                 entity_kill(fx_carrier);
                 fx_carrier = 0xFF;
             }
@@ -667,7 +660,7 @@ static void vespine_tick(u8 t) {
         fx_ch4(0x67, 0x11, 30);
     }
     if (t == 49) unwash();
-    if (vespine_lv >= MAXWILL_MAX) {
+    if (fx_level >= MAXWILL_MAX) {
         if (t == BROOD_T) {
             for (k = 0; k < (u8)sizeof(hit_b); ++k) hit_b[k] = 0;
             brood_pop(BROOD_OFF);
@@ -706,7 +699,7 @@ static void vespine_tick(u8 t) {
         // where they land and swell into the pops.
         i16 r = (i16)((t - 44) << 2);
         u8 tile = FX_T(2);
-        if (vespine_lv >= MAXWILL_MAX && t >= BROOD_T) {
+        if (fx_level >= MAXWILL_MAX && t >= BROOD_T) {
             r = BROOD_OFF;
             tile = FX_T(3);
         } else if (t & 1) return;
@@ -718,57 +711,55 @@ static void vespine_tick(u8 t) {
 }
 
 // ---- Corvin: Murderstorm Eclipse + Night Veil -------------------------------
-static const i8 diag_x[4] = { 1, 1, -1, -1 };
-static const i8 diag_y[4] = { 1, -1, 1, -1 };
-// tile 200 is a "/" feather pointing up-right; mirror it outward per blade.
-static const u8 diag_prop[4] = { S_FLIPY, 0, S_FLIPX | S_FLIPY, S_FLIPX };
+static const u8 corvin_life[MAXWILL_MAX] = { 20, 28, 40, WILL_MAXFX_CORVIN_TICKS };
 
-static void blade_pos(u8 k, u8 t, i16 *x, i16 *y) {
-    u8 r = (u8)((t > 20 ? 20 : t) * 3);
-    i16 o = (i16)((r * 11) >> 4);     // r * 0.7 on the diagonal
-    i16 hx = (i16)(fx_cx + diag_x[k] * o);
-    i16 hy = (i16)(fx_cy + diag_y[k] * o);
-    if (t > 28) {
-        u8 s = (u8)(t > 40 ? 12 : t - 28);
-        hx = (i16)(hx + (i16)((fx_px - hx) * (i16)s) / 12);
-        hy = (i16)(hy + (i16)((fx_py - hy) * (i16)s) / 12);
+// The first n feathers cut every body within 12 px once. The slow fan
+// visits a quarter of the table a tick; the fast snap visits all of it.
+static void corvin_sweep(u8 n, u8 t, u8 step, u8 dmg) {
+    u8 k, i;
+    for (k = 0; k < n; ++k) {
+        i16 x = corvin_x[k], y = corvin_y[k];
+        entity_t *e;
+        for (i = (step == 1) ? 0 : (u8)(t & 3), e = &entities[i];
+             i < MAX_ENTITIES; i += step, e += step) {
+            if (!is_body(e) || MASK_HAS(hit_a, i)) continue;
+            if (vdist(BODY_X(e) - x, BODY_Y(e) - y) > 12) continue;
+            MASK_SET(hit_a, i);
+            fx_hit(i, dmg);
+            if (fx_carrier == 0xFF) break;
+        }
     }
-    if (t >= 40) {
-        // The four feathers lock into a white X-crest over the target.
-        hx = (i16)(fx_px + diag_x[k] * 5);
-        hy = (i16)(fx_py + diag_y[k] * 5);
-    }
-    *x = hx;
-    *y = hy;
+}
+
+// L1 and L2: the feathers fan out ahead along the aim and are gone. With no
+// snap to bring them back, the full art's diagonal burst would pass both
+// sides of a body straight ahead. L1 is a close pair, 40 px out; L2 adds a
+// wider pair and flies 60 px. No veil, Effigy, shot-eating or eclipse.
+static void corvin_fan_tick(u8 t) {
+    u8 k, n = fx_level == 1 ? 2 : 4;
+    will_corvin_fan(fx_level, t, fx_dx, fx_dy, fx_cx, fx_cy);
+    hide_all();
+    // Blink out over the last four ticks.
+    if ((u8)(t + 4) < corvin_life[(u8)(fx_level - 1)] || !(t & 1))
+        for (k = 0; k < n; ++k)
+            put(k, corvin_x[k], corvin_y[k],
+                (t & 4) ? FX_T(1) : WILL_MAXFX_TILE, corvin_prop[k]);
+    if (t <= 20) corvin_sweep(n, t, 4, (u8)(fx_damage + fx_level));
+    if (carrier_ok()) carrier_park();
 }
 
 static void corvin_tick(u8 t) {
     u8 k;
-    i16 x, y;
-    // blade_pos (two signed /12 plus multiplies) depends only on k, t and
-    // fx_*; the hit sweep and the draw below used to compute it twice.
-    static i16 bpx[4], bpy[4];
-    if (t < 44)
-        for (k = 0; k < 4; ++k) blade_pos(k, t, &bpx[k], &bpy[k]);
-    if (t < 32) eat_shots(fx_kx, fx_ky, 18, 0);
-    if (t <= 20 || (t >= 28 && t < 40)) {
-        // Fan-out sweep and the snap flight: one feather hit per body. The
-        // slow fan visits a quarter of the table per tick; the fast snap
-        // visits all of it.
-        u8 i, step = (t >= 28) ? 1 : 4;
-        for (k = 0; k < 4; ++k) {
-            entity_t *e;
-            x = bpx[k]; y = bpy[k];
-            for (i = (step == 1) ? 0 : (u8)(t & 3), e = &entities[i];
-                 i < MAX_ENTITIES; i += step, e += step) {
-                if (!is_body(e) || MASK_HAS(hit_a, i)) continue;
-                if (vdist(BODY_X(e) - x, BODY_Y(e) - y) > 12) continue;
-                MASK_SET(hit_a, i);
-                fx_hit(i, (u8)(fx_damage + 3));
-                if (fx_carrier == 0xFF) break;
-            }
-        }
-    }
+    if (fx_level < 3) { corvin_fan_tick(t); return; }
+    // L3 plays the same beats in 40 ticks: the glint's hang is cut (f22..27),
+    // so the snap flies at f22 and the eclipse lands at f34.
+    if (fx_level == 3 && t >= 22) t = (u8)(t + 6);
+    if (t < 44) will_corvin_blades(t, fx_cx, fx_cy, fx_px, fx_py);
+    if (fx_level == 3 && t == 30) will_corvin_hide_effigy();   // f24
+    if (t < (fx_level == 3 ? 30 : 32)) eat_shots(fx_kx, fx_ky, 18, 0);
+    // Fan-out sweep and the snap flight: one feather hit per body.
+    if (t <= 20 || (t >= 28 && t < 40))
+        corvin_sweep(4, t, t >= 28 ? 1 : 4, (u8)(fx_damage + 3));
     if (t == 28) {
         // Snap target: the Raven Mark if it is live, else the nearest body
         // ahead (within 96px), else 48px ahead.
@@ -802,17 +793,19 @@ static void corvin_tick(u8 t) {
         u8 i;
         entity_t *e = entities;
         wash(wash_eclipse);
-        palette_obj_load(2, pal_white);
+        if (fx_level == 4) will_corona_load();
+        else palette_obj_load(2, pal_white);
         room_shake(2, 6);
         fx_ch1(0x00, 0x80, 0xC5, 1899, 6);
         fx_spawn(SPR_FX_IMPACT, 2, (i16)(fx_px - 4), (i16)(fx_py - 4), 10);
         for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
-            u8 d = (u8)(fx_damage + 7);
+            u8 d = (u8)(fx_damage + (fx_level == 4 ? 7 : 4));
             if (!is_body(e) || MASK_HAS(hit_b, i)) continue;
             if (vdist(BODY_X(e) - fx_px, BODY_Y(e) - fx_py) > fx_reach)
                 continue;
             MASK_SET(hit_b, i);
-            if (i == will_corvin_mark_slot && will_corvin_mark_ticks) {
+            if (fx_level == 4 && i == will_corvin_mark_slot
+                && will_corvin_mark_ticks) {
                 d += 3;
                 will_corvin_mark_ticks = (will_corvin_mark_ticks > 210)
                     ? 255 : (u8)(will_corvin_mark_ticks + 45);
@@ -823,8 +816,9 @@ static void corvin_tick(u8 t) {
     }
     if (t == 43) fx_ch1(0x00, 0x80, 0xA4, 1890, 6);
     if (t == 44) unwash();
-    // Effigy: the carrier holds the cast tile.
-    fx_ctile = (u8)(WILL_MAXFX_TILE + ((t & 8) ? 3 : 2));
+    // Effigy: the carrier holds the cast tile. It keeps tile 203 from f32,
+    // before the snap at f40 loads the corona into 201 and 202.
+    fx_ctile = (u8)(WILL_MAXFX_TILE + (((t & 8) || t >= 32) ? 3 : 2));
     fx_cflip = 0;
     if (carrier_ok()) carrier_park();
     hide_all();
@@ -832,7 +826,7 @@ static void corvin_tick(u8 t) {
         for (k = 0; k < 4; ++k) {
             u8 tile = (t >= 20 && t < 28 && ((t >> 1) & 1))
                 ? FX_T(1) : WILL_MAXFX_TILE;
-            put(k, bpx[k], bpy[k], tile, diag_prop[k]);
+            put(k, corvin_x[k], corvin_y[k], tile, corvin_prop[k]);
         }
     }
 }
@@ -940,6 +934,8 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
     fx_washed = 0;
     fx_cflip = 0;
     fx_ctile = WILL_MAXFX_TILE;
+    fx_level = will_levels_art();
+    will_maxfx_oam_lo = WILL_MAXFX_OAM_LO;
     picsean_vortex_abort = 0;
     will_maxfx_t = 0;
     hide_all();
@@ -962,7 +958,6 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
             break;
         }
         case 4:
-            vespine_lv = will_levels_art();
             fx_reach = (u8)(28 + ((level - 1) << 2));
             if (!carrier_ensure()) return 0;
             set_sprite_data(WILL_MAXFX_TILE, 4, fx_tiles_vespine);
@@ -973,7 +968,8 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
             fx_ch4(0x31, 0x21, 6);
             break;
         case 2:
-            fx_reach = (u8)(20 + ((level - 1) << 2));
+            // The eclipse: 14 px at L3, 26 px at L4 (it was 20, #1681).
+            fx_reach = (u8)((fx_level == 4 ? 26 : 14) + ((level - 1) << 2));
             fx_px = (i16)(fx_cx + fx_dx * ((fx_dx && fx_dy) ? 34 : 48));
             fx_py = (i16)(fx_cy + fx_dy * ((fx_dx && fx_dy) ? 34 : 48));
             fx_ctile = FX_T(2);
@@ -985,9 +981,9 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
                 if (fx_floor(ex, ey)) { fx_kx = ex; fx_ky = ey; }
             }
             if (!carrier_ensure()) return 0;
-            set_sprite_data(WILL_MAXFX_TILE, 4, fx_tiles_corvin);
-            palette_obj_load(2, pal_corvin);
-            wash(wash_night);
+            will_corvin_load();
+            if (fx_level >= 3) wash(wash_night);
+            else will_corvin_hide_effigy();
             // Soft feather whoosh: a rising noise swell.
             fx_ch4(0x2D, 0x45, 16);
             break;
@@ -1018,7 +1014,9 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
     // combat loop: only one champion is ever in a run.
     picsean_vortex_ticks = 1;
     will_maxfx_arm_lock();
-    if (class_id == 4) will_levels_on_max_cast();   // the lock is armed (§3.6)
+    // The +2 cast XP (§3.3), after the lock and level are taken: a cap-up
+    // on this cast shows from the next one.
+    if (class_id == 2 || class_id == 4) will_levels_on_max_cast();
     return 1;
 }
 
@@ -1042,7 +1040,7 @@ void will_maxfx_tick(void) BANKED {
             break;
         case 2:
             corvin_tick(t);
-            if (t >= WILL_MAXFX_CORVIN_TICKS) { fx_end(); return; }
+            if (t >= corvin_life[(u8)(fx_level - 1)]) { fx_end(); return; }
             break;
         default:
             wolfkin_tick(t);
@@ -1057,6 +1055,12 @@ void will_maxfx_tick(void) BANKED {
 }
 
 void will_maxfx_draw(void) BANKED {
+    will_maxfx_oam_lo = WILL_MAXFX_OAM_LO;
+    // Corvin's corona: ticks 41.. of the L4 art (the snap's tick has just
+    // been counted). A step past 7 parks its cells.
+    if (will_maxfx_live == 3 && fx_level == 4 && will_maxfx_t > 40)
+        will_maxfx_oam_lo = will_corona_draw(fx_px, fx_py,
+            (u8)(will_maxfx_t - 41));
     // Cinder Rex can own 32..35: leave its cels alone where no FX is lit.
     if (cinder_pack_active) {
         u8 k;

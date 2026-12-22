@@ -706,7 +706,8 @@ static void hole_take(u8 a, u8 b, u8 blo, u8 bhi) {
 }
 
 // The first cell picsean_vortex_draw writes, by its own rule: a Will MAX
-// art's cels at WILL_MAXFX_OAM_LO; the arms at 24, or 32 beside a Serpent
+// art's cels at will_maxfx_oam_lo (32, or the corona's first cell above the
+// entity pass's, #1681); the arms at 24, or 32 beside a Serpent
 // or Cinder Rex body, and after the boss bar when it takes 24..27. The cap
 // keeps the cells before it (a body, the bar). Bank 18 has no room to
 // record it there.
@@ -725,7 +726,7 @@ static u8 maxfx_on_top(void) {
 
 static u8 arms_lo(void) {
     u8 o;
-    if (will_maxfx_live) return WILL_MAXFX_OAM_LO;
+    if (will_maxfx_live) return will_maxfx_oam_lo;
     o = (serpent_tail_active || (cinder_pack_active && cinder_oam_limit < 40))
         ? 32 : PICSEAN_VORTEX_OAM_LO;
     if (boss_bar_on
@@ -898,7 +899,7 @@ void oam_cap_apply(void) BANKED {
     }
     // The other heroes' Will MAX arts ride the vortex's dispatch and set
     // picsean_vortex_ticks for the whole art, but their cels own only
-    // WILL_MAXFX_OAM_LO..+3 (#1183). The vortex arms own arms_lo()..35.
+    // will_maxfx_oam_lo..35 (#1183, #1681). The vortex arms own arms_lo()..35.
     // #1175: the art is a hole in the generic cells, not their ceiling: the
     // generic pass still draws 36 and up, and the art's own cells are
     // cosmetic. Clamping to it kept both (11-16 OBJs on a line in the

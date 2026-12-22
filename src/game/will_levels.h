@@ -10,8 +10,8 @@
 // player.will_level stays the banked Will pips (Waygear tiers); this cap is
 // separate and never gates a fire.
 //
-// Picsean's Tide Vortex and Vespine's Royal Stinger scale so far. Every other
-// champion keeps the shipped full art and the L4 charge and recast clocks
+// Corvin, Picsean and Vespine fire a levelled art on its own clocks. The other
+// champions keep the shipped full art and the L4 charge and recast clocks
 // (will_levels_clock).
 
 #define MAXWILL_MIN 1

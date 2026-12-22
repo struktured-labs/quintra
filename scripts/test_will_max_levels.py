@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Max-Will levels: Picsean's Tide Vortex and Vespine's Royal Stinger grow
-with mastery XP.
+"""Max-Will levels for Picsean's Tide Vortex, Corvin's Murderstorm Eclipse
+and Vespine's Royal Stinger.
 
 Spec: docs/superpowers/specs/2026-11-21-max-will-levels.md (§3.3-§3.8, §4).
 
@@ -12,10 +12,14 @@ Checks on the live ROM:
 - a cap-level cast pays +2 XP and a kill +1, and 80 XP crosses to L2 with
   the leftover kept;
 - at L4 XP stays 0;
-- Vespine's stinger grows from a short dart (L1) to a lodged stinger (L2),
-  the Venom Sac (L3) and Brood Rupture's four droplet pops (L4);
-- Picsean's and Vespine's first Will pip charges faster at L1 (spend 16 vs
-  40), while Wolfkin keeps the full-art clock at any level;
+- Corvin (#1681): L1 two and L2 four feathers fanned ahead, no veil, Effigy
+  or eclipse; L3 adds the veil, a 24-tick Effigy, the snap and a 14 px
+  eclipse; L4 is the full 48-tick art with a 26 px eclipse, the Mark
+  extension and the corona in OAM 24..31;
+- Vespine (#1680) grows from a short dart (L1) to a lodged stinger (L2), the
+  Venom Sac (L3) and Brood Rupture's four droplet pops (L4);
+- their first Will pips charge faster at L1 (spend 16 vs 40), while another
+  hero keeps the full-art clock at any level;
 - Continue keeps the level and XP, an older 49-byte player save resumes
   at L1 / 0, and an out-of-range level is clamped to L4.
 """
@@ -25,14 +29,16 @@ from pyboy import PyBoy
 
 from quintra_vignettes import reach_title
 from test_will_max import (
-    MAXWILL_OFFSET, MAXWILL_XP_OFFSET, ROM, SCREEN, clear_arena, press, put16,
+    MAXWILL_OFFSET, MAXWILL_XP_OFFSET, ROM, SCREEN, press, put16,
 )
 from test_picsean_tide_vortex import (
     COUNT, PLAYER, RADIUS, TICKS, WILL_OFFSET, LEVEL_OFFSET, addr, arm,
     OAM, boot, check, fire_max, make_crawler, make_shot,
 )
+
 import test_will_max_v2 as fx
 from test_sauran_aftershock import pin, press_max_held, run_art_by_pass
+from test_will_max import clear_arena
 
 LEVEL = PLAYER + MAXWILL_OFFSET
 XP = PLAYER + MAXWILL_XP_OFFSET
@@ -173,6 +179,138 @@ def charge_gain(class_id, level, frames=40):
         return pb.memory[PLAYER + WILL_OFFSET] - start
     finally:
         pb.stop(save=False)
+
+
+CORONA_TILES = (201, 202)
+
+
+def lit(pb, lo, hi):
+    return [k for k in range(lo, hi) if pb.memory[OAM + k * 4]]
+
+
+def eaten(pb, shot):
+    return not (pb.memory[shot] == 1 and pb.memory[shot + 1] & 1)
+
+
+def corvin_cast(level, bodies, dirs=("right",), hero=(32, 72), xp=0,
+                sample=None, mark=False):
+    """One MAX at the level; bodies are (dx, dy) from the hero's centre.
+    Returns (HP lost per body, last art tick, recast lock)."""
+    pb = boot(2, maxwill=level)
+    try:
+        clear_arena(pb)
+        put16(pb, PLAYER + 9, hero[0])
+        put16(pb, PLAYER + 11, hero[1])
+        cx, cy = hero[0] + 8, hero[1] + 8
+        # A crawler's centre is 3 px in from its corner.
+        at = [(cx + dx - 3, cy + dy - 3) for dx, dy in bodies]
+        slots = [fx.crawler(pb, 10 + i, x, y) for i, (x, y) in enumerate(at)]
+        fx.arm(pb)
+        set_level(pb, level, xp)
+        if mark:
+            pb.memory[fx.MARK_SLOT], pb.memory[fx.MARK_TICKS] = 10, 120
+        assert press_max_held(pb, *dirs), f"Corvin L{level} MAX did not fire"
+        lock = (get16(pb, READY_AT) - get16(pb, FRAME)) & 0xFFFF
+
+        def each():
+            for e, (x, y) in zip(slots, at):
+                pin(pb, e, x, y)
+            if sample and pb.memory[fx.LIVE]:
+                sample(pb, pb.memory[fx.TICK], slots, cx, cy)
+        run_art_by_pass(pb, each)
+        assert not pb.memory[fx.LIVE], f"Corvin L{level} art never ended"
+        check(f"Corvin L{level} leaves no cel behind",
+              not lit(pb, 32, 36) and not [
+                  k for k in range(24, 32) if pb.memory[OAM + k * 4]
+                  and pb.memory[OAM + k * 4 + 2] in CORONA_TILES])
+        return ([200 - pb.memory[e + 14] for e in slots], pb.memory[fx.TICK],
+                lock, pb.memory[LEVEL], get16(pb, XP), pb.memory[fx.MARK_TICKS])
+    finally:
+        pb.stop(save=False)
+
+
+def corvin_levels():
+    # lane: straight ahead. reach: 62 px, past L1's 40 + 12 px. edge: 20 px
+    # below the lane body, between L3's 14 px eclipse and L4's 26 px one.
+    base = None
+    for level, life in enumerate((20, 28, 40, 48), 1):
+        # The eclipse's tick; the HP just before it splits the two beats.
+        snap = {3: 34, 4: 40}.get(level)
+        seen = {"wash": set(), "feathers": 0, "corona": 0, "pre": None,
+                "shot": None, "late": None}
+
+        def sample(pb, t, slots, cx, cy):
+            seen["wash"].add(fx.floor_colour(pb))
+            if t < 20:
+                seen["feathers"] = max(seen["feathers"], len(lit(pb, 32, 36)))
+            corona = [k for k in lit(pb, 24, 32)
+                      if pb.memory[OAM + k * 4 + 2] in CORONA_TILES]
+            if snap is None or t > snap:
+                seen["corona"] = max(seen["corona"], len(corona))
+            if t == snap:
+                seen["pre"] = [200 - pb.memory[e + 14] for e in slots]
+            # Beside the Effigy, clear of the hero's own body.
+            if t >= 2 and seen["shot"] is None:
+                seen["shot"] = fx.hostile_shot(pb, 20, cx - 27, cy - 3)
+            elif t == 8:
+                seen["ate"] = eaten(pb, seen["shot"])
+            if t == 26 and level >= 3 and seen["late"] is None:
+                pb.memory[seen["shot"] + 1] = 0
+                seen["late"] = fx.hostile_shot(pb, 21, cx - 27, cy - 3)
+            elif t == 30 and level >= 3:
+                seen["ate_late"] = eaten(pb, seen["late"])
+
+        bodies = [(32, 0)] + ([(62, 0)] if level < 3 else [(32, 20)])
+        (lane, other), ticks, lock, lv, xp, _ = corvin_cast(
+            level, bodies, xp=78 if level == 1 else 0, sample=sample)
+        if level == 1:
+            base = lane - 1
+            check("Corvin's cap cast pays 2 XP, and the art stays L1",
+                  lv == 2 and xp == 0, f"level={lv} xp={xp}")
+        check(f"Corvin L{level} lasts {life} ticks", ticks == life,
+              f"ticks={ticks}")
+        want = 120 + 60 * level
+        check(f"Corvin L{level} recast lock is {want}",
+              want - 20 <= lock <= want, f"lock={lock}")
+        check(f"Corvin L{level} flies {2 if level == 1 else 4} feathers",
+              seen["feathers"] == (2 if level == 1 else 4),
+              f"cels={seen['feathers']}")
+        check(f"Corvin L{level} Effigy", seen["ate"] == (level >= 3))
+        check(f"Corvin L{level} room dim", (len(seen["wash"]) > 1) == (level >= 3),
+              f"floor colours {len(seen['wash'])}")
+        check(f"Corvin L{level} corona", seen["corona"] == (8 if level == 4 else 0),
+              f"cells={seen['corona']}")
+        if level < 3:
+            check(f"Corvin L{level} feather damage", lane == base + level,
+                  f"lane={lane} base={base}")
+            check(f"Corvin L{level} reach", other == (lane if level == 2 else 0),
+                  f"far={other}")
+        else:
+            pre, eclipse = seen["pre"][0], lane - seen["pre"][0]
+            check(f"Corvin L{level} feather + eclipse damage",
+                  pre == base + 3 and eclipse == base + (4 if level == 3 else 7),
+                  f"feather={pre} eclipse={eclipse} base={base}")
+            check(f"Corvin L{level} eclipse edge at 20 px",
+                  other - seen["pre"][1] == (eclipse if level == 4 else 0),
+                  f"edge={other - seen['pre'][1]}")
+            check(f"Corvin L{level} Effigy past f24",
+                  seen["ate_late"] == (level == 4))
+    # The Mark runs down one a tick; the eclipse pays 45 back.
+    marked = [corvin_cast(n, [(32, 0)], mark=True)[5] for n in (3, 4)]
+    check("only L4's eclipse extends the Mark", marked[0] <= 80 and marked[1] >= 100,
+          f"L3={marked[0]} L4={marked[1]}")
+    # The L1 and L2 fan follows the aim: a body 28 px ahead takes one feather
+    # in every direction, and one the same distance behind takes none.
+    for dirs, dx, dy in ((("right",), 1, 0), (("left",), -1, 0), (("up",), 0, -1),
+                         (("down",), 0, 1), (("right", "down"), 1, 1),
+                         (("right", "up"), 1, -1), (("left", "down"), -1, 1),
+                         (("left", "up"), -1, -1)):
+        r = 20 if dx and dy else 28
+        for level in (1, 2):
+            (hit, back), *_ = corvin_cast(
+                level, [(dx * r, dy * r), (-dx * r, -dy * r)], dirs, (72, 64))
+            check(f"Corvin L{level} fans {'+'.join(dirs)}",
+                  hit == base + level and back == 0, f"ahead={hit} behind={back}")
 
 
 # Vespine's cast centre in the flat 160x136 court, and the crawler fixture's
@@ -347,6 +485,9 @@ def brood_rupture(base):
 
 
 def charge_clock():
+    c1, c4 = charge_gain(2, 1), charge_gain(2, 4)
+    check("Corvin L1 charges ~2.5x faster than L4",
+          c4 > 0 and 2.0 <= c1 / c4 <= 3.0, f"l1={c1} l4={c4}")
     l1, l4 = charge_gain(3, 1), charge_gain(3, 4)
     check("Picsean L1 charges ~2.5x faster than L4",
           l4 > 0 and 2.0 <= l1 / l4 <= 3.0, f"l1={l1} l4={l4}")
@@ -418,10 +559,11 @@ def main():
     l1_vortex()
     damage_ratio()
     l4_caps_xp()
+    corvin_levels()
     brood_rupture(vespine_levels())
     charge_clock()
     continue_compat()
-    print("[will-max-levels] PASS Picsean and Vespine L1-L4 mastery: XP, vortex scale, "
+    print("[will-max-levels] PASS Corvin, Picsean and Vespine L1-L4 mastery: XP, art scale, "
           "charge clock and Continue")
 
 

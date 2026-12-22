@@ -1,8 +1,9 @@
 #pragma bank 40
 
 // Max-Will mastery (spec docs/superpowers/specs/2026-11-21-max-will-levels.md).
-// Every hero earns cap XP. Picsean's and Vespine's arts and clocks scale by
-// it (art_scales); the tables are indexed [level - 1].
+// Every hero earns cap XP. Corvin's Murderstorm, Picsean's Tide Vortex and
+// Vespine's Royal Stinger scale by it (art, charge and recast clocks).
+// Tables are indexed [level - 1].
 
 #include <gb/gb.h>
 
@@ -17,6 +18,7 @@
 #include "enemies.h"
 #include "render/large_boss.h"
 
+#define CLASS_CORVIN 2
 #define CLASS_PICSEAN 3
 #define CLASS_VESPINE 4
 
@@ -59,11 +61,13 @@ u8 will_levels_art(void) BANKED {
 }
 
 static u8 art_scales(void) {
-    return player.class_id == CLASS_PICSEAN || player.class_id == CLASS_VESPINE;
+    return player.class_id == CLASS_CORVIN || player.class_id == CLASS_PICSEAN
+        || player.class_id == CLASS_VESPINE;
 }
 
 u8 will_levels_clock(void) BANKED {
-    // A hero who still fires the full art keeps its full clocks too.
+    // A hero whose art is not levelled yet fires the full art, so it keeps
+    // the full art's charge and recast clocks too.
     return art_scales() ? will_levels_art() : MAXWILL_MAX;
 }
 

@@ -465,6 +465,23 @@ presence only; see §8.
 | L3 | Room dim + four feathers + smaller eclipse (14 px), Effigy until f24 | 40 | MAX+3 feathers, MAX+4 eclipse; no Mark extension |
 | L4 | Shipped Eclipse + Night Veil, plus a readability pass | 48 | mechanics unchanged (mark seek already ships). L4 eclipse floor 20→26 px before the Will-pip bonus; a tall shadow pillar / 4-way corona at the snap point using L4 OAM 24–31 (dropped during Serpent). Effigy stays until f48. |
 
+**As shipped (#1681).** Corvin uses the levelled charge and recast
+clocks (§3.6, §3.8) and earns cast XP; the level is latched at the cast.
+
+- L1 and L2 fan **ahead** along the aim instead of out on the four
+  diagonals. The full art hits a body straight ahead only with the snap,
+  which these levels do not have. L1 is a close pair flying 40 px, L2 adds
+  a wider pair and flies 60 px. Neither dims the room or eats shots.
+- L3 keeps every beat but the glint's hang, so the snap flies at f22 and
+  the eclipse lands at f34, leaving six ticks to see it. Its eclipse seeks
+  the Mark but takes neither the Mark's +3 nor the 45-tick extension.
+- The L4 corona is eight OBJs on OAM 24–31: a three-cell pillar above the
+  X-crest, its root, and two thorns a side, for the eight ticks after the
+  snap. It lights only cells the entity pass left free, so a crowd loses
+  part of the corona, never a body or a shot.
+- Art data, feather paths and the corona are in `will_corvin.c` (bank 55);
+  bank 30 keeps the beats and hits.
+
 ### Wolfkin — Moonfang Cross-Rend (class 0, Fang Forms)
 
 **Keep** the shipped Cross-Rend as L4. Do not grow a half-room
