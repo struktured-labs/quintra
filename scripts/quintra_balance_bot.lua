@@ -4740,19 +4740,19 @@ end
 -- target has no lane (asleep behind a wall, off the live band, inside a
 -- seam). On 248x248 scrolling fields that full flood cost ~1 s of host CPU
 -- per emulated frame and turned 40k-frame trials into host timeouts. Cap
--- each search and remember a miss for 45 frames per coarse target cell; the
--- caller's fallback step is used meanwhile, exactly as for any other miss.
+-- each search and rate-limit retries per coarse target cell. A cached path
+-- can still be followed while a new search is on cooldown.
 PIXEL_SEARCH_NODE_CAP = 24000
-pixel_search_misses = {}
-function pixel_search_miss_key(kind, room, ex, ey)
+pixel_search_retry_at = {}
+function pixel_search_key(kind, room, ex, ey)
     return kind .. ":" .. room .. ":" .. math.floor(ex / 16) .. ":" .. math.floor(ey / 16)
 end
-function pixel_search_missed(kind, room, ex, ey)
-    local until_frame = pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)]
+function pixel_search_deferred(kind, room, ex, ey)
+    local until_frame = pixel_search_retry_at[pixel_search_key(kind, room, ex, ey)]
     return until_frame ~= nil and emu:currentFrame() < until_frame
 end
-function pixel_search_mark_miss(kind, room, ex, ey)
-    pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)] = emu:currentFrame() + 45
+function defer_pixel_search(kind, room, ex, ey)
+    pixel_search_retry_at[pixel_search_key(kind, room, ex, ey)] = emu:currentFrame() + 45
 end
 
 function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
@@ -4769,17 +4769,21 @@ function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
             return spore_pixel_route.aims[start], true
         end
     end
-    if pixel_search_missed("spore", room, ex, ey) then return fallback, true end
+    if pixel_search_deferred("spore", room, ex, ey) then return fallback, true end
+    -- The emulator does not advance during a search. Read the mine centres
+    -- once instead of scanning all 32 enemy slots for every candidate pixel.
+    local spores = {}
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 17 then
+            spores[#spores + 1] = {emu:read8(p + 3) + 4, emu:read8(p + 7) + 4}
+        end
+    end
     local function safely_outside_all_spores(x, y)
-        for i = 0, 31 do
-            local p = EN + i * 28
-            if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
-                and emu:read8(p + 17) == 17 then
-                local sx = emu:read8(p + 3) + 4
-                local sy = emu:read8(p + 7) + 4
-                if math.abs(x + 8 - sx) + math.abs(y + 12 - sy) < 48 then
-                    return false
-                end
+        for _, spore in ipairs(spores) do
+            if math.abs(x + 8 - spore[1]) + math.abs(y + 12 - spore[2]) < 48 then
+                return false
             end
         end
         return true
@@ -4808,10 +4812,11 @@ function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
         end
         if tail > PIXEL_SEARCH_NODE_CAP then break end
     end
-    if not found then
-        pixel_search_mark_miss("spore", room, ex, ey)
-        return fallback, true
-    end
+    -- In Mire room 96 movement pulls Sauran off a valid path on consecutive
+    -- frames. Throttle replanning too: cached steps and shots above still
+    -- win, but displacement cannot trigger a fresh flood every frame.
+    defer_pixel_search("spore", room, ex, ey)
+    if not found then return fallback, true end
     local dirs, node = {}, found
     while previous[node] do
         dirs[previous[node]] = step[node]
@@ -5099,7 +5104,7 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
             if aim then return aim, true end
         end
     end
-    if pixel_search_missed("fold", room, ex, ey) then return fallback, false end
+    if pixel_search_deferred("fold", room, ex, ey) then return fallback, false end
     local qx, qy, head, tail = {px}, {py}, 1, 1
     local seen, previous, step = {[start] = true}, {}, {}
     local found, found_aim = nil, nil
@@ -5130,7 +5135,7 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
         local until_frame = emu:currentFrame() + 180
         for oy = -16, 16, 16 do
             for ox = -16, 16, 16 do
-                pixel_search_misses[pixel_search_miss_key("fold", room,
+                pixel_search_retry_at[pixel_search_key("fold", room,
                     ex + ox, ey + oy)] = until_frame
             end
         end
@@ -8273,7 +8278,7 @@ while frames < LIMIT do
                 if not recovery_ready and target.giant == 0
                     and target_stall_frames >= 900
                     and target_stall_frames % 300 == 0
-                    and pixel_search_missed("fold", room, target.x, target.y)
+                    and pixel_search_deferred("fold", room, target.x, target.y)
                     and not target_has_reachable_lane(px, py, target.x,
                         target.y, recovery_range) then
                     unreachable_targets[target.slot] = {x=target.x, y=target.y}
