@@ -28,6 +28,7 @@
 #include "game/rush_gift.h"
 #include "game/title.h"
 #include "render/hud.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 
@@ -595,15 +596,16 @@ static void render_results(void) {
 }
 
 static void enter_body(void) {
-    DISPLAY_OFF;
-    VBK_REG = 0;
+    // Behind the palette veil, not DISPLAY_OFF: font_init() and cls() turn
+    // the LCD back on, and a CGB drops palette writes made while it draws a
+    // line, so the pages came up in the last screen's colours (#1708).
     OBJ_HIDE();
+    lcd_veil_up();
+    VBK_REG = 0;
     HIDE_WIN;
     palette_bg_load(0, rush_palette);
     palette_bg_load(7, rush_palette);
-    font_init();
-    { font_t f = font_load(font_min); font_set(f); }
-    cls();
+    lcd_veil_font_min();        // clears the tile map too
     if (R->page == RUSH_PAGE_REVEAL) render_reveal();
     else if (R->page == RUSH_PAGE_INTERMISSION) render_intermission();
     else {
@@ -615,7 +617,7 @@ static void enter_body(void) {
     if (R->page == RUSH_PAGE_INTERMISSION) rush_gift_dress_cards(R->offer, R->cursor);
     else if (R->page == RUSH_PAGE_RESULTS) rush_gift_dress_results(R->k, R->failed);
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down_sprites();
 }
 
 void rush_exit(void) { rush_gift_hide(); }

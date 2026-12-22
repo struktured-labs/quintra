@@ -19,7 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_boss_rush as tb  # noqa: E402
-from test_boss_rush import (BOSS, IS_BOSS, PL, PL_HP, ROOM, ROOT,  # noqa: E402
+from cgb_palette_model import PaletteModel  # noqa: E402
+from test_boss_rush import (BOSS, IS_BOSS, NOI, PL, PL_HP, ROOM, ROOT,  # noqa: E402
                             Emu, check, kill_boss, start_rush)
 
 TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL, RING = range(96, 108)
@@ -108,6 +109,7 @@ def results(e, cls):
 def main():
     (ROOT / "tmp").mkdir(exist_ok=True)
     e = Emu()
+    model = PaletteModel(e.pb, NOI)
     if start_rush(e) is False:
         check(False, "rush start")
     else:
@@ -123,6 +125,8 @@ def main():
         check(0 <= ready <= 10, f"intermission up {ready} frames after the switch (<= 10)")
         e.tick(10)
         intermission(e)
+        lost = model.lost(range(8), range(6))
+        check(not lost, f"intermission: every colour reaches a real CGB (lost {lost})")
         if SHOTS:
             e.pb.screen.image.save(ROOT / "tmp/rush_gift_0.png")
         e.tap("down")
@@ -142,6 +146,8 @@ def main():
         check(ready >= 0, f"results page up after {ready} frames")
         e.tick(30)
         results(e, cls)
+        lost = model.lost(range(8), (1,))
+        check(not lost, f"results: every colour reaches a real CGB (lost {lost})")
         if SHOTS:
             e.pb.screen.image.save(ROOT / "tmp/rush_fallen.png")
         e.pb.stop(save=False)

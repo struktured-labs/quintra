@@ -11,7 +11,8 @@ controls. Over several seeds this checks that:
 - the hero's 16x16 portrait and one icon per kit row and stat are up, each
   with its own art and colours;
 - every kit name fits its panel (from the source tables);
-- the page is up within ten frames, so an early A still starts the fight;
+- every colour survives a real CGB's palette rules (PyBoy keeps writes that
+  hardware drops), and the page is up within ten frames;
 - SELECT leaves nothing behind: class select shows only its own sprites, and
   the picked hero's page is as whole.
 
@@ -24,7 +25,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_boss_rush as tb  # noqa: E402
-from test_boss_rush import BOSS, PL, ROOT, TITLE, Emu, check, sym  # noqa: E402
+from test_boss_rush import BOSS, NOI, PL, ROOT, TITLE, Emu, check, sym  # noqa: E402
+from cgb_palette_model import PaletteModel  # noqa: E402
 from test_title_version import font_tiles  # noqa: E402
 
 TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL = range(96, 107)
@@ -130,19 +132,19 @@ def main():
     check(len(CARDS) >= 20 and len(STARTERS) == 5 and len(longest) <= 13,
           f"every kit name fits the panel (longest {longest!r})")
     heroes, weapons = set(), set()
-    for wait in (0, 1, 3, 5, 8, 21):
+    for wait in (0, 1, 4, 5, 25):
         e = Emu()
         if e.until(lambda: e.scr() == TITLE, 3000) < 0:
             check(False, "title")
             continue
         e.tick(20 + wait)
+        model = PaletteModel(e.pb, NOI)
         e.tap("b")
         check(e.until(lambda: e.scr() == BOSS, 600) >= 0, "title B -> build screen")
         at = e.pb.frame_count
-        # The LCD stays on behind the palette veil while the page is drawn
-        # (#1029), so the page is up when the veil lifts. Other rush tests
-        # read and press ten frames after the switch.
-        e.until(lambda: e.m[VEIL], 10)
+        # Drawn behind the palette veil: black until every colour is set.
+        # Other rush tests read and press ten frames after the switch.
+        check(e.until(lambda: e.m[VEIL], 5) >= 0, "the page is drawn behind the veil")
         up = e.pb.frame_count - at if e.until(lambda: not e.m[VEIL], 60) >= 0 else 99
         check(0 <= up <= 10, f"page up {up} frames after the switch (<= 10)")
         e.tick(40)
@@ -150,13 +152,16 @@ def main():
         frames(e, tag)
         cls, kit = content(e, tag)
         sprites(e, cls, tag)
+        lost = model.lost(range(8), range(8))
+        check(model.sites >= 10 and not lost,
+              f"{tag}: every colour reaches a real CGB (lost {lost})")
         heroes.add(cls)
         weapons.add(kit[0])
         if wait == 0:
             pals = [colours(e, BG_PAL, s) for s in range(1, 8)]
             check(len(set(pals)) == 7, "seven different BG palettes")
             check(len({p[:2] for p in pals[:5]}) == 5, "each panel has its own floor colour")
-            check(all(p[0] != p[3] or p[1] != p[7] for p in pals), "text differs from the floor")
+            check(all(p[:2] != p[6:] for p in pals), "text differs from the floor")
             if os.environ.get("RUSH_SHOTS"):
                 (ROOT / "tmp").mkdir(exist_ok=True)
                 e.pb.screen.image.save(ROOT / "tmp/rush_build.png")
@@ -175,11 +180,13 @@ def main():
             frames(e, "picked")
             cls, kit = content(e, "picked")
             sprites(e, cls, "picked")
+            lost = model.lost(range(8), range(8))
+            check(not lost, f"picked: every colour reaches a real CGB (lost {lost})")
             heroes.add(cls)
             weapons.add(kit[0])
             check(cls == 4, f"the picked hero is Vespine ({cls})")
         e.pb.stop(save=False)
-    check(len(heroes) >= 3 and len(weapons) >= 3,
+    check(len(heroes) >= 4 and {"RIFT FLAIL", "ASTRAL SPEAR"} < weapons,
           f"the seeds covered heroes {sorted(heroes)} and weapons {sorted(weapons)}")
     if tb.FAIL:
         print(f"\n{len(tb.FAIL)} FAILED")

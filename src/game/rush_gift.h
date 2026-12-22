@@ -22,15 +22,15 @@
 #define RUSH_REVEAL_FOE_X    3u
 #define RUSH_KIT_ROWS        4u
 #define RUSH_KIT_NONE     0xFFu
-// LCD off, after cls(), before the names: it colours every cell and draws
-// the frames, labels, stats, icons and controls. kit[0] is the A weapon
+// Behind the palette veil, before the names: it colours every cell and
+// draws the frames, labels, stats, icons and controls. kit[0] is the A weapon
 // (class id for the starter, else rush card id), then the B tool and relics.
 void rush_gift_dress_reveal(const u8 *kit) BANKED;
-// LCD off, after the text and palette_bg_fill_attrs(0).
+// Behind the veil, after the text and palette_bg_fill_attrs(0).
 void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED;
 // LCD on: recolour the cards and icons for a new cursor (attrs + OAM only).
 void rush_gift_select(u8 cursor) BANKED;
-// LCD off. beaten = fights won; failed = died at fight `beaten`.
+// Behind the veil. beaten = fights won; failed = died at fight `beaten`.
 void rush_gift_dress_results(u8 beaten, u8 failed) BANKED;
 // Park the OAM slots these pages use.
 void rush_gift_hide(void) BANKED;

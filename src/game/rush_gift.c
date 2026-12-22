@@ -251,7 +251,6 @@ void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED {
         }
     }
     rush_gift_select(cursor);
-    SHOW_SPRITES;
 }
 
 // ---- build screen (#1708) -------------------------------------------------
@@ -402,7 +401,6 @@ void rush_gift_dress_reveal(const u8 *kit) BANKED {
         }
         ++tile;
     }
-    SHOW_SPRITES;
 }
 
 // ---- results ---------------------------------------------------------------
@@ -451,7 +449,6 @@ void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
         move_sprite(k, (u8)(136u + ((k & 1u) ? 8u : 0u)),
             (u8)(120u + ((k & 2u) ? 8u : 0u)));
     }
-    SHOW_SPRITES;
 }
 
 void rush_gift_hide(void) BANKED {
