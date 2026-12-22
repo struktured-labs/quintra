@@ -86,6 +86,13 @@ def clear_hostile_shots(pb):
 def kill(pb, boss, stage, art, frames):
     """Shoot the boss down from 1 HP; `frames` collects each box after the kill."""
     pb.memory[boss + 14] = 1
+    if stage == 6:
+        # #1583: 1 HP is the Sun Golem's Act IV, whose change adds phase HP
+        # back. Let the act settle, then set 1 HP again.
+        for _ in range(8):
+            hold_safe(pb)
+            pb.tick()
+        pb.memory[boss + 14] = 1
     hydra_head = None
     if stage == 7:
         import test_huge_hydra as th

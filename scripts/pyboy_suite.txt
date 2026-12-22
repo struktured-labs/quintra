@@ -97,6 +97,7 @@ scripts/test_frost_wyrm.py
 scripts/test_bogheart.py
 scripts/test_bog_swallow.py
 scripts/test_duskharrow.py
+scripts/test_sun_golem.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py
@@ -221,6 +222,7 @@ scripts/test_oam_cap_holes.py
 scripts/test_oam_cap_pack.py
 scripts/test_oam_cap_bar.py
 scripts/test_oam_cap_stagger.py
+scripts/test_pendulum_oam_build.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
 scripts/test_odd_monsters.py
@@ -459,6 +461,7 @@ scripts/test_qa_sweep_law_wall.py
 scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py
 scripts/test_verify_in_ci.py
+scripts/test_facet_ram_tell_lane.py
 scripts/test_music_song_mode.py
 scripts/test_orc_late_windup.py
 scripts/test_tracker_rest_dac.py

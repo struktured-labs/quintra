@@ -2770,6 +2770,8 @@ void room_draw(void) {
         entity_draw_all();
         place_player_sprite();
     }
+    // The pendulum (34..39) inside the build, so the cap counts it (#1631).
+    if (trap_pend_live) trap_pendulum_draw();
     // Serpent, Cinder pack and Tide Vortex art (one banked call keeps
     // bank 1 above its emergency floor).
     room_draw_overlays();

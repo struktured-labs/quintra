@@ -6,6 +6,8 @@
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 #include "game/duskharrow.h"
+#include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/bogheart.h"
@@ -31,12 +33,13 @@ static u8 area_armed;
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
 // Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467), the Kiln King
 // (#1480, skin 2: the Kilnback pack, then the kiln's three), the Frost
-// Wyrm (#1505, skin 3), Bogheart (#1575, skin 4) and Duskharrow (#1582,
-// skin 5) have the finale's four acts too, at 75 / 50 / 25%.
+// Wyrm (#1505, skin 3), Bogheart (#1575, skin 4), Duskharrow (#1582,
+// skin 5) and the Sun Golem (#1583, skin 6) have the finale's four acts
+// too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
     || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == 2 \
     || (e)->ai_data[2] == WYRM_SKIN || (e)->ai_data[2] == BOG_SKIN \
-    || (e)->ai_data[2] == DUSK_SKIN)
+    || (e)->ai_data[2] == DUSK_SKIN || (e)->ai_data[2] == GOLEM_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -107,13 +110,17 @@ static void area_tick(entity_t *e) {
     // #1659: the Blood Hydra's pools, vents and Bloodtide (hydra_bar.c)
     // replace the shared area strike, whose burst spawned on the hero. The
     // test lives here, not on boss_phase_tick's path: one compare there on
-    // every boss tick cost Harkstone's room lag frames (boss_frantic_music).
+    // every boss tick cost Briar Crown's room frames (boss_frantic_music).
     if (stage == HYDRA_SKIN) return;
 #endif
     // A Doom Strike's omen is the only thing to read (#1577). Bogheart's
     // stage-4 roots and bog stay below (#1607 replaced the mire ring).
     if (boss_doom_live()) { area_armed = 0; return; }
     if (boss_phase_clock == 64) {
+        // #1583: the Sun Golem's meteors and grid replace the strike. The
+        // test sits on the arming tick, not every tick: Briar Crown's room
+        // is at its frame floor (test_boss_frantic_music, stage 2).
+        if (stage == GOLEM_SKIN) return;
         area_x = player.x + 8;
         area_y = player.y + 12;
         area_armed = 1;
@@ -194,7 +201,12 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     if (boss_phase && FOUR_ACTS(e)) boss_phase--;
     boss_phase_clock = e->y_frac;
     // #1467: Briar Crown's armour and bloom run every tick, stagger included.
+    // #1583: the Sun Golem's temple (sun_golem.c): a Solar Judgment holds
+    // the statue (no volley, no Sunfall), the fists answer to it. It is the
+    // else of Briar's test so Briar Crown, whose room is at its frame floor,
+    // pays no compare for it (test_boss_frantic_music, stage 2).
     if (e->ai_data[2] == BRIAR_SKIN) briar_tick(e);
+    else if (e->ai_data[2] == GOLEM_SKIN && sun_tick(e)) return 1;
 
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
@@ -256,6 +268,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     }
     boss_link_active = 0;
     // The Kiln King's own attacks replace the area blast (#1480).
+    // The Sun Golem's meteors and grid replace it too (#1583, in area_tick).
     if (boss_phase && e->ai_data[2] != 1 && e->ai_data[2] != 2) area_tick(e);
     if (boss_phase && (boss_phase_clock == 160 || boss_phase_clock == 192)
         && (e->ai_data[2] == 3 || e->ai_data[2] == 4 || e->ai_data[2] == 8)) summon(e);
