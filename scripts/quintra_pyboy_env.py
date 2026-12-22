@@ -493,6 +493,11 @@ class QuintraPyBoyEnv:
                 # controller trace. They let an offline policy learn a
                 # telegraphed lunge/blink rather than treating it as noise.
                 "pattern": mem[base + 19], "phase_timer": mem[base + 18],
+                # ai_data[3]: a Charger's telegraph or charge countdown
+                # (enemy_ai.c charger_tick; #1495). The wind-up blinks and
+                # clicks on screen, so the tick count leaks nothing a player
+                # does not see coming.
+                "ai_timer": mem[base + 20],
                 # Void Lord's visible World Collapse telegraph. The charge
                 # flag and announced safe-corner slot are intentionally
                 # public to controller-only curricula just as they are to

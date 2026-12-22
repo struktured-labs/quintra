@@ -467,6 +467,7 @@ scripts/test_enemy_coverage_config.sh
 scripts/test_ford_room.py
 scripts/test_oam_line_cap_fx.py
 scripts/test_pilot_spike_cost.py
+scripts/test_pilot_charge_lane.py
 scripts/test_qa_sweep_law_wall.py
 scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py

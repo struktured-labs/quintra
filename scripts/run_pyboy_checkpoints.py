@@ -2421,6 +2421,57 @@ HAZARD_WARN_FRAMES = 40
 # (x+5, y+9), so with the centre at (x+8, y+12) a touch is a centre within
 # 3 px of the star's hitbox; FOLD_BODY_MARGIN keeps a step more than that.
 FOLD_BODY_MARGIN = 3
+# #1495: Charger bodies (Orc, Rope, Bog Toad, Frost Lancer: enemy_ai.c
+# charger_tick). Lined up within 8 px of the hero's row or column, one
+# holds still and blinks white with SFX_TICK for telegraph_ticks (14-34),
+# then charges 2-3 px a tick down that fixed lane for up to 60 ticks.
+# ai_data[2] is the mode (1 telegraph, 2 charge; obs "pattern") and
+# ai_data[4] the dir8 heading (obs "collapse"). In the stage 2/6/7 soak
+# every Orc hit came mid-charge after a 30+-frame wind-up, the hero still
+# in the lane: evade_filter never read the tell. Now the lane ahead is a
+# hazard, in hero-centre space, with the cart's contact box
+# (aabb_overlap_player) plus CHARGE_LANE_MARGIN, but only as far as the
+# body runs within CHARGE_LOOKAHEAD ticks, and only once the wind-up has
+# CHARGE_WARN_TICKS left (ai_data[3], obs "ai_timer"). A hero leaves a lane
+# in about 10 frames; dodging the whole 30-tick wind-up and the whole
+# 120-px run kept heroes in Orc rooms from closing in at all (room changes
+# 828 -> 788, pos_stall 22 -> 42 in the stage 2/6/7 sweep).
+CHARGER_KINDS = frozenset({4, 9, 26, 28})
+CHARGE_LOOKAHEAD = 20
+CHARGE_WARN_TICKS = 12
+CHARGE_LANE_MARGIN = 3
+_DIR8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+
+
+def charge_lane(g: dict):
+    """The (x0, x1, y0, y1) open box of hero centres a winding-up or
+    charging Charger can still reach, or None."""
+    if g.get("kind") not in CHARGER_KINDS:
+        return None
+    mode, t = g.get("pattern"), g.get("ai_timer") or 0
+    step = 3 if g["kind"] == 26 else 2       # Bog Toad's 120 charge_speed
+    if mode == 1 and t <= CHARGE_WARN_TICKS:
+        reach = max(0, CHARGE_LOOKAHEAD - t) * step
+    elif mode == 2:
+        reach = min(t, CHARGE_LOOKAHEAD) * step
+    else:
+        return None
+    dx, dy = _DIR8[(g.get("collapse") or 0) & 7]
+    hb = g.get("hitbox") or 0xFF
+    m = 3 + CHARGE_LANE_MARGIN
+    x0, x1 = g["x"] - m, g["x"] + (hb >> 4) + m
+    y0, y1 = g["y"] - m, g["y"] + (hb & 15) + m
+    if dx < 0:
+        x0 -= reach
+    elif dx > 0:
+        x1 += reach
+    if dy < 0:
+        y0 -= reach
+    elif dy > 0:
+        y1 += reach
+    return x0, x1, y0, y1
+
+
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
 
@@ -2618,6 +2669,10 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
             m = 3 + FOLD_BODY_MARGIN
             if (g["x"] - m < cx < g["x"] + (hb >> 4) + m
                     and g["y"] - m < cy < g["y"] + (hb & 15) + m):
+                hits += 1
+        else:
+            lane = charge_lane(g)
+            if lane and lane[0] < cx < lane[1] and lane[2] < cy < lane[3]:
                 hits += 1
     for h in obs.get("hazards", ()):
         if h["delay"] > HAZARD_WARN_FRAMES:
@@ -2925,7 +2980,8 @@ def evade_filter(obs: dict, action: int) -> int:
     """
     if (not obs["projectiles"] and not obs.get("hazards")
             and not any(g.get("giant") or g.get("kind") in (
-                ENEMY_FOLD_STAR, ENEMY_STAGE_REAPER) for g in obs["hostiles"])):
+                ENEMY_FOLD_STAR, ENEMY_STAGE_REAPER) or charge_lane(g)
+                for g in obs["hostiles"])):
         return action
     pad = action & 0x0F
     if pad and action & ACTION_A:
