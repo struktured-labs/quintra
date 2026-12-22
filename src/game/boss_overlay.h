@@ -1,0 +1,80 @@
+#ifndef QUINTRA_BOSS_OVERLAY_H
+#define QUINTRA_BOSS_OVERLAY_H
+// Per-fight boss state overlay (#1499 part 3).
+//
+// Four Colossus fights keep tables only while their own fight runs, and an
+// arena holds one Colossus (procgen picks it by stage, ai_data[2]). So their
+// tables share one WRAM block, boss_overlay, instead of each owning its own:
+//
+//   SERPENT  the serpent Colossus and Briar Crown (skin 1): the body cells,
+//            the draw's next/changed maps, Briar's live/touch/rose/pollen
+//            maps and the tail trail. The host: it spans the whole block.
+//   MIRE     the Mire Sovereign's root cells (skin 4).
+//   CINDER   the Cinder pack's / Kiln King's fire tables (skin 2).
+//   HARK     Harkstone's saved room colours while the room is dark (skin 0).
+//   FLOOR    the arena tile attacks' patches (boss_floor.c, #1577), for any
+//            Colossus but the host's two (never the serpent or Briar Crown).
+//   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
+//            (sun_golem.c, #1583), guarded by sg_live.
+//
+// The guests sit at separate offsets, so they overlap only the host.
+// The names stay the ones the fight code and the PyBoy tests already use:
+// boss_overlay.c defines each as an assembler alias into the block, and the
+// owner modules declare them extern (their old definitions are gone).
+//
+// Rules (scripts/check_boss_overlay.py enforces 1-3 at link time):
+//  1. Only an owner's modules reference its names (the list in the gate).
+//  2. Nothing outside the owners references boss_overlay itself.
+//  3. Each name's address is boss_overlay + its offset below, and the
+//     guests do not overlap each other.
+//  4. An owner reads its bytes only while its fight is live in this arena:
+//     serpent_tail_active, mire's cell_count/mire_root_active,
+//     cinder_pack_active and Harkstone's HK_LIVE() && hk_dark, all kept
+//     OUTSIDE the block; each rewrites its tables when its fight starts.
+//     room_apply_world_arena forgets a stale Mire cast (mire_roots_forget)
+//     on every arena build, as some room changes skip mire_roots_clear.
+//  5. Nothing read after a kill lives here: the boss-is-dead flags, Briar's
+//     wreck_cells and the statue record (SCRATCH_GOLEM) stay outside, and
+//     none of these tables is in the suspend save (CONTINUE rebuilds the room).
+// scripts/test_boss_overlay.py checks 4 and 5 on each fight.
+
+// SERPENT, the host.
+#define BOV_SERPENT_CELLS     0     // serpent_body_cells[68]
+#define BOV_SERPENT_NEXT     68     // serpent_body_next[68] (draw scratch)
+#define BOV_SERPENT_CHANGED 136     // serpent_body_changed[68] (draw scratch)
+#define BOV_SERPENT_LIVE    204     // serpent_body_live[68]
+#define BOV_SERPENT_TOUCH   272     // serpent_body_touch[68]
+#define BOV_SERPENT_ROSE    340     // serpent_body_rose[68]
+#define BOV_SERPENT_POLLEN  408     // serpent_body_pollen[68]
+#define BOV_SERPENT_TAIL_X  476     // serpent_tail_x[49]
+#define BOV_SERPENT_TAIL_Y  525     // serpent_tail_y[49]
+#define BOV_SIZE            574
+
+// MIRE: 0..95.
+#define BOV_MIRE_TX           0     // mire_cell_tx[24]
+#define BOV_MIRE_TY          24     // mire_cell_ty[24]
+#define BOV_MIRE_KIND        48     // mire_cell_kind[24]
+#define BOV_MIRE_STEP        72     // mire_cell_step[24]
+// CINDER: 96..143.
+#define BOV_CINDER_TX        96     // cinder_fire_tx[8]
+#define BOV_CINDER_TY       104     // cinder_fire_ty[8]
+#define BOV_CINDER_SIZE     112     // cinder_fire_size[8]
+#define BOV_CINDER_DELAY    120     // cinder_fire_delay[8]
+#define BOV_CINDER_TTL      128     // cinder_fire_ttl[8]
+#define BOV_CINDER_PAINTED  136     // cinder_fire_painted[8]
+// HARK: 144..167.
+#define BOV_HARK_BRIGHT     144     // hk_bright[3][4] (u16)
+// FLOOR: 168..199 (boss_floor_live, outside the block, guards it).
+#define BOV_FLOOR_TX        168     // bf_tx[4]
+#define BOV_FLOOR_TY        172     // bf_ty[4]
+#define BOV_FLOOR_W         176     // bf_w[4]
+#define BOV_FLOOR_H         180     // bf_h[4]
+#define BOV_FLOOR_KIND      184     // bf_kind[4]
+#define BOV_FLOOR_WARN      188     // bf_warn[4]
+#define BOV_FLOOR_LIVE      192     // bf_live[4]
+#define BOV_FLOOR_PAINTED   196     // bf_painted[4]
+// SUN: 200..255 (sg_live, outside the block, guards it).
+#define BOV_SUN             200     // sun_state[56]
+#define BOV_SUN_BYTES        56
+
+#endif

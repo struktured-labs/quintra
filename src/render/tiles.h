@@ -24,6 +24,10 @@
 #define HUD_BAR_EMPTY  27
 // Merchant proximity offer icons. These live only on the WINDOW HUD, so the
 // dungeon tilemap never interprets them as terrain.
+// Will tier digit plus the 4 mastery pips (#1683), composed by hud_will.c and
+// rewritten only when either changes. Bank 0. SELECT overwrites the slot with
+// BGT_MAP_BIG_CACHE; hud_init drops the cache, so play uploads it again.
+#define HUD_WILL_TIER   123
 #define HUD_AEGIS_PIPS  124 // window-only 1/2/3 charge pips; rewritten on change
 // Equipped-B HUD box. These two tiles live in VRAM bank 1, so the window
 // cells that show them carry HUD_B_ATTR. Bank 0 has no free pair: BG tiles
@@ -704,5 +708,5 @@ void tiles_load_boss_cue_bg(void) BANKED;         // sanctuary skull/barred thre
 void tiles_draw_boss_cue(u8 entered_from) BANKED; // project its 16x16 edge seal
 void tiles_load_area_labels(void) BANKED;          // RIFTWILD + village quarter landmarks
 void tiles_load_hud_b_icon(u8 item_id) BANKED;     // window tiles for the equipped-B box
-void tiles_draw_area_label(u8 kind) BANKED;        // 1 Riftwild, 2 Village, 3 Market, 4 Forge
+void tiles_draw_area_label(u8 kind) BANKED;        // 1 Riftwild, 2 Village, 3 Market, 4 Forge; the village streets draw their own (town_layout.c)
 #endif

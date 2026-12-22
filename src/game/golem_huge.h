@@ -33,6 +33,11 @@
 #define GH_FS 3
 #define GH_FT 4
 #define gh_glow         (SCRATCH_GOLEM[19])   // shared clock (Golem and Hydra)
+// #1583: the Sun Golem's walk (signed tiles from its plinth, GH_X0) and its
+// cracked torso (Act IV). Rebuilt by golem_huge_spawn; the box (gh_box_x)
+// and the wreck follow the walk.
+#define gh_walk         (SCRATCH_GOLEM[10])
+#define gh_cracked      (SCRATCH_GOLEM[11])
 #define gh_fists_loaded (SCRATCH_GOLEM[20])   // OBJ tiles up (Golem and Hydra)
 
 // Fist states.
@@ -49,8 +54,8 @@
 #define GH_HURT_LANDED  6
 
 // A huge boss's BG body (the Golem's statue, the Hydra's coil) is a wall
-// to the hero while its boss lives. After the kill it is scenery, so the
-// reward at the core is in reach. gh_statue is raised by the arena draw that
+// to the hero while its boss lives. After the kill it is scenery, drawn as
+// its wreck (#1443, boss_wreck.c), so the reward at the core is in reach. gh_statue is raised by the arena draw that
 // found the boss, kept by a redraw of that same arena, and lowered by any
 // other room draw; the magic value guards against another borrower's
 // leftovers. The stamp records the skin and the body's box (in tiles).
@@ -63,9 +68,10 @@
 #define gh_box_w        (SCRATCH_GOLEM[17])
 #define gh_box_h        (SCRATCH_GOLEM[18])
 #define HYDRA_SKIN      7
-// #1445: the huge bosses with a BG body: Golem, Hydra and Harkstone (skin 0,
-// harkstone.h). Only ever tested on the large boss's own skin.
-#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0)
+// #1445: the huge bosses with a BG body: Golem, Hydra, Harkstone (skin 0,
+// harkstone.h) and the Frost Wyrm (skin 3, frost_wyrm.h, #1505). Only ever
+// tested on the large boss's own skin.
+#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0 || (s) == 3 || (s) == 4)
 // gh_statue is tested first: it is one byte compare on the hero's step path,
 // which test_arena_frame_time pins in every other arena.
 #define GOLEM_STATUE_STANDS() (gh_statue == GH_STATUE_UP \
@@ -101,5 +107,10 @@ u8 golem_huge_find(void) BANKED;
 // While `busy` (a signature or the phase stagger) a resting fist does not
 // start an attack.
 void golem_huge_tick(entity_t *core, u8 busy) BANKED;
+// #1583, Act IV: crack the torso (its eyes burn red), and step it one tile
+// (d -1 or 1): the floor comes back behind it, the box, core and fists
+// follow, and a hero where it lands is pushed out.
+void golem_huge_crack(void) BANKED;
+void golem_huge_step(i8 d) BANKED;
 
 #endif

@@ -13,7 +13,7 @@
 #   (QUINTRA_HOLD_JOBS, default: all) in its own save dir; out.csv is the
 #   bot CSV with a leading `hold` column, one row per hold, in argument order.
 #   Optional QUINTRA_HOLD_TRACE_DIR keeps each hold's controller trace as
-#   <dir>/hold-<n>.trace.
+#   <dir>/hold-<n>.trace and its observation trace as <dir>/hold-<n>.obs.csv.
 # Exit 0 when every hold wrote a row; the caller asserts on the rows.
 set -euo pipefail
 
@@ -76,6 +76,9 @@ for h in "$@"; do
     mkdir -p "$QUINTRA_HOLD_TRACE_DIR"
     for t in "$WORK/hold-$h"/traces/*.trace; do
       [ -e "$t" ] && cp "$t" "$QUINTRA_HOLD_TRACE_DIR/hold-$h.trace"
+    done
+    for t in "$WORK/hold-$h"/traces/*.obs.csv; do
+      [ -e "$t" ] && cp "$t" "$QUINTRA_HOLD_TRACE_DIR/hold-$h.obs.csv"
     done
   fi
 done

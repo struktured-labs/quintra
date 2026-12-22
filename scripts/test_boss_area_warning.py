@@ -14,7 +14,13 @@ def main():
     report = dict(rom_sha256=sha,script_sha256=script,records=[],
         fixture='Fresh entry; half HP, clock 63, fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
     try:
-        for stage in (0,2,3,6,7,8):
+        # Ember (2) left the shared area attack with the Kiln King (#1480):
+        # its lava channels and slag bombs are its own warned ground. Stage
+        # 4's Frost Wyrm (#1505) has none either (boss_phase.c returns before
+        # area_tick; its own icicles and breath replace it). Nor do stage 7's
+        # Sun Golem (#1583: meteors and Solar Grid) or stage 8's Blood Hydra
+        # (#1659: its blood pools and vents are its floor).
+        for stage in (0,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)

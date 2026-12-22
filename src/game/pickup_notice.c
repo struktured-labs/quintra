@@ -127,6 +127,7 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_R,N_E,N_A,N_P,N__,N__ },          // NW_CLAW_REAP  Claw Sword drags in
     { N_P,N_I,N_P,N_E,N_S,N__ },          // NW_PIPES    Rime Pipes charge (Churn)
     { N_O,N_P,N_T,N_I,N_O,N_N },          // NW_OPTION   ...one way, not the only one
+    { N_D,N_O,N_O,N_M,N__,N__ },          // NW_DOOM     a Colossus's Doom Strike omen
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -144,6 +145,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     6, 7, 0, 6, 7, 0,   // causes wear their GEAR word's colour
     7, 6, 1,            // REND red, SHARD pale blue, REAP violet
     6, 2,               // PIPES ice blue, OPTION green
+    7,                  // DOOM HUD red
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
@@ -261,6 +263,8 @@ u8 pickup_iron_heart_overflow(u8 idx) BANKED {
         if (entities[idx].ai_data[7] & PICKUP_HIDDEN_HEART_MARK)
             run_state.rift_sigils |= (u16)RUN_HIDDEN_HEART_HI(
                 RUN_DUNGEON_REGION()) << 8;
+        if (entities[idx].ai_data[7] & PICKUP_DUSK_HEART_MARK)
+            run_state.village_dusk |= VILLAGE_DUSK_HEART;
     }
     if (player.hp_max < HP_CAP || player.hp >= player.hp_max
         || STATUS_PLAYER_HEALING_BLOCKED()) return 0;

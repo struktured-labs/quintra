@@ -47,7 +47,12 @@ STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
 LEG = 202            # the entry leg ends at this room's door; the scan starts there
 LEG_FRAMES = 3000    # the leg's cap (it reached 202 at ~1,500-1,750)
-LEG_PHASES = range(6)  # start phases the entry leg tries, in order
+LEG_PHASES = range(12)  # start phases the entry leg tries, in order. Six
+                       # were not enough on #1454's merge with main 463076111:
+                       # phases 0-5 all left room 192 by another door, phase 6
+                       # reached 202 at once and the 201 scan passed. The leg
+                       # stops at the first phase that gets there, so a wider
+                       # range costs nothing while an early phase works.
 FRAMES = 6000        # a run's cap from the room-202 state; it stops early once
                      # the pilot leaves 201 (phases enter 201 at ~1,300-1,600)
 ROOM_BUDGET = 4200   # frames the pilot may spend in room 201 from entering it:
@@ -61,7 +66,9 @@ ROOM_BUDGET = 4200   # frames the pilot may spend in room 201 from entering it:
                      # later than FRAMES - ROOM_BUDGET is not judged.
 SCAN = range(40)       # start phases (frames ticked after the state loads)
 PLAY = 2               # phases that reach room 201 and are played out (the
-                       # suite caps a test at 600 s: ~47k frames on CI here)
+                       # suite gives this test 1200 s, pyboy_suite.txt: since
+                       # #1495 the pilot dodges room 202's thorn bloom and
+                       # fault line, and most phases leave it for 203)
 ROUTE = {191, 192, 202, 201}  # rooms on the way: a run that enters any other
                               # before room 201 is cut short (it cannot count)
 MIN_REACH = 2          # #1243: a timing-only ROM change sent phases 0-1 out of

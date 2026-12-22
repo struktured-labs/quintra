@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live-ROM contract for the labelled, graphical three-node village map."""
+"""Live-ROM contract for the labelled, graphical village map (#1533: a 3x3 board)."""
 from pathlib import Path
 
 from quintra_pyboy_env import QuintraPyBoyEnv
@@ -39,18 +39,18 @@ def main():
         env.pb.button("select", 6)
         env.pb.tick(40)
         assert env.observe(include_tiles=False)["screen"] == SCREEN_MAP
-        assert vram(env.pb, 0, 0x9800 + 9 * 32 + 9) == BGT_MAP_HERE, \
+        assert vram(env.pb, 0, 0x9800 + 4 * 32 + 9) == BGT_MAP_HERE, \
             "village arrival node is not the shared player map pin"
-        assert vram(env.pb, 1, 0x9800 + 9 * 32 + 9) == 7, \
+        assert vram(env.pb, 1, 0x9800 + 4 * 32 + 9) == 7, \
             "village map pin lost its dedicated player palette"
-        assert row(env.pb, 1, 13, 5) == bytes((
+        assert row(env.pb, 0, 2, 5) == bytes((
             BGT_AREA_F, BGT_AREA_O, BGT_AREA_R, BGT_AREA_G, BGT_AREA_E)), \
             "left civic node lost its FORGE label"
-        assert row(env.pb, 7, 15, 7) == bytes((
+        assert row(env.pb, 7, 17, 7) == bytes((
             BGT_AREA_V, BGT_AREA_I, BGT_AREA_L, BGT_AREA_L,
             BGT_AREA_A, BGT_AREA_G, BGT_AREA_E)), \
-            "central civic node lost its VILLAGE label"
-        assert row(env.pb, 14, 13, 6) == bytes((
+            "the board lost its VILLAGE caption"
+        assert row(env.pb, 14, 2, 6) == bytes((
             BGT_AREA_M, BGT_AREA_A, BGT_AREA_R,
             BGT_AREA_K, BGT_AREA_E, BGT_AREA_T)), \
             "right civic node lost its MARKET label"
@@ -61,7 +61,7 @@ def main():
             "village Compass did not return to play"
     finally:
         env.close()
-    print("[town-compass] PASS labelled graphical Forge/Village/Market map")
+    print("[town-compass] PASS labelled graphical 3x3 village map (Forge/Market/Village)")
 
 
 if __name__ == "__main__":

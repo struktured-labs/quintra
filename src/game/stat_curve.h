@@ -74,6 +74,9 @@
 // the minimum of 1 at mid-run DEF; this is what makes late rooms cost hearts.
 // A flat +1 instead overshot stage 8's heavy hitters (45% nonexpert deaths).
 #define STAGE_HIT_BONUS    { 0, 0, 0, 0, 0, 1, 1, 1, 1 }
+// While that floor applies, an Orc winds up its charge this many ticks longer
+// (#1660, enemy_curve.c enemy_curve_windup).
+#define ORC_LATE_WINDUP    15
 
 // Puzzle-room spawn sources (#1280, puzzle_spawner.c), by stage index. An
 // unsolved Trial or Waystone puzzle room gets SPAWNER_SOURCES crystals with

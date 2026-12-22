@@ -1,0 +1,114 @@
+{
+ "boss1_crystal_colossus": {
+  "bpm": 156.37,
+  "t0": 0.0622,
+  "resultant": 0.557,
+  "within_q16": 0.833,
+  "bass_changes_by_beat": [
+   14,
+   5,
+   14,
+   14
+  ],
+  "drum_bpm": 156.37,
+  "drum_t0": 0.2532
+ },
+ "boss2_briar_crown": {
+  "bpm": 165.124,
+  "t0": 0.42,
+  "resultant": 0.466,
+  "within_q16": 0.792,
+  "bass_changes_by_beat": [
+   3,
+   12,
+   6,
+   8
+  ],
+  "drum_bpm": 165.144,
+  "drum_t0": 0.3334
+ },
+ "boss3_kilnback": {
+  "bpm": 153.182,
+  "t0": 0.03,
+  "resultant": 0.41,
+  "within_q16": 0.751,
+  "bass_changes_by_beat": [
+   5,
+   3,
+   1,
+   4
+  ],
+  "drum_bpm": 152.962,
+  "drum_t0": 0.1915
+ },
+ "boss4_frost_wyrm": {
+  "bpm": 150.047,
+  "t0": 0.4803,
+  "resultant": 0.519,
+  "within_q16": 0.814,
+  "bass_changes_by_beat": [
+   5,
+   7,
+   2,
+   7
+  ],
+  "drum_bpm": 150.207,
+  "drum_t0": 0.2992
+ },
+ "boss5_mire_sovereign": {
+  "bpm": 148.968,
+  "t0": 1.243,
+  "resultant": 0.47,
+  "within_q16": 0.787,
+  "bass_changes_by_beat": [
+   17,
+   13,
+   10,
+   20
+  ],
+  "drum_bpm": 148.968,
+  "drum_t0": 0.2357
+ },
+ "boss6_shadow_reaper": {
+  "bpm": 149.996,
+  "t0": 0.0664,
+  "resultant": 0.616,
+  "within_q16": 0.838,
+  "bass_changes_by_beat": [
+   24,
+   20,
+   23,
+   20
+  ],
+  "drum_bpm": 150.296,
+  "drum_t0": 0.4915
+ },
+ "boss7_sun_golem": {
+  "bpm": 159.715,
+  "t0": 0.4153,
+  "resultant": 0.426,
+  "within_q16": 0.755,
+  "bass_changes_by_beat": [
+   8,
+   20,
+   10,
+   14
+  ],
+  "drum_bpm": 159.555,
+  "drum_t0": 0.2111
+ },
+ "boss9_void_lord": {
+  "bpm": 150.035,
+  "t0": 0.4504,
+  "resultant": 0.437,
+  "within_q16": 0.761,
+  "bass_changes_by_beat": [
+   8,
+   13,
+   10,
+   11
+  ],
+  "drum_bpm": 150.335,
+  "drum_t0": 0.4478
+ }
+}

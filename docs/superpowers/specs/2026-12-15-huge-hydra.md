@@ -71,6 +71,9 @@ weaving 48x32 sprite. Part A, the huge Golem
 - The coil is a wall to the hero while the Hydra lives and scenery after the
   kill, through the Golem's statue flag. That flag now records the skin and
   the box (`gh_statue_skin`, `gh_box_*`).
+- After the kill the scenery is the coil's **wreck** (#1443), as for the
+  Golem (see the Golem spec's "After the kill"): slumped flat, the neck stumps
+  drooping, X eyes and a tongue out.
 
 ## Scratch
 
@@ -122,3 +125,63 @@ The shipped art comes from the sprite-eval pipeline. Renders are by gpt-image-2.
 - Large bodies use a single-frame prompt that asks for the full pixel grid. Redrawing beside the 2x-upscaled placeholder made the model copy its coarse pixel grid.
 - Parts that come in pairs (the fists, the Hydra heads) generate their second pose from the first winner, so the pair matches.
 - The configs and winners live in the lane artifacts, outside the repo. The repo keeps only the quantized result: the PNG assets, or the Rust grid for the Duskharrow.
+
+## Bar v2 tuning (#1659, 2026-12-20)
+
+#1614 shipped the bar v2 pieces (Bloodtide, Blood Rain, wall vents,
+Hydralings) on the old 67-HP fight: the stage-8 `balance_arena` average tier
+won 36/40 in a median 0.3 min. The bar asks for 0-10% average-tier wins and
+a 3.5-6 min median win, with no unavoidable damage.
+
+**HP** (`hydra_bar.h`). Campaign Normal `HY_HP` 255; each act refills
+`HY_PHASE_HP` (128), up to the latched maximum. Easy keeps `HY_EASY_HP_PCT`
+(30%) and no refill. Boss Rush and the post-win descent keep the spawn's HP.
+HP alone killed every hero (0/80): the pressure was sized for an 18 s fight.
+
+**Readable strikes** (`hydra_huge.c`).
+- The tell is `HH_TELL` 44 frames (Act IV 32), up from 10, which was below
+  any reaction the balance model gives a person (15 skilled, 21 average).
+- The strike's depth (`hh_depth`) locks on the tell's first frame, so a step
+  off the marked spot on either axis dodges it.
+- A head that bit stays in the ground, open and harmless, for `HH_STUCK` 48
+  frames (Act IV 32): the punish window. A Bloodtide sends heads home with no
+  stuck window.
+
+**Head armour.** An idle head is shut: a shot on it sparks as a coil catch.
+A head is open from its aim through its draw back, and every head is open
+while a Bloodtide runs (breaking the tide still works). Spells, splash, the
+Vortex, Will arts and the hookshot ask `hydra_shut`.
+
+**Pressure.**
+- The Act I stack is three streams every 160 frames (was five every 30).
+- Three Heads every `HB_SPIT_GAP` 150 frames in Act II, 140 in III, 120 in IV
+  (was 40/36/34), and no head spits within 40 px of the hero (`hb_close`).
+- The shared area strike is gone for the Hydra: its pools and vents are its
+  floor, and its burst spawned on the hero.
+
+**Pilot.** It reads the tell and the locked depth, punishes a stuck head
+first and shut heads last, and never dashes back into a marked strike. It
+also reads every `boss_floor` patch as hazard floor and walks off one it
+stands on (`floor_patch_escape`). The cart leaves the collision tile plain
+floor, so it had stood in Blood Rain: 46% of the arena's damage.
+
+| step (stage 8, 8 seeds a hero) | average | median | skilled |
+|---|---|---|---|
+| main (#1614) | 36/40 | 0.3 min | 38/40 |
+| + HP 255, refill | 0/40 | - | 0/40 |
+| + readable strikes, lighter volley, no area strike | 0/40 | - | 0/40 |
+| + pilot reads the tell | 0/40 | - | 0/40 |
+| + spit cadence, no point-blank spit | 0/40 | - | 0/40 |
+| + pilot walks off floor patches | 9/40 | 2.3 min | 15/40 |
+| + head armour | 3/40 | 2.6 min | 9/40 |
+| **+ `HY_PHASE_HP` 128 (shipped)** | **3/40** | **2.3 min** | **15/40** (bot 16/40) |
+
+The coordinator's gate is that the skilled or bot tier wins within about three
+tries (~33%). With a full refill (255) that was skilled 7/40 and bot 10/40, so
+the refill came down to 128: skilled 15/40 (every hero wins), bot 16/40, while
+the average tier holds Duskharrow's bar.
+
+Follow-ups: the median win is 2.3 min against the 3.5 bar, with HP at the
+u8 cap; the next lever is the window (a shorter
+stuck window, or a longer idle between strikes). Corvin wins only on the
+skilled and bot tiers (3/8, 1/8).

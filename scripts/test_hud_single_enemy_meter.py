@@ -26,7 +26,7 @@ from test_late_minibosses import boot, warden_of
 SHOT_DIR = os.environ.get('QUINTRA_SHOT_DIR')
 # Capture-only "before" runs: report lane failures instead of stopping.
 SOFT = os.environ.get('QUINTRA_556_SOFT') == '1'
-HUD_DIGIT_0, HUD_BAR_FULL, HUD_BAR_EMPTY = 9, 26, 27
+HUD_WILL_TIER, HUD_BAR_FULL, HUD_BAR_EMPTY = 123, 26, 27
 WILL_PAL = 5
 LANE = 0x9C00 + 12
 
@@ -46,7 +46,8 @@ def lane(pb):
 
 def will_lane_ok(pb):
     tiles, pals = lane(pb)
-    return (HUD_DIGIT_0 <= tiles[0] <= HUD_DIGIT_0 + 9
+    glyph = [pb.memory[0, 0x9000 + HUD_WILL_TIER * 16 + i] for i in range(16)]
+    return (tiles[0] == HUD_WILL_TIER and any(b & 0xF8 for b in glyph)
             and all(t in (HUD_BAR_FULL, HUD_BAR_EMPTY) for t in tiles[1:])
             and all(p == WILL_PAL for p in pals))
 

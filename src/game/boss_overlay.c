@@ -1,0 +1,56 @@
+#pragma bank 52   // pinned (banks 1-31 are full); one byte of code, beside the Kiln
+// Per-fight boss state overlay (#1499 part 3): boss_overlay.h has the layout
+// and the rules. The block itself, and each owner's names as aliases into it.
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/boss_overlay.h"
+
+u8 boss_overlay[BOV_SIZE];
+
+// Never called: it only carries the assembler aliases (SDCC has no
+// file-scope asm). Each `name == _boss_overlay + offset` gives the name its
+// address in the block and keeps it in the symbol map, so the fight code's
+// externs and the PyBoy tests' symbol lookups are unchanged.
+void boss_overlay_aliases(void) __naked {
+__asm
+    .globl _serpent_body_cells, _serpent_body_next, _serpent_body_changed
+    .globl _serpent_body_live, _serpent_body_touch, _serpent_body_rose
+    .globl _serpent_body_pollen, _serpent_tail_x, _serpent_tail_y
+    .globl _mire_cell_tx, _mire_cell_ty, _mire_cell_kind, _mire_cell_step
+    .globl _cinder_fire_tx, _cinder_fire_ty, _cinder_fire_size
+    .globl _cinder_fire_delay, _cinder_fire_ttl, _cinder_fire_painted
+    .globl _hk_bright
+    .globl _bf_tx, _bf_ty, _bf_w, _bf_h, _bf_kind, _bf_warn, _bf_live, _bf_painted
+    .globl _sun_state
+_serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
+_serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
+_serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
+_serpent_body_live    == _boss_overlay + BOV_SERPENT_LIVE
+_serpent_body_touch   == _boss_overlay + BOV_SERPENT_TOUCH
+_serpent_body_rose    == _boss_overlay + BOV_SERPENT_ROSE
+_serpent_body_pollen  == _boss_overlay + BOV_SERPENT_POLLEN
+_serpent_tail_x       == _boss_overlay + BOV_SERPENT_TAIL_X
+_serpent_tail_y       == _boss_overlay + BOV_SERPENT_TAIL_Y
+_mire_cell_tx         == _boss_overlay + BOV_MIRE_TX
+_mire_cell_ty         == _boss_overlay + BOV_MIRE_TY
+_mire_cell_kind       == _boss_overlay + BOV_MIRE_KIND
+_mire_cell_step       == _boss_overlay + BOV_MIRE_STEP
+_cinder_fire_tx       == _boss_overlay + BOV_CINDER_TX
+_cinder_fire_ty       == _boss_overlay + BOV_CINDER_TY
+_cinder_fire_size     == _boss_overlay + BOV_CINDER_SIZE
+_cinder_fire_delay    == _boss_overlay + BOV_CINDER_DELAY
+_cinder_fire_ttl      == _boss_overlay + BOV_CINDER_TTL
+_cinder_fire_painted  == _boss_overlay + BOV_CINDER_PAINTED
+_hk_bright            == _boss_overlay + BOV_HARK_BRIGHT
+_bf_tx                == _boss_overlay + BOV_FLOOR_TX
+_bf_ty                == _boss_overlay + BOV_FLOOR_TY
+_bf_w                 == _boss_overlay + BOV_FLOOR_W
+_bf_h                 == _boss_overlay + BOV_FLOOR_H
+_bf_kind              == _boss_overlay + BOV_FLOOR_KIND
+_bf_warn              == _boss_overlay + BOV_FLOOR_WARN
+_bf_live              == _boss_overlay + BOV_FLOOR_LIVE
+_bf_painted           == _boss_overlay + BOV_FLOOR_PAINTED
+_sun_state            == _boss_overlay + BOV_SUN
+    ret
+__endasm;
+}

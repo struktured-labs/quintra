@@ -3,7 +3,9 @@
 #include <gb/gb.h>
 
 #include "audio/music.h"
+#include "audio/music_song.h"
 #include "audio/music_data.h"
+#include "audio/music_fx.h"
 #include "audio/music_score.h"
 
 BANKREF(music_riftwild_score)
@@ -110,46 +112,51 @@ static const music_variant_t hollow_music = {
     10, 0xC0, 0x72, 0x40, 4, 0x91, 2, 0x05AB, 0x1F, 0x91, 0x44,
 };
 
-// The Buried Oath: the hidden-den theme (#279). Under a standing stone, a
-// pond stair or a sinkhole, the title oath is heard from below. Its A-C-E-C
-// / B-G-A call drops a fourth to E-G-B-G / F#-D-E, and the raised sixth (A
-// Dorian) makes the dark a place of wonder, not dread. A glass-bell wave,
-// slow rows, long ties and dripping staccato answers make the cave sound
-// enclosed. The exact oath returns, quiet and spaced, in the development.
+// The hidden-den theme (#279), now the Riftwild secret dungeon's own Suno
+// original (#1530, song 51721a2c, 121 s, F# Dorian, 129 bpm). PROVISIONAL:
+// cut by the current #1509 converter, so only 8 of its 65 bars are here,
+// the opening (bars 0-3) and the late climax (bars 56-59), in the take's own
+// key (no stage remap) and octave-folded into the engine's ranges. It is
+// re-converted at full length when #1528's linear song mode lands (#1530).
 static const u8 den_melody[64] = {
-    T_E5,T_HOLD,T_HOLD,T_REST, T_G5,T_HOLD,T_HOLD,T_REST,
-    T_B5,T_HOLD,T_G5,T_HOLD, T_REST,T_REST,T_REST,T_REST,
-    T_FS5,T_HOLD,T_HOLD,T_REST, T_D5,T_HOLD,T_E5,T_HOLD,
-    T_HOLD,T_HOLD,T_REST,T_REST, T_REST,T_REST,T_A5,T_REST,
-    T_A5,T_REST,T_E5,T_REST, T_C6,T_REST,T_A5,T_REST,
-    T_FS5,T_REST,T_E5,T_REST, T_D5,T_REST,T_E5,T_REST,
-    T_C5,T_HOLD,T_D5,T_HOLD, T_E5,T_HOLD,T_G5,T_HOLD,
-    T_FS5,T_HOLD,T_D5,T_HOLD, T_E5,T_HOLD,T_HOLD,T_REST,
+    T_FS5,T_HOLD,T_CS5,T_FS5,T_CS5,T_HOLD,T_CS5,T_HOLD,
+    T_FS5,T_HOLD,T_DS6,T_DS6,T_B5,T_REST,T_B5,T_CS6,
+    T_FS5,T_B5,T_FS5,T_B5,T_REST,T_FS5,T_FS5,T_CS6,
+    T_A5,T_FS5,T_A5,T_FS5,T_F5,T_GS5,T_B5,T_HOLD,
+    T_CS5,T_HOLD,T_FS5,T_FS5,T_CS6,T_CS5,T_A5,T_FS5,
+    T_DS6,T_FS5,T_FS5,T_DS6,T_FS5,T_DS6,T_FS5,T_HOLD,
+    T_A5,T_HOLD,T_A5,T_A5,T_CS6,T_HOLD,T_A5,T_FS5,
+    T_A5,T_CS5,T_FS5,T_A5,T_F5,T_REST,T_GS5,T_REST,
 };
 
 static const u8 den_bass[16] = {
-    T_A3,T_A3,T_E3,T_E3, T_D3,T_D3,T_A3,T_A3,
-    T_A3,T_G3,T_FS3,T_E3, T_C3,T_D3,T_E3,T_A3,
+    T_FS3,T_FS3,T_FS3,T_FS3,
+    T_FS3,T_FS3,T_FS3,T_FS3,
+    T_FS3,T_FS3,T_FS3,T_FS3,
+    T_FS3,T_FS3,T_FS3,T_G3,
 };
 
 static const u8 den_development_melody[64] = {
-    T_A5,T_REST,T_REST,T_REST, T_REST,T_REST,T_A5,T_REST,
-    T_REST,T_REST,T_REST,T_REST, T_E5,T_REST,T_REST,T_REST,
-    T_C6,T_HOLD,T_B5,T_HOLD, T_A5,T_HOLD,T_FS5,T_HOLD,
-    T_G5,T_HOLD,T_E5,T_HOLD, T_HOLD,T_HOLD,T_REST,T_REST,
-    T_A5,T_REST,T_C6,T_REST, T_E6,T_REST,T_C6,T_REST,
-    T_B5,T_REST,T_G5,T_REST, T_A5,T_HOLD,T_REST,T_REST,
-    T_FS5,T_HOLD,T_HOLD,T_REST, T_E5,T_HOLD,T_D5,T_REST,
-    T_E5,T_HOLD,T_HOLD,T_HOLD, T_REST,T_REST,T_REST,T_REST,
+    T_GS5,T_CS5,T_CS6,T_HOLD,T_GS5,T_B5,T_CS6,T_GS5,
+    T_CS6,T_CS6,T_GS5,T_CS6,T_CS6,T_GS5,T_GS5,T_B5,
+    T_GS5,T_CS6,T_DS6,T_HOLD,T_GS5,T_B5,T_GS5,T_GS5,
+    T_CS6,T_CS6,T_REST,T_CS6,T_B5,T_B5,T_HOLD,T_CS6,
+    T_GS5,T_CS5,T_GS5,T_REST,T_GS5,T_CS5,T_GS5,T_GS5,
+    T_GS5,T_CS6,T_GS5,T_CS6,T_CS6,T_E5,T_GS5,T_REST,
+    T_GS5,T_FS5,T_B5,T_HOLD,T_REST,T_B5,T_REST,T_CS6,
+    T_CS6,T_GS5,T_E5,T_B5,T_E5,T_B5,T_HOLD,T_FS5,
 };
 
 static const u8 den_development_bass[16] = {
-    T_A3,T_A3,T_A3,T_A3, T_FS3,T_G3,T_E3,T_A3,
-    T_A3,T_G3,T_D3,T_E3, T_D3,T_E3,T_A3,T_A3,
+    T_CS3,T_CS3,T_CS3,T_CS3,
+    T_CS3,T_CS3,T_CS3,T_B3,
+    T_CS3,T_CS3,T_CS3,T_CS3,
+    T_CS3,T_CS3,T_CS3,T_G3,
 };
 
 // Step 12 is the sequencer's exposed bridge (bass out, lead three steps
-// down), so it carries the spaced oath restatement, as the field scores do.
+// down). #279's form is kept for the provisional cut (#1530): its
+// development bars (4-7) are now the take's late climax, bars 56-59.
 static const u8 den_form[MUSIC_FORM_SECTIONS] = {
     0,1,4,0, 2,1,3,0, 5,2,7,3, 6,1,2,3,
     4,5,4,5, 2,6,7,3, 0,1,4,5, 6,7,3,0,
@@ -157,11 +164,12 @@ static const u8 den_form[MUSIC_FORM_SECTIONS] = {
 
 static const music_variant_t den_music = {
     den_melody, den_bass,
-    // Slow rows, a thin quarter-duty lead that fades, a half-level glass
-    // bell, and only a soft drum on the bar line keep the den hushed.
-    // #1501: the kit is a dark snare, a boom kick and a snare roll; the
-    // groove stays this hush (the open-hat bit is dropped).
-    12, 0x40, 0x72, 0x40, 3, 0x11, 0, 0x06AD, 0x0F, 0x01, 0x10,
+    // 7 frames a row is the take's 129 bpm (6.96). A thin quarter-duty lead
+    // that fades and a half-level glass bell keep the den enclosed. Scale:
+    // F# Dorian (F# G# A B C# D# E), the take's own, 92% of its note time.
+    // #1501/#1503: the kit is a dark snare, a boom kick and a snare roll;
+    // the groove stays this hush (the open-hat bit is dropped).
+    7, 0x40, 0x72, 0x40, 3, 0x11, 0, 0x0B5A, 0x0F, 0x01, 0x10,
 };
 
 void music_play_riftwild(void) BANKED {
@@ -181,6 +189,14 @@ void music_play_hollow_riftwild(void) BANKED {
 }
 
 void music_play_riftwild_den(void) BANKED {
+    // #1530: the den's Suno take whole, in song mode (#1528); this
+    // provisional 8-bar cut plays only without it.
+    // A field theme: no low-HP tempo step, as the form version
+    // never opts in (LAYER_FRANTIC_OK is a boss's).
+    if (music_song_select(MUSIC_RIFTWILD_DEN)) {
+        music_layers &= (u8)~LAYER_FRANTIC_OK;
+        return;
+    }
     music_load_wave(den_music.wave_shape);
     music_select_variant(&den_music, den_form,
         den_development_melody, den_development_bass,

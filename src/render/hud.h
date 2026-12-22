@@ -31,9 +31,16 @@ void hud_clear_loot_timer(void) BANKED;
 // Boss HP as a 4-segment bar (cols 12-15). max==0 clears the bar.
 // Caches internally: cheap to call every frame.
 // The Will meter: a four-cell contextual HUD lane (level digit + 3 bars).
+// The digit's cell also holds the four mastery pips (player.maxwill_level,
+// #1683); a new pip blinks. While the MAX recast lock holds, a padlock
+// replaces the digit and, outside boss rooms, the lane goes dark. Runs every room tick, writes VRAM only on a change.
 // The caller owns priority: nearby-shop prompts supersede it. Boss HP never
 // takes this lane; it reads on the overlay bar (boss_bar.h, #556).
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED;
+// Compose a tier digit (0..4) or the padlock, plus pips (0..4), into the
+// window tile HUD_WILL_TIER.
+#define HUD_WILL_LOCKED 5
+void hud_will_tile(u8 tier, u8 pips) BANKED;
 // Low-HP danger pulse: phase 1 flashes the heart color white-hot,
 // phase 0 restores it. Cached — safe to call every frame.
 void hud_low_hp_pulse(u8 phase) BANKED;
@@ -88,6 +95,8 @@ enum {
     // The Turret Churn's Rime Pipes pickup: PIPES, then OPTION, since the
     // pocket also opens by timing or by shooting the turret (#1265).
     NW_PIPES, NW_OPTION,
+    // A Colossus's Doom Strike omen (#1577, boss_doom.c).
+    NW_DOOM,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

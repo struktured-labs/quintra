@@ -15,8 +15,8 @@ tables at build time.
 
 The cartridge is not in this repository and is not attached to GitHub
 Releases. Build it with `make` (`rom/working/quintra.gbc`), or take the
-`quintra-gbc` artifact from CI. The current title version is v0.20.50 (itch
-playtest v0.20.50-beta122).
+`quintra-gbc` artifact from CI. The current title version is v0.20.56 (itch
+playtest v0.20.56-beta128).
 
 The September 8 movement update adds gentle alignment through narrow gaps:
 hold a direction within three pixels of an opening to ease into it. Collision

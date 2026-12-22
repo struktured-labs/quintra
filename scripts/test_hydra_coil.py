@@ -20,11 +20,12 @@ so nobody could hurt anybody. Now:
 The heads' own reach and hit windows are test_huge_hydra.py's.
 """
 import os
+import re
 from pathlib import Path
 
 from test_boss_identity import PL, addr, enter_boss, put16
 from test_huge_golem import clear_hostile_shots, ent16
-from test_huge_hydra import BMAP, COIL, HH_H, HH_W, HH_X0, HH_Y0, head, hold_heads, states
+from test_huge_hydra import BMAP, COIL, HH_H, HH_W, HH_X0, HH_Y0, SCRATCH, head, hold_heads, states
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAYER_HP = PL + 2
@@ -144,11 +145,12 @@ def parked(pb, x, y, frames=150):
     return hits
 
 
-def sparks_at(pb, x, y, frames=120):
+def sparks_at(pb, x, y, frames=120, follow=None):
     """Fire (tap A) from a safe spot and move every live player shot to
     (x, y) before each frame, as test_huge_hydra plants its shots (Wolfkin's
     blade follows the hero, so it is re-planted every frame). Returns
-    (impact sparks spawned, shots planted)."""
+    (impact sparks spawned, shots planted). `follow` returns (x, y) each
+    frame instead, for a moving target."""
     pin(pb, 24, 120)
     sparks, planted = [0], 0
     pb.hook_register(0, FX_SPAWN & 0xFFFF,
@@ -160,6 +162,8 @@ def sparks_at(pb, x, y, frames=120):
             pb.button_press("a")
         else:
             pb.button_release("a")
+        if follow:
+            x, y = follow(pb)
         for k in player_shots(pb):
             e = EN + k * 28
             put16(pb, e + 3, x)
@@ -210,37 +214,65 @@ def main():
         f"the floor beside the coil sparked as much ({floor}) as the coil {coil_sparks}")
 
     # 4. Right after the coil volleys, shots on the middle head still hurt.
+    # A head's scales are shut until it aims (#1659), so it is sent into its
+    # aim on the frame its tell starts (open; it holds still there).
     settle(pb)
     hp_h = pb.memory[boss + 14]
-    mid = head(pb, 1)
-    sparks_at(pb, mid[0] + 4, mid[1] + 4, frames=60)
+    tell = int(re.search(r"#define HH_TELL\s+(\d+)",
+                         (ROOT / "src/game/hydra_huge.c").read_text()).group(1))
+    pb.memory[SCRATCH + 4 + 2] = 1          # HH_AIM
+    pb.memory[SCRATCH + 4 + 3] = tell + 1   # the tell's first frame latches its depth
+    sparks_at(pb, 0, 0, frames=60,
+              follow=lambda pb: (head(pb, 1)[0] + 4, head(pb, 1)[1] + 4))
     assert pb.memory[boss + 14] < hp_h, (
         f"shots on the middle head did no damage after the coil volleys ({hp_h})")
 
-    # 5. A carrier hit at the core still hurts: Sauran's Thunder, cast up.
+    # 5. A carrier hit at the core (Sauran's Thunder, cast up) has no shot
+    # box, so it asks hydra_shut (#1659): every head shut, it takes nothing;
+    # a head open (the middle one, held at its tell), it hurts.
     settle(pb)
     pb.memory[PL] = 1                 # the tap spell follows class_id (magic.c)
-    hp_t, casts0 = pb.memory[boss + 14], pb.memory[CASTS]
-    for _ in range(3):
-        pin(pb, 100, 100)
-        pb.memory[PL + 4] = 9         # MP
-        pb.memory[TAP_CD] = 0
-        pb.button_press("up")
-        pb.button_press("b")
-        for _ in range(4):
-            pb.memory[IFRAMES] = 255
-            quiet(pb)
-            pb.tick()
-        pb.button_release("b")
-        pb.button_release("up")
-        for _ in range(40):
+
+    def pose_heads(pb, open_head):
+        for k in range(3):
+            h = SCRATCH + k * 4
+            if pb.memory[h + 2] == 5:            # HH_DEAD
+                continue
+            if k == open_head:
+                pb.memory[h + 2], pb.memory[h + 3] = 1, tell   # HH_AIM, still
+            else:
+                pb.memory[h + 2], pb.memory[h + 3] = 0, 255    # HH_IDLE
+
+    def thunder(open_head):
+        hp0, casts0 = pb.memory[boss + 14], pb.memory[CASTS]
+        for _ in range(3):
             pin(pb, 100, 100)
-            pb.memory[IFRAMES] = 255
-            quiet(pb)
-            pb.tick()
-    casts = (pb.memory[CASTS] - casts0) & 0xFF
+            pb.memory[PL + 4] = 9         # MP
+            pb.memory[TAP_CD] = 0
+            pb.button_press("up")
+            pb.button_press("b")
+            for _ in range(4):
+                pb.memory[IFRAMES] = 255
+                pose_heads(pb, open_head)
+                quiet(pb)
+                pb.tick()
+            pb.button_release("b")
+            pb.button_release("up")
+            for _ in range(40):
+                pin(pb, 100, 100)
+                pb.memory[IFRAMES] = 255
+                pose_heads(pb, open_head)
+                quiet(pb)
+                pb.tick()
+        return hp0 - pb.memory[boss + 14], (pb.memory[CASTS] - casts0) & 0xFF
+
+    shut_lost, shut_casts = thunder(None)
+    assert shut_casts >= 2, f"Thunder cast {shut_casts} time(s) at the shut Hydra"
+    assert shut_lost == 0, f"Thunder took {shut_lost} HP with every head shut"
+    hp_t = pb.memory[boss + 14]
+    lost, casts = thunder(1)
     assert casts >= 2, f"Thunder cast {casts} time(s)"
-    assert pb.memory[boss + 14] < hp_t, (
+    assert lost > 0, (
         f"{casts} Thunder casts at the Hydra did no damage ({hp_t})")
 
     hp_end = pb.memory[boss + 14]

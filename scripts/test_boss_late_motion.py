@@ -2,7 +2,7 @@
 """Late-phase locomotion stays with each boss, and Void's blast matches its marks.
 
 The retired shared stepper is simulated here so the east-wall bias stays
-visible. Live rooms then check Spider, the Hydra's pinned core, Crystal,
+visible. Live rooms then check the Frost Wyrm, the Hydra's pinned core, Crystal,
 Void anchors, the
 Event Horizon boundary, Reaper's linked fan, and the warp-flash duty cycle.
 """
@@ -79,11 +79,14 @@ def main():
     assert (hidden4, shown4) == (2, 2)
     assert hidden12 / 36 < 0.2
 
-    spider = track(3, 400)
-    assert any(abs(b[0] - a[0]) + abs(b[1] - a[1]) > 16
-               for a, b in zip(spider, spider[1:])), \
-        f"Spider late phase never blinked: {spider[0]} -> {spider[-1]}"
-    assert spider[-1][0] < 200, f"Spider pinned east: {spider[-1]}"
+    # #1505: stage 4's Frost Wyrm replaced the blinking Spider. At half HP
+    # (Act III) it is under the ice and its core rides the eyes, which glide
+    # after the hero (80, 64): never pinned east.
+    wyrm = track(3, 400)
+    assert len(set(wyrm)) > 4, f"Frost Wyrm late phase never moved: {set(wyrm)}"
+    assert wyrm[-1][0] < 200, f"Frost Wyrm pinned east: {wyrm[-1]}"
+    assert abs(wyrm[-1][0] - 80) <= 48 and abs(wyrm[-1][1] - 64) <= 48, (
+        f"Frost Wyrm's eyes did not hunt the hero: {wyrm[0]} -> {wyrm[-1]}")
     # #1306: the huge Hydra's core is pinned in its coil; its heads move
     # (test_huge_hydra), so the late phase must keep the core in place.
     hydra = track(7, 300)
@@ -157,9 +160,15 @@ def main():
     link = addr("_boss_link_active")
     pb, boss = enter_boss(5, keep_open=True)
     half_health(pb, boss)
-    pb.memory[boss + 2] = 2
+    # #1582: Duskharrow is a four-act fight (FOUR_ACTS): half health is
+    # Act III, x_frac 3. A 2 here starts the act change, which resets the
+    # phase clock before the link window.
+    pb.memory[boss + 2] = 3
     pb.memory[boss + 6] = 127
     pb.memory[boss + 5] = 0
+    # Duskharrow's volley pause is 150 ticks longer (DK_VOLLEY_SLACK): due
+    # the next volley inside this window.
+    pb.memory[boss + 18] = 12
     angles = set()
     linked = False
     for _ in range(90):

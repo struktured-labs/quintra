@@ -8,10 +8,10 @@ from test_boss_identity import EN, NOI, PL, ROM, addr, enter_boss
 
 
 ENTITY_SIZE = 28
-EXPECTED = (3, 8, 7, 8, 8, 5, 8, 5, 8)
+EXPECTED = (3, 8, 6, 5, 8, 5, 8, 5, 8)
 NAMES = (
-    "Prism Lance", "(Briar Crown: acts)", "Furnace Breath",
-    "Web Crucifix", "Miasma Bloom", "Death Sweep",
+    "Prism Lance", "(Briar Crown: acts)", "Smoke Ring",
+    "Frost Breath", "Miasma Bloom", "Death Sweep",
     "Sunfall", "Threefold Deluge", "Event Horizon",
 )
 
@@ -86,34 +86,42 @@ def main():
                 report.append("2:Briar Crown acts, no signature")
                 continue
             if stage == 2:
-                # Ember no longer enters the shared one-shot signature
-                # dispatcher: its entire fight is a pack/Rex curriculum. Force
-                # the first Rex attack and prove Furnace Breath creates one
-                # unified wall of parallel lanes after a long warning beat. The
-                # wall parts around the 48px Rex body and the champion's own
-                # gap, so the first wall is 4..7 lanes.
-                phase = addr("_cinder_phase")
-                pattern = addr("_cinder_pattern")
-                timer = addr("_cinder_timer")
-                pb.memory[phase] = 2
-                pb.memory[pattern] = 0
-                pb.memory[timer] = 0
-                pb.memory[boss + 14] = maximum // 2
-                pb.memory[PL + 15] = 255
-                for _ in range(240):
+                # Ember is not on the shared one-shot signature dispatcher:
+                # the Kilnback pack fuses into the Kiln King (#1480), and its
+                # signature is the smoke ring. Fuse it, light the middle
+                # chimney, and prove the first puff is one six-shot ring of
+                # distinct angles (BOSS_SHOT_WAVE).
+                kiln_on, chim = addr("_kiln_on"), addr("_kiln_chim")
+                chim_t, mode = addr("_kiln_chim_t"), addr("_kiln_mode")
+                pb.memory[boss + 14] = maximum - (maximum >> 2)
+                for _ in range(600):
                     pb.memory[PL + 15] = 255
-                    if pb.memory[timer] < 36:
-                        clear_disposable(pb)
-                    snap = sync.read(lambda p: Snap(p, (timer,)))
-                    record['trace'].append([snap.memory[timer], hostile_projectiles(snap)])
-                    if snap.memory[timer] > 36 and hostile_projectiles(snap):
+                    pb.memory[PL + 2] = 16
+                    pb.tick()
+                    if pb.memory[kiln_on]:
                         break
-                shots = hostile_projectiles(snap)
-                assert 4 <= len(shots) <= expected, (
-                    f"Furnace Breath emitted {len(shots)}, expected 4..{expected}")
-                assert len(set(shots)) == 1 and shots[0][0] in (0,16) and shots[0][1] == 6, (
-                    f"Furnace Breath lost its unified vertical wall: {shots}")
-                report.append(f"3:Kilnback/Cinder Rex Furnace Breath={len(shots)}")
+                assert pb.memory[kiln_on], "the Kilnback pack never fused"
+                pb.tick(4)
+                clear_disposable(pb)
+                pb.memory[mode] = 5          # KM_CRACKED: no Stoke, no lurch
+                for k in range(3):
+                    pb.memory[chim + k] = 0
+                    pb.memory[chim_t + k] = 0
+                pb.memory[chim + 1] = 2      # KC_SMOKE
+                shots = []
+                for _ in range(60):
+                    pb.memory[PL + 15] = 255
+                    snap = sync.read(lambda p: Snap(p, (chim + 1,)))
+                    current = hostile_projectiles(snap)
+                    record['trace'].append([snap.memory[chim + 1], current])
+                    if len(current) >= expected:
+                        shots = current
+                        break
+                assert len(shots) == expected, (
+                    f"Smoke Ring emitted {len(shots)}, expected {expected}")
+                assert len({a for a, _ in shots}) == expected and all(p == 1 for _, p in shots), (
+                    f"Smoke Ring lost its ring of distinct wave shots: {shots}")
+                report.append(f"3:Kiln King Smoke Ring={len(shots)}")
                 continue
             if stage == 0:
                 # Harkstone (#1445) casts its own Prism Lance, on every other
@@ -140,6 +148,68 @@ def main():
                     f"stage 1 {name} lost its unified fat lane: {shots}")
                 report.append(f"1:{name}={len(shots)}")
                 continue
+            if stage == 3:
+                # The Frost Wyrm (#1505) replaced the Spider's Web Crucifix:
+                # the shared signature is spent at spawn (its acts are its
+                # crises), and its own Frost Breath (Acts II and IV) is a
+                # 72-tick inhale with the throat open, then a five-shot SLOW
+                # cone due south. Act II starts at 3/4 HP.
+                assert pb.memory[boss + 20] & 0xA0 == 0xA0, (
+                    f"Frost Wyrm left the shared signature armed: {pb.memory[boss + 20]:#x}")
+                mode, wy_t, inhale = addr("_wy_mode"), addr("_wy_t"), 6
+                pb.memory[boss + 14] = maximum * 3 // 4 - 2
+                inhaled, shots = 0, []
+                for _ in range(2400):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    if pb.memory[mode] == inhale:
+                        # Its own tick count: sync.read below spans frames.
+                        inhaled = max(inhaled, pb.memory[wy_t])
+                        clear_disposable(pb)   # icicle shadows are not the breath
+                    pb.tick()
+                    armed = pb.memory[boss + 20] & 0x40
+                    assert not armed, "Frost Wyrm armed the shared signature"
+                    if inhaled:
+                        snap = sync.read(Snap)
+                        shots = hostile_projectiles(snap)
+                        if len(shots) >= expected:
+                            break
+                assert inhaled >= 40, f"stage 4 {name} lost its long warning: {inhaled}"
+                assert len(shots) == expected and {p for _, p in shots} == {1}, (
+                    f"stage 4 {name} is not a {expected}-shot wave cone: {shots}")
+                assert sorted(a for a, _ in shots) == list(range(14, 19)), (
+                    f"stage 4 {name} lost its southward fan: {shots}")
+                slow = [snap.memory[EN + i * ENTITY_SIZE + 22] for i in range(32)
+                        if snap.memory[EN + i * ENTITY_SIZE] == 1
+                        and snap.memory[EN + i * ENTITY_SIZE + 1] & 1]
+                assert all(v & 0x80 for v in slow), f"stage 4 {name} carries no status: {slow}"
+                report.append(f"4:{name}={len(shots)}")
+                continue
+            if stage == 4:
+                # Bogheart (#1575) replaced the Mire Heart's Miasma Bloom: the
+                # shared signature is spent at spawn (its acts are its crises:
+                # the gasp, the flood, the torn roots; test_bogheart.py).
+                assert pb.memory[boss + 20] & 0xA0 == 0xA0, (
+                    f"Bogheart left the shared signature armed: {pb.memory[boss + 20]:#x}")
+                pb.memory[boss + 14] = maximum // 2
+                for _ in range(480):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    pb.tick()
+                    assert not pb.memory[boss + 20] & 0x40, "Bogheart armed the shared signature"
+                report.append("5:Bogheart (no shared signature)")
+                continue
+            if stage in (5, 6, 7):
+                # #1582: half health is Duskharrow's Act III, whose change
+                # adds phase HP back over the sweep's half-health line. Let
+                # the act settle, then set the half again. The Sun Golem's
+                # Sunfall (#1583) and the Blood Hydra (#1659) refill at their
+                # acts the same way.
+                pb.memory[boss + 14] = maximum // 2
+                for _ in range(60):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    pb.tick()
             pb.memory[boss + 14] = maximum // 2
 
             saw_warning = False
@@ -175,11 +245,8 @@ def main():
             elif stage == 5:
                 assert all(angle in (8,24) and pattern == 5 for angle, pattern in shots), (
                     "Death Sweep no longer crosses one horizontal row")
-            elif stage in (1, 4, 6, 8):
+            elif stage in (1, 6, 8):
                 assert len(set(shots)) == 8, f"{name} lost its complete radial bloom"
-            else:
-                assert len(set(shots)) == 4, (
-                    "Web Crucifix lost one of its cardinal directions")
             report.append(f"{stage + 1}:{name}={len(shots)}")
         finally:
             pb.stop(save=False)
