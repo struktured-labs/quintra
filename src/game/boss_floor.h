@@ -53,5 +53,7 @@ void boss_floor_clear_all(void) BANKED;
 void boss_floor_repaint(void) BANKED;
 // 1 if a live (not warning) patch of `kind` (BF_NONE: any) covers tile x,y.
 u8 boss_floor_at(u8 kind, u8 tx, u8 ty) BANKED;
+// 1 if any patch, warning or live, touches column tx in rows ty..ty+h-1.
+u8 boss_floor_in_column(u8 tx, u8 ty, u8 h) BANKED;
 
 #endif

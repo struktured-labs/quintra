@@ -74,7 +74,17 @@ _move = {"walkable": WALKABLE}
 # seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
 # on one gets them back for that beat, so it can always step off.
 HAZARD_FLOOR = {31}
-HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch reads (#1659)
+HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch (#1659) or a thorn reads
+THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
+# observation_grid's per-tile map, by raw tile byte: the collision id alone,
+# or (#1495) with a dungeon thorn as hazard floor. A thorn bloom's ring borrows
+# the Riftwild snow id, which is walkable ground only in the Riftwild; in a
+# dungeon room it is always a thorn (trap_thorn.c). One table lookup, since
+# the pilot builds the grid ~270 times a frame: a second pass over the tiles
+# cost the balance smokes 1.6x the CPU.
+_TILE_IDS = tuple(tile & 0x7F for tile in range(256))
+_DUNGEON_TILE_IDS = tuple(HAZARD_FLOOR_AS if tile == THORN_TILE else tile
+                          for tile in _TILE_IDS)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
@@ -120,11 +130,12 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
+    ids = _DUNGEON_TILE_IDS if overlays and not obs.get("world_mode") else _TILE_IDS
     if len(world) == width * height:
-        tiles = [tile & 0x7F for tile in world]
+        tiles = [ids[tile] for tile in world]
     else:
         # Compatibility with older recorded observations and compact unit fixtures.
-        tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+        tiles, width, height = [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
     if not overlays:
         box = obs.get("statue_box")
         if box:
@@ -2117,11 +2128,16 @@ def will_max_lane(obs: dict) -> int:
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
 HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
+                 "fist": 3, "floor": 2,
                  # #1621: a Bramble Creep band bites the feet cell, and the
                  # band is already one cell wider than the cart's.
                  "thorn": 1,
                  # #1628: the obs box is the cart's own; 2 px of margin.
-                 "icicle": 2}
+                 "icicle": 2,
+                 # #1495: a fault lane and a thorn ring come exact from the
+                 # env (the cart's own hit boxes in hero-centre space), so
+                 # they need no margin.
+                 "fault": 0, "thorn_bloom": 0}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
@@ -2313,7 +2329,7 @@ def reaper_guard(obs: dict, action: int) -> int:
 
 
 def hazard_score(obs: dict, px: int, py: int) -> int:
-    """How many visible boss-part hazards the pose at (px, py) touches."""
+    """How many visible hazards (boss parts, room traps) the pose at (px, py) touches."""
     cx, cy = px + 8, py + 12
     hits = 2 if signature_danger(obs, px, py) else 0
     if reaper_touch(obs, px, py):
@@ -2354,6 +2370,28 @@ def dash_into_strike(obs: dict, bit: int) -> bool:
         if any(h["x0"] <= x < h["x1"] and h["y0"] <= y < h["y1"] for h in marks):
             return True
     return False
+
+
+# #1495: room traps (env _room_trap_cells). Never in a boss room. evade_filter
+# breaks its ties by the frames a move spends in one of these; another
+# floor hazard that should weigh the same is one more kind here (#1673).
+ROOM_TRAP_KINDS = frozenset({"fault", "thorn_bloom"})
+
+
+def trap_exposure(obs: dict, poses: list[tuple[int, int]]) -> int:
+    """Frames along `poses` inside a warned or hot room-trap box (#1495).
+
+    judge samples three poses, so every way out of a fault lane scored
+    alike and the routed pad won the tie: a route alternating LEFT (made
+    UP) and DOWN shuttled Corvin mid-lane until the band came (stage 7
+    court, seed 3). Counting every frame breaks the tie toward the shortest
+    way out. Only room traps count, so Colossus fights are unchanged."""
+    boxes = [h for h in obs.get("hazards", ())
+             if h["kind"] in ROOM_TRAP_KINDS and h["delay"] <= HAZARD_WARN_FRAMES]
+    if not boxes:
+        return 0
+    return sum(any(h["x0"] <= x + 8 < h["x1"] and h["y0"] <= y + 12 < h["y1"]
+                   for h in boxes) for x, y in poses)
 
 
 def hazard_depth(obs: dict, px: int, py: int) -> int:
@@ -2652,7 +2690,7 @@ def evade_filter(obs: dict, action: int) -> int:
                 away = -max(abs(ex + 8 - giant["x"] - 12),
                             abs(ey + 12 - giant["y"] - 12))
         depth[cand] = hazard_depth(obs, *poses[-1])
-        return (-min(hit, EVADE_HORIZON + 1), haz, away)
+        return (-min(hit, EVADE_HORIZON + 1), haz, away, trap_exposure(obs, poses))
 
     base = judge(pad)
     _evade["best_hit"] = -base[0]
@@ -2876,6 +2914,68 @@ def harvest_guard(obs: dict, action: int) -> int:
     elif gy < fy - 1:
         pad |= ACTION_UP
     return pad
+
+
+def sun_grid_burns(cx: int, cy: int, par: int) -> bool:
+    """#1583: a cell the Solar Grid's current cast burns (sun_golem.c)."""
+    return 1 <= cx <= 26 and 2 <= cy <= 14 and ((cx >> 2) + (cy >> 2) + par) & 1 == 1
+
+
+def grid_guard(obs: dict, action: int) -> int:
+    """#1583: off the Sun Golem's warned squares before they burn.
+
+    A player sees the cracked sunlit squares of the Solar Grid and steps onto
+    a plain one. With the feet on a warned or burning square, the pad heads
+    for the nearest square of the other parity that the hero can stand on;
+    A and B are kept (the pilot fires on while it moves)."""
+    grid = obs.get("sun_grid")
+    if not grid:
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    par = grid["par"]
+    if not sun_grid_burns(fx >> 3, fy >> 3, par):
+        # Off the warned squares: no step onto one (a few px ahead), as
+        # pit_guard keeps the feet off a pit.
+        pad = action & 0x0F
+        if not pad:
+            return action
+        dx, dy = pad_delta(pad)
+        if not any(sun_grid_burns((fx + dx * k) >> 3, (fy + dy * k) >> 3, par)
+                   for k in (2, 4, 6)):
+            return action
+        for side in (pad & (ACTION_LEFT | ACTION_RIGHT), pad & (ACTION_UP | ACTION_DOWN)):
+            if not side:
+                continue
+            sx, sy = pad_delta(side)
+            if not any(sun_grid_burns((fx + sx * k) >> 3, (fy + sy * k) >> 3, par)
+                       for k in (2, 4, 6)):
+                return (action & ~0x0F) | side
+        return action & ~0x0F
+    best = None
+    for dy in range(-6, 7):
+        for dx in range(-6, 7):
+            cx, cy = (fx >> 3) + dx, (fy >> 3) + dy
+            if sun_grid_burns(cx, cy, par) or not (1 <= cx <= 26 and 2 <= cy <= 14):
+                continue
+            gx, gy = cx * 8 + 4, cy * 8 + 4
+            if not pose_open(obs, gx - 8, gy - 12):
+                continue
+            d = abs(gx - fx) + abs(gy - fy)
+            if best is None or d < best[0]:
+                best = (d, gx, gy)
+    if best is None:
+        return action
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return (action & ~0x0F) | pad
 
 
 def pit_guard(obs: dict, action: int) -> int:
@@ -3391,6 +3491,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
     action = harvest_guard(obs, action)
+    action = grid_guard(obs, action)
     action = link_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked

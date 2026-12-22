@@ -97,7 +97,9 @@ def main():
     home = (ent16(pb, boss, 3), ent16(pb, boss, 7))
     assert TORSO[0] <= home[0] and home[0] + 32 <= TORSO[0] + TORSO[2], home
     seen_states, line_max, tells, prev_tell = set(), 0, 0, 0
-    for f in range(400):
+    # #1583: the Sun Golem's volley pauses carry two SG_VOLLEY_SLACKs, so two
+    # tells need some 1,000 frames.
+    for f in range(1200):
         hold_safe(pb)
         pb.tick()
         tell = pb.memory[boss + 24]           # ai_data[7]: flash / volley tell
@@ -110,7 +112,7 @@ def main():
             pb.screen.image.save(SHOTS / "huge-golem-fight.png")
     assert {TRACK, DROP, LANDED}.issubset(seen_states), seen_states
     # The volley tell re-arms only once the draw has counted the last down.
-    assert tells >= 2, f"the volley tell armed {tells} time(s) in 400 frames"
+    assert tells >= 2, f"the volley tell armed {tells} time(s) in 1200 frames"
     assert line_max <= 10, f"{line_max} sprites on one line"
 
     # 3. The statue is a wall: walking north from under it stops at its foot.

@@ -66,7 +66,9 @@ ROOM_BUDGET = 4200   # frames the pilot may spend in room 201 from entering it:
                      # later than FRAMES - ROOM_BUDGET is not judged.
 SCAN = range(40)       # start phases (frames ticked after the state loads)
 PLAY = 2               # phases that reach room 201 and are played out (the
-                       # suite caps a test at 600 s: ~47k frames on CI here)
+                       # suite gives this test 1200 s, pyboy_suite.txt: since
+                       # #1495 the pilot dodges room 202's thorn bloom and
+                       # fault line, and most phases leave it for 203)
 ROUTE = {191, 192, 202, 201}  # rooms on the way: a run that enters any other
                               # before room 201 is cut short (it cannot count)
 MIN_REACH = 2          # #1243: a timing-only ROM change sent phases 0-1 out of

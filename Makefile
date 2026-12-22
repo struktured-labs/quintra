@@ -243,6 +243,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_still_body.py
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
+	$(PYBOY_RUN) scripts/test_pilot_room_traps.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py
@@ -425,6 +426,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_bog_swallow.py
 	uv run --quiet python scripts/gen_dusk_tiles.py --check
 	$(PYBOY_RUN) scripts/test_duskharrow.py
+	uv run --quiet python scripts/gen_sun_tiles.py --check
+	$(PYBOY_RUN) scripts/test_sun_golem.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	$(PYBOY_RUN) scripts/test_briar_rose_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
