@@ -449,6 +449,21 @@ L4 makes those droplets real; see §8.
 | L3 | Shipped Royal Stinger + Venom Sac rupture, +45 Swarm ticks | 54 | MAX+4 lodge / burst (unchanged v2); droplets stay visual |
 | L4 | Brood Rupture: sac burst plus four damaging droplet pops | 54 | droplets at fixed ±24 px X/Y (~34 px diagonal) from the rupture, each a 16 px MAX+1 pop with poison / Swarm refresh, no extra shot wash. A miss already plants a ground sac and ruptures (keep that full burst); L4 still adds the ring. Stagger the four hit-checks over two frames. |
 
+As built (#1680), where the table leaves room:
+
+- **L1** flies 4 px a tick (3 on a diagonal) for four ticks, 16 px instead
+  of the full 48 px, and breaks on contact or at the end.
+- **L1 and L2** drop the pincers whole: the closing cels, the 14 px nip and
+  the six-tick front guard that washes shots.
+- **L4 droplets** keep the shipped flight and land at ±24 px on f50, where
+  they pop: NE/SW on f50, NW/SE on f51. A body takes at most one pop. The
+  burst's victims can take one too, since the ring is its own beat.
+- **Swarm refresh** tops a live Swarm back up to its full 97 ticks. It never
+  starts one, and never shortens one the rupture (+45) took past 97.
+- The recast lock and first-pip charge now follow Vespine's level (§3.6,
+  §3.8), and a cast pays its +2 XP after the art and the lock are latched.
+- No new cels: the pops reuse the sac tile. The §8 GPT Image art is open.
+
 ### Corvin — Murderstorm Eclipse + Night Veil (class 2, Featherbarb)
 
 **Keep** the shipped Eclipse as L4. No chain, no flock. Modest L4

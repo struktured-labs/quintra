@@ -1,8 +1,9 @@
 #pragma bank 40
 
 // Max-Will mastery (spec docs/superpowers/specs/2026-11-21-max-will-levels.md).
-// Every hero earns cap XP. Corvin's Murderstorm and Picsean's Tide Vortex
-// scale by it (art, charge and recast clocks). Tables are indexed [level - 1].
+// Every hero earns cap XP. Corvin's Murderstorm, Picsean's Tide Vortex and
+// Vespine's Royal Stinger scale by it (art, charge and recast clocks).
+// Tables are indexed [level - 1].
 
 #include <gb/gb.h>
 
@@ -19,6 +20,7 @@
 
 #define CLASS_CORVIN 2
 #define CLASS_PICSEAN 3
+#define CLASS_VESPINE 4
 
 // §3.8 first-pip spend per level (L4 = 40, the shipped clock).
 static const u8 spend_tab[MAXWILL_MAX] = { 16, 24, 32, 40 };
@@ -59,7 +61,8 @@ u8 will_levels_art(void) BANKED {
 }
 
 static u8 art_scales(void) {
-    return player.class_id == CLASS_CORVIN || player.class_id == CLASS_PICSEAN;
+    return player.class_id == CLASS_CORVIN || player.class_id == CLASS_PICSEAN
+        || player.class_id == CLASS_VESPINE;
 }
 
 u8 will_levels_clock(void) BANKED {

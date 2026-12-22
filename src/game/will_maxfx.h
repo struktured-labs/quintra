@@ -33,7 +33,7 @@ extern u8 will_maxfx_oam_lo;
 
 // Lifetimes in combat ticks.
 #define WILL_MAXFX_SAURAN_TICKS  64
-#define WILL_MAXFX_VESPINE_TICKS 54
+#define WILL_MAXFX_VESPINE_TICKS 54   // L3 and L4; L1 18, L2 28
 #define WILL_MAXFX_CORVIN_TICKS  48
 // Wolfkin ends 8 ticks after the turnaround shear; this is only a safety cap.
 #define WILL_MAXFX_WOLFKIN_TICKS 120
