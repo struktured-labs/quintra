@@ -82,9 +82,9 @@ THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
 # dungeon room it is always a thorn (trap_thorn.c). One table lookup, since
 # the pilot builds the grid ~270 times a frame: a second pass over the tiles
 # cost the balance smokes 1.6x the CPU.
-_TILE_IDS = [tile & 0x7F for tile in range(256)]
-_DUNGEON_TILE_IDS = [HAZARD_FLOOR_AS if tile == THORN_TILE else tile
-                     for tile in _TILE_IDS]
+_TILE_IDS = tuple(tile & 0x7F for tile in range(256))
+_DUNGEON_TILE_IDS = tuple(HAZARD_FLOOR_AS if tile == THORN_TILE else tile
+                          for tile in _TILE_IDS)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
