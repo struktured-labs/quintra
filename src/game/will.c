@@ -195,18 +195,23 @@ u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED {
         if (wolfkin_max_pad_neutral())
             return wolfkin_max_begin_spin(damage);
         kind = PROJ_SPIKE;
+        // Mastery L1 is one claw lane and no crescent (#1682).
+        d = will_levels_art();
         first = max_spawn(dir8_dx[dir], dir8_dy[dir],
-            (u8)(damage + 3), PROJ_SPIKE);
-        max_spawn(dir8_dx[(u8)((dir + 1) & 7)],
-            dir8_dy[(u8)((dir + 1) & 7)], (u8)(damage + 2), PROJ_SPIKE);
-        max_spawn(dir8_dx[(u8)((dir + 7) & 7)],
-            dir8_dy[(u8)((dir + 7) & 7)], (u8)(damage + 2), PROJ_SPIKE);
+            (u8)(damage + (d > 1 ? 3 : 1)), PROJ_SPIKE);
+        if (d > 1) {
+            max_spawn(dir8_dx[(u8)((dir + 1) & 7)],
+                dir8_dy[(u8)((dir + 1) & 7)], (u8)(damage + 2), PROJ_SPIKE);
+            max_spawn(dir8_dx[(u8)((dir + 7) & 7)],
+                dir8_dy[(u8)((dir + 7) & 7)], (u8)(damage + 2), PROJ_SPIKE);
+        }
         // The rush throws a wave of force ahead and guards his front while
         // the body dash lasts (2026-11-12 Will wave spec).
         if (first != 0xFF) {
-            wolfkin_wave_begin(dir, damage);
+            if (d > 1) wolfkin_wave_begin(dir, damage);
             will_maxfx_begin(0, dir, damage);   // claw scars + cross-rend
             wolfkin_max_begin_dive(dir, damage);
+            will_levels_on_max_cast();   // last: this cast keeps its level
         }
     // Tail Spike — Thunderline Bastion; Featherbarb — Murderstorm Eclipse.
     // Authored controllers in bank 30 own their art, sound and hits.

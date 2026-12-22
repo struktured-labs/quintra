@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 import quintra_map_view
+from quintra_maxwill import settle_full_art  # noqa: E402
 from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, dungeon_cache_cell, dungeon_direction,
@@ -120,8 +121,7 @@ def boot_shop(seed_low, owned=(), class_id=0, relic=False):
         pb.button_release("down")
         pb.tick(4)
     pb.button("a")
-    for _ in range(90):
-        pb.tick()
+    settle_full_art(pb, ROM, 90)
     for i, item_id in enumerate(owned):
         pb.memory[PL + 24 + i] = item_id
 

@@ -63,14 +63,20 @@ static u8 wave_in_front(const entity_t *e, u8 reach) {
     return 1;
 }
 
+void wolfkin_wave_guard(u8 dir, u8 ticks) BANKED {
+    u8 k;
+    wave_dx = dir8_dx[dir & 7];
+    wave_dy = dir8_dy[dir & 7];
+    for (k = 0; k < (u8)sizeof(wave_met); ++k) wave_met[k] = 0;
+    wolfkin_wave_guard_ticks = ticks;
+}
+
 void wolfkin_wave_begin(u8 dir, u8 damage) BANKED {
     i8 k;
     u8 vertical;
-    wave_dx = dir8_dx[dir & 7];
-    wave_dy = dir8_dy[dir & 7];
+    wolfkin_wave_guard(dir, WOLFKIN_WAVE_GUARD_FRAMES);
     vertical = wave_dx == 0;
     set_sprite_data(SPR_FX_WAVE_E_A, 4, wave_tiles);
-    for (k = 0; k < (i8)sizeof(wave_met); ++k) wave_met[k] = 0;
     for (k = -1; k <= 1; ++k) {
         // Perpendicular offsets fan the three pieces into one crescent;
         // the flanks trail four pixels behind the centre.
@@ -104,7 +110,6 @@ void wolfkin_wave_begin(u8 dir, u8 damage) BANKED {
         (i16)player.x + 4 + wave_dx * 20, (i16)player.y + 6 + wave_dy * 20, 10);
     palette_obj_load(1, will_flash_palette);
     palette_obj_load(2, will_flash_palette);
-    wolfkin_wave_guard_ticks = WOLFKIN_WAVE_GUARD_FRAMES;
     wolfkin_wave_fx_ticks = WOLFKIN_WAVE_FX_FRAMES;
 }
 

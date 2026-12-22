@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_maxwill import pin_full_art  # noqa: E402
 from quintra_topology import (
     STAGE_START, veil_host_cell, dungeon_entry_cell, dungeon_maze_neighbor,
     dungeon_predecessor, dungeon_size, mission_graph, rime_reserved_cells,
@@ -130,7 +131,9 @@ def generated_room(stage, seed=0xCAFE1234, screenshot=None, probe=None,
     # 2<->8), not a generic test-only "next room" shortcut.
     select_rom_topology(ROM)
     addrs = symbol_addresses(ROM)
-    pb, _ram, _entry = boot_to_stage(ROM, addrs, stage, difficulty, 0)
+    pb, _ram, _entry = boot_to_stage(ROM, addrs, stage, difficulty, 0,
+                                    full_art=True)
+    pin_full_art(pb, ROM)
     tiles = enter_cell(pb, addrs, stage, seed, local_room, dungeon_phase, pre_cross)
     if screenshot is not None:
         screenshot.parent.mkdir(exist_ok=True)

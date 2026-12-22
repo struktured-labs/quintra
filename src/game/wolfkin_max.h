@@ -14,6 +14,9 @@
 //  A alone    Whirlwind: a looping 360 blade that keeps going while A is
 //             held, up to WOLFKIN_SPIN_MAX_TICKS. He can walk at ~75% speed.
 //             No i-frames. The shared recast lock is armed when the spin ends.
+// Mastery (#1682) scales both, latched at the cast: the reach, blade damage
+// and spin cap below are L4's (will_levels.c). L1 dives behind a frontal guard
+// instead of i-frames.
 #define WOLFKIN_MAX_IDLE   0
 #define WOLFKIN_MAX_OUT    1
 #define WOLFKIN_MAX_BACK   2
@@ -23,6 +26,7 @@
 #define WOLFKIN_DIVE_REACH_DIAG  72   // per axis (~102 px Euclidean)
 #define WOLFKIN_DIVE_STEP         4   // px per logic tick, cardinal
 #define WOLFKIN_DIVE_STEP_DIAG    3   // px per axis per tick (~4.2 px)
+#define WOLFKIN_DIVE_GUARD_FRAMES 20  // L1 guard: 16 ticks of flight + slack
 #define WOLFKIN_MAX_RECOVERY     24   // fire_cooldown after landing / spin end
 #define WOLFKIN_SPIN_MAX_TICKS  480   // 8 s; bump toward 600 for a 10 s cap
 #define WOLFKIN_SPIN_DMG_MIN      5
