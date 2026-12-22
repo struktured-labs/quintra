@@ -570,7 +570,7 @@ static void boss_tick(entity_t *e) {
         hexa_boss_tick(e);
         return;
     }
-    // Boss Rush only: rallies, wards and arena closers (rush_escalate.c).
+    // Boss Rush only: rallies and wards (rush_escalate.c).
     if (rush_active && rush_esc_tick(e)) return;
     if (giant && boss_phase_tick(e)) {
         // The phase-change stagger holds the core, not a fist mid-attack: a
