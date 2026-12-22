@@ -1082,9 +1082,16 @@ DETOUR_FRAMES = 240
 # #1495: px kept between a detour target's hitbox and the hero's hurtbox
 # before the detour may hold a firing pose (see detour_too_close).
 DETOUR_CONTACT_MARGIN = 6
+# #1610: beats a detour may hand back to the routed beat (its target inside
+# DETOUR_CONTACT_MARGIN) before it counts as failed. Lane 6 traced a 1-HP
+# Wolfkin in Void room 191: every Claw lane pose on a 15x15 Nox Basilisk is
+# inside the margin, so each 240-frame detour returned the retreat, the very
+# beat that made the shuttle, on every frame, and the stall ran ~5,000
+# frames. Past the limit the breaker commits to an escape step instead.
+DETOUR_DEFER_LIMIT = 30
 _dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
-           "trail": [], "detour": None}
+           "trail": [], "detour": None, "deferred": 0}
 
 
 # #1052: a target the breaker keeps tripping on is passed over. In a sealed
@@ -1339,6 +1346,7 @@ def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     if enemy is None:
         return None
     if detour_too_close(obs, enemy):
+        _dither["deferred"] += 1
         return action
     reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
     lane = hostile_firing_action(obs, enemy, reach)
@@ -1351,8 +1359,13 @@ def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     return (action & ~0x0F & ~ACTION_A) | step
 
 
-def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0) -> int:
-    """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more."""
+def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0,
+                   away: dict | None = None) -> int:
+    """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more.
+
+    #1610: with ``away`` (a body the hero is on) see _escape_off instead."""
+    if away is not None:
+        return _escape_off(obs, away)
     px, py = obs["x"], obs["y"]
     near = pick_target(obs, elapsed)
     if last_pad & (ACTION_UP | ACTION_DOWN):
@@ -1373,6 +1386,45 @@ def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0) -> int:
     return 0
 
 
+def _escape_off(obs: dict, body: dict) -> int:
+    """#1610: the cardinal pad that takes the hero off ``body``: it moves
+    DITHER_MIN_TRAVEL px or more, ends farther from the body's centre and
+    out of contact, and touches the body (hurtbox on hitbox, no margin) on
+    the fewest poses of its path, then ends farthest off. Judging by the
+    end alone let a pad cross a 15x15 body to its far side (the review's
+    case: 15 of 24 poses in contact). 0 when no pad qualifies."""
+    px, py = obs["x"], obs["y"]
+
+    def gap(x: int, y: int) -> int:
+        return abs(x + 8 - body["x"] - 8) + abs(y + 12 - body["y"] - 8)
+
+    def touch(x: int, y: int) -> bool:
+        return detour_too_close({"x": x, "y": y}, body, 0)
+    best, best_key = 0, None
+    for pad in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT):
+        path = _path(obs, pad)
+        ex, ey = path[-1]
+        if (abs(ex - px) + abs(ey - py) < DITHER_MIN_TRAVEL
+                or gap(ex, ey) <= gap(px, py) or touch(ex, ey)):
+            continue
+        key = (sum(touch(x, y) for x, y in path), -gap(ex, ey))
+        if best_key is None or key < best_key:
+            best, best_key = pad, key
+    return best
+
+
+def _dither_escalate(obs: dict, action: int, elapsed: int, away: dict) -> int | None:
+    """#1610: drop the detour and commit to an escape step off ``away``.
+    None when no such step moves the hero; the detour stays dropped, and a
+    trip falls back to the plain escape step (walls on every side)."""
+    _dither.update(detour=None, deferred=0)
+    escape = _dither_escape(obs, _dither["last_pad"], elapsed, away)
+    if not escape:
+        return None
+    _dither.update(commit=DITHER_COMMIT - 1, pad=escape)
+    return (action & ~0x0F) | escape
+
+
 def break_dither(obs: dict, action: int, elapsed: int) -> int:
     """Pass ``action`` through, or hold an escape step while a stall in one
     spot is being broken (see DITHER_FRAMES)."""
@@ -1383,7 +1435,16 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
     if _dither["commit"]:
         _dither["commit"] -= 1
         if hostiles and _dither["detour"] is not None:
+            slot = _dither["detour"]
             beat = _dither_detour(obs, action, elapsed)
+            if beat is not None and _dither["deferred"] >= DETOUR_DEFER_LIMIT:
+                # #1610: the detour has only handed back the routed beat.
+                body = next(h for h in hostiles if h.get("slot", -1) == slot)
+                escape = _dither_escalate(obs, action, elapsed, body)
+                if escape is not None:
+                    return escape
+                _dither["commit"] = 0
+                return action
             if beat is not None:
                 return beat
             _dither.update(commit=0, detour=None)
@@ -1422,6 +1483,7 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
         trail.clear()
         target = _dither_nearest(obs, elapsed)
         key = _target_key(obs, target)
+        first = key
         if key in _trips and target.get("hp", 0) >= _trips[key]:
             _shun(obs, target, elapsed)     # #1052: tripped twice, no damage
             target = _dither_nearest(obs, elapsed)
@@ -1439,7 +1501,17 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
             target = _dither_nearest(obs, elapsed)
             key = _target_key(obs, target)
         _trips[key] = target.get("hp", 0)
-        _dither.update(box=None, detour=target.get("slot"))
+        _dither.update(box=None, detour=target.get("slot"), deferred=0)
+        if (key == first and _shunned.get(key, -1) > elapsed
+                and detour_too_close(obs, target)):
+            # #1610: the shun left this body the only pick (every hostile
+            # shunned: the nearest wins), and it is on the hero, so a detour
+            # would only hand back the routed beat (DETOUR_DEFER_LIMIT). Step
+            # off it now instead. A body at range still gets its detour: the
+            # route to a firing pose is a real change of plan.
+            escape = _dither_escalate(obs, action, elapsed, target)
+            if escape is not None:
+                return escape
         if _dither["detour"] is not None and "class_id" in obs:
             beat = _dither_detour(obs, action, elapsed)
             if beat is not None:
@@ -2722,7 +2794,7 @@ def reset_pilot() -> None:
     _outside_seen.clear()
     _doom.update(key=None, target=None)
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
-                   last_pad=0, trail=[], detour=None, hp0={})
+                   last_pad=0, trail=[], detour=None, hp0={}, deferred=0)
     # #1495: keyed by room and the cart's loop counter, which every state
     # restarts near the same value, so a previous task's orbit side or Mirror
     # Moth plan in the same room carried into the next task on that qa_sweep

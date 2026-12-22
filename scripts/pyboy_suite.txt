@@ -406,6 +406,7 @@ scripts/test_pilot_fold_body.py
 scripts/test_pilot_detour_contact.py
 scripts/test_pilot_reaper_body.py
 scripts/test_pilot_still_body.py
+scripts/test_pilot_dither_escalate.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_room_traps.py
@@ -421,6 +422,7 @@ scripts/test_pilot_void_collapse.py
 scripts/test_pilot_doom.py
 scripts/test_pilot_wyrm_icicles.py
 scripts/test_qa_sweep_pos_stall.py
+scripts/test_qa_sweep_stop_on.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
