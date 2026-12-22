@@ -35,7 +35,12 @@ extern u8 will_maxfx_oam_lo;
 #define WILL_MAXFX_SAURAN_TICKS  64
 #define WILL_MAXFX_VESPINE_TICKS 54
 #define WILL_MAXFX_CORVIN_TICKS  48
-// Wolfkin ends 8 ticks after the turnaround shear; this is only a safety cap.
+// Wolfkin's L1 and L2 (no shear) end with the dive's flight. L3 ends 8 ticks
+// after the turnaround shear; L4's scars linger to f42 at least. 120 is only
+// a safety cap.
+#define WILL_MAXFX_WOLFKIN_L1    16
+#define WILL_MAXFX_WOLFKIN_L2    24
+#define WILL_MAXFX_WOLFKIN_L4    42
 #define WILL_MAXFX_WOLFKIN_TICKS 120
 
 // Every starter MAX shares the Tide Vortex's recast lock, 360 frames at L4

@@ -1,4 +1,4 @@
-#pragma bank 32
+#pragma bank 55   /* off bank 32 for headroom (#1682) */
 
 #include <gb/gb.h>
 
@@ -9,10 +9,13 @@
 #include "game/projectile.h"
 #include "game/loop.h"
 #include "input/input.h"
+#include "game/picsean_vortex.h"
 #include "game/room.h"
+#include "game/will_levels.h"
 #include "game/will_maxfx.h"
 #include "game/wolfkin_max.h"
 #include "game/wolfkin_sword.h"
+#include "game/wolfkin_wave.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -47,8 +50,10 @@ static u8 blade_spawn(u8 dir, u8 spin, u8 dmg) {
 // never run at once, so their state shares two bytes. The dive's aim is
 // wolfkin_max_leg_dx/dy on the way out (negated on the way back).
 static union {
-    // travelled px; #543: the cardinal facing at the cast. The return
-    // leg faces the other way and landing restores it.
+    // travelled px, counted from the reach a lower mastery level leaves out
+    // (#1682), so every level turns at the full reach. #543: the cardinal
+    // facing at the cast, plus DIVE_GUARDED. The return leg faces the other
+    // way and landing restores it.
     struct { u8 travelled, facing; } dive;
     // #544: the phase in video frames (2 per heading, 16 per turn), so
     // the blade keeps real time when the room loop lags a frame.
@@ -56,6 +61,7 @@ static union {
 } mx;
 #define travelled   (mx.dive.travelled)
 #define dive_facing (mx.dive.facing)
+#define DIVE_GUARDED 0x80     // L1: a frontal guard, no i-frames
 #define spin_clock  (mx.spin.clock)
 #define spin_phase  (mx.spin.phase)
 
@@ -141,7 +147,7 @@ static void spin_pose(void) {
 static void dive_unface(void) {
     if (wolfkin_max_mode == WOLFKIN_MAX_OUT
         || wolfkin_max_mode == WOLFKIN_MAX_BACK)
-        player.facing = dive_facing;
+        player.facing = (u8)(dive_facing & 3);
 }
 
 static void finish(void) {
@@ -153,7 +159,12 @@ static void finish(void) {
     }
     blade_drop();
     dive_unface();
-    if (wolfkin_max_mode == WOLFKIN_MAX_SPIN) will_maxfx_arm_lock();
+    if (wolfkin_max_mode == WOLFKIN_MAX_SPIN) {
+        // The lock of the level that was cast, stashed by begin_spin.
+        picsean_vortex_ready_at = (u16)(picsean_vortex_ready_at + loop_frame_counter);
+        picsean_vortex_slow_charge = 1;
+    }
+    else if (dive_facing & DIVE_GUARDED) wolfkin_wave_guard_ticks = 0;
     // The dive's own i-frames (held at 3) end on landing; a larger grant
     // earned mid-dive (Convergence, an Oath) is left to run out.
     else if (player.iframes <= 3) player.iframes = 0;
@@ -170,7 +181,11 @@ u8 wolfkin_max_begin_spin(u8 damage) BANKED {
     if (wolfkin_max_mode) blade_drop();
     if (!blade_spawn(room_input_dir8(0, player.facing), 1, dmg)) return 0;
     wolfkin_max_mode = WOLFKIN_MAX_SPIN;
-    wolfkin_max_spin_ticks = WOLFKIN_SPIN_MAX_TICKS;
+    // Latched before this cast's XP, or a kill mid-spin, can raise the level.
+    wolfkin_max_spin_ticks = will_levels_spin_ticks();
+    picsean_vortex_slow_charge = 0;
+    picsean_vortex_ready_at = will_levels_recast_frames();
+    will_levels_on_max_cast();
     spin_clock = loop_pass_vbl;
     spin_phase = 0;
     spin_pose();
@@ -188,14 +203,17 @@ void wolfkin_max_begin_dive(u8 dir, u8 damage) BANKED {
     wolfkin_max_origin_x = (i16)player.x;
     wolfkin_max_origin_y = (i16)player.y;
     dive_facing = player.facing & 3;
-    travelled = 0;
+    travelled = will_levels_dive_cut((u8)(wolfkin_max_leg_dx && wolfkin_max_leg_dy));
     // The blade is the stab's: the same reach and art, held out for the
     // whole round trip. Without room for it the dive still carries the fan.
-    blade_spawn(dir, 0, (u8)(damage + 6));
+    blade_spawn(dir, 0, will_levels_dive_damage((u8)(damage + 6)));
     wolfkin_max_mode = WOLFKIN_MAX_OUT;
     room_dash_timer = 0;
     room_dash_cd = 2;
-    if (player.iframes < 3) player.iframes = 3;
+    if (will_levels_art() == 1) {
+        dive_facing |= DIVE_GUARDED;
+        wolfkin_wave_guard(dir, WOLFKIN_DIVE_GUARD_FRAMES);
+    } else if (player.iframes < 3) player.iframes = 3;
 }
 
 // The dive stops short of the door band: room.c leaves the room when the
@@ -288,16 +306,16 @@ u8 wolfkin_max_tick(u8 keys) BANKED {
         return 0;
     }
 
-    // Sword Dive. Nothing hurts him for the round trip; (iframes & 4) == 0
-    // keeps the hurt flicker off while he flies.
+    // Sword Dive. Nothing hurts him for the round trip (L1 only guards the
+    // aim side); (iframes & 4) == 0 keeps the hurt flicker off while he flies.
     blade_hold();
-    if (player.iframes < 3) player.iframes = 3;
+    if (!(dive_facing & DIVE_GUARDED) && player.iframes < 3) player.iframes = 3;
     player.fire_cooldown = 2;
     room_dash_cd = 2;
     // #543: out facing the aim, home facing the other way (room.c set the
     // facing from the held pad earlier this tick).
     player.facing = (wolfkin_max_mode == WOLFKIN_MAX_BACK)
-        ? (u8)((dive_facing + 2) & 3) : dive_facing;
+        ? (u8)((dive_facing + 2) & 3) : (u8)(dive_facing & 3);
     diag = (u8)(wolfkin_max_leg_dx && wolfkin_max_leg_dy);
     step = diag ? WOLFKIN_DIVE_STEP_DIAG : WOLFKIN_DIVE_STEP;
     if (wolfkin_max_mode == WOLFKIN_MAX_OUT) {

@@ -30,6 +30,8 @@ extern u8 wolfkin_wave_fx_ticks;
 
 // Called by will_fire_max in the Moonfang branch. dir is the dir8 index.
 void wolfkin_wave_begin(u8 dir, u8 damage) BANKED;
+// The frontal guard alone, with no crescent (the L1 dive, #1682).
+void wolfkin_wave_guard(u8 dir, u8 ticks) BANKED;
 // Once per combat frame while either counter is live: eats frontal shots,
 // animates the crescent, and ends the Will palette flash.
 void wolfkin_wave_tick(void) BANKED;
