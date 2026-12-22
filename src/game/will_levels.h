@@ -10,9 +10,9 @@
 // player.will_level stays the banked Will pips (Waygear tiers); this cap is
 // separate and never gates a fire.
 //
-// Wolfkin, Corvin and Picsean fire a levelled art on its own clocks. The
-// other champions keep the shipped full art and the L4 charge and recast
-// clocks (will_levels_clock).
+// Wolfkin, Corvin, Picsean and Vespine fire a levelled art on its own clocks.
+// Sauran keeps the shipped full art and the L4 charge and recast clocks
+// (will_levels_clock).
 
 #define MAXWILL_MIN 1
 #define MAXWILL_MAX 4

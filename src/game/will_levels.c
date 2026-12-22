@@ -1,8 +1,8 @@
 #pragma bank 40
 
 // Max-Will mastery (spec docs/superpowers/specs/2026-11-21-max-will-levels.md).
-// Every hero earns cap XP. Wolfkin's, Corvin's and Picsean's arts, charge and
-// recast clocks scale by it. Tables are indexed [level - 1].
+// Every hero earns cap XP. Every art but Sauran's scales by it, with its
+// charge and recast clocks. Tables are indexed [level - 1].
 
 #include <gb/gb.h>
 
@@ -21,6 +21,7 @@
 #define CLASS_WOLFKIN 0
 #define CLASS_CORVIN 2
 #define CLASS_PICSEAN 3
+#define CLASS_VESPINE 4
 
 // §3.8 first-pip spend per level (L4 = 40, the shipped clock).
 static const u8 spend_tab[MAXWILL_MAX] = { 16, 24, 32, 40 };
@@ -71,7 +72,7 @@ u8 will_levels_art(void) BANKED {
 
 static u8 art_scales(void) {
     return player.class_id == CLASS_WOLFKIN || player.class_id == CLASS_CORVIN
-        || player.class_id == CLASS_PICSEAN;
+        || player.class_id == CLASS_PICSEAN || player.class_id == CLASS_VESPINE;
 }
 
 u8 will_levels_clock(void) BANKED {
@@ -109,8 +110,8 @@ static void award(u8 xp) {
         rose = 1;
     }
     if (player.maxwill_level >= MAXWILL_MAX) player.maxwill_xp = 0;
-    // The cap-up cue is for the hero whose art grows with it.
-    if (rose && art_scales()) sfx_play(SFX_WILL);
+    // The HUD blinks the new mastery pip for every hero (#1683).
+    if (rose) sfx_play(SFX_WILL);
 }
 
 void will_levels_on_kill(u8 j) BANKED {

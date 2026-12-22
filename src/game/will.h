@@ -39,6 +39,7 @@ void will_howl_clear_nearby_shots(void) BANKED;
 
 // Vespine's B is a short rotating swarm rather than another instantaneous
 // forward fan. The room only pays the banked update while this byte is live.
+#define VESPINE_SWARM_TICKS 97   // a full Swarm
 extern u8 will_vespine_swarm_ticks;
 extern u8 will_vespine_swarm_dir;
 extern u8 will_vespine_swarm_damage;

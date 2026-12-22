@@ -33,7 +33,7 @@ extern u8 will_maxfx_oam_lo;
 
 // Lifetimes in combat ticks.
 #define WILL_MAXFX_SAURAN_TICKS  64
-#define WILL_MAXFX_VESPINE_TICKS 54
+#define WILL_MAXFX_VESPINE_TICKS 54   // L3 and L4; L1 18, L2 28
 #define WILL_MAXFX_CORVIN_TICKS  48
 // Wolfkin's L1 and L2 (no shear) end with the dive's flight. L3 ends 8 ticks
 // after the turnaround shear; L4's scars linger to f42 at least. 120 is only

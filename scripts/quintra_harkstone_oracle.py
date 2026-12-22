@@ -26,7 +26,11 @@ DIRS = {"N": ("up",), "S": ("down",), "W": ("left",), "E": ("right",),
         "NE": ("up", "right"), "NW": ("up", "left"),
         "SE": ("down", "right"), "SW": ("down", "left")}
 BUTTONS = ("up", "down", "left", "right", "a", "b")
-HORIZON = 40
+# Must outlast the longest commitment. At 40 a plan was judged safe 40 frames
+# before a crush that every plan could still leave at 44 and none could at 40:
+# a false "unavoidable" hit on main 0f50586be (act IV, frame 1195), moved in by
+# a timing shift in shared boss code.
+HORIZON = 60
 DECIDE = 4
 SPLIT = 12
 

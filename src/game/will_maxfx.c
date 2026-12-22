@@ -35,7 +35,8 @@
 //
 // Sauran   Thunderline Bastion + Aftershock: spear, two pylons, slam,
 //          then a lateral T-fault (PR aftershock / spec 2026-11-21).
-// Vespine  Royal Stinger: lodging poison stinger, pincers, Venom Sac rupture.
+// Vespine  Royal Stinger: lodging poison stinger, pincers, Venom Sac rupture,
+//          then Brood Rupture's droplet pops at L4 (spec 2026-11-21 §4).
 // Corvin   Murderstorm Eclipse: Night Veil, Shadow Effigy, four
 //          scythe-feathers that fan out, glint, then snap onto the Mark.
 //          Levels (#1681): L1 two and L2 four feathers fanned ahead, L3 a
@@ -214,8 +215,12 @@ void will_maxfx_surf(u8 step) BANKED {
 
 // ---- shared helpers --------------------------------------------------------
 u8 will_maxfx_locked(void) BANKED {
-    return picsean_vortex_slow_charge
-        && (u16)(loop_frame_counter - picsean_vortex_ready_at) >= 0x8000;
+    if (!picsean_vortex_slow_charge) return 0;
+    if ((u16)(loop_frame_counter - picsean_vortex_ready_at) >= 0x8000) return 1;
+    // Disarm on expiry: the 16-bit compare flips back after 0x8000 frames,
+    // and an armed flag then locked A again for another nine minutes (#1683).
+    picsean_vortex_slow_charge = 0;
+    return 0;
 }
 
 void will_maxfx_arm_lock(void) BANKED {
@@ -548,30 +553,78 @@ static void sauran_tick(u8 t) {
 }
 
 // ---- Vespine: Royal Stinger and Venom Sac -----------------------------------
+// Mastery (spec 2026-11-21 §4): L1 a short dart, L2 the lodging stinger,
+// L3 adds the pincers and the Venom Sac, L4 adds Brood Rupture.
+static u8 vespine_life(void) {
+    if (fx_level == 1) return 18;
+    if (fx_level == 2) return 28;
+    return WILL_MAXFX_VESPINE_TICKS;
+}
+
+// Brood Rupture: the droplets land BROOD_OFF px out on each diagonal and pop
+// for MAX+1 with poison, two a tick (NE/SW, then NW/SE). hit_b is shared, so
+// a body between two droplets is popped once. The pops do not wash shots.
+#define BROOD_T   50
+#define BROOD_OFF 24
+#define BROOD_R   16
+static void brood_pop(i8 side) {
+    u8 i, any = 0;
+    entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
+        i16 dx, dy;
+        if (!is_body(e) || MASK_HAS(hit_b, i)) continue;
+        dx = BODY_X(e) - fx_px;
+        dy = BODY_Y(e) - fx_py;
+        if (vdist((i16)(dx - side), (i16)(dy + BROOD_OFF)) > BROOD_R
+            && vdist((i16)(dx + side), (i16)(dy - BROOD_OFF)) > BROOD_R)
+            continue;
+        MASK_SET(hit_b, i);
+        fx_hit(i, (u8)(fx_damage + 1));
+        status_enemy_apply(i, QSTATUS_POISON, 60);
+        any = 1;
+        if (fx_carrier == 0xFF) break;
+    }
+    // A pop that lands tops a live Swarm back up to its full length.
+    if (any && will_vespine_swarm_ticks
+        && will_vespine_swarm_ticks < VESPINE_SWARM_TICKS)
+        will_vespine_swarm_ticks = VESPINE_SWARM_TICKS;
+    fx_ch4(0x81, 0x22, 5);
+}
+
 static void vespine_tick(u8 t) {
     u8 k;
-    if (t <= 6) eat_shots((i16)player.x + 8, (i16)player.y + 8, 18, 1);
+    u8 sac = fx_level >= 3;
+    if (sac && t <= 6) eat_shots((i16)player.x + 8, (i16)player.y + 8, 18, 1);
     if (!fx_stop) {
         // The stinger flies about 6px a tick and lodges in the first body.
-        u8 j = hit_ring(fx_px, fx_py, 9, hit_a, (u8)(fx_damage + 4));
+        // L1's dart is slower, stops after 16px and never lodges.
+        u8 j = hit_ring(fx_px, fx_py, 9, hit_a,
+            (u8)(fx_damage + (sac ? 4 : fx_level)));
         if (j != 0xFF) {
             if (entities[j].flags & EF_ACTIVE) {
                 status_enemy_apply(j, QSTATUS_POISON, 60);
-                fx_anchor = j;
+                if (fx_level > 1) fx_anchor = j;
             }
             fx_stop = 1;
         } else {
-            u8 step = (fx_dx && fx_dy) ? 4 : 6;
+            u8 step = fx_level == 1 ? ((fx_dx && fx_dy) ? 3 : 4)
+                : ((fx_dx && fx_dy) ? 4 : 6);
             i16 nx = (i16)(fx_px + fx_dx * (i8)step);
             i16 ny = (i16)(fx_py + fx_dy * (i8)step);
-            if (t >= 8 || !fx_floor(nx, ny)) fx_stop = 1;
+            if (t >= (u8)(fx_level == 1 ? 4 : 8) || !fx_floor(nx, ny))
+                fx_stop = 1;
             else { fx_px = nx; fx_py = ny; }
         }
         if (fx_stop) {
             // Pincers snap shut on the stinger: a nip on its neighbours.
-            hit_ring(fx_px, fx_py, 14, hit_a, fx_damage);
+            if (sac) hit_ring(fx_px, fx_py, 14, hit_a, fx_damage);
             fx_spawn(SPR_FX_IMPACT, 2, (i16)(fx_px - 4), (i16)(fx_py - 4), 8);
             fx_ch4(0x81, 0x22, 6);
+            // The dart breaks on contact: free the carrier that drew it.
+            if (fx_level == 1 && carrier_ok()) {
+                entity_kill(fx_carrier);
+                fx_carrier = 0xFF;
+            }
         }
     } else if (fx_anchor != 0xFF) {
         entity_t *e = &entities[fx_anchor];
@@ -580,7 +633,7 @@ static void vespine_tick(u8 t) {
         else fx_anchor = 0xFF;
     }
     if (t == 6) unwash();
-    if (t == 45) {
+    if (sac && t == 45) {
         // Rupture: acid burst, washes shots, feeds an active Swarm.
         wash(wash_magenta);
         hit_ring(fx_px, fx_py, fx_reach, hit_b, (u8)(fx_damage + 4));
@@ -593,10 +646,17 @@ static void vespine_tick(u8 t) {
         fx_ch4(0x67, 0x11, 30);
     }
     if (t == 49) unwash();
+    if (fx_level >= MAXWILL_MAX) {
+        if (t == BROOD_T) {
+            for (k = 0; k < (u8)sizeof(hit_b); ++k) hit_b[k] = 0;
+            brood_pop(BROOD_OFF);
+        } else if (t == BROOD_T + 1) brood_pop(-BROOD_OFF);
+    }
     // The carrier is the stinger, then the throbbing sac (faster near the
     // rupture), parked on floor at the sac.
     if (fx_floor(fx_px, fx_py)) { fx_kx = fx_px; fx_ky = fx_py; }
-    if (!fx_stop) {
+    if (!fx_stop || !sac) {
+        // In flight, or L2's lodged stinger (no sac).
         fx_ctile = WILL_MAXFX_TILE;
         fx_cflip = (u8)((fx_dx < 0 ? PROJ_VIS_FLIP_X : 0)
             | (fx_dy < 0 && !fx_dx ? PROJ_VIS_FLIP_Y : 0));
@@ -610,6 +670,7 @@ static void vespine_tick(u8 t) {
     }
     if (carrier_ok()) carrier_park();
     hide_all();
+    if (!sac) return;
     if (t <= 8) {
         // Two pincers close in from either flank of the stinger.
         u8 gap = (u8)(t >= 8 ? 0 : (u8)(16 - (t << 1)));
@@ -619,13 +680,19 @@ static void vespine_tick(u8 t) {
         put(1, (i16)(fx_px - qx), (i16)(fx_py - qy),
             FX_T(1), S_FLIPY);
     }
-    if (t >= 45 && t < 54 && !(t & 1)) {
-        // Four acid droplets burst out on the diagonals.
+    if (t >= 45 && t < 54) {
+        // Four acid droplets burst out on the diagonals. At L4 they stop
+        // where they land and swell into the pops.
         i16 r = (i16)((t - 44) << 2);
-        put(0, (i16)(fx_px + r), (i16)(fx_py + r), FX_T(2), 0);
-        put(1, (i16)(fx_px - r), (i16)(fx_py + r), FX_T(2), 0);
-        put(2, (i16)(fx_px + r), (i16)(fx_py - r), FX_T(2), 0);
-        put(3, (i16)(fx_px - r), (i16)(fx_py - r), FX_T(2), 0);
+        u8 tile = FX_T(2);
+        if (fx_level >= MAXWILL_MAX && t >= BROOD_T) {
+            r = BROOD_OFF;
+            tile = FX_T(3);
+        } else if (t & 1) return;
+        put(0, (i16)(fx_px + r), (i16)(fx_py + r), tile, 0);
+        put(1, (i16)(fx_px - r), (i16)(fx_py + r), tile, 0);
+        put(2, (i16)(fx_px + r), (i16)(fx_py - r), tile, 0);
+        put(3, (i16)(fx_px - r), (i16)(fx_py - r), tile, 0);
     }
 }
 
@@ -878,7 +945,7 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
     will_maxfx_arm_lock();
     // The +2 cast XP (§3.3), after the lock and level are taken: a cap-up
     // on this cast shows from the next one.
-    if (class_id == 2) will_levels_on_max_cast();
+    if (class_id == 2 || class_id == 4) will_levels_on_max_cast();
     return 1;
 }
 
@@ -898,7 +965,7 @@ void will_maxfx_tick(void) BANKED {
             break;
         case 4:
             vespine_tick(t);
-            if (t >= WILL_MAXFX_VESPINE_TICKS) { fx_end(); return; }
+            if (t >= vespine_life()) { fx_end(); return; }
             break;
         case 2:
             corvin_tick(t);

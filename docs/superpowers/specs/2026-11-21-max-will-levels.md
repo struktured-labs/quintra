@@ -250,6 +250,17 @@ Will window lane has the tile columns and 2bpp VRAM for blank /
 filled states. Pip tiles update only on a cap-up or Continue restore,
 not every frame.
 
+**As built (#1683).** The equipped-B box took the window's last spare
+columns, and bank-1 tiles are full in the BG-Colossus arenas, so the strip
+shares the Will digit's own cell: digit on the left, four stacked pips on
+the right, L1 at the bottom (`HUD_WILL_TIER`, composed in `hud_will.c`,
+uploaded only when the tier or cap changes). The HUD sees a cap-up itself
+and blinks the new pip for 48 ticks; a notice over the lane delays the
+blink. During the §3.6 lock a padlock replaces the digit and the lane goes
+dark, except the pips, because a cap-up often lands during the MAX that
+armed the lock. The padlock is a shape because the BG-tile Colossi and Hexa
+own BG palette 5; in boss rooms the lane is not dimmed at all.
+
 ### 3.6 Recast lock (Picsean cooldown, and the shared MAX lock)
 
 Every starter MAX already shares Tide Vortex's 360-frame recast lock
@@ -437,6 +448,21 @@ L4 makes those droplets real; see §8.
 | L2 | Flying stinger lodges, no sac, no pincers | 28 | MAX+2, poison |
 | L3 | Shipped Royal Stinger + Venom Sac rupture, +45 Swarm ticks | 54 | MAX+4 lodge / burst (unchanged v2); droplets stay visual |
 | L4 | Brood Rupture: sac burst plus four damaging droplet pops | 54 | droplets at fixed ±24 px X/Y (~34 px diagonal) from the rupture, each a 16 px MAX+1 pop with poison / Swarm refresh, no extra shot wash. A miss already plants a ground sac and ruptures (keep that full burst); L4 still adds the ring. Stagger the four hit-checks over two frames. |
+
+As built (#1680), where the table leaves room:
+
+- **L1** flies 4 px a tick (3 on a diagonal) for four ticks, 16 px instead
+  of the full 48 px, and breaks on contact or at the end.
+- **L1 and L2** drop the pincers whole: the closing cels, the 14 px nip and
+  the six-tick front guard that washes shots.
+- **L4 droplets** keep the shipped flight and land at ±24 px on f50, where
+  they pop: NE/SW on f50, NW/SE on f51. A body takes at most one pop. The
+  burst's victims can take one too, since the ring is its own beat.
+- **Swarm refresh** tops a live Swarm back up to its full 97 ticks. It never
+  starts one, and never shortens one the rupture (+45) took past 97.
+- The recast lock and first-pip charge now follow Vespine's level (§3.6,
+  §3.8), and a cast pays its +2 XP after the art and the lock are latched.
+- No new cels: the pops reuse the sac tile. The §8 GPT Image art is open.
 
 ### Corvin — Murderstorm Eclipse + Night Veil (class 2, Featherbarb)
 

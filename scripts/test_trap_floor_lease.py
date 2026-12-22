@@ -20,9 +20,9 @@ watches the same two claims on real rooms:
 * it is not vacuous: in every case the floor map is used inside the window,
   and the hero's walk, a Pack and a Compass (which runs the Law Lock
   router, a borrower of the same bytes) run outside it. The harness enters
-  each case's room through room_tick, and the walk keeps going through
-  doors, so both of room_tick's call sites (the portal path, room.c's
-  in-place build, and the door crossing) open windows. (The third site,
+  each case's room through a door (room_tick's door crossing), and the last
+  case also steps onto a planted portal (room_tick's in-place build), so
+  both of room_tick's call sites open windows. (The third site,
   room_enter's, builds a run's first room or a CONTINUE, while the harness
   boots, before the hooks exist; the link gate covers it.)
 
@@ -126,6 +126,8 @@ SCREEN = sym("loop_current_screen")
 VEIL = sym("palette_veil")
 ROOM = sym("run_state") + 1          # run_state.room
 PLAYER = sym("player")
+TILEMAP = sym("room_tilemap")
+ROOM_W, BGT_PORTAL = 20, 34
 
 
 def menu(pb, open_button, screen):
@@ -146,7 +148,24 @@ def menu(pb, open_button, screen):
     assert pb.memory[SCREEN] == SCREEN_ROOM, "B did not return to the room"
 
 
-def run_case(stage, cell, sites, users, others, opened_sites):
+def take_portal(pb):
+    """Step onto a mission portal. A random walk used to find one or not,
+    depending on frame timing."""
+    before = pb.memory[ROOM]
+    x, y = 72, 64
+    for k, v in ((9, x), (10, 0), (11, y), (12, 0)):
+        pb.memory[PLAYER + k] = v
+    pb.memory[TILEMAP + ((y + 12) >> 3) * ROOM_W + ((x + 8) >> 3)] = BGT_PORTAL
+    for _ in range(240):
+        pb.memory[PLAYER + 2] = max(pb.memory[PLAYER + 2], 8)
+        pb.tick()
+        if pb.memory[ROOM] != before:
+            pb.tick(90)
+            return
+    raise AssertionError(f"the portal did not leave room {before}")
+
+
+def run_case(stage, cell, sites, users, others, opened_sites, portal=False):
     st = {"open": 0, "windows": 0, "in": 0, "out_others": 0, "bad": [], "live_bad": 0}
 
     def hooks(pb, _addrs):
@@ -201,6 +220,8 @@ def run_case(stage, cell, sites, users, others, opened_sites):
                 menu(pb, "start", SCREEN_INVENTORY)
             if k == 6:
                 menu(pb, "select", SCREEN_MAP)
+        if portal:
+            take_portal(pb)
         # Then walk on through doors: each crossing builds a room through
         # room_tick's door path (the second call site).
         for k in range(48):
@@ -231,7 +252,8 @@ def main():
     assert len(sites) == 3, f"room.c calls stage_event_prepare_room {len(sites)} times: update this test"
     opened_sites = set()
     for stage, cell in CASES:
-        run_case(stage, cell, sites, users, others, opened_sites)
+        run_case(stage, cell, sites, users, others, opened_sites,
+                 portal=(stage, cell) == CASES[-1])
     # Listing order = source order: room_enter's, then room_tick's portal
     # path, then room_tick's door crossing (room.c).
     assert {1, 2} <= opened_sites, f"call sites that opened a window: {sorted(opened_sites)}"
