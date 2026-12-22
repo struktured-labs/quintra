@@ -446,7 +446,7 @@ def test_reapclaw_pull():
 # ---- Slice 3: the MAX carries the form ------------------------------------
 STARTER_WEAPON = PLAYER + 21
 RIFT_FLAIL = 20                # items[] index (test_visual_progression.py)
-# will_maxfx.c: pal_wolfkin (Fangclaw, or any MAX after a swap) and the
+# will_wolfkin.c: pal_wolfkin (Fangclaw, or any MAX after a swap) and the
 # form rows reordered dark, mid, bright for the dive crescent.
 DIVE_PAL = {
     1: row((0, 0, 0), (9, 5, 14), (24, 8, 31), (31, 23, 31)),
