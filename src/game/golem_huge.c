@@ -27,6 +27,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/duskharrow.h"
+#include "game/sun_golem.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "generated/stages.h"
@@ -35,11 +36,14 @@
 #define GH_RISE      24          // px a tracking fist hangs above its mark
 #define GH_REST_GAP  4           // px between a resting fist and the torso
 
-// Rest marks: low beside the torso, one each side.
+// #1583: the walk's offset (px) from the plinth.
+#define WALK_PX ((i16)(i8)gh_walk * 8)
+
+// Rest marks: low beside the torso, one each side, wherever it stands.
 #define GH_REST_Y ((u8)(GH_PX_Y + GH_PX_H - 20))
 static u8 rest_x(u8 i) {
-    return i ? (u8)(GH_PX_X + GH_PX_W + GH_REST_GAP)
-             : (u8)(GH_PX_X - 16 - GH_REST_GAP);
+    return i ? (u8)(GH_PX_X + WALK_PX + GH_PX_W + GH_REST_GAP)
+             : (u8)(GH_PX_X + WALK_PX - 16 - GH_REST_GAP);
 }
 
 static void put_tile(u8 x, u8 y, u8 t, u8 a) {
@@ -54,19 +58,25 @@ static void load_palettes(u8 bright) {
     const u16 *pal = boss_stage_pal[GOLEM_SKIN];
     u8 i;
     // Colour 0 is the arena floor's main shade, so the statue's open pixels
-    // read as floor (room.c loads boss_arena_floor_palette into slot 0).
-    body[0] = glow[0] = boss_arena_floor_palette[2];
+    // read as floor (room.c loads boss_arena_floor_palette into slot 0). It
+    // is the live one: a Doom Strike's amber floor (#1583) shows through too.
+    body[0] = glow[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     for (i = 1; i < 4; ++i) body[i] = glow[i] = pal[i];
-    // The sun-heart and eyes: the light shade swings to near white.
+    // The sun-heart and eyes: the light shade swings to near white; a
+    // cracked torso's (#1583, Act IV) burn red.
     glow[1] = bright ? 0x2BFF : pal[1];
     glow[3] = bright ? 0x7FFF : pal[3];
+    if (gh_cracked) {
+        glow[1] = bright ? 0x001F : 0x0010;
+        glow[3] = bright ? 0x2D7F : 0x001F;
+    }
     palette_bg_load(5, body);
     palette_bg_load(6, glow);
 }
 
 // The sun-heart: centred on the torso, a third of the way down.
 static void pin_core(entity_t *core) {
-    core->x = (ppos_t)GH_CORE_X;
+    core->x = (ppos_t)(GH_CORE_X + WALK_PX);
     core->y = (ppos_t)GH_CORE_Y;
 }
 
@@ -83,13 +93,115 @@ void golem_huge_spawn(entity_t *core) BANKED {
     }
     gh_glow = 0;
     gh_fists_loaded = 0;
+    gh_walk = 0;
+    gh_cracked = 0;
+    sun_spawn(core);
+    pin_core(core);
+}
+
+// The torso's tile id i (0..63) as an index into gh_torso_tiles.
+static u8 torso_data(u8 id) {
+    if (id >= 40 && id <= 54) return (u8)(id - 40);
+    if (id >= 9 && id <= 20) return (u8)(15 + id - 9);
+    return (u8)(27 + id - 55);
+}
+
+// #1583: the cracks over the torso, six cells: sunlight breaking through
+// the stone, two pixels wide in the light shade. Each is the cell's own tile
+// with the crack drawn into it, at bank-1 SG_CRACK_TILE.
+static const u8 crack_cell[SG_CRACKS * 2] = { 2, 2, 5, 2, 3, 3, 4, 4, 2, 5, 5, 6 };
+static const u8 crack_art[SG_CRACKS][8] = {
+    { 0x18, 0x18, 0x30, 0x30, 0x18, 0x0C, 0x0C, 0x06 },
+    { 0x0C, 0x18, 0x18, 0x30, 0x30, 0x60, 0x30, 0x18 },
+    { 0xC0, 0x60, 0x70, 0x38, 0x0C, 0x0E, 0x06, 0x03 },
+    { 0x03, 0x06, 0x0C, 0x1C, 0x18, 0x30, 0x70, 0xC0 },
+    { 0x30, 0x30, 0x18, 0x18, 0x0C, 0x0C, 0x06, 0x00 },
+    { 0x00, 0x60, 0x30, 0x30, 0x18, 0x1C, 0x0C, 0x18 },
+};
+
+static u8 crack_at(u8 x, u8 y) {
+    u8 k;
+    if (!gh_cracked) return 0xFF;
+    for (k = 0; k < SG_CRACKS; ++k)
+        if (crack_cell[k << 1] == x && crack_cell[(k << 1) + 1] == y) return k;
+    return 0xFF;
+}
+
+static void cracks_upload(void) {
+    u8 k, r, id, out[16];
+    const u8 *src;
+    for (k = 0; k < SG_CRACKS; ++k) {
+        id = gh_torso_map[crack_cell[(k << 1) + 1] * GH_W + crack_cell[k << 1]];
+        if (!id) continue;
+        src = gh_torso_tiles + (u16)torso_data(id) * 16;
+        for (r = 0; r < 8; ++r) {
+            u8 m = crack_art[k][r];
+            out[r << 1] = (u8)(src[r << 1] | m);
+            out[(r << 1) + 1] = (u8)(src[(r << 1) + 1] | m);
+        }
+        VBK_REG = 1;
+        set_bkg_data((u8)(SG_CRACK_TILE + k), 1, out);
+        VBK_REG = 0;
+    }
+}
+
+// The torso's cells where the walk has it now, cracks included.
+static void torso_draw(void) {
+    u8 x, y, i, k, x0 = (u8)(GH_X0 + (i8)gh_walk);
+    for (y = 0; y < GH_H; ++y)
+        for (x = 0; x < GH_W; ++x) {
+            i = (u8)(y * GH_W + x);
+            if (!gh_torso_map[i]) continue;
+            k = crack_at(x, y);
+            put_tile((u8)(x0 + x), (u8)(GH_Y0 + y),
+                     k == 0xFF ? gh_torso_map[i] : (u8)(SG_CRACK_TILE + k), gh_torso_attr[i]);
+        }
+}
+
+void golem_huge_crack(void) BANKED {
+    gh_cracked = 1;
+    cracks_upload();
+    torso_draw();
+    load_palettes(1);
+}
+
+void golem_huge_step(i8 d) BANKED {
+    u8 x, y, t, a, left = (u8)(GH_X0 + (i8)gh_walk);
+    u8 gone = d > 0 ? left : (u8)(left + GH_W - 1);
+    i16 bl, br, bb;
+    gh_walk = (u8)((i8)gh_walk + d);
+    gh_box_x = (u8)(GH_X0 + (i8)gh_walk);
+    // The column it leaves is floor again, and so is every open cell of
+    // its old box (the torso's corners are floor, not tiles), then the
+    // torso where it stands.
+    for (y = 0; y < GH_H; ++y)
+        for (x = 0; x < GH_W; ++x) {
+            u8 cx = (u8)(left + x), nx = (u8)(cx - gh_box_x);
+            // A torso cell of the new box is drawn below.
+            if (cx != gone && nx < GH_W && gh_torso_map[y * GH_W + nx]) continue;
+            room_floor_cell(cx, (u8)(GH_Y0 + y), &t, &a);
+            put_tile(cx, (u8)(GH_Y0 + y), t, a);
+        }
+    torso_draw();
+    // A hero where it lands steps out first: ahead of it, else below it.
+    bl = (i16)gh_box_x * 8;
+    br = bl + GH_PX_W;
+    bb = GH_PX_Y + GH_PX_H;
+    if (player.x + 13 >= bl && player.x + 2 < br && player.y + 8 < bb) {
+        i16 nx = d > 0 ? br - 2 : bl - 14;
+        if (room_player_position_clear(nx, player.y)) player.x = (ppos_t)nx;
+        else player.y = (ppos_t)(bb - 8);
+    }
+    // Fists at rest wait beside it wherever it stands.
+    for (y = 0; y < 2; ++y)
+        if ((gh_fist(y)[GH_FS] & 0x7F) == GH_REST) gh_fist(y)[GH_FX] = rest_x(y);
 }
 
 // The torso goes straight to VRAM, like the arena's far columns: it is not
 // in room_tilemap, so procgen parity and tile behaviour are untouched, and
 // the hero is kept out by a box (room_collision.c), not by tile ids.
 void golem_huge_stamp(void) BANKED {
-    u8 x, y, i, t = gh_torso_count;
+    u8 i, t = gh_torso_count;
     const u8 *src = gh_torso_tiles;
     // After the kill the body stays as scenery until the hero leaves, drawn
     // as its wreck (#1443): a redraw in the same arena (the Pack closing)
@@ -127,7 +239,7 @@ void golem_huge_stamp(void) BANKED {
     if (gh_statue_skin == HARK_SKIN) { harkstone_stamp(); return; }
     if (gh_statue_skin == WYRM_SKIN) { wyrm_stamp(); return; }
     if (gh_statue_skin == BOG_SKIN) { bog_stamp(); return; }
-    gh_box_x = GH_X0;
+    gh_box_x = (u8)(GH_X0 + (i8)gh_walk);
     gh_box_y = GH_Y0;
     gh_box_w = GH_W;
     gh_box_h = GH_H;
@@ -142,12 +254,10 @@ void golem_huge_stamp(void) BANKED {
     }
     VBK_REG = 0;
     load_palettes(0);
-    for (y = 0; y < GH_H; ++y)
-        for (x = 0; x < GH_W; ++x) {
-            i = (u8)(y * GH_W + x);
-            if (!gh_torso_map[i]) continue;
-            put_tile((u8)(GH_X0 + x), (u8)(GH_Y0 + y), gh_torso_map[i], gh_torso_attr[i]);
-        }
+    if (gh_cracked) cracks_upload();
+    torso_draw();
+    // #1583: the temple around it (pillars, grid, an omen's shadows).
+    sun_stamp();
 }
 
 u8 golem_huge_find(void) BANKED {
@@ -191,7 +301,8 @@ static void fist_tick(u8 i, u8 busy) {
         f[GH_FH] = (u8)((gh_glow >> 4) & 1);
         if (f[GH_FT] > 1) { --f[GH_FT]; return; }
         if (busy) return;
-        if (boss_phase >= 2 && next_sweep) {
+        // #1583: sweeps from Act II (the four acts' boss_act).
+        if (boss_act >= 1 && next_sweep) {
             // Sweep: drop at the arena edge on the hero's row, then slide.
             f[GH_FS] = (u8)(GH_SWEEP | next_sweep);
             f[GH_FX] = i ? (u8)(room_world_width - 24) : 8;
@@ -203,13 +314,15 @@ static void fist_tick(u8 i, u8 busy) {
         } else {
             f[GH_FS] = (u8)(GH_TRACK | next_sweep);
             f[GH_FH] = GH_RISE;
-            f[GH_FT] = boss_phase >= 2 ? 36 : 48;
+            f[GH_FT] = (u8)(SG_FIST_TELL + (boss_act >= 3 ? 18 : boss_act >= 1 ? 28 : 36));
             sfx_play(SFX_TICK);
         }
         return;
     case GH_TRACK:
-        // Hover over the hero; the last 12 frames hold still (the tell).
-        if (f[GH_FT] > 12) {
+        // Hover over the hero; the last SG_FIST_TELL frames hold still (the
+        // tell). #1583: 24, was 12: a hero at 1 px a frame needs about 12 to
+        // leave the fist's box, so 12 frames was no tell at all.
+        if (f[GH_FT] > SG_FIST_TELL) {
             f[GH_FX] = toward(f[GH_FX], clamp_x(player.x), 3);
             f[GH_FY] = toward(f[GH_FY], clamp_y(player.y), 3);
         }
@@ -236,7 +349,7 @@ static void fist_tick(u8 i, u8 busy) {
         if (f[GH_FX] != rx || f[GH_FY] != GH_REST_Y) return;
         f[GH_FS] = (u8)(GH_REST | (next_sweep ^ 0x80));
         f[GH_FH] = 0;
-        f[GH_FT] = boss_phase >= 2 ? 60 : 90;
+        f[GH_FT] = boss_act >= 3 ? SG_FIST_REST_IV : boss_act >= 1 ? SG_FIST_REST_MID : SG_FIST_REST;
         return;
     }
     case GH_SWEEP: {
@@ -257,10 +370,14 @@ void golem_huge_tick(entity_t *core, u8 busy) BANKED {
     // tiles go up on the first tick and again every 64 ticks.
     if (!gh_fists_loaded || !(gh_glow & 63)) {
         set_sprite_data(GH_FIST_TILE, 8, gh_fist_tiles);
+        sun_load_idols();
         gh_fists_loaded = 1;
     }
-    fist_tick(0, busy);
-    fist_tick(1, busy);
+    // #1583: a Solar Judgment holds the fists over its shadows.
+    if (!sg_hold) {
+        fist_tick(0, busy);
+        fist_tick(1, busy);
+    }
     if (!(++gh_glow & 7)) load_palettes((u8)((gh_glow >> 3) & 1));
 }
 
@@ -318,5 +435,5 @@ u8 golem_huge_draw(u8 oam) BANKED {
         }
         oam+=4;
     }
-    return oam;
+    return sun_draw(oam);
 }

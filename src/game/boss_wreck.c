@@ -67,8 +67,9 @@ static void put_row(u8 y, u8 w) {
 // room_tilemap, so the tile there is the floor a room draw lays
 // (render_attr gives floor tiles BGPAL_FLOOR).
 static void floor_cell(u8 x, u8 y) {
-    row_t[x] = room_tilemap[(u8)(gh_box_y + y)][(u8)(gh_box_x + x)];
-    row_a[x] = BGPAL_FLOOR;
+    // room_floor_cell, not room_tilemap: a walked Sun Golem (#1583) can end
+    // past ROOM_W, where the row read would wrap into the next one.
+    room_floor_cell((u8)(gh_box_x + x), (u8)(gh_box_y + y), &row_t[x], &row_a[x]);
 }
 
 // The live body sunk `rows` into the floor: each box row shows the live row
