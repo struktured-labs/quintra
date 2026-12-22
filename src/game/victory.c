@@ -19,6 +19,7 @@
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/victory.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 
@@ -115,16 +116,16 @@ void victory_enter(void) {
             run_state.dungeon_puzzles &= (u8)~RUN_HEXA_SANCTUM_BIT;
         }
     }
-    DISPLAY_OFF;
-    VBK_REG = 0;
+    // Behind the palette veil, not DISPLAY_OFF: font_init() turned the LCD
+    // back on, and a CGB dropped part of the ending's night sky and heroes'
+    // colours, written while it drew (#1713).
     OBJ_HIDE();
+    lcd_veil_up();
+    VBK_REG = 0;
     HIDE_WIN;
     palette_bg_load(0, victory_palette);
     palette_bg_load(7, victory_palette);
-
-    font_init();
-    { font_t f = font_load(font_min); font_set(f); }
-    cls();
+    lcd_veil_font_min();        // clears the tile map too
 
     // The founding epilogue belongs to the canonical ninth-boss clear. Later
     // optional endless-descent colossi go straight to their results page.
@@ -145,7 +146,8 @@ void victory_enter(void) {
                      ending_gate_flags());
     music_play_victory();
     SHOW_BKG;
-    DISPLAY_ON;
+    if (victory_ending_beat != 3) lcd_veil_down_sprites();
+    else lcd_veil_down();
 }
 
 void victory_exit(void) {}

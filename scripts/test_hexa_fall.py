@@ -144,7 +144,13 @@ def check_popped(pb, h):
 
 def scan_map(pb, t, owner, bad):
     """The whole map against the reuse rule (owner: (bank, id) -> the head
-    that last loaded it) and the idle sanctum outside the heads' cells."""
+    that last loaded it) and the idle sanctum outside the heads' cells.
+
+    A cell counts once it is wrong on two frames running. hexa_fall_t steps
+    as the beat's tick begins, so a frame can end inside a head's own redraw:
+    a sweep of 61 kill times found such cells in half of them, each for one
+    frame only, and the fixed kill time below just missed them."""
+    now = {}
     for k, h in enumerate(ORDER):
         if t > HEAD0 + k * GAP + 2:
             for p in REUSED[h]:
@@ -158,9 +164,13 @@ def scan_map(pb, t, owner, bad):
             if h is not None:
                 i = BOXES[h].get((x, y))
                 if i is None or MAP[h * CELLS * CELLS * 2 + 2 * i] != tid:
-                    bad.setdefault((x, y), f"t {t}: shows {NAMES[h]}'s reused id {tid}")
+                    now[(x, y)] = f"t {t}: shows {NAMES[h]}'s reused id {tid}"
             elif (x, y) not in OWN_CELLS and (tid, attr) != (IDLE_MAP[y * N + x], IDLE_ATTR[y * N + x]):
-                bad.setdefault((x, y), f"t {t}: ({tid},{attr}) is not the idle sanctum")
+                now[(x, y)] = f"t {t}: ({tid},{attr}) is not the idle sanctum"
+    for c in now:
+        if c in bad.get("last", {}):
+            bad.setdefault(c, now[c])
+    bad["last"] = now
 
 
 def debris_drawn(pb):
@@ -245,7 +255,7 @@ def main():
                         fails.append(f"{NAMES[h]} popped: " + "; ".join(errs[:4]))
                     popped.add(h)
             pb.tick()
-        for (x, y), why in list(bad.items())[:6]:
+        for (x, y), why in [(c, w) for c, w in bad.items() if c != "last"][:6]:
             fails.append(f"entry kill: cell ({x},{y}) {why}")
         assert pb.memory[th.SCREEN] == th.SCREEN_VICTORY, (
             f"no victory card after the beat (screen {pb.memory[th.SCREEN]}, t={pb.memory[FALL_T]})")
@@ -295,7 +305,7 @@ def warm_kill():
                 scan_map(pb, t, owner, bad)
         if not started:
             fails.append("warm kill: no death beat")
-        for (x, y), why in list(bad.items())[:6]:
+        for (x, y), why in [(c, w) for c, w in bad.items() if c != "last"][:6]:
             fails.append(f"warm kill ({posed} limbs posed): cell ({x},{y}) {why}")
     finally:
         pb.stop(save=False)
