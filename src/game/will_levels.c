@@ -94,8 +94,8 @@ static void award(u8 xp) {
         rose = 1;
     }
     if (player.maxwill_level >= MAXWILL_MAX) player.maxwill_xp = 0;
-    // The cap-up cue is for the hero whose art grows with it.
-    if (rose && player.class_id == CLASS_PICSEAN) sfx_play(SFX_WILL);
+    // The HUD blinks the new mastery pip for every hero (#1683).
+    if (rose) sfx_play(SFX_WILL);
 }
 
 void will_levels_on_kill(u8 j) BANKED {
