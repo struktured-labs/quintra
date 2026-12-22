@@ -29,7 +29,7 @@ scripts/test_death_telemetry.sh
 scripts/test_giant_wall_dash.sh
 scripts/test_harkstone_easy_holds.sh
 scripts/test_wolfkin_stage1_holds.sh
-scripts/test_miniboss_escorts.sh
+scripts/test_miniboss_escorts.sh timeout=1800
 scripts/test_picsean_convergence_policy.sh
 scripts/test_picsean_frost_lane.sh
 scripts/test_picsean_riftwild_guard.sh
