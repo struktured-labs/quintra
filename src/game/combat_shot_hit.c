@@ -36,6 +36,8 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/colossus_guard.h"
+#include "game/rush_escalate.h"
+#include "game/boss_rush.h"
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
@@ -239,7 +241,11 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         // 2) is exempt: its head window already meters damage (#277
         // measured twenty even hits a bar), and a guard on top only
         // lengthened the Ember fight and its status deaths.
-        if ((ej->ai_data[3] & 1) && ej->ai_data[2] != 2
+        // Boss Rush rally ward (rush_escalate.c): the boss clinks until its
+        // minions fall or the ward times out.
+        // The ward byte is borrowed scratch, so only a Rush fight reads it.
+        if (rush_active && rush_ward_slot1 == (u8)(j + 1)) guarded = 1;
+        else if ((ej->ai_data[3] & 1) && ej->ai_data[2] != 2
             && ((shot->ai_data[3] & PROJ_FLAG_PU_COPY)
                 || !(shot->ai_data[3] & (PROJ_FLAG_CONVERGENCE | PROJ_FLAG_HOWL)))
             && colossus_guard_refuses(dmg)) guarded = 1;

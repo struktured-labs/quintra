@@ -62,6 +62,7 @@ scripts/test_song_gain_mutations.py
 scripts/test_rush_gift_screen.py
 scripts/test_rush_gift_tools.py
 scripts/test_lcd_on_transitions.py
+scripts/test_rush_escalation.py
 scripts/test_rush_hero_hp.py
 scripts/test_boss_shot_facing.py
 scripts/test_boss_summons.py
