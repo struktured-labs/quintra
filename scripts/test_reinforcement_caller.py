@@ -64,10 +64,12 @@ def generated_sprite(name):
     return bytes(int(v, 16) for v in match.group(1).split(","))
 
 
-def cantor_anim_frame_b():
-    """The Cantor's second idle frame from enemy_anim_gen.c. A Cantor rolled
-    into the room re-uploads it into tile 70 on every 16-frame beat, so a
-    probe landing on that beat sees frame B rather than the base sprite."""
+def cantor_anim_frames():
+    """The Cantor's idle frames from enemy_anim_gen.c. A Cantor rolled into
+    the room re-uploads them into tile 70 on every 16-frame beat, so a probe
+    landing on a beat sees frame A or B rather than the base sprite. Since
+    #1110's follow-up the Cantor also wears a per-dungeon look, so every
+    stage's frames count (enemy_anim_stage_unit)."""
     source = (Path(__file__).resolve().parent.parent
               / "src/render/enemy_anim_gen.c").read_text()
 
@@ -80,15 +82,23 @@ def cantor_anim_frame_b():
     unit = table("enemy_anim_unit")[ENEMY_RIFT_CANTOR]
     tiles = table("enemy_anim_tiles")[ENEMY_RIFT_CANTOR]
     assert unit != 0xFF and tiles == 1
-    start = (unit + tiles) * 16
-    return bytes(atlas[start:start + 16])
+    units = {unit}
+    row = table("enemy_anim_var")[ENEMY_RIFT_CANTOR]
+    if row:
+        units.update(table("enemy_anim_stage_unit")[(row - 1) * 9:row * 9])
+    frames = set()
+    for u in units:
+        for k in (0, 1):
+            start = (u + k * tiles) * 16
+            frames.add(bytes(atlas[start:start + 16]))
+    return frames
 
 
 def assert_cantor_art_loaded(pb):
     expected = generated_sprite("sprite_enemy_rift_cantor")
     merchant = generated_sprite("sprite_fx_merchant")
     assert expected != merchant
-    frames = {expected, cantor_anim_frame_b()}
+    frames = {expected} | cantor_anim_frames()
     assert merchant not in frames
     start = 0x8000 + 70 * 16
     actual = bytes(vram(pb, 0, start, start + 16))
