@@ -422,6 +422,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_bog_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
 	$(PYBOY_RUN) scripts/test_bogheart.py
+	$(PYBOY_RUN) scripts/test_bog_swallow.py
 	uv run --quiet python scripts/gen_dusk_tiles.py --check
 	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
@@ -460,6 +461,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_dusk_midge.py
 	uv run --quiet --with pyboy python scripts/test_cinder_kite.py
 	uv run --quiet --with pyboy python scripts/test_bog_toad.py
+	uv run --quiet --with pyboy python scripts/test_orc_late_windup.py
 	uv run --quiet --with pyboy python scripts/test_frost_lancer.py
 	uv run --quiet --with pyboy python scripts/test_bramble_sprite.py
 	uv run --quiet --with pyboy python scripts/test_shard_crab.py

@@ -13,6 +13,7 @@
 #include "game/rare_enemy.h"
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
+#include "game/enemy_curve.h"
 #include "game/enemy_new_ai.h"
 #include "game/hexa_boss.h"
 #include "game/late_miniboss.h"
@@ -309,22 +310,27 @@ static void charger_tick(entity_t *e, const enemy_def_t *def) {
             i16 adx, ady;
             adx = (i16)player.x - ex; if (adx < 0) adx = -adx;
             ady = (i16)player.y - ey; if (ady < 0) ady = -ady;
-            if (adx < 8) {
-                e->ai_data[4] = ((i16)player.y > ey) ? 4 : 0;   // S or N
+            if (adx < 8 || ady < 8) {
+                e->ai_data[4] = (adx < 8)
+                    ? (((i16)player.y > ey) ? 4 : 0)            // S or N
+                    : (((i16)player.x > ex) ? 2 : 6);           // E or W
                 e->ai_data[2] = CHG_TELEGRAPH;
-                e->ai_data[3] = def->ai_p0;                      // telegraph_ticks
-            } else if (ady < 8) {
-                e->ai_data[4] = ((i16)player.x > ex) ? 2 : 6;   // E or W
-                e->ai_data[2] = CHG_TELEGRAPH;
-                e->ai_data[3] = def->ai_p0;
+                // telegraph_ticks; longer for a late Orc (#1660)
+                e->ai_data[3] = (u8)(0x80
+                    | enemy_curve_windup(e->ai_data[0], def->ai_p0));
             }
         }
     } else if (mode == CHG_TELEGRAPH) {
         // Wind-up: hold still + blink white + click, same language as
         // the boss volley tells (a pause alone reads as idling)
-        if (e->ai_data[3] == def->ai_p0 && e->ai_data[7] == 0) {
-            e->ai_data[7] = (u8)(def->ai_p0 > 20 ? 20 : def->ai_p0);
-            sfx_play(SFX_TICK);
+        // The first wind-up tick only, marked by bit 7 (a late Orc starts
+        // longer than telegraph_ticks, #1660).
+        if (e->ai_data[3] & 0x80) {
+            e->ai_data[3] &= 0x7F;
+            if (e->ai_data[7] == 0) {
+                e->ai_data[7] = (u8)(def->ai_p0 > 20 ? 20 : def->ai_p0);
+                sfx_play(SFX_TICK);
+            }
         }
         if (--e->ai_data[3] == 0) {
             e->ai_data[2] = CHG_CHARGE;

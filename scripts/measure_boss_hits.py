@@ -78,7 +78,13 @@ def measure(stage, class_id, atk, frames=3600, will=False, phase=0):
         if stage == HYDRA_STAGE:
             head = addr('_reach_queue') + SCRATCH_OFFSET + 4
         pb.button_press('up')
+        # #1659: the Hydra's guard is measured on the authored fight, without
+        # the bar v2 layer (hb_force 0xFF: no Bloodtide, floor, Hydralings or
+        # act refill). keep_open holds its heads open.
+        bar_off = addr('_hb_force') if stage == HYDRA_STAGE else None
         for frame in range(frames):
+            if bar_off is not None:
+                pb.memory[bar_off] = 0xFF
             pb.memory[boss + 5] = 200            # hold the transition freeze
             put16(pb, boss + 3, bx)
             put16(pb, boss + 7, by)

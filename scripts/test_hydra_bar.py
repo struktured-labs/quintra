@@ -100,9 +100,37 @@ def run_omen(pb, boss, hp, where, start_hp=10):
     raise AssertionError("the omen never struck")
 
 
+def refill(easy=False, force=0):
+    """#1659: crossing into Act II adds HY_PHASE_HP to the core, up to its
+    latched maximum, on Normal; Easy and the authored fight (hb_force 0xFF)
+    add nothing. Returns (HP set, HP after the act, the maximum)."""
+    pb, boss = enter_boss(7, keep_open=True, easy=easy)
+    try:
+        top = pb.memory[boss + 23] or pb.memory[boss + 14]
+        hp = top * 3 // 4 - 2
+        pb.memory[FORCE] = force
+        pb.memory[boss + 14] = hp
+        for _ in range(6):
+            pb.memory[FORCE] = force
+            pb.memory[IFRAMES] = 255
+            pb.tick()
+        assert pb.memory[ACT] == 1, f"no Act II (act {pb.memory[ACT]})"
+        return hp, pb.memory[boss + 14], top
+    finally:
+        pb.stop(save=False)
+
+
 def main():
     SHOTS.mkdir(exist_ok=True)
     worst = reachability()
+    phase = const("HY_PHASE_HP")
+    r_set, r_got, r_top = refill()
+    assert r_got == min(r_top, r_set + phase), (
+        f"Normal Act II refill: {r_set} -> {r_got}, want {min(r_top, r_set + phase)} (max {r_top})")
+    e_hp, e_got, _ = refill(easy=True)
+    assert e_got == e_hp, f"Easy refilled at Act II: {e_hp} -> {e_got}"
+    f_hp, f_got, _ = refill(force=0xFF)
+    assert f_got == f_hp, f"the authored fight (hb_force 0xFF) refilled: {f_hp} -> {f_got}"
     pb, boss = enter_boss(7, keep_open=True)
     try:
         top = pb.memory[boss + 23] or pb.memory[boss + 14]
@@ -165,7 +193,8 @@ def main():
         pb.screen.image.save(SHOTS / "hydra-wall-vent.png")
     finally:
         pb.stop(save=False)
-    print(f"[hydra-bar] PASS Bloodtide (islands safe, open -> one heart, a torn Hydra breaks it), "
+    print(f"[hydra-bar] PASS Act II refill {r_set} -> {r_got} of {r_top} (none on Easy or the "
+          f"authored fight); Bloodtide (islands safe, open -> one heart, a torn Hydra breaks it), "
           f"Blood Rain in Act II, wall vent in Act III, Hydralings at Act II; worst island walk "
           f"{worst} px of a {OMEN}-tick omen")
 
