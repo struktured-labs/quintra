@@ -7,21 +7,32 @@ const u16 boss_arena_floor_palette[4] = {
     BGR555(1,1,3), BGR555(3,4,7), BGR555(6,7,10), BGR555(12,13,16)
 };
 
-static void load_to_pal(u8 ps_reg_select_lo, u8 slot, const u16 *colors) {
-    // Auto-increment + start at (slot * 8): 4 colours x 2 bytes, low first.
+// 4 colours x 2 bytes, low first, on an auto-incrementing index.
+static void load_to_pal(u8 slot, const u16 *colors) {
     const u8 *src = (const u8 *)colors;
     u8 n = 8;
-    if (ps_reg_select_lo == 0) {
-        rBCPS = 0x80 | (u8)(slot << 3);
-        do { rBCPD = *src++; } while (--n);
-    } else {
-        // OBJ stays unrolled: it races one HBlank after the STAT wait.
-        rOCPS = 0x80 | (u8)(slot << 3);
-        rOCPD = (u8)(colors[0] & 0xFF); rOCPD = (u8)(colors[0] >> 8);
-        rOCPD = (u8)(colors[1] & 0xFF); rOCPD = (u8)(colors[1] >> 8);
-        rOCPD = (u8)(colors[2] & 0xFF); rOCPD = (u8)(colors[2] >> 8);
-        rOCPD = (u8)(colors[3] & 0xFF); rOCPD = (u8)(colors[3] >> 8);
-    }
+    rBCPS = 0x80 | (u8)(slot << 3);
+    do { rBCPD = *src++; } while (--n);
+}
+
+// The same, each byte written once STAT leaves mode 2/3: a CGB drops a byte
+// written while the LCD draws a line, and nothing rewrites these slots
+// (#1713). One wait per slot was not enough, as eight bytes can outrun an
+// HBlank. Interrupts are held from the check to the write. With the LCD off
+// STAT reads mode 0. As lcd_veil.c's veil_write.
+static void load_to_pal_safe(u8 obj, u8 slot, const u16 *colors) {
+    const u8 *src = (const u8 *)colors;
+    u8 n = 8;
+    slot = (u8)(0x80 | (slot << 3));
+    if (obj) rOCPS = slot; else rBCPS = slot;
+    do {
+        u8 b = *src++;
+        __critical {
+            while (STAT_REG & STATF_BUSY)
+                ;
+            if (obj) rOCPD = b; else rBCPD = b;
+        }
+    } while (--n);
 }
 
 // Every BG palette write is mirrored here. A write made while the LCD is on
@@ -60,23 +71,18 @@ void palette_bg_load(u8 slot, const u16 *colors) {
     if (palette_veil) return;
     // palette_bg_defer: leave a lit room slot to the heal alone (#1188).
     if (!(palette_bg_defer && slot < PALETTE_BG_HEAL_SLOTS
-          && (LCDC_REG & LCDCF_ON)))
-        load_to_pal(0, slot, colors);
-    if (slot >= PALETTE_BG_HEAL_SLOTS) return;
+          && (LCDC_REG & LCDCF_ON))) {
+        if (slot >= PALETTE_BG_HEAL_SLOTS) {
+            load_to_pal_safe(0, slot, colors);
+            return;
+        }
+        load_to_pal(slot, colors);
+    }
     if (LCDC_REG & LCDCF_ON) {
         palette_bg_dirty |= bit;
         palette_bg_pending_commit = PALETTE_BG_COMMIT_PASSES;
     } else {
         palette_bg_dirty &= (u8)~bit;
-    }
-}
-
-static void palette_obj_wait_access(void) {
-    // CGB OBJ palette RAM is writable while the LCD is off, or in STAT
-    // mode 0/1 (HBlank/VBlank). STATF_BUSY is set in modes 2 and 3.
-    if (LCDC_REG & LCDCF_ON) {
-        while (STAT_REG & STATF_BUSY)
-            ;
     }
 }
 
@@ -92,6 +98,5 @@ void palette_obj_load(u8 slot, const u16 *colors) {
     // Sprites are off under the veil, so the write goes through as usual;
     // lcd_veil_down writes the slot again in case this one raced HBlank.
     if (palette_veil) palette_obj_veil_dirty |= (u8)(1u << slot);
-    palette_obj_wait_access();
-    load_to_pal(1, slot, colors);
+    load_to_pal_safe(1, slot, colors);
 }

@@ -149,7 +149,7 @@ static void park_all(void) {
 // Written straight to BCPD, never through palette_bg_load: its room heal
 // re-commits every dirty slot at the top of VBlank, and a ramp step that
 // dirtied four slots ran that commit into the next frame (a dropped frame per
-// step). The caller only writes inside VBlank (or with the LCD off).
+// step). The caller only writes inside VBlank.
 static void ramp_load(u8 step, u8 slot) {
     const u8 *src = (const u8 *)&ending_ramp[((u16)step * ENDING_RAMP_SLOTS + slot) * 4];
     u8 n = 8;
@@ -428,7 +428,9 @@ void ending_start(u8 kind, u8 flags) BANKED {
 
     // The coda opens on the finished dawn; the ending on the night Rift.
     ramp_shown = (kind == ENDING_HEXA_CODA) ? 16 : 0;
-    for (i = 0; i < ENDING_RAMP_SLOTS; ++i) ramp_load(ramp_shown, i);
+    // The first step goes through the shadow: the veil's end commits it.
+    for (i = 0; i < ENDING_RAMP_SLOTS; ++i)
+        palette_bg_load(i, &ending_ramp[((u16)ramp_shown * ENDING_RAMP_SLOTS + i) * 4]);
     ramp_slot = ENDING_RAMP_SLOTS;
     rift_show((kind == ENDING_HEXA_CODA) ? (ENDING_RIFT_STEPS - 1) : 0);
 
@@ -462,7 +464,6 @@ void ending_start(u8 kind, u8 flags) BANKED {
     } else {
         void_frame(0);
     }
-    SHOW_SPRITES;
 }
 
 u8 ending_step(u8 pressed) BANKED {
