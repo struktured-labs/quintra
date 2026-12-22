@@ -70,7 +70,13 @@ def run(stage: int, tempo: int) -> list[str]:
         pos[0] = p
 
     def row_frames(n_rows: int) -> float:
-        """Average frames a row over n_rows whole rows."""
+        """Average frames a row over at least n_rows whole rows.
+
+        music_row counts every row (u8), and audio_tick plays the music
+        ticks a busy frame missed on the next one, so the counter can step
+        by two between two reads. Count the rows it advanced: counting
+        "it changed" read a cart in time as 2.84 frames a row for 2.71.
+        """
         start = mem[tm.MUSIC_ROW]
         while mem[tm.MUSIC_ROW] == start:
             tick()
@@ -78,10 +84,13 @@ def run(stage: int, tempo: int) -> list[str]:
         while rows < n_rows:
             tick()
             frames += 1
-            if mem[tm.MUSIC_ROW] != last:
-                rows += 1
-                last = mem[tm.MUSIC_ROW]
-        return frames / n_rows
+            step = (mem[tm.MUSIC_ROW] - last) & 0xFF
+            if step > 3:
+                fails.append(f"stage {stage}: the row counter jumped {step} rows in a frame")
+                break
+            rows += step
+            last = mem[tm.MUSIC_ROW]
+        return frames / max(rows, 1)
 
     def settle(want: int) -> int:
         """Frames until music_frantic reads `want` (bounded by 2 half bars)."""
