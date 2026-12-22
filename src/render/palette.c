@@ -18,8 +18,8 @@ static void load_to_pal(u8 slot, const u16 *colors) {
 // The same, each byte written once STAT leaves mode 2/3: a CGB drops a byte
 // written while the LCD draws a line, and nothing rewrites these slots
 // (#1713). One wait per slot was not enough, as eight bytes can outrun an
-// HBlank. Interrupts are held from the check to the write. With the LCD off
-// STAT reads mode 0. As lcd_veil.c's veil_write.
+// HBlank. Interrupts are held from the check to the write, and are on
+// afterwards. The LCDC check keeps an LCD-off load from waiting on STAT.
 static void load_to_pal_safe(u8 obj, u8 slot, const u16 *colors) {
     const u8 *src = (const u8 *)colors;
     u8 n = 8;
@@ -28,7 +28,7 @@ static void load_to_pal_safe(u8 obj, u8 slot, const u16 *colors) {
     do {
         u8 b = *src++;
         __critical {
-            while (STAT_REG & STATF_BUSY)
+            while ((LCDC_REG & LCDCF_ON) && (STAT_REG & STATF_BUSY))
                 ;
             if (obj) rOCPD = b; else rBCPD = b;
         }

@@ -110,6 +110,8 @@ void credits_start(void) BANKED {
     DISPLAY_OFF;
     VBK_REG = 0;
     HIDE_WIN;
+    // Before font_init(), which turns the LCD back on (#1713).
+    palette_bg_load(0, credits_palette);
     font_init();
     f = font_load(font_min);
     font_set(f);
@@ -120,7 +122,6 @@ void credits_start(void) BANKED {
     gotoxy(0, 0);
     text_glyph('-');
     text_glyph('!');
-    palette_bg_load(0, credits_palette);
     // The whole 32-row ring: palette 0, tile bank 0 (fill_attrs covers
     // only the 20x18 view, and the ending left bank-1 attributes below it).
     for (i = 0; i < 32; ++i) {

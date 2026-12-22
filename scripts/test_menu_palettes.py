@@ -29,9 +29,8 @@ PACK_OPENS = 14
 
 
 def colours(model, page):
-    """Every slot the model saw written holds the asked colours."""
-    bg = [s for s in range(8) if any(b is not None for b in model.ram[0x69][s * 8:s * 8 + 8])]
-    obj = [s for s in range(8) if any(b is not None for b in model.ram[0x6B][s * 8:s * 8 + 8])]
+    """Every slot the game loaded holds the asked colours."""
+    bg, obj = sorted(model.asked[0x69]), sorted(model.asked[0x6B])
     lost = model.lost(bg, obj)
     check(bool(bg or obj) and not lost, f"{page}: colours reach a real CGB (lost {lost})")
     return not lost

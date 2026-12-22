@@ -28,6 +28,7 @@ class PaletteModel:
         self.pb, self.m = pb, pb.memory
         self.ram = {0x69: [None] * 64, 0x6B: [None] * 64}
         self.dropped = 0
+        self.asked = {0x69: set(), 0x6B: set()}   # slots any write aimed at
         self.sites = 0
 
         def sym(name):
@@ -54,6 +55,7 @@ class PaletteModel:
     def _write(self, port):
         m = self.m
         index = m[0xFF00 + port - 1] & 0x3F
+        self.asked[port].add(index >> 3)
         if m[0xFF40] & 0x80 and m[0xFF41] & 3 == 3:
             self.dropped += 1
             return
