@@ -274,6 +274,8 @@ def wolfkin_dive(level, reach):
                      if s not in wolf.blade(pb)])
         after_cast = pb.memory[LEVEL], get16(pb, XP)
         seen_iframes, dx, most_scars, stop, last_scar_t = 0, 0, 0, 0, 0
+        blinks = 0            # frames with no scar between the first and last
+        gap = 0
         for _ in range(300):
             if not pb.memory[wolf.MODE] and not pb.memory[wolf.LIVE]:
                 break
@@ -281,6 +283,10 @@ def wolfkin_dive(level, reach):
             if pb.memory[wolf.MODE]:
                 seen_iframes = max(seen_iframes, pb.memory[wolf.IFRAMES])
             n = scars(pb)
+            if n:
+                blinks, gap = blinks + (gap if most_scars else 0), 0
+            else:
+                gap += 1
             most_scars = max(most_scars, n)
             if n == 6:
                 last_scar_t = pb.memory[ART_T]
@@ -314,6 +320,8 @@ def wolfkin_dive(level, reach):
         if level == 4:
             check("Wolfkin L4 scars linger to f40 or later",
                   last_scar_t >= 40, f"t={last_scar_t}")
+            check("Wolfkin L4 scars never blink out once drawn", blinks == 0,
+                  f"{blinks} empty frames")
             check("Wolfkin L4 shear stops the world 3 ticks on connect",
                   stop >= 2, f"hitstop={stop}")
         if level == 1:
