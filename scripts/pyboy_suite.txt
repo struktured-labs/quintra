@@ -245,6 +245,7 @@ scripts/test_puzzle_overlay.py
 scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py
 scripts/test_pilot_kit_wards.py
+scripts/test_pilot_rune_route.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_puzzle_spawner.py
@@ -405,6 +406,7 @@ scripts/test_pilot_fold_body.py
 scripts/test_pilot_detour_contact.py
 scripts/test_pilot_reaper_body.py
 scripts/test_pilot_still_body.py
+scripts/test_pilot_dither_escalate.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_room_traps.py
@@ -413,11 +415,15 @@ scripts/test_pilot_floor_patch.py
 # #1495: room 202's thorn bloom and fault line send most phases to 203, so
 # the scan for two that enter room 201 runs past 600 s (402 s locally).
 scripts/test_pilot_room201.py timeout=1200
+scripts/test_pilot_crumble_floor.py
+scripts/test_pilot_crumble_stance.py
+scripts/test_pilot_briar_corner.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
 scripts/test_pilot_doom.py
 scripts/test_pilot_wyrm_icicles.py
 scripts/test_qa_sweep_pos_stall.py
+scripts/test_qa_sweep_stop_on.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
@@ -447,6 +453,7 @@ scripts/test_oam_cap_will_over_body.py
 # tests need lupa, which scripts/run_pyboy_suite.sh now provides.
 scripts/test_bot_body_dash_lane.py
 scripts/test_bot_doom_shelter.py
+scripts/test_bot_fang_lane.py
 scripts/test_bot_glitch_avoid.py
 scripts/test_bot_harkstone_windows.py
 scripts/test_bot_lane_clear.py
