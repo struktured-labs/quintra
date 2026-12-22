@@ -127,6 +127,11 @@ def sprites(e, cls, tag):
           f"{tag}: no other sprites")
 
 
+def used_obj(e):
+    """OBJ palettes a sprite on screen uses."""
+    return sorted({oam(e, i)[3] & 7 for i in range(40) if 0 < oam(e, i)[0] < 160})
+
+
 def main():
     longest = max(list(CARDS.values()) + STARTERS, key=len)
     check(len(CARDS) >= 20 and len(STARTERS) == 5 and len(longest) <= 13,
@@ -152,7 +157,7 @@ def main():
         frames(e, tag)
         cls, kit = content(e, tag)
         sprites(e, cls, tag)
-        lost = model.lost(range(8), range(8))
+        lost = model.lost(range(8), used_obj(e))
         check(model.sites >= 10 and not lost,
               f"{tag}: every colour reaches a real CGB (lost {lost})")
         heroes.add(cls)
@@ -180,7 +185,7 @@ def main():
             frames(e, "picked")
             cls, kit = content(e, "picked")
             sprites(e, cls, "picked")
-            lost = model.lost(range(8), range(8))
+            lost = model.lost(range(8), used_obj(e))
             check(not lost, f"picked: every colour reaches a real CGB (lost {lost})")
             heroes.add(cls)
             weapons.add(kit[0])
