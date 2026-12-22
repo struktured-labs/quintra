@@ -122,7 +122,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_kiln_mode",
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
-                 "_dk_mode", "_boss_link_active",
+                 "_dk_mode", "_boss_link_active", "_sg_mode", "_sun_state",
+                 # #1583: a floor patch's warning left (_golem_fists).
+                 "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
@@ -518,6 +520,7 @@ class QuintraPyBoyEnv:
         self._mark_wyrm_target(mem, hostiles, player)
         self._mark_bog_target(mem, hostiles)
         self._mark_hexa_target(mem, hostiles, player)
+        self._last_hostiles = hostiles      # #1583: _golem_fists
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
         self._mark_kiln_target(mem, hostiles, player)
@@ -648,6 +651,7 @@ class QuintraPyBoyEnv:
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
+            "sun_grid": self._sun_grid(mem, hostiles),
             # #1061: the room's Trial puzzle (Prism Toggle barriers, Rune
             # Sequence plates, Sun Lattice vanes), as drawn on screen.
             "puzzle": read_puzzle(mem, self.addrs),
@@ -658,12 +662,34 @@ class QuintraPyBoyEnv:
     # reach_queue + 614; byte 3 the count, then tx, ty, w, h each).
     DUSK_SKIN = 5                     # duskharrow.h
 
+    GOLEM_SKIN = 6                    # golem_huge.h
+    # #1583: the Solar Grid (sun_golem.c): sun_state + 8 is the state (1 warn,
+    # 2 burn), + 10 the parity: a floor cell (x, y) in cols 1..26, rows 2..14
+    # burns when ((x >> 2) + (y >> 2) + parity) is odd.
+    SUN_GRID, SUN_GRID_PAR = 8, 10
+
+    def _sun_grid(self, mem, hostiles: list[dict]) -> dict[str, int] | None:
+        a = self.addrs.get("_sun_state")
+        if a is None or not mem[a + self.SUN_GRID] or not any(
+                h["giant"] and h["pattern"] == self.GOLEM_SKIN for h in hostiles):
+            return None
+        return {"state": mem[a + self.SUN_GRID], "par": mem[a + self.SUN_GRID_PAR]}
+
     def _dusk(self, mem, hostiles: list[dict]) -> dict[str, Any] | None:
         a = self.addrs.get("_dk_mode")
         if a is None:
             return None
         mode = mem[a]
         base = self.addrs["_reach_queue"] + 614
+        # #1583: the Sun Golem's Solar Judgment is the same Doom Strike, its
+        # safe rectangles the two shadows under the raised fists: the pilot
+        # walks into one as into Duskharrow's lantern path.
+        sg = self.addrs.get("_sg_mode")
+        if (sg is not None and mem[sg] == 1 and mem[base] == 1 and any(
+                h["giant"] and h["pattern"] == self.GOLEM_SKIN for h in hostiles)):
+            n = min(mem[base + 3], 3)
+            return {"mode": 2, "link": False,
+                    "rects": [tuple(mem[base + 4 + i * 4 + k] for k in range(4)) for i in range(n)]}
         # dk_mode outlives a death mid-omen (it is reset at the next fight):
         # only a doom in its omen (state 1) beside a live reaper is a Harvest,
         # else the "rects" are another room's scratch (review, #1582).
@@ -844,6 +870,58 @@ class QuintraPyBoyEnv:
             near = min(heads, key=lambda h: (not h["spent"], not h["open"],
                                              abs(h["x"] - px) + abs(h["y"] - py)))
             core["hydra_target"] = (near["x"], near["y"])
+
+    # #1583: the huge Golem's two fists (golem_huge.c), 5 bytes each in
+    # SCRATCH_GOLEM: x, y (16x16 mark, top-left), height, state, timer. A
+    # player sees the fist hold still over its mark (the last 24 tracking
+    # frames), the drop, the dust of the landing and the sweep along a row.
+    # golem_huge_contact in hero-centre space (x+8, y+12) is the half-open box
+    # fx-2..fx+19, fy-h+2..fy-h+19.
+    GH_TRACK, GH_DROP, GH_LANDED, GH_SWEEP = 1, 2, 3, 5
+    GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 24   # SG_FIST_TELL
+
+    def _golem_fists(self, mem) -> list[dict[str, int]]:
+        base = self._hydra_heads_at()
+        if base is None or not any(
+                h["giant"] and h["pattern"] == self.GOLEM_SKIN
+                for h in getattr(self, "_last_hostiles", ())):
+            return []
+        out = []
+        for i in range(2):
+            fx, fy, fh, fs, ft = (mem[base + i * 5 + k] for k in range(5))
+            state = fs & 0x7F
+            if state == self.GH_TRACK and ft <= self.GH_TELL:
+                delay = ft + 3
+            elif state == self.GH_DROP:
+                delay = 0
+            elif state == self.GH_LANDED and ft > self.GH_LANDED_TICKS - self.GH_HURT_LANDED:
+                delay = 0
+            elif state == self.GH_SWEEP:
+                # The rest of its slide along the row, to the far edge.
+                end = 8 if i else (mem[self.addrs["_room_world_width"]] or 160) - 24
+                x0, x1 = (min(fx, end), max(fx, end) + 16)
+                out.append({"kind": "fist", "x0": x0 - 2, "y0": fy - fh + 2,
+                            "x1": x1 + 3, "y1": fy - fh + 19, "delay": 0})
+                continue
+            else:
+                continue
+            out.append({"kind": "fist", "x0": fx - 2, "y0": fy + 2,
+                        "x1": fx + 19, "y1": fy + 19, "delay": delay})
+        # The Golem's floor patches (meteor shadows, then their rubble): a
+        # player sees the cracked shadow and steps off it. Feet space, the
+        # tile box itself; delay is the warning left. _floor_patches (#1659)
+        # reports painted patches for every Colossus; this adds the lead time.
+        a = self.addrs
+        if "_bf_kind" in a:
+            for k in range(4):
+                if not mem[a["_bf_kind"] + k]:
+                    continue
+                x0, y0 = mem[a["_bf_tx"] + k] * 8, mem[a["_bf_ty"] + k] * 8
+                out.append({"kind": "floor", "x0": x0, "y0": y0,
+                            "x1": x0 + mem[a["_bf_w"] + k] * 8,
+                            "y1": y0 + mem[a["_bf_h"] + k] * 8,
+                            "delay": mem[a["_bf_warn"] + k]})
+        return out
 
     BRIAR_SKIN = 1
     BRIAR_RIPE = 2
@@ -1244,6 +1322,7 @@ class QuintraPyBoyEnv:
         # #1391: the huge Hydra's heads in their tell and strike, from
         # _mark_hydra_target (observe calls it first).
         out.extend(getattr(self, "_hydra_hazards", ()))
+        out.extend(self._golem_fists(mem))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         out.extend(self._room_trap_cells(mem))

@@ -97,6 +97,7 @@ scripts/test_frost_wyrm.py
 scripts/test_bogheart.py
 scripts/test_bog_swallow.py
 scripts/test_duskharrow.py
+scripts/test_sun_golem.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py

@@ -709,6 +709,14 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_duskharrow.py
 
+      - name: Sun Golem tiles match their sources (#1583)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_sun_tiles.py --check
+
+      - name: PyBoy Sun Golem acts, idols, Solar Judgment, meteors, grid, pillars, walk and wreck (#1583)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_sun_golem.py
+
       - name: PyBoy Doom Strike on the Frost Wyrm (#1577, #1581)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_doom.py
