@@ -38,9 +38,14 @@ OUT="$(mktemp "$QTMP/quintra-miniboss-escort.XXXXXX")"
 HOLDS="${QUINTRA_ESCORT_HOLDS:-0 1 2 3 4 5 6 7 8 9 10 11}"
 CSV="$OUT.holds.csv"
 trap 'rm -rf "$OUT" "$CSV"' EXIT
+# The host timeout only bounds a hang; it judges nothing. A hold takes 20-35 s
+# alone, but CI starts all twelve at once on 4 cores beside three other
+# contracts that do the same. On a slow runner (#1702: every step 1.5-2x, the
+# compile too) three holds passed 300 s twice and the contract failed with no
+# verdict on the route.
 # shellcheck disable=SC2086
 QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=4 \
-  QUINTRA_BALANCE_FRAMES=14000 QUINTRA_BALANCE_HOST_TIMEOUT=300 \
+  QUINTRA_BALANCE_FRAMES=14000 QUINTRA_BALANCE_HOST_TIMEOUT=600 \
   bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
 
 awk -F, '
