@@ -28,6 +28,7 @@
 #include "game/rush_gift.h"
 #include "game/title.h"
 #include "render/hud.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 
@@ -520,33 +521,30 @@ static const char * const rush_starter_name[5] = {
     "CLAW SWORD", "TAIL SPIKE", "FEATHERBARB", "BUBBLEBOLT", "STINGER",
 };
 
+// The build screen (#1708). rush_gift.c draws the panels, stats, icons and
+// controls; this writes the names, which live in this bank.
 static void render_reveal(void) {
-    u8 k, row = 7;
-    gotoxy(5, 1); text_write("BOSS  RUSH");
-    gotoxy(1, 3); text_write("YOUR VESSEL");
-    gotoxy(13, 3);
-    text_write(rush_class_name[rush_hero()]);
-    // The name gets its own row: "A WEAPON ASTRAL SPEAR" (and Corvin's
-    // FEATHERBARB) ran past column 19 and wrapped.
-    gotoxy(1, 5); text_write("A WEAPON");
-    gotoxy(3, 6);
-    if (player.starter_weapon == RUSH_IDX_FLAIL) text_write("RIFT FLAIL");
-    else if (player.starter_weapon == RUSH_IDX_SPEAR) text_write("ASTRAL SPEAR");
-    else text_write(rush_starter_name[player.class_id < 5 ? player.class_id : 0]);
+    u8 kit[RUSH_KIT_ROWS];
+    u8 k, n = 2, w = player.starter_weapon;
+    const char *name = rush_class_name[rush_hero()];
+    for (k = 1; k < RUSH_KIT_ROWS; ++k) kit[k] = RUSH_KIT_NONE;
+    if (w == RUSH_IDX_FLAIL) kit[0] = RUSH_ID_FLAIL;
+    else if (w == RUSH_IDX_SPEAR) kit[0] = RUSH_ID_SPEAR;
+    else kit[0] = player.class_id < 5 ? player.class_id : 0;
     for (k = KEY_ITEM_FIRST; k < KEY_ITEM_FIRST + KEY_ITEM_COUNT; ++k)
-        if (PLAYER_HAS_KEY(k)) {
-            gotoxy(1, row++); text_write("+ "); text_write(card_for(k)->name);
-        }
-    for (k = 0; k < INVENTORY_SLOTS && row < 11; ++k)
-        if (player.inventory[k] != 0xFF) {
-            gotoxy(1, row++); text_write("+ ");
-            text_write(card_for(player.inventory[k])->name);
-        }
-    put_stats(12);
-    gotoxy(1, 14); text_write("FIRST  "); text_write(rush_boss_name[0]);
-    put_seed(1, 15);
-    gotoxy(1, 16); text_write("A FIGHT  10 BOSSES");
-    gotoxy(1, 17); text_write("SELECT  PICK HERO");
+        if (PLAYER_HAS_KEY(k)) kit[1] = k;
+    for (k = 0; k < INVENTORY_SLOTS && n < RUSH_KIT_ROWS; ++k)
+        if (player.inventory[k] != 0xFF) kit[n++] = player.inventory[k];
+    rush_gift_dress_reveal(kit);
+    for (k = 0; name[k]; ++k) {}
+    gotoxy((u8)(5u - (k >> 1)), RUSH_REVEAL_NAME_Y); text_write(name);
+    for (k = 0; k < RUSH_KIT_ROWS; ++k) {
+        if (kit[k] == RUSH_KIT_NONE) continue;
+        gotoxy(RUSH_REVEAL_KIT_X, (u8)(RUSH_REVEAL_KIT_Y + k));
+        text_write(kit[k] < 5u ? rush_starter_name[kit[k]] : card_for(kit[k])->name);
+    }
+    gotoxy(RUSH_REVEAL_FOE_X, RUSH_REVEAL_FOE_Y); text_write(rush_boss_name[0]);
+    put_seed(RUSH_REVEAL_FOE_X, (u8)(RUSH_REVEAL_FOE_Y + 1u));
 }
 
 // Gift cards: framed rows with a 16x16 icon on the left (game/rush_gift.c).
@@ -598,26 +596,28 @@ static void render_results(void) {
 }
 
 static void enter_body(void) {
-    DISPLAY_OFF;
-    VBK_REG = 0;
+    // Behind the palette veil, not DISPLAY_OFF: font_init() and cls() turn
+    // the LCD back on, and a CGB drops palette writes made while it draws a
+    // line, so the pages came up in the last screen's colours (#1708).
     OBJ_HIDE();
+    lcd_veil_up();
+    VBK_REG = 0;
     HIDE_WIN;
     palette_bg_load(0, rush_palette);
     palette_bg_load(7, rush_palette);
-    font_init();
-    { font_t f = font_load(font_min); font_set(f); }
-    cls();
+    lcd_veil_font_min();        // clears the tile map too
     if (R->page == RUSH_PAGE_REVEAL) render_reveal();
     else if (R->page == RUSH_PAGE_INTERMISSION) render_intermission();
     else {
         render_results();
         music_play_gameover();
     }
-    palette_bg_fill_attrs(0);
+    // The build screen colours every cell itself, before its text.
+    if (R->page != RUSH_PAGE_REVEAL) palette_bg_fill_attrs(0);
     if (R->page == RUSH_PAGE_INTERMISSION) rush_gift_dress_cards(R->offer, R->cursor);
     else if (R->page == RUSH_PAGE_RESULTS) rush_gift_dress_results(R->k, R->failed);
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down_sprites();
 }
 
 void rush_exit(void) { rush_gift_hide(); }

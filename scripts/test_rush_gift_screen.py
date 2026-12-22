@@ -19,11 +19,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_boss_rush as tb  # noqa: E402
-from test_boss_rush import (BOSS, IS_BOSS, PL, PL_HP, ROOM, ROOT,  # noqa: E402
-                            Emu, check, kill_boss, start_rush)
+from cgb_palette_model import PaletteModel  # noqa: E402
+from test_boss_rush import (BOSS, IS_BOSS, NOI, PL, PL_HP, ROOM, ROOT,  # noqa: E402
+                            Emu, check, kill_boss, start_rush, sym)
 
 TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL, RING = range(96, 108)
 P_IDLE, P_SEL, P_GOLD, P_FX, P_FX_SEL, P_RED = 1, 2, 3, 4, 5, 6
+VEIL = sym("_palette_veil")
 SHOTS = os.environ.get("RUSH_SHOTS")
 READY = []
 
@@ -108,6 +110,7 @@ def results(e, cls):
 def main():
     (ROOT / "tmp").mkdir(exist_ok=True)
     e = Emu()
+    model = PaletteModel(e.pb, NOI)
     if start_rush(e) is False:
         check(False, "rush start")
     else:
@@ -116,13 +119,15 @@ def main():
         e.tick(30)
         kill_boss(e)
         check(e.until(lambda: e.scr() == BOSS, 400) >= 0, "first kill -> intermission")
-        # Other rush tests press A 10 frames after the switch: the page must
-        # be up (LCD on, cards drawn) by then or the press is lost.
-        ready = e.until(lambda: (e.m[0xFF40] & 0x80) and e.row(3, 1, 1) == [TL], 60)
+        # The page is drawn behind the palette veil and shown when it lifts
+        # (11 frames; it took 13 with DISPLAY_OFF).
+        ready = e.until(lambda: not e.m[VEIL] and e.row(3, 1, 1) == [TL], 60)
         READY.append(ready)
-        check(0 <= ready <= 10, f"intermission up {ready} frames after the switch (<= 10)")
+        check(0 <= ready <= 12, f"intermission shown {ready} frames after the switch (<= 12)")
         e.tick(10)
         intermission(e)
+        lost = model.lost(range(8), range(6))
+        check(not lost, f"intermission: every colour reaches a real CGB (lost {lost})")
         if SHOTS:
             e.pb.screen.image.save(ROOT / "tmp/rush_gift_0.png")
         e.tap("down")
@@ -137,11 +142,13 @@ def main():
         e.tick(60)
         e.m[PL + PL_HP] = 0
         check(e.until(lambda: e.scr() == BOSS, 900) >= 0, "death in fight 2 -> results")
-        ready = e.until(lambda: (e.m[0xFF40] & 0x80) and e.row(1, 0, 1) == [TL], 60)
+        ready = e.until(lambda: not e.m[VEIL] and e.row(1, 0, 1) == [TL], 60)
         READY.append(ready)
-        check(ready >= 0, f"results page up after {ready} frames")
+        check(0 <= ready <= 12, f"results page shown after {ready} frames (<= 12)")
         e.tick(30)
         results(e, cls)
+        lost = model.lost(range(8), (1,))
+        check(not lost, f"results: every colour reaches a real CGB (lost {lost})")
         if SHOTS:
             e.pb.screen.image.save(ROOT / "tmp/rush_fallen.png")
         e.pb.stop(save=False)
