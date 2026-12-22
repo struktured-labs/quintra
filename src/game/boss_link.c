@@ -32,7 +32,10 @@ u8 boss_link_reflect(entity_t *boss, entity_t *shot, u8 damage) BANKED {
     // spends the shot but grants no i-frames. Campaign reflects are as they were.
     if (run_state.bosses_beaten >= BOSSES_TO_WIN && !rush_active) {
         damage = fight_colossus_soak(damage);
-        if (!damage) return 1;
+        if (!damage) {
+            fight_block_sfx();   // #1645: heard as a block
+            return 1;
+        }
     }
     hurt(damage);
     return 1;

@@ -6,6 +6,7 @@
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
 #include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 
@@ -28,6 +29,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/rare_enemy.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
@@ -48,6 +50,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/combat_cut.h"
 #include "game/hue_mimic.h"
 #include "game/boss_arena.h"
+#include "game/duskharrow.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -207,13 +210,18 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             // The giant and its bullets release their slots
             // before effects. Rewards therefore remain real
             // pickups even in a completely saturated fight.
-            if (entities[j].ai_data[2] == 4) mire_roots_clear();
+            // #1575: Bogheart dries into its husk (its roots first).
+            if (entities[j].ai_data[2] == 4) { mire_roots_clear(); bog_fall(); }
             // #1445: Harkstone cracks into its wreck where it stood.
             else if (entities[j].ai_data[2] == HARK_SKIN) harkstone_fall();
             // #1505: the Frost Wyrm shatters into its ice-block wreck.
             else if (entities[j].ai_data[2] == WYRM_SKIN) wyrm_fall();
             // #1467: Briar Crown wilts into its wreck where it fell.
             else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
+            // #1582: Duskharrow leaves its robe and scythe where it fell.
+            else if (entities[j].ai_data[2] == DUSK_SKIN) dusk_fall(j);
+            // #1583: the Sun Golem's temple goes quiet (grid, idols, pillars).
+            else if (entities[j].ai_data[2] == GOLEM_SKIN) sun_fall();
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;
@@ -963,6 +971,13 @@ u8 combat_resolve(void) BANKED {
 
     // Tick down per-frame timers
     if (player.iframes > 0) player.iframes--;
+    // #1645: the block's quiet share of the i-frames runs down with them
+    // (and never outlasts them). Untouched outside a block: busy rooms sit
+    // at their loop floor.
+    if (fight_soak_quiet) {
+        --fight_soak_quiet;
+        if (fight_soak_quiet > player.iframes) fight_soak_quiet = player.iframes;
+    }
     if (status_confused_projectiles)
         status_resolve_confused_projectiles();
 
@@ -1097,9 +1112,13 @@ u8 combat_resolve(void) BANKED {
                         projectile_spawn_player(0, 1, counter, PROJ_BULLET);
                         projectile_spawn_player(-1, 0, counter, PROJ_BULLET);
                     }
+                    // #1645: a hit the soak or the room share cut to 0 is
+                    // a block: the same recovery, knockback, counter and
+                    // hitstop (the fight's timeline is unchanged), but a
+                    // clink, no shake and no flicker.
                     g_hitstop = 3;
-                    room_shake(1, 6);   // small jolt: that one hurt
-                    sfx_play(SFX_HURT);
+                    if (fight_hurt_feedback(taken, SFX_HURT))
+                        room_shake(1, 6);   // small jolt: that one hurt
                     // Knockback: shove the player up to 6px away from the
                     // source, one wall-checked pixel at a time (Zelda feel +
                     // breaks contact so iframes aren't instantly re-spent).
@@ -1113,11 +1132,10 @@ u8 combat_resolve(void) BANKED {
                 } else {
                     player.hp = 0;
                     player_died = 1;
+                    // HP mutation and its visible contract belong to the
+                    // same hit (fight_hurt_feedback redraws a survived one).
+                    hud_redraw_hp();
                 }
-                // HP mutation and its visible contract belong to the same hit.
-                // Without this, ordinary contact/projectile damage stayed on
-                // the old heart row until a later pickup or room redraw.
-                hud_redraw_hp();
                 // #213: a hit shatters a Stop. Normal's 30-frame grace is
                 // shorter than Stop, so a frozen hero was hit again in 79%
                 // of Stops; now one follow-up hit can land, never a chain,

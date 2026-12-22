@@ -26,7 +26,11 @@ DIRS = {"N": ("up",), "S": ("down",), "W": ("left",), "E": ("right",),
         "NE": ("up", "right"), "NW": ("up", "left"),
         "SE": ("down", "right"), "SW": ("down", "left")}
 BUTTONS = ("up", "down", "left", "right", "a", "b")
-HORIZON = 40
+# Must outlast the longest commitment. At 40 a plan was judged safe 40 frames
+# before a crush that every plan could still leave at 44 and none could at 40:
+# a false "unavoidable" hit on main 0f50586be (act IV, frame 1195), moved in by
+# a timing shift in shared boss code.
+HORIZON = 60
 DECIDE = 4
 SPLIT = 12
 
@@ -57,6 +61,15 @@ WELLS = [(2, 5), (11, 3), (21, 8)]       # harkstone.c well_tx/ty (body top-left
 
 
 BAIT = [False]
+# The audit judges Harkstone's attacks, not the hero's kit: it holds the Will
+# level at 0 so no plan casts a MAX. Wolfkin's d-pad + A at full Will is the
+# Sword Dive, which flies him 104 px out and back with no steering (~130
+# frames in this lagging fight). A 40-frame look launched one that landed in
+# the next well's footprint, and every plan after it was crushed: a false
+# "unavoidable" hit that a 1-frame timing shift moved in or out (#1607).
+# Route runs (run_route) keep the MAX: they time the whole kit.
+NO_MAX = [True]
+WILL_LEVEL = 48                          # player_state_t offset (player.h)
 ROUTE = [None]                           # rhythm | hush | refraction
 NO_PYLONS = [False]                      # pure Rhythm/Hush: pylons held down
 PYLONS = [(8, 12), (13, 11), (18, 5)]    # harkstone.c pylon_tx/ty (2x2)
@@ -116,6 +129,27 @@ def refraction_goal(o, i):
     return want
 
 
+DOOM = addr("_reach_queue") + 614      # boss_doom.c SCRATCH_DOOM: state, T, LEN, N, rects
+
+
+def doom_goal(m):
+    """Prism Cataclysm's omen (#1578): walk into the nearest safe rectangle
+    (the empty wells) and wait there; a player reads the calm floor."""
+    if m[DOOM] != 1 or not m[DOOM + 3]:
+        return None
+    px, py = hero_xy(m)
+    fx, fy = px + 8, py + 12
+    best = None
+    for k in range(min(3, m[DOOM + 3])):
+        tx, ty, w, h = (m[DOOM + 4 + k * 4 + j] for j in range(4))
+        cx, cy = tx * 8 + w * 4, ty * 8 + h * 4
+        dist = abs(cx - fx) + abs(cy - fy)
+        if best is None or dist < best[0]:
+            best = (dist, cx, cy)
+    _, cx, cy = best
+    return steer(m, cx - 8, cy - 12, 2)
+
+
 def make_goal(o):
     """Engage like a player: stand just below the live stone, firing up."""
     m = o.m
@@ -124,6 +158,9 @@ def make_goal(o):
             r = refraction_goal(o, i)
             if r is not None:
                 return r
+        d = doom_goal(m)
+        if d is not None:
+            return d
         w = m[o.WELL]
         if w >= 3:
             return {"a"} if i % 2 == 0 else set()
@@ -177,6 +214,10 @@ class Oracle:
             self.pb.button_release(b)
         self.held = set()
 
+    def no_max(self):
+        if NO_MAX[0]:
+            self.m[PL + WILL_LEVEL] = 0
+
     def pylons_down(self):
         if NO_PYLONS[0]:
             for k in range(3):
@@ -195,6 +236,7 @@ class Oracle:
             self.m[self.SRC] = 0
             self.press(seq_fn(i))
             self.pylons_down()
+            self.no_max()
             self.pb.tick(1, False, False)
             self.sims += 1
             if self.hp() < hp0:
@@ -279,6 +321,7 @@ def run_act(o, act, landings, log, blind=False):
         hp0 = o.hp()
         m[o.SRC] = 0
         o.press(plan(off))
+        o.no_max()
         o.pb.tick(1, False, False)
         off += 1
         frames += 1
@@ -303,6 +346,7 @@ def run_route(o, cap, log):
     """A whole campaign fight to the kill on one route; hits are refilled
     (and counted), so the run measures whether the route finishes."""
     m, boss = o.m, o.boss
+    NO_MAX[0] = False
     DEAD = addr("_hk_dead")
     frames, hits, chunks = 0, [], 0
     plan, off, safe = None, 0, True

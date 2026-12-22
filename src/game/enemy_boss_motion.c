@@ -11,6 +11,7 @@
 #include "game/entity.h"
 #include "game/boss_phase.h"
 #include "game/golem_huge.h"
+#include "game/bogheart.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "render/hud.h"
@@ -78,6 +79,14 @@ static u8 boss_warp_near_player(entity_t *e) {
         // hitbox extent here could put a perfectly legal body at y=104 while
         // the lower half of the Spider rendered beyond the room edge.
         i16 ext = ((e->ai_data[3] & 1) != 0) ? 30 : 6;
+        // #1582: a flank that is where the body already stands is no
+        // teleport (Duskharrow stalks at 40 px, close to this ring).
+        {
+            i16 mx = nx - FIX8_TO_INT(e->x), my = ny - FIX8_TO_INT(e->y);
+            if (mx < 0) mx = -mx;
+            if (my < 0) my = -my;
+            if (mx + my < 24) continue;
+        }
         if (nx < 8 || ny < 8
             || nx + ext >= (i16)(room_world_width - 8)
             || ny + ext >= (i16)(room_world_height - 8)) continue;
@@ -128,6 +137,8 @@ void boss_motion_tick(entity_t *e) BANKED {
     // #1306: the huge Golem's core is a statue; its fists move from
     // boss_tick (enemy_ai.c), which runs them through signatures too.
     if (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN) return;
+    // #1575: Bogheart is rooted; it beats (bogheart.c) and never walks.
+    if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) return;
     if (boss_phase_motion(e)) return;
 
     switch (e->ai_data[2]) {

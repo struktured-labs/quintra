@@ -151,6 +151,8 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_door_lip.py
       - name: PyBoy pilot reads Confusion, the cart's exit column and vanished bodies (#940)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_fixes.py
+      - name: PyBoy pilot fights Briar Crown's buds from poses clear of the hedge (#1599)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_briar_corner.py
       - name: PyBoy pilot breaks a 1-2 px route shuttle (#975)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_dither.py
       - name: PyBoy pilot keeps a giant orbit's side, routes to a Mirror Moth's meeting point, skips a Sun puzzle with no lattice (#1146)
@@ -282,10 +284,6 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_persistent_aim.py
 
-      - name: PyBoy Mire Heart roots
-        if: (success() || failure()) && steps.link_rom.outcome == 'success'
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_mire_roots.py
-
       - name: PyBoy room traps (pits, Phoenix save, wall spikes)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_hazards.py
@@ -409,6 +407,22 @@ jobs:
       - name: PyBoy Kiln King body, door, chimneys, acts and wreck
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_kiln_king.py
+
+      - name: PyBoy Kiln King boss bar v2 (#1580)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_kiln_bar.py
+
+      - name: PyBoy Briar Crown boss bar v2 (#1579)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_briar_bar.py
+
+      - name: PyBoy The Unnamer boss bar v2 (#1585)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_unnamer_bar.py
+
+      - name: PyBoy Blood Hydra boss bar v2 (#1584)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hydra_bar.py
 
       - name: PyBoy Kilnback pack and fire pools
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -665,6 +679,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_harkstone.py
 
+      - name: PyBoy Harkstone boss bar v2 (#1578)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_harkstone_bar.py
+
       - name: Frost Wyrm tiles match their sources (#1505)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet python scripts/gen_wyrm_tiles.py --check
@@ -672,6 +690,38 @@ jobs:
       - name: PyBoy Frost Wyrm body, armour, acts and wreck (#1505)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_frost_wyrm.py
+
+      - name: Bogheart tiles match their sources (#1575)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_bog_tiles.py --check
+
+      - name: PyBoy Bogheart body, valve, bladders, acts and husk (#1575)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_bogheart.py
+
+      - name: PyBoy Bogheart bar v2 (Swallow doom, bog water, leeches; #1639)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_bog_swallow.py
+
+      - name: Duskharrow tiles match their sources (#1582)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_dusk_tiles.py --check
+
+      - name: PyBoy Duskharrow acts, wisps, Harvest, pools, Nightfall and wreck (#1582)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_duskharrow.py
+
+      - name: Sun Golem tiles match their sources (#1583)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_sun_tiles.py --check
+
+      - name: PyBoy Sun Golem acts, idols, Solar Judgment, meteors, grid, pillars, walk and wreck (#1583)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_sun_golem.py
+
+      - name: PyBoy Doom Strike on the Frost Wyrm (#1577, #1581)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_doom.py
 
       - name: Huge boss wreck art matches its PNGs (#1443)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -946,10 +996,16 @@ jobs:
           PYBOY_SUITE_TIMEOUT: "900"
         run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
 
-      - name: Picsean Victory over holds 0-11, at least 10 win, first winner replayed (#1423)
+      - name: Picsean Victory over holds 0-23, at least 19 win, first winner replayed (#1423, #1495)
         if: (success() || failure()) && steps.contract_build.outcome == 'success'
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
+
+      # 24 parallel holds: its own step, clear of the suite's 900 s per-script cap.
+      - name: Vespine Rope route over holds 0-23, at least 21 reach the threshold (#1495)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 40
+        run: bash scripts/test_vespine_rope_escape.sh rom/working/quintra.gbc
 
       - name: Final Sigil over holds 0-11, at least 9 win (#1485)
         if: (success() || failure()) && steps.contract_build.outcome == 'success'

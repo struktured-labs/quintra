@@ -157,21 +157,28 @@ def main():
     flank = pb.memory[wy_tx]
     pb.stop(save=False)
 
-    # Stage 5's Toxic Mire keeps its six mixed-speed scatter bolts, but must
-    # leave a readable 34-frame lane-recovery beat after every spray.
+    # Stage 5's Bogheart (#1575) replaced the Mire's pulse and six-lane
+    # scatter: it is rooted (the core pinned at its valve never moves) and
+    # the shared volley stays off; its beat, spores and flood are
+    # test_bogheart's.
     pb, mire = enter_boss(4, keep_open=True)
     wait_boss_live(pb, mire)
-    pb.memory[mire + 18] = 0  # boss volley timer
-    for _ in range(4):
+    rooted = pos(pb, mire)
+    volleys = 0
+    for _ in range(300):
+        pb.memory[PL + 15] = 255
+        pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.tick()
-        if pb.memory[mire + 18]:
-            break
-    assert 30 <= pb.memory[mire + 18] <= 34, (
-        f"Mire scatter lost its readable recovery: {pb.memory[mire + 18]}")
+        assert pos(pb, mire) == rooted, f"Bogheart moved: {rooted} -> {pos(pb, mire)}"
+        volleys += sum(1 for i in range(32)
+                       if pb.memory[EN + i * 28] == 1 and pb.memory[EN + i * 28 + 1] & 1
+                       and not pb.memory[EN + i * 28 + 1] & 0x10)
+    assert volleys == 0, f"the shared volley fired under Bogheart ({volleys} shot-frames)"
     pb.stop(save=False)
 
-    # Hydra retains all five staggered-speed streams, but must not refill the
-    # lane faster than its authored 30-frame read-and-cross beat.
+    # The Hydra's Act I fires three stacked streams on a slow beat (#1659:
+    # 160 frames, sized for a minutes-long fight); it must not refill the
+    # lane faster than that.
     pb, hydra = enter_boss(7, keep_open=True)
     wait_boss_live(pb, hydra)
     pb.memory[hydra + 18] = 0
@@ -179,7 +186,7 @@ def main():
         pb.tick()
         if pb.memory[hydra + 18]:
             break
-    assert 26 <= pb.memory[hydra + 18] <= 30, (
+    assert 156 <= pb.memory[hydra + 18] <= 160, (
         f"Hydra stream recovery lost its lane beat: {pb.memory[hydra + 18]}")
     pb.stop(save=False)
 
@@ -187,7 +194,7 @@ def main():
           f"{serpent_before}->{serpent_after}; "
           f"Hydra core pinned ({hydra_steps} re-pins); five-body Wheel + descending Kiln Press; "
           f"Frost Wyrm sway {leap}px to post {flank}; "
-          f"Mire recovery 34; Hydra recovery 30")
+          f"Bogheart rooted, no volley; Hydra recovery 30")
 
 
 if __name__ == "__main__":

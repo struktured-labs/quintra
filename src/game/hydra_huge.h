@@ -51,6 +51,7 @@ void hydra_huge_stamp(void) BANKED;
 void hydra_huge_tick(entity_t *core, u8 busy) BANKED;
 // large_boss.c: shots hit a living head; a striking head hurts on touch;
 // the heads and necks draw from oam (24 OBJ at most).
+u8 hydra_shut(u8 j) BANKED;      // #1659: every head shut (no box to hit)
 u8 hydra_huge_shot(const entity_t *shot) BANKED;
 // combat.c, when hydra_huge_shot says HH_SHOT_COIL for player shot i (slot
 // j is the Hydra): spend the shot as a

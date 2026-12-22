@@ -20,6 +20,8 @@ __asm
     .globl _cinder_fire_tx, _cinder_fire_ty, _cinder_fire_size
     .globl _cinder_fire_delay, _cinder_fire_ttl, _cinder_fire_painted
     .globl _hk_bright
+    .globl _bf_tx, _bf_ty, _bf_w, _bf_h, _bf_kind, _bf_warn, _bf_live, _bf_painted
+    .globl _sun_state
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
 _serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
 _serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
@@ -40,6 +42,15 @@ _cinder_fire_delay    == _boss_overlay + BOV_CINDER_DELAY
 _cinder_fire_ttl      == _boss_overlay + BOV_CINDER_TTL
 _cinder_fire_painted  == _boss_overlay + BOV_CINDER_PAINTED
 _hk_bright            == _boss_overlay + BOV_HARK_BRIGHT
+_bf_tx                == _boss_overlay + BOV_FLOOR_TX
+_bf_ty                == _boss_overlay + BOV_FLOOR_TY
+_bf_w                 == _boss_overlay + BOV_FLOOR_W
+_bf_h                 == _boss_overlay + BOV_FLOOR_H
+_bf_kind              == _boss_overlay + BOV_FLOOR_KIND
+_bf_warn              == _boss_overlay + BOV_FLOOR_WARN
+_bf_live              == _boss_overlay + BOV_FLOOR_LIVE
+_bf_painted           == _boss_overlay + BOV_FLOOR_PAINTED
+_sun_state            == _boss_overlay + BOV_SUN
     ret
 __endasm;
 }

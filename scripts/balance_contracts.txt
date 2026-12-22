@@ -28,6 +28,7 @@ scripts/test_death_telemetry.sh
 # test_final_sigil_controller.sh is its own CI step (#1485): 12 holds.
 scripts/test_giant_wall_dash.sh
 scripts/test_harkstone_easy_holds.sh
+scripts/test_wolfkin_stage1_holds.sh
 scripts/test_miniboss_escorts.sh
 scripts/test_picsean_convergence_policy.sh
 scripts/test_picsean_frost_lane.sh
@@ -42,8 +43,8 @@ scripts/test_sigil_sanctuary_return.sh
 scripts/test_town_continuation.sh
 scripts/test_vespine_boss_policy.sh
 scripts/test_vespine_flutterbat_pathing.sh
+scripts/test_court_floor_judge.py
 scripts/test_vespine_mirror_moth.sh
-scripts/test_vespine_rope_escape.sh
 scripts/test_weapon_trade_policy.sh
 scripts/test_wolfkin_boss_policy.sh
 scripts/test_wolfkin_cadence_policy.sh

@@ -219,9 +219,11 @@ def enter_sanctum(pb):
 
 def hold_safe(pb):
     pb.memory[PL + 2] = pb.memory[PL + 1] or 8
-    # Bit 2 of iframes hides the hero. Leave that bit clear after the
-    # combat decrement so the occupied player slots stay measurable.
-    pb.memory[PL + 15] = 2
+    # Bit 2 of iframes hides the hero. 11, 10, 9 and 8 all have it clear, so
+    # the player slots stay measurable through three combat decrements. The
+    # old 2 lasted one: a frame that ran two left 0, a real hit landed and the
+    # hero blinked (#1703).
+    pb.memory[PL + 15] = 11
 
 
 def limb_states(pb):
@@ -283,6 +285,9 @@ def test_unlock_kill():
         skip_to_results(pb)
         assert_clean_victory_attrs(pb, "Void Lord results")
         enter_sanctum(pb)
+        # #1571: the room a real run reaches the sanctum in; qualified_sanctum pins the same.
+        assert pb.memory[RS + 1] == SANCTUM_ROOM, f"run room counter {pb.memory[RS + 1]}"
+        assert is_boss_room(pb), "a run's sanctum is not a boss room"
         core = EN + pb.memory[HEXA_CORE] * ENTITY
         assert pb.memory[core + 19] == 9, "sanctum boss is not stage 9"
         assert pb.memory[core + 20] & 1, "sanctum boss lost the giant flag"
@@ -313,12 +318,49 @@ def test_descend_without_qualification():
         pb.stop(save=False)
 
 
+def _stage_boss_rooms():
+    src = (ROOT / "src/game/run_state.c").read_text()
+    body = re.search(r"stage_boss_room\[BOSSES_TO_WIN\]\s*=\s*\{([^}]*)\}", src).group(1)
+    return [int(v) for v in body.replace("\n", " ").split(",") if v.strip()]
+
+
+STAGE_BOSS_ROOM = _stage_boss_rooms()
+# #1571: a real run reaches the sanctum from the Void Lord's room, so its
+# room counter is the last stage's boss room and run_state_is_boss_room()
+# holds there (fight_body_share returns early: every hero pays whole hits).
+SANCTUM_ROOM = STAGE_BOSS_ROOM[BOSSES_TO_WIN - 1]
+
+
+def is_boss_room(pb):
+    """run_state_is_boss_room() for a dungeon room (run_state.c)."""
+    stage = min(pb.memory[RS + 11], BOSSES_TO_WIN - 1)
+    return pb.memory[RS + 1] == STAGE_BOSS_ROOM[stage]
+
+
+def as_run(pb):
+    """#1571: put a fixture's sanctum in the room a real run is in."""
+    pb.memory[RS + 1] = SANCTUM_ROOM
+    return pb
+
+
 def qualified_sanctum():
     pb = boot_room()
     offer_victory(pb, reaper=True, companion=True)
     skip_to_results(pb)
     enter_sanctum(pb)
-    return pb
+    return as_run(pb)
+
+
+def test_fixture_is_the_runs_room():
+    """#1571: the fixture's damage rules are a run's (the sanctum is a boss room)."""
+    pb = qualified_sanctum()
+    try:
+        assert SANCTUM_ROOM == 220, STAGE_BOSS_ROOM
+        assert pb.memory[RS + 1] == SANCTUM_ROOM, f"room counter {pb.memory[RS + 1]}"
+        assert is_boss_room(pb), "the fixture's sanctum is not a boss room, a run's is"
+        print(f"[hexa] PASS the fixture sanctum is the run's room ({SANCTUM_ROOM}, a boss room)")
+    finally:
+        pb.stop(save=False)
 
 
 def test_limbs_spotlight_and_shunt():
@@ -1196,6 +1238,7 @@ def test_hexa_kill_and_migration():
 def main():
     test_unlock_kill()
     test_descend_without_qualification()
+    test_fixture_is_the_runs_room()
     test_limbs_spotlight_and_shunt()
     test_budget_and_stalls()
     test_palette_and_audio()

@@ -35,6 +35,7 @@ extern u8 cinder_fire_ttl[8];
 
 void cinder_big_load(void) BANKED;          /* Rex OBJ + fire BG tiles */
 void cinder_rex_big_load(void) BANKED;      /* generated: Rex OBJ only */
+void cinder_fire_tiles_load(void) BANKED;   /* fire BG tiles only (#1575) */
 void cinder_fire_reset(void) BANKED;        /* forget pools, no VRAM */
 void cinder_fire_clear_all(void) BANKED;    /* restore floor under pools */
 /* #527 phase-2 budget: at most this many Cinder half-hearts lie on the

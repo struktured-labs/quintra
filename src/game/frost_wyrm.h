@@ -58,6 +58,24 @@
 #define WM_SINK    9             // Act III: the body goes under the ice
 #define WM_GLIDE   10            // only the eyes show
 #define WM_CRACK   11            // the surfacing bite's crack line
+#define WM_DOOM    12            // Absolute Zero (#1581): the Doom Strike omen
+
+// Absolute Zero (#1581, boss bar v2): three ice pillars fall in front of
+// the wyrm and the breath freezes every cell but the shelters behind them.
+// Each shelter is WY_DOOM_W x WY_DOOM_H tiles at (WY_DOOM_TXn, WY_DOOM_TYn);
+// the pillar is its top 2 rows. Placed so the slowest hero (0.8 px a frame)
+// reaches one from anywhere in 72 px. Once in Acts II and IV (twice in IV),
+// on the act's third cycle; a throat shot in the omen chokes it (cancel).
+#define WY_DOOM_TX0 4
+#define WY_DOOM_TY0 6
+#define WY_DOOM_TX1 22
+#define WY_DOOM_TY1 6
+#define WY_DOOM_TX2 13
+#define WY_DOOM_TY2 11
+#define WY_DOOM_W   2
+#define WY_DOOM_H   4
+#define WY_DOOM_CYCLE 3          // the act's cycle that brings the doom
+#define WY_DOOM_OPEN 60          // the head stands open after the strike
 
 // The windows (ticks; Easy x1.5).
 #define WY_STUCK_TICKS   32

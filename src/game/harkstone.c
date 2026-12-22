@@ -17,7 +17,10 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_doom.h"
+#include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "audio/boss_voice.h"
@@ -27,6 +30,7 @@
 #include "game/fight_relief.h"
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
+#include "game/harkstone_bar.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -39,12 +43,12 @@
 #include "generated/enemies.h"
 #include "generated/stages.h"
 
-static const u8 anchor_x[HK_WELLS] = { 24, 96, 176 };
-static const u8 anchor_y[HK_WELLS] = { 48, 32, 72 };
+static const u8 anchor_x[HK_WELLS] = HK_ANCHOR_X;
+static const u8 anchor_y[HK_WELLS] = HK_ANCHOR_Y;
 // The body's top-left tile: 8 px up and left of the anchor, so the 48x48
 // stone is centred on the old 32x32 body and the core sits at its chest.
-static const u8 well_tx[HK_WELLS] = { 2, 11, 21 };
-static const u8 well_ty[HK_WELLS] = { 5, 3, 8 };
+static const u8 well_tx[HK_WELLS] = HK_WELL_TX;
+static const u8 well_ty[HK_WELLS] = HK_WELL_TY;
 
 u8 hk_well = 0xFF;
 u8 hk_window;
@@ -80,20 +84,17 @@ static u8 hk_choir_fire;   // landings: odd ones the echoes fire on
 static u8 hk_echo_wait;    // ticks to an echo's fan (0 none)
 static u8 hk_echo_cool;    // ticks before an echo can be heard again
 // Act II on: the tuning pylons and Harkstone's own Prism Lance.
-#define HK_PYLONS 3
-#define PYLON_DOWN   0
-#define PYLON_UP     1
-#define PYLON_TUNED  2
-#define PYLON_REGROW 3          // + landings left (3, 4: two to go)
-static const u8 pylon_tx[HK_PYLONS] = { 8, 13, 18 };
-static const u8 pylon_ty[HK_PYLONS] = { 12, 11, 5 };
+// HK_PYLONS and PYLON_* are in harkstone.h (harkstone_bar.c reads them).
+static const u8 pylon_tx[HK_PYLONS] = HK_PYLON_TX;
+static const u8 pylon_ty[HK_PYLONS] = HK_PYLON_TY;
 static void pylon_paint(u8 p);
 u8 hk_pylon[HK_PYLONS];          // PYLON_* below (tests read it)
 static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
 static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
-#define BREATH_EVERY() (RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
+#define BREATH_EVERY() (rush_active ? HK_BREATH_EVERY_RUSH \
+                        : RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
 static u8 hk_lance_odd;          // landings until the next Lance
 // Breath and guard landings (#1445 §10 playtest): one landing in
 // HK_BREATH_EVERY opens the core; a guard landing keeps it shut, its cracks
@@ -101,6 +102,9 @@ static u8 hk_lance_odd;          // landings until the next Lance
 static u8 hk_guard;
 u8 hk_beat;                // global: tests pin the next landing's kind
 static u8 hk_refract;      // this stagger is a refracted Lance's: it opens
+static u8 hk_act_lands;    // landings in this act (Prism Cataclysm's clock)
+static u8 hk_dooms;        // Prism Cataclysms this act
+u8 hk_doom_wait;           // ticks to the omen after its landing (tests pin it)
 static u16 hk_sweep[2][4]; // the wall and crystal colours under the sweep
 static void draw_cracks(u8 w, u8 on);
 static void darkness(u8 on);
@@ -235,8 +239,10 @@ void harkstone_spawn(entity_t *core) BANKED {
     core->ai_data[3] |= 0xA0;
     // The design doc's HP cap, 255 for the authored 220 (Normal's 40%
     // share: 88 -> 102): the armour sets the pace (§5). Campaign only.
+    // #1657: the wider windows land about twice the hits a minute, so the
+    // campaign stone keeps HK_HP_NORMAL outright (spec §13).
     if (!run_state.bosses_beaten && !rush_active)
-        core->hp = (u8)((u16)core->hp * 255u / 220u);
+        core->hp = HK_HP_NORMAL;
     // Easy keeps HK_EASY_HP_PCT of that: at 102 HP an Easy average-tier win
     // took 2.4-8.3 minutes (PyBoy, 47/50), longer than a Normal win, and
     // the mGBA balance-bot contracts timed out on it.
@@ -275,6 +281,11 @@ void harkstone_spawn(entity_t *core) BANKED {
     hk_guard = 1;
     hk_beat = BREATH_EVERY() - 1;       // the first decided landing opens
     hk_refract = 0;
+    hk_act_lands = 0;
+    hk_dooms = 0;
+    hk_doom_wait = 0;
+    boss_doom_reset();
+    boss_floor_reset();
     {
         u8 p;
         for (p = 0; p < HK_PYLONS; ++p) hk_pylon[p] = PYLON_DOWN;
@@ -347,6 +358,8 @@ void harkstone_stamp(void) BANKED {
             if (hk_pylon[p] == PYLON_UP || hk_pylon[p] == PYLON_TUNED) pylon_paint(p);
     }
     if (hk_dark) darkness(1);           // and relit the room
+    boss_floor_repaint();
+    boss_doom_repaint();
 }
 
 // ------------------------------------------------------------ the hero
@@ -361,8 +374,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 // The stone landed on the hero: put them beside it, nearest side first, and
@@ -951,8 +963,50 @@ static void lance_tick(entity_t *core) {
     sfx_play(SFX_TICK);
 }
 
+// ------------------------------------------------------------ boss bar v2
+
+// Prism Cataclysm's omen (harkstone_bar.c casts the shadows). The light
+// takes the pylons' tuning; the stone's other voices fall silent.
+static void cataclysm(entity_t *core) {
+    u8 p, untuned;
+    hk_lance_t = 0;
+    hk_echo_wait = 0;
+    ripple_clear();
+    boss_floor_clear_all();
+    hk_bar_clear_adds();
+    untuned = hk_bar_safe(hk_well);
+    for (p = 0; p < HK_PYLONS; ++p)
+        if (untuned & (1 << p)) pylon_paint(p);
+    boss_doom_begin_len(HK_DOOM_OMEN);
+    hk_dooms++;
+    core->ai_data[7] = 24;
+    boss_voice(HARK_SKIN, BOSS_VOICE_PHASE);
+}
+
+// The skill answer: every standing pylon tuned in the omen turns the light
+// back into the stone, as a refracted Lance (lance_fire).
+static void cataclysm_turned(entity_t *core) {
+    u8 p, chunk = (u8)(core->ai_data[6] / 10);
+    boss_doom_cancel();
+    for (p = 0; p < HK_PYLONS; ++p)
+        if (hk_pylon[p] == PYLON_TUNED) pylon_shatter(p);
+    if (!chunk) chunk = 1;
+    core->hp = core->hp > chunk ? (u8)(core->hp - chunk) : 1;
+    core->x_pad = LANCE_STAGGER;
+    hk_refract = 1;
+    core->ai_data[7] = 16;
+    room_shake(3, 24);
+    boss_voice(HARK_SKIN, BOSS_VOICE_PAIN);
+}
+
 // A new act: Act III sings, Act IV goes dark (and its echoes fall silent).
 static void act_begin(u8 act) {
+    boss_doom_cancel();
+    boss_floor_clear_all();
+    hk_act_lands = 0;
+    hk_dooms = 0;
+    hk_doom_wait = 0;
+    if (act == 3 && hk_choir) hk_bar_shardlings(hk_well);
     hk_act = act;
     // #1468: a refracted Lance whose chunk crosses an act threshold hands
     // its stagger straight to the act's: that stunner stays shut (§10), so
@@ -1049,7 +1103,25 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         hk_rows = 0;
         set_box(w);
         hk_window = hk_guard ? 0 : hk_noise ? HK_PUNISH_TICKS : HK_QUIET_TICKS;
-        if (hk_window && RUN_IS_EASY()) hk_window = (u8)(hk_window + (hk_window >> 1));
+        if (hk_window) {
+            // #1657: the stone stays in its well for the window, and it
+            // cracks open loudly: the weak point's crystal ping and a burst
+            // at the core, on top of the glow. Not in the Choir: there they
+            // would mark the real stone among its echoes.
+            core->vx = (i8)(core->vx + HK_BREATH_HOLD);
+            if (!hk_choir) {
+                sfx_play(SFX_WEAK);
+                fx_spawn(SPR_FX_IMPACT, 3, (i16)anchor_x[w] + 12,
+                         (i16)anchor_y[w] + 12, 16);
+            }
+            // Easy: half again as long, up to HK_EASY_WINDOW_MAX, which
+            // ends inside the hold (96 + HK_BREATH_HOLD) so the next landing
+            // never cuts it short and its closing blink always shows.
+            if (RUN_IS_EASY()) {
+                hk_window = (u8)(hk_window + (hk_window >> 1));
+                if (hk_window > HK_EASY_WINDOW_MAX) hk_window = HK_EASY_WINDOW_MAX;
+            }
+        }
         // The old volley (fired 34 ticks after each landing by the motion)
         // keeps to guard landings: a breath landing is the punish beat.
         if (!hk_guard) core->ai_data[1] = 220;
@@ -1076,11 +1148,24 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
             hk_rip_t = 0;
         }
         if (hk_act == 3 && hk_guard) shard_ring(core);
+        if (hk_act >= 1 && hk_choir != 1) {
+            u8 due = (u8)(HK_DOOM_LANDING * (hk_dooms + 1));
+            ++hk_act_lands;
+            if (hk_act_lands >= due && hk_dooms < (hk_act == 3 ? 2 : 1)
+                && w == HK_DOOM_WELL && hk_choir != 2 && hk_bar_standing() >= 2) {
+                hk_doom_wait = HK_DOOM_SETTLE;
+            } else if (hk_act_lands & 1) {
+                hk_bar_geode_rain();
+            }
+        }
         if (hk_act >= 1) {
             pylons_landing();
             // Every HK_LANCE_EVERY landings: not a multiple of the three
             // wells, so the Lance comes from each in turn.
-            if (!hk_lance_odd--) { hk_lance_odd = HK_LANCE_EVERY - 1; lance_arm(core); }
+            if (!hk_lance_odd--) {
+                hk_lance_odd = HK_LANCE_EVERY - 1;
+                if (!hk_doom_wait) lance_arm(core);
+            }
         }
         if (hk_answer) {
             echo(core);
@@ -1102,6 +1187,28 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
             hk_cracked = 1;
         }
     }
+    // Prism Cataclysm: the omen holds the stone in its well (no cracks, no
+    // jump, no volley) until the strike; the strike leaves it open.
+    if (hk_doom_wait) {
+        if (hk_doom_wait > 1) --hk_doom_wait;
+        else if (!hk_bar_standing()) hk_doom_wait = 0;
+        else if (!busy && hk_rows >= HK_H) { hk_doom_wait = 0; cataclysm(core); }
+    }
+    if (boss_doom_live()) {
+        core->vx = HK_CRACK_TICKS + 24;
+        core->ai_data[1] = 200;
+        hk_window = 0;
+        if (hk_bar_standing() && hk_bar_standing() == hk_bar_tuned()) cataclysm_turned(core);
+    }
+    {
+        u8 d = boss_doom_tick();
+        if (d == DOOM_STRUCK || d == DOOM_SPARED) {
+            hk_window = HK_DOOM_OPEN;
+            if (RUN_IS_EASY()) hk_window = (u8)(hk_window + (hk_window >> 1));
+            boss_voice(HARK_SKIN, BOSS_VOICE_ATTACK);
+        }
+    }
+    boss_floor_tick();
     listen();
     ripple_tick();
     if (hk_pylons_up) pylons_shots();
@@ -1133,12 +1240,16 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // Will colours (BG 5 and 6) write these slots, so they are re-asserted
     // every 8 ticks, as the Golem's.
     lit = (hk_window || hk_stagger) ? 1 : 0;
+    // #1657: the window's last ticks blink: it is about to shut.
+    if (hk_window && hk_window < HK_CLOSE_WARN && !hk_stagger && (hk_window & 4))
+        lit = 0;
     if (core->ai_data[7] & 1) lit = 2;
     if (lit != hk_lit || !(++hk_clock & 7)) {
         load_palettes(lit);
         // A Will wash, a vortex or Blind's end reloads the room's bright
         // palettes (room_apply_pause_palettes): darken them again.
-        if (hk_dark && palette_bg_shadow[BGPAL_FLOOR][3] != dim(hk_bright[0][3]))
+        if (hk_dark && !boss_doom_live()
+            && palette_bg_shadow[BGPAL_FLOOR][3] != dim(hk_bright[0][3]))
             darkness(1);
     }
 }
@@ -1185,8 +1296,22 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
 
 u8 harkstone_contact(void) BANKED {
     // The stone is a wall (the statue box); a landing's crush is dealt in
-    // harkstone_tick.
-    return 0;
+    // harkstone_tick. #1657: the shut stone also bites a hero pressed to it
+    // (Carmelo: walking up to it cost nothing). The stone's tiles stop the
+    // hero at x - 14 / x + 46 and y - 16 / y + 40 of its box (measured,
+    // test_harkstone_feedback). This box, x - 1..x + 17 and y + 9..y + 17,
+    // overlaps the stone by 1 px pressed to its left, right and back faces
+    // (box_hit's sides are inset 2 px) and misses a hero 2 px off. Its top,
+    // y + 9, is every Colossus's hurtbox (large_boss.c): the hero's lower
+    // body. So the front does not bite: a hero there fights the stone from
+    // its base, and below the third well, by the room's bottom wall, the
+    // only floor is that pressed row (the oracle took an unavoidable hit
+    // there in Act IV with y + 7). Half a hit and a
+    // shove, as any Colossus body (combat.c). The open stone does not bite:
+    // that is the moment to close in and punish it.
+    if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
+    return box_hit((i16)player.x - 1, (i16)player.y + 9,
+                   (i16)player.x + 17, (i16)player.y + 17);
 }
 
 u8 harkstone_draw(u8 oam) BANKED {
@@ -1208,6 +1333,9 @@ u8 harkstone_shut(u8 j) BANKED {
 void harkstone_fall(void) BANKED {
     u8 r, w = hk_well;
     if (w >= HK_WELLS || !HK_LIVE()) return;
+    boss_doom_cancel_now();
+    boss_floor_clear_all();
+    boss_floor_live = 0;
     if (hk_cracked && hk_dest < HK_WELLS) draw_cracks(hk_dest, 0);
     hk_cracked = 0;
     ripple_clear();

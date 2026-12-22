@@ -174,7 +174,12 @@ def grid_pose_open(tiles: list[int], room_w: int, room_h: int,
         if not (0 <= x < limit_x and 0 <= y < limit_y) \
                 or tiles[(y >> 3) * room_w + (x >> 3)] not in walkable:
             return False
-    for x, y in ((px + 2, py), (px + 13, py), (px + 2, py + 7), (px + 13, py + 7)):
+    for y in (py + 8, py + 15):      # #1487: the cart's centre column
+        t = tiles[(y >> 3) * room_w + ((px + 8) >> 3)]
+        if t not in walkable and t != rp.BGT_PIT:
+            return False
+    for x, y in ((px + 2, py), (px + 8, py), (px + 13, py),
+                 (px + 2, py + 7), (px + 8, py + 7), (px + 13, py + 7)):
         if 0 <= x < limit_x and 0 <= y < limit_y \
                 and tiles[(y >> 3) * room_w + (x >> 3)] in rp.FULL_BODY_BLOCKERS:
             return False
@@ -623,7 +628,26 @@ def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     step = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
     if step is None:
         return None
-    return _walk_beat(obs, start, step)
+    beat = _walk_beat(obs, start, step)
+    # #1487: the route plans from the pilot's start cell ((x + 2) >> 3) and
+    # the plates answer to the cart's contact cell ((x + 8) >> 3), so off
+    # the grid pose a step the route calls safe can carry the feet onto a
+    # dark plate. Stage-2 rune court, Picsean, seed 0x1: from column 13 the
+    # route's Right led to column 14, but rune_guard vetoes Right from x 108
+    # (its look-ahead reaches the plate in column 15) while the start cell
+    # turns 14 only at x 110. Up or Down, the guard's substitute, flipped
+    # with the open side and the hero shuttled 2 px for 2,700 frames. A step
+    # the guard refuses is a forbidden cell: route round it instead.
+    guard = _rp().rune_guard
+    for _ in range(4):
+        if guard(obs, beat) == beat:
+            break
+        forbidden.add(step)
+        nxt = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
+        if nxt is None:
+            break
+        step, beat = nxt, _walk_beat(obs, start, nxt)
+    return beat
 
 
 def rune_trap_cells(obs: dict) -> frozenset:
@@ -1029,6 +1053,24 @@ def _reachable(tiles, room_w: int, room_h: int, start) -> dict:
     return seen
 
 
+def shut_fold_star(enemy: dict) -> bool:
+    """A Fold Star that cannot take a hit now: expanded, or contracted with
+    too little of its window left to strike (fold_open). There is nothing to
+    fight in it (#1600). Stage-5 Prism room 125 (0xB0A75EED): three Fold
+    Stars of 44-88 HP kept the chamber "threatened" for 2,800+ frames, so the
+    solver never had a beat while the fight waited out their windows (about
+    31 HP in 2,000 frames) and three heroes stalled locked in the room. The
+    solver now works through a shut phase; an open star within reach is
+    still fought first."""
+    return enemy.get("kind") == _rp().ENEMY_FOLD_STAR and not _rp().fold_open(enemy)
+
+
+# A shut star this close (box distance, px) still counts: its body hurts in
+# both phases, and a contracted one steps toward the hero every 4 frames, so
+# beside it the fight's retreat keeps the beat, not the solver's route.
+FOLD_TOUCH_PX = 16
+
+
 def threatened(obs: dict, puzzle: dict) -> bool:
     """A hostile the hero can walk up to is close (the penned inmate of a
     Prism chamber never counts). A guard 39 px away behind the chamber's
@@ -1053,7 +1095,8 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     radius = THREAT_PX + (THREAT_HOLD_PX if held else 0)
     near = [h for h in obs.get("hostiles", [])
             if h.get("slot") != inmate
-            and max(abs(h["x"] - px), abs(h["y"] - py)) <= radius]
+            and max(abs(h["x"] - px), abs(h["y"] - py)) <= (
+                FOLD_TOUCH_PX if shut_fold_star(h) else radius)]
     _threat.update(room=room, on=False)
     if not near:
         return False
