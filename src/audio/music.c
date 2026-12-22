@@ -3,7 +3,9 @@
 #include "audio/music.h"
 #include "audio/music_data.h"
 #include "audio/music_director.h"
+#include "audio/music_fx.h"
 #include "audio/music_score.h"
+#include "audio/music_song.h"
 #include "audio/sfx.h"
 #include "game/player.h"
 
@@ -19,10 +21,12 @@ static const u16 tone_freq[T_COUNT] = {
     0,0, // REST, HOLD (HOLD leaves CH2 untouched)
     1547,1575,1602,1627,1650,1673,1694,1714,1732,1750,1767,1783,
     1798,1812,1825,1837,1849,1860,1871,1881,1890,1899,1907,1915,
-    1923,1930,1936,1943,1949,
+    1923,1930,1936,1943,1949,1954,1959,1964,
 };
 
-static u8 playing;
+// Plain WRAM (#1528): a test starts a song by writing the song state and
+// this flag, without a song in ROM.
+u8 music_playing;
 // Row timer. Exported so the walk-in ditty (#435) can hold the sequencer
 // on its current row without a home-bank check here.
 u8 music_frame_div;
@@ -31,19 +35,24 @@ u8 music_form_step;
 u8 music_pattern_row;
 static u8 frames_per_row;
 static u8 phrase_rows;
-static u8 pulse_duty;
+u8 music_pulse_duty;
 static u8 pulse_envelope;
 static u8 wave_level;
 static u8 accent_mask;
 static u8 swing_amount;
 static u8 current_row_frames;
-static u8 active_harmony[36];
+// The track's scale (a 12-bit pitch-class mask). music_fx.c works out each
+// chord tone from it on demand: a 36-byte chord table no longer fits in
+// WRAM, which sits at the stack floor (#1433).
+u16 music_scale;
 u8 music_drum_timbre;
 u8 music_drum_strong;
 u8 music_drum_soft;
 static u8 score_bank;
 static u8 development_bank;
-static u8 active_bass_code;
+u8 music_active_bass;
+// #1430: the current form byte's effect bits (FX_*); 0 outside a boss form.
+u8 music_section_fx;
 u8 music_motif;
 u8 music_health_tier;
 u8 music_threat_tier;
@@ -71,16 +80,61 @@ u8 music_stage_number;
 // music_layers & MUSIC_LAYER_FRANTIC reports it.
 // One byte, because WRAM sits at the stack floor: the long-form flag and
 // the two opt-in layers share it with the live frantic bit.
-#define LAYER_LONG        0x01
-#define LAYER_FRANTIC_OK  0x02
-#define LAYER_DRIVE       0x04
+// LAYER_LONG, LAYER_FRANTIC_OK and LAYER_DRIVE live in music_fx.h, which
+// plays the per-row harmony and percussion.
 u8 music_layers;
+
+// Song mode (#1528, music_song.h): a converted take's rows. The accumulator
+// counts frames in 4.12, so a take keeps its own tempo between whole frames a
+// row and drifts under 5 ms over a two-minute song.
+u8 music_song_bank;
+const u8 *music_song_rows;
+const u8 *music_song_ptr;
+u16 music_song_row;
+u16 music_song_count;
+u16 music_song_loop;
+u16 music_song_row_q12;
+u16 music_song_acc;
+u8 music_song_voice[SONG_VOICE_COUNT];
+const u8 *music_song_gains;
+u8 music_song_gain;
+u8 music_song_bar_shift;
+const u8 *music_song_styles;
+u8 music_song_style;
+
+// The one part of song mode the home bank must run: read under the song's
+// bank (switchable-bank code cannot switch banks). music_song.c does the
+// rest.
+u8 music_song_cur[SONG_LANES];
+
+void music_song_read4(const u8 *src, u8 *dst) {
+    u8 previous_bank = CURRENT_BANK;
+    if (music_song_bank) SWITCH_ROM(music_song_bank);
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
+    SWITCH_ROM(previous_bank);
+}
+
+// A song's counter-line holds on CH1 with no decay (#1528), and a form
+// theme writes CH1 only at its next harmony note, so leaving a song
+// mid-note held that note on for up to half a second (a den exit, #1530).
+// Cut it when a song gives way, unless an SFX has CH1.
+static void song_release_ch1(void) {
+    if (!(music_layers & LAYER_SONG) || !sfx_music_ch1_clear()) return;
+    // Volume 0 with the DAC on (#1618, as #1603): 0x00 would switch the DAC
+    // off, a step to the analog midpoint heard as a pop.
+    NR12_REG = SONG_SILENT_ENV;
+    NR14_REG = 0x80;
+}
 
 void music_select_variant(const music_variant_t *v, const u8 *form,
     const u8 *development_melody, const u8 *development_bass,
     u8 bank, u8 development_score_bank, u8 id) BANKED {
     u8 previous_bank = CURRENT_BANK;
     u16 scale;
+    song_release_ch1();
     // Cold scores may own both their A and B phrases in a bank other than
     // the core stage tables. Read the descriptor under its declared bank;
     // its pointed-to score bytes remain lazy and are switched per row.
@@ -88,7 +142,7 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     cur_melody = v->melody;
     cur_bass = v->bass;
     frames_per_row = v->tempo;
-    pulse_duty = v->duty;
+    music_pulse_duty = v->duty;
     pulse_envelope = v->envelope;
     wave_level = v->wave;
     accent_mask = v->accent;
@@ -99,7 +153,7 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     music_drum_strong = v->drum_strong;
     music_drum_soft = v->drum_soft;
     if (bank && bank != previous_bank) SWITCH_ROM(previous_bank);
-    music_prepare_harmony(scale, active_harmony);
+    music_scale = scale;
     score_bank = bank;
     development_bank = development_score_bank;
     cur_form = form;
@@ -107,13 +161,14 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     cur_development_bass = development_bass;
     music_layers = LAYER_LONG;
     music_track_id = id;
-    playing = 1;
+    music_playing = 1;
     music_frame_div = 0;
     music_row = 0;
     music_form_step = 0;
     music_pattern_row = 0;
-    active_bass_code = T_REST;
+    music_active_bass = T_REST;
     music_motif = 0;
+    music_section_fx = 0;
     music_health_tier = music_health_target = 0;
     music_threat_tier = music_threat_target = 1;
     music_context = music_context_target = MUSIC_CONTEXT_EXPLORE;
@@ -136,6 +191,8 @@ void music_play_boss(void) {
     u8 stage = music_stage_number;
     music_variant_t variant;
     while (stage >= MUSIC_STAGE_COUNT) stage -= MUSIC_STAGE_COUNT;
+    // #1528: a Colossus with a converted take plays it whole.
+    if (music_song_select((u8)(MUSIC_BOSS_BASE + stage))) return;
     music_read_variant(stage, 1, &variant);
     music_load_wave(variant.wave_shape);
     music_select_variant(&variant, boss_forms[stage],
@@ -147,11 +204,12 @@ void music_play_boss(void) {
 
 static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
     u8 tempo, u8 duty, u8 envelope, u8 wave, u8 id) {
+    song_release_ch1();
     music_load_wave(id == MUSIC_GAMEOVER ? 4 : 1);
     cur_melody = melody_data;
     cur_bass = bass_data;
     frames_per_row = tempo;
-    pulse_duty = duty;
+    music_pulse_duty = duty;
     pulse_envelope = envelope;
     wave_level = wave;
     accent_mask = 0x11;
@@ -164,13 +222,14 @@ static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
     music_drum_soft = 0x44;
     music_layers = 0;
     music_track_id = id;
-    playing = 1;
+    music_playing = 1;
     music_frame_div = 0;
     music_row = 0;
     music_form_step = 0;
     music_pattern_row = 0;
-    active_bass_code = T_REST;
+    music_active_bass = T_REST;
     music_motif = 0;
+    music_section_fx = 0;
 }
 
 void music_play_title(void) {
@@ -179,12 +238,13 @@ void music_play_title(void) {
 }
 
 void music_play_victory(void) {
+    song_release_ch1();
     // The victorious cadence borrows the Golden Temple development bass.
     music_load_wave(3);
     cur_melody = victory_melody;
     cur_bass = stage_development_bass[6];
     frames_per_row = 6;
-    pulse_duty = 0x80; pulse_envelope = 0x83; wave_level = 0x40;
+    music_pulse_duty = 0x80; pulse_envelope = 0x83; wave_level = 0x40;
     accent_mask = 0x55;
     swing_amount = 0;
     current_row_frames = frames_per_row;
@@ -192,10 +252,11 @@ void music_play_victory(void) {
     phrase_rows = 32;
     music_layers = 0;
     music_track_id = MUSIC_VICTORY;
-    playing = 1; music_frame_div = 0; music_row = 0;
+    music_playing = 1; music_frame_div = 0; music_row = 0;
     music_form_step = 0; music_pattern_row = 0;
-    active_bass_code = T_REST;
+    music_active_bass = T_REST;
     music_motif = 0;
+    music_section_fx = 0;
 }
 
 void music_play_gameover(void) {
@@ -204,42 +265,14 @@ void music_play_gameover(void) {
 }
 
 void music_stop(void) {
-    playing = 0;
+    song_release_ch1();
+    music_playing = 0;
     music_track_id = MUSIC_STOPPED;
-    NR22_REG = 0x00; NR24_REG = 0x80;
-    NR30_REG = 0x00;
-}
-
-static void play_harmony(void) {
-    u8 root;
-    u8 phase;
-    u8 code;
-    u8 envelope;
-    u16 note;
-    if (!sfx_music_ch1_clear() || active_bass_code < T_C3 ||
-        active_bass_code > T_B3 || music_form_step == 12) return;
-
-    if (music_layers & MUSIC_LAYER_FRANTIC) {
-        // A sixteenth-note arpeggio over the bass chord: short plucks.
-        envelope = 0x71;
-        phase = music_pattern_row;
-    } else {
-        if (!(music_mix_harmony_mask
-            & (u8)(1u << (music_pattern_row & 0x07)))) return;
-        envelope = music_mix_harmony_envelope;
-        phase = (u8)((music_pattern_row >> 1) + music_form_step
-            + music_health_tier + music_relic_tier);
-    }
-
-    root = active_bass_code - T_C3;
-    while (phase >= 3) phase -= 3;
-    code = active_harmony[(u8)(root * 3 + phase)];
-    note = tone_freq[code];
-    NR10_REG = 0x00;
-    NR11_REG = pulse_duty ^ 0x40;
-    NR12_REG = envelope;
-    NR13_REG = (u8)(note & 0xFF);
-    NR14_REG = (u8)(0x80 | (note >> 8));
+    // Silence CH2 and CH3 with their DACs on (#1618): volume 0 plus a
+    // retrigger, and the wave's output level 0. Every wave-RAM writer
+    // stops CH3 itself before it writes.
+    NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
+    NR32_REG = 0x00;
 }
 
 static u8 adaptive_lead_envelope(void) {
@@ -247,36 +280,6 @@ static u8 adaptive_lead_envelope(void) {
     if ((accent_mask & (u8)(1u << (music_pattern_row & 0x07)))
         && (envelope & 0xF0) < 0xF0) envelope += 0x10;
     return envelope;
-}
-
-static void play_percussion(u8 boss) {
-    u8 beat = music_pattern_row & 0x07;
-    u8 bit = (u8)(1u << beat);
-    if (!sfx_music_ch4_clear() || music_form_step < 2
-        || music_form_step == 12
-        || music_context == MUSIC_CONTEXT_SANCTUARY
-        || music_context == MUSIC_CONTEXT_MERCHANT) return;
-    // Explore drums decay in one envelope step a volume (period 1, about
-    // 78 ms from volume 5). With period 2 a hit lasted ~156 ms, as long as
-    // a 9-frame row, so the 15-bit hits ran together into a continuous
-    // surf-like hiss the moment combat stopped covering CH4 (#192).
-    if (music_drum_strong & bit) {
-        NR42_REG = (boss || music_context == MUSIC_CONTEXT_MINIBOSS)
-            ? 0x82 : 0x51;
-        NR43_REG = music_drum_timbre;
-    } else if (music_drum_soft & bit) {
-        NR42_REG = (boss || music_context == MUSIC_CONTEXT_MINIBOSS)
-            ? 0x72 : 0x41;
-        NR43_REG = music_drum_timbre ^ 0x08;
-    } else if (music_health_tier == 3 && (beat == 0 || beat == 4)) {
-        NR42_REG = 0x62; NR43_REG = 0x55;
-    } else if ((music_context == MUSIC_CONTEXT_MINIBOSS
-            || music_threat_tier >= 3) && !(beat & 1)) {
-        NR42_REG = 0x42; NR43_REG = music_drum_timbre ^ 0x10;
-    } else if (music_layers & MUSIC_LAYER_FRANTIC) {
-        NR42_REG = 0x31; NR43_REG = 0x00;   // a closed hat, one step a volume
-    } else return;
-    NR44_REG = 0x80;
 }
 
 void music_tick(void) {
@@ -288,15 +291,23 @@ void music_tick(void) {
     const u8 *melody_data;
     const u8 *bass_data;
     u16 note;
-    if (!playing) return;
-    if (++music_frame_div < current_row_frames) return;
+    if (!music_playing) return;
+    if (music_drum_hold) music_fx_drum_frame();   // #1456: a hit's next frame
+    if (music_layers & LAYER_SONG) {
+        music_song_frame();
+        return;
+    }
+    if (++music_frame_div < current_row_frames) {
+        if (music_section_fx & FX_TAP)
+            music_fx_tap(0, music_layers & MUSIC_LAYER_FRANTIC);
+        return;
+    }
     music_frame_div = 0;
 
     // Sample live room state and cache the whole 16-row arrangement in one
     // cold-bank crossing. Every row below then consumes only WRAM values.
     if ((music_layers & LAYER_LONG) && music_pattern_row == 0) {
-        u8 boss_track = (u8)(music_track_id - MUSIC_BOSS_BASE)
-            < MUSIC_STAGE_COUNT;
+        u8 boss_track = MUSIC_IS_BOSS(music_track_id);
         music_adaptive_prepare_section(pulse_envelope, wave_level,
             music_form_step, boss_track);
     }
@@ -311,8 +322,23 @@ void music_tick(void) {
     if ((music_layers & LAYER_LONG) && music_pattern_row == 0) {
         u8 previous_bank = CURRENT_BANK;
         SWITCH_ROM(development_bank);
-        music_motif = cur_form[music_form_step] & 0x07;
+        music_section_fx = cur_form[music_form_step];
         SWITCH_ROM(previous_bank);
+        music_motif = music_section_fx & FX_MOTIF;
+        music_section_fx &= (u8)~FX_MOTIF;
+        // #1501: a miniboss fight plays the stage theme as a boss theme does:
+        // CH1 taps the chord, the kit drums dense. Not over the intro or
+        // the bridge, which stay bare; a stage form has no FX bits of its own.
+        if (music_context == MUSIC_CONTEXT_MINIBOSS && music_form_step >= 2
+            && music_form_step != 12)
+            music_section_fx |= FX_TAP | FX_DENSE;
+    }
+    // #1430: at two hearts a doubled section taps instead, and a heal puts
+    // the doubling back, on the half bar like the rest of the frantic layer.
+    // An authored section is never both (music_compose.py rejects it).
+    if ((music_section_fx & FX_DOUBLE) && (music_pattern_row & 0x07) == 0) {
+        if (music_layers & MUSIC_LAYER_FRANTIC) music_section_fx |= FX_TAP;
+        else music_section_fx &= (u8)~FX_TAP;
     }
 
     if (music_layers & LAYER_LONG) {
@@ -345,10 +371,14 @@ void music_tick(void) {
         if ((source_row & 0x03) == 0) bass_code = bass_data[source_row >> 2];
     }
 
-    if ((source_row & 0x03) == 0) active_bass_code = bass_code;
-    boss = (music_layers & LAYER_LONG) && (u8)(music_track_id - MUSIC_BOSS_BASE)
-        < MUSIC_STAGE_COUNT;
+    if ((source_row & 0x03) == 0) music_active_bass = bass_code;
+    boss = (music_layers & LAYER_LONG) && MUSIC_IS_BOSS(music_track_id);
 
+    if (music_section_fx) note_code = music_fx_lift_lead(note_code);
+    // A tapping section sweeps its chord on CH1 (music_fx.c) under the
+    // lead, which stays on CH2 with the director's rising volume.
+    if (music_section_fx & FX_TAP)
+        music_fx_tap(music_pattern_row == 0, music_layers & MUSIC_LAYER_FRANTIC);
     note = tone_freq[note_code < T_COUNT ? note_code : T_REST];
     if (note_code == T_HOLD) {
         // A tie consumes its score row but deliberately preserves CH2's
@@ -358,18 +388,23 @@ void music_tick(void) {
         // B/development sections change the lead's pulse shape; the opening
         // and final return retain the track's identifying timbre.
         NR21_REG = (music_form_step >= 8 && music_form_step < 24) ?
-            (pulse_duty ^ 0x40) : pulse_duty;
+            (music_pulse_duty ^ 0x40) : music_pulse_duty;
         NR22_REG = (music_layers & LAYER_LONG) ? adaptive_lead_envelope() : pulse_envelope;
         NR23_REG = (u8)(note & 0xFF);
         NR24_REG = (u8)(0x80 | (note >> 8));
     } else {
         // Real rests stop the prior pluck; without this every sparse score
         // smeared into the same drone even though its note table said REST.
-        NR22_REG = 0x00;
+        // Volume 0 with the DAC on, retriggered to load it (#1618): 0x00
+        // switched the DAC off, a pop on every rest.
+        NR22_REG = SONG_SILENT_ENV;
+        NR24_REG = 0x80;
     }
 
     if ((source_row & 0x03) == 0) {
-        u16 bass = tone_freq[bass_code < T_COUNT ? bass_code : T_REST];
+        u16 bass;
+        if (music_section_fx) bass_code = music_fx_lift_bass(bass_code);
+        bass = tone_freq[bass_code < T_COUNT ? bass_code : T_REST];
         if (bass != 0) {
             NR31_REG = 0x00;
             NR32_REG = (music_layers & LAYER_LONG) ? music_mix_wave_level : wave_level;
@@ -379,17 +414,17 @@ void music_tick(void) {
             NR32_REG = 0x00;
         }
     } else if ((music_layers & LAYER_DRIVE) && (source_row & 0x03) == 2
-        && active_bass_code >= T_C3 && active_bass_code <= T_B3) {
+        && music_active_bass >= T_C3 && music_active_bass <= T_B3) {
         // The pulse table read on the wave channel sounds an octave below
         // its pulse pitch: T_C5's entry is C4, an octave over T_C3.
-        u16 bass = tone_freq[(u8)(active_bass_code - T_C3 + T_C5)];
+        u16 bass = tone_freq[(u8)(music_active_bass - T_C3 + T_C5
+            + (music_section_fx >> 6))];
         NR33_REG = (u8)(bass & 0xFF);
         NR34_REG = (u8)(0x80 | (bass >> 8));
     }
 
     if (music_layers & LAYER_LONG) {
-        play_harmony();
-        play_percussion(boss);
+        music_fx_voices(note_code, boss);
         music_pattern_row++;
         if (music_pattern_row >= 16) {
             music_pattern_row = 0;
@@ -410,6 +445,7 @@ void music_tick(void) {
         }
         music_row++; // 8-bit position telemetry; form_step proves full loop
     } else {
+        music_fx_home_drums();          // #1501: title, game over, victory
         music_row++;
         if (music_row >= phrase_rows) music_row = 0;
     }

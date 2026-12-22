@@ -2,7 +2,9 @@
 """Live-ROM contract: conditions are readable, curable, and fairly lethal.
 
 - Burn never takes the last half-heart on its own: a champion at one
-  half-heart rides out the full duration. Poison and Bleed can kill.
+  half-heart rides out the full duration. Neither does Bleed in the first
+  two dungeons (#1493: the Rope's Bleed tick killed 6 of 13 stage-1 Normal
+  pilot deaths). Poison can kill anywhere, and Bleed from stage 3 on.
 - Totals (from a full bar): Poison 8, Burn 5, Bleed at most 3 half-hearts
   (sprinting the whole time); Bleed costs nothing while standing still.
 - Every drain tick re-names the condition, harm re-names itself while it
@@ -35,6 +37,7 @@ SCREEN_ROOM = 5
 HP_MAX, HP, X, Y, IFRAMES = (PLAYER + 1, PLAYER + 2, PLAYER + 9,
                              PLAYER + 11, PLAYER + 15)
 INV = PLAYER + 24
+BOSSES_BEATEN = addr("_run_state") + 11   # run_state.bosses_beaten
 STATUS = addr("_player_status_kind")
 TICKS = addr("_player_status_ticks")
 NOTICE = addr("_hud_notice_ticks")
@@ -140,8 +143,32 @@ def wait_for_death(pb, what, frames=400):
         f"screen={pb.memory[SCREEN]}, status={pb.memory[STATUS]})")
 
 
+def bleed_kills(stage):
+    """A fresh body at one half-heart, moving, Bleed on, in stage + 1."""
+    pb = boot(0)
+    try:
+        calm(pb)
+        set_inventory(pb, [])
+        pb.memory[BOSSES_BEATEN] = stage
+        put16(pb, X, 80)
+        put16(pb, Y, 72)
+        pb.memory[HP] = 1
+        pb.memory[NOTICE] = 0
+        afflict(pb, BLEED, DURATION[BLEED])
+        for f in range(400):
+            put16(pb, X, 80 + (f & 1))
+            pb.memory[IFRAMES] = 0
+            pb.tick()
+            if pb.memory[HP] == 0 or pb.memory[SCREEN] != SCREEN_ROOM:
+                return True
+        return False
+    finally:
+        pb.stop(save=False)
+
+
 def test_poison_bleed_lethal():
-    """Without an Antidote, Poison and Bleed take the last half-heart."""
+    """Without an Antidote, Poison and stage 3+ Bleed take the last
+    half-heart; stage 1-2 Bleed floors at it (#1493)."""
     pb = boot(0)
     try:
         calm(pb)
@@ -155,26 +182,26 @@ def test_poison_bleed_lethal():
         wait_for_death(pb, "poison", frames=40)
         assert pb.memory[HP] == 0 or pb.memory[SCREEN] != SCREEN_ROOM, (
             "poison did not take the last half-heart")
-
-        # Fresh body for Bleed: it ticks while moving.
-        calm(pb)
-        set_inventory(pb, [])
-        put16(pb, X, 80)
-        put16(pb, Y, 72)
-        pb.memory[HP] = 1
-        pb.memory[NOTICE] = 0
-        afflict(pb, BLEED, DURATION[BLEED])
-        for f in range(400):
-            put16(pb, X, 80 + (f & 1))
-            pb.memory[IFRAMES] = 0
-            pb.tick()
-            if pb.memory[HP] == 0 or pb.memory[SCREEN] != SCREEN_ROOM:
-                break
-        else:
-            raise AssertionError("moving bleed did not kill at 1 HP")
-        assert pb.memory[HP] == 0 or pb.memory[SCREEN] != SCREEN_ROOM
     finally:
         pb.stop(save=False)
+
+    # Bleed ticks while moving. Stages 1-2 (bosses_beaten 0, 1) ride out a
+    # full Bleed at one half-heart, re-naming it on the way.
+    pb = boot(0)
+    try:
+        for stage in (0, 1):
+            calm(pb)
+            set_inventory(pb, [])
+            pb.memory[BOSSES_BEATEN] = stage
+            low, frames, shown = ride_out(pb, BLEED, 1, move=True)
+            assert low == 1 and pb.memory[HP] == 1, (
+                f"stage {stage + 1}: bleed took the last half-heart (low={low})")
+            assert shown >= 2, f"stage {stage + 1}: bleed at the floor stayed silent"
+            tick(pb, 90)
+    finally:
+        pb.stop(save=False)
+    for stage in (2, 8):
+        assert bleed_kills(stage), f"stage {stage + 1}: moving bleed did not kill at 1 HP"
 
 
 def test_totals():
@@ -376,7 +403,8 @@ def main():
     test_notices()
     test_antidote_cures_all()
     test_burn_halves_attack()
-    print("[status] PASS burn floors at 1 HP, poison/bleed can kill, "
+    print("[status] PASS burn floors at 1 HP, bleed floors on stages 1-2, "
+          "poison and stage 3+ bleed can kill, "
           "poison 8 / burn 5 / bleed <=3, notices + CURED, "
           "Antidote cures poison/burn/bleed, Burn halves ATK")
 

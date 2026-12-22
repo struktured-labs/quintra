@@ -89,6 +89,12 @@ def pack_label(pb, where, label, name, shot=None):
 def kill_boss(pb, boss):
     """One lethal player shot, as in test_boss_rewards."""
     pb.memory[boss + 14] = 1
+    golem = pb.memory[boss + 19] == 6     # ai_data[2]: the Sun Golem (#1583)
+    if golem:
+        # 1 HP is its Act IV, whose change adds phase HP back: let the act
+        # settle, then 1 HP again; its stone takes a third, so hit for 3.
+        keep_alive(pb, 8)
+        pb.memory[boss + 14] = 1
     shot = next(EN + i * ENTITY_SIZE for i in range(32)
                 if EN + i * ENTITY_SIZE != boss
                 and not pb.memory[EN + i * ENTITY_SIZE + 1] & 1)
@@ -100,7 +106,7 @@ def kill_boss(pb, boss):
     pb.memory[shot + 14] = 1
     pb.memory[shot + 16] = 90
     pb.memory[shot + 25] = 0x77
-    pb.memory[shot + 26] = 1
+    pb.memory[shot + 26] = 3 if golem else 1
     put16(pb, PL + 9, 144)
     put16(pb, PL + 11, 112)
     keep_alive(pb, 20)

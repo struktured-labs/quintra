@@ -12,6 +12,9 @@
 #include "game/will.h"
 #include "render/hud.h"
 #include "game/powerup.h"
+#include "game/picsean_vortex.h"
+#include "game/will_levels.h"
+#include "game/will_maxfx.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "render/tiles.h"
@@ -76,6 +79,22 @@ static const u16 hud_palette_will_full[4] = {
     BGR555(24, 12, 29),
     BGR555(31, 23, 31),    // 3: pale lavender MAX-ready cue
 };
+// The shared MAX recast lock still holds (spec 2026-11-21 §3.8): a padlock
+// replaces the digit and the lane goes dark, so a full bar is not mistaken
+// for a dropped A press. The pips stay lavender (color 2 here): mastery is
+// not locked, and a cap-up often lands during the MAX that armed the lock.
+static const u16 hud_palette_will_locked[4] = {
+    BGR555( 0,  0,  0),
+    BGR555( 5,  4,  7),
+    BGR555(26, 20, 31),    // 2: mastery pips
+    BGR555(10,  6, 13),
+};
+// will_palette_state values.
+#define WILL_PAL_CHARGING 0
+#define WILL_PAL_FULL     1
+#define WILL_PAL_LOCKED   2
+// A new mastery pip blinks for this many HUD ticks, 8 on and 8 off.
+#define WILL_PIP_FLASH    48
 
 // Shops call hud_show_offer every frame while the hero is nearby. Cache the
 // rendered price so this context hint costs no repeated VRAM traffic.
@@ -83,11 +102,15 @@ static u8 offer_price = 0xFF;
 static u8 offer_ware = 0xFF;
 static u8 loot_seconds = 0xFF;
 static u8 lane_palette = 0xFF;
-static u8 will_full_palette = 0xFF;
+static u8 will_palette_state = 0xFF;
 static u8 will_cached_level = 0xFF;
 static u8 will_cached_segs = 0xFF;
 static u8 will_thresh_1;
 static u8 will_thresh_2;
+// Mastery strip (#1683). Set by hud_init.
+static u8 will_pips_seen;    // last cap shown; 0xFF: adopt it without a flash
+static u8 will_pip_flash;    // ticks of blinking left on the newest pip
+static u8 will_tile_key;     // glyph and pips now in HUD_WILL_TIER
 static u8 hud_hp_seen;
 extern u8 hud_notice_ticks;
 void hud_notice_reset(void) BANKED;
@@ -120,7 +143,13 @@ void hud_init(void) BANKED {
     palette_bg_load(6, hud_palette_mp);
     palette_bg_load(5, hud_palette_will);
     lane_palette = 5;
-    will_full_palette = 0;
+    will_palette_state = WILL_PAL_CHARGING;
+    will_tile_key = 0xFF;
+    // A Pack, Compass or dialog resume keeps a blink that is still owed.
+    if (!room_resume_flag) {
+        will_pips_seen = 0xFF;
+        will_pip_flash = 0;
+    }
     will_cached_level = 0xFF;
     will_cached_segs = 0xFF;
     loot_seconds = 0xFF;
@@ -378,7 +407,7 @@ void hud_clear_loot_timer(void) BANKED {
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     u8 row[4];
     u8 segs, i;
-    u8 level, full;
+    u8 level, full, state, pips, key;
     if (hud_notice_ticks || max == 0) return;
     if (powerup_id) { powerup_hud(); return; }
     level = player.will_level;
@@ -397,18 +426,48 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     else if (cur >= will_thresh_2) segs = 2;
     else if (cur >= will_thresh_1) segs = 1;
     else segs = 0;
+    // A held recast lock outranks the full-bar cue. The far call runs only
+    // while a lock is armed; will_maxfx_locked disarms it on expiry.
+    state = full ? WILL_PAL_FULL : WILL_PAL_CHARGING;
+    if (picsean_vortex_slow_charge && will_maxfx_locked())
+        state = WILL_PAL_LOCKED;
+    // Mastery pips: a cap that rose since the last look is a cap-up. A
+    // notice or power-up owning the lane returned above, so the flash waits
+    // for the lane instead of running out behind it.
+    pips = player.maxwill_level;
+    if (pips > MAXWILL_MAX) pips = MAXWILL_MAX;
+    if (pips != will_pips_seen) {
+        if (will_pips_seen != 0xFF && pips > will_pips_seen)
+            will_pip_flash = WILL_PIP_FLASH;
+        will_pips_seen = pips;
+    }
+    if (will_pip_flash) {
+        --will_pip_flash;
+        if (will_pip_flash & 8) --pips;
+    }
+    i = state == WILL_PAL_LOCKED ? HUD_WILL_LOCKED : level;
+    key = (u8)((i << 3) | pips);
+    if (key != will_tile_key) {
+        will_tile_key = key;
+        hud_will_tile(i, pips);
+    }
     // Shop, power-up, and loot writers change lane_palette, so a matching
     // segment is only reusable while this lane still owns the Will palette.
-    if (lane_palette == 5 && full == will_full_palette
+    if (lane_palette == 5 && state == will_palette_state
         && segs == will_cached_segs) return;
     if (lane_palette != 5) hud_set_lane_palette(5);
-    if (full != will_full_palette) {
-        palette_bg_load(5,
-            full ? hud_palette_will_full : hud_palette_will);
-        will_full_palette = full;
+    if (state != will_palette_state) {
+        // Big BG-tile Colossi wear palette 5 and re-assert it every 8 ticks.
+        // The padlock is the cue there; do not flash the body dark for it.
+        if (state != WILL_PAL_LOCKED)
+            palette_bg_load(5, state == WILL_PAL_FULL
+                ? hud_palette_will_full : hud_palette_will);
+        else if (!run_state_is_boss_room())
+            palette_bg_load(5, hud_palette_will_locked);
+        will_palette_state = state;
     }
     will_cached_segs = segs;
-    row[0] = HUD_DIGIT_0 + level;
+    row[0] = HUD_WILL_TIER;
     for (i = 0; i < 3; ++i)
         row[i + 1] = (i < segs) ? HUD_BAR_FULL : HUD_BAR_EMPTY;
     VBK_REG = 0;
@@ -427,9 +486,8 @@ void hud_notice_restore_context(void) BANKED {
     loot_seconds = 0xFF;
     lane_palette = 0xFF;
     will_cached_segs = 0xFF;
-    will_full_palette = player.will_level >= WILL_LEVEL_CAP ? 1 : 0;
-    palette_bg_load(5, will_full_palette
-        ? hud_palette_will_full : hud_palette_will);
+    // Notices borrow BG palette 5; the Will lane reloads its own state.
+    will_palette_state = 0xFF;
     hud_redraw_depth();
 }
 

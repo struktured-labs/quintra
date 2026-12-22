@@ -335,6 +335,43 @@ SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
+-- #1505: the Frost Wyrm's state (frost_wyrm.h), 0 when the build lacks it.
+WY_MODE = tonumber(os.getenv("QUINTRA_WY_MODE_ADDR") or "") or 0
+WY_OPEN = tonumber(os.getenv("QUINTRA_WY_OPEN_ADDR") or "") or 0
+WY_DEAD = tonumber(os.getenv("QUINTRA_WY_DEAD_ADDR") or "") or 0
+WY_TX = tonumber(os.getenv("QUINTRA_WY_TX_ADDR") or "") or 0
+WY_TY = tonumber(os.getenv("QUINTRA_WY_TY_ADDR") or "") or 0
+WY_SUNK = tonumber(os.getenv("QUINTRA_WY_SUNK_ADDR") or "") or 0
+WY_EYE_X = tonumber(os.getenv("QUINTRA_WY_EYE_X_ADDR") or "") or 0
+WY_EYE_Y = tonumber(os.getenv("QUINTRA_WY_EYE_Y_ADDR") or "") or 0
+WY_IC_X = tonumber(os.getenv("QUINTRA_WY_IC_X_ADDR") or "") or 0
+WY_IC_Y = tonumber(os.getenv("QUINTRA_WY_IC_Y_ADDR") or "") or 0
+WY_IC_T = tonumber(os.getenv("QUINTRA_WY_IC_T_ADDR") or "") or 0
+-- #1575: Bogheart's state (bogheart.h), 0 when the build lacks it.
+BOG_MODE = tonumber(os.getenv("QUINTRA_BOG_MODE_ADDR") or "") or 0
+BOG_OPEN = tonumber(os.getenv("QUINTRA_BOG_OPEN_ADDR") or "") or 0
+BOG_DEAD = tonumber(os.getenv("QUINTRA_BOG_DEAD_ADDR") or "") or 0
+BOG_BL = tonumber(os.getenv("QUINTRA_BOG_BL_ADDR") or "") or 0
+BOG_BL_X = tonumber(os.getenv("QUINTRA_BOG_BL_X_ADDR") or "") or 0
+BOG_BL_Y = tonumber(os.getenv("QUINTRA_BOG_BL_Y_ADDR") or "") or 0
+BOG_SP_X = tonumber(os.getenv("QUINTRA_BOG_SP_X_ADDR") or "") or 0
+BOG_SP_Y = tonumber(os.getenv("QUINTRA_BOG_SP_Y_ADDR") or "") or 0
+BOG_SP_T = tonumber(os.getenv("QUINTRA_BOG_SP_T_ADDR") or "") or 0
+KILN_ON = tonumber(os.getenv("QUINTRA_KILN_ON_ADDR") or "") or 0
+KILN_DOOR = tonumber(os.getenv("QUINTRA_KILN_DOOR_ADDR") or "") or 0
+KILN_MODE = tonumber(os.getenv("QUINTRA_KILN_MODE_ADDR") or "") or 0
+KILN_TX = tonumber(os.getenv("QUINTRA_KILN_TX_ADDR") or "") or 0
+KILN_TY = tonumber(os.getenv("QUINTRA_KILN_TY_ADDR") or "") or 0
+
+-- Is the stage-3 Colossus hurtable now? The Kiln King (#1480) takes hits
+-- through its open door, or on any brick while a backdraft staggers it
+-- (kiln_mode 2); Cinder Rex kept cinder_damage_open.
+function cinder_open()
+    if KILN_ON ~= 0 and emu:read8(KILN_ON) ~= 0 then
+        return emu:read8(KILN_DOOR) ~= 0 or emu:read8(KILN_MODE) == 2
+    end
+    return CINDER_OPEN ~= 0 and emu:read8(CINDER_OPEN) ~= 0
+end
 -- #282: stage gates and the village exit hold the hero on "A TWICE" until
 -- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
 -- phase (0 idle, 1 shown, 2 armed).
@@ -1122,6 +1159,46 @@ function pickup_note_overlap(i, ex, ey, px, py, kind)
     return false
 end
 
+-- #1546: a drop the route can never reach. target_step plans in 8px body
+-- cells from the drop's own cell, (ey + 4) / 8; a drop against the north
+-- wall sits in row 1, which no body cell can occupy, so the route stops on
+-- the nearest cell and dithers UP/DOWN beside it for the rest of the run
+-- (vespine-rope, room 16: hero (55,11), coin (75,11), 20,000 frames), though
+-- the cart's pickup box is five pixels away. When the hero's distance to the
+-- loot it is walking to has not improved for LOOT_GIVE_UP_FRAMES, that drop
+-- joins pickup_refused for the rest of the room, as a refused one does.
+-- Rift Sigils and Colossus relics keep their own routes and are not judged.
+LOOT_GIVE_UP_FRAMES = 600
+LOOT_PURSUIT_GAP = 30     -- a pursuit interrupted this long starts over
+loot_pursuit = nil
+function loot_pursuit_stale(loot, px, py, now)
+    if loot.key == nil then return false end
+    local room_now = RS ~= 0 and emu:read8(RS + 1) or 0
+    local d = math.abs(loot.x - px) + math.abs(loot.y - py)
+    local p = loot_pursuit
+    if p == nil or p.room ~= room_now or p.key ~= loot.key
+        or now - p.seen > LOOT_PURSUIT_GAP then
+        loot_pursuit = {room=room_now, key=loot.key, best=d, since=now, seen=now}
+        return false
+    end
+    p.seen = now
+    if d < p.best then
+        p.best, p.since = d, now
+        return false
+    end
+    if now - p.since < LOOT_GIVE_UP_FRAMES then return false end
+    if room_now ~= pickup_refused_room then
+        pickup_refused, pickup_refused_room, pickup_overlap = {}, room_now, {}
+    end
+    pickup_refused[loot.key] = true
+    loot_pursuit = nil
+    if DEBUG then
+        debug_log(string.format("BOTLOOTGIVEUP room=%d pos=%d,%d loot=%d,%d best=%d",
+            room_now, px, py, loot.x, loot.y, p.best))
+    end
+    return true
+end
+
 function pickup_target(px, py, hp, hp_max, coins, hearts_only)
     local best, bestd = nil, 65535
     local sigil, sigild = nil, 65535
@@ -1180,7 +1257,8 @@ function pickup_target(px, py, hp, hp_max, coins, hearts_only)
                         sigil, sigild = {x=ex, y=target_y, kind=kind}, d
                     end
                 elseif d < bestd then
-                    best, bestd = {x=ex, y=target_y}, d
+                    best, bestd = {x=ex, y=target_y,
+                        key=i * 65536 + ex * 256 + ey}, d
                 end
             end
         end
@@ -1381,6 +1459,13 @@ end
 -- route_spikes_ok lifts that preference for one wide door route that has
 -- no safe lane at all (see wide_cardinal_route_step).
 route_spikes_ok = false
+-- #1536: set for the frame when a door route had no spike-free lane and was
+-- planned across spikes (wide_cardinal_route_step). The general hazard
+-- sanitizer then lets that step onto the spikes: stripping it pinned Sauran
+-- for 25k frames in a stage-1 court whose only exit from a spike-ringed
+-- pocket was up through the spikes the Stage Reaper fight left (fixed seed
+-- 2064128163, room 10).
+door_spike_crossing = false
 function path_walkable(tile)
     return (tile ~= 31 or route_spikes_ok) and walkable(tile)
 end
@@ -1501,7 +1586,451 @@ function can_step(px, py, key)
     -- Damage knockback now uses the exact same complete-body contract, so a
     -- legal run cannot begin a controller frame embedded in scenery. Never
     -- model an overlap escape: that was the source of one-pixel wall tunnels.
+    if next_blocked == 0 and kiln_hot(nx, ny) and not kiln_hot(px, py) then
+        return false
+    end
     return next_blocked == 0
+end
+
+-- #1480: the Kiln King's brick is floor to room.c but burns on touch
+-- (kiln.c body_touches_player: the hero centre x+8, y+12 inside the body's
+-- x+4..x+60, y+12..y+46), so a step into it is never a legal plan. A 2px
+-- margin keeps the walk off its edge.
+function kiln_hot(x, y)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return false end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = x + 8, y + 12
+    return cx >= kx + 2 and cx < kx + 62 and cy >= ky + 10 and cy < ky + 48
+end
+
+-- #1577 (boss bar v2) / #1623: a Doom Strike's omen and Briar Crown's
+-- Bramble Creep, the two boss tells that hold the whole floor to a rule.
+-- Mirrors the PyBoy pilot's #1621 rules (run_pyboy_checkpoints doom_action,
+-- thorn_escape, onto_thorn). Every name lives in the global DoomPilot table:
+-- the main chunk is at Lua's 200-local limit.
+--
+-- boss_doom.c keeps the omen in reach_queue 614..640 (SCRATCH_DOOM): state
+-- (1 omen), ticks left, length, N, then N safe rectangles (tx, ty, w, h in
+-- tiles). Outside them the strike leaves one heart, or kills on one. Nothing
+-- clears those bytes on a boss-room build and other rooms borrow them (the
+-- Kite Kennel, the Riftwild fit maps, Hexa's sanctum), so an omen is believed
+-- only in a boss room that is not Hexa's, with every field one
+-- boss_doom_begin_len can write.
+DOOM = tonumber(os.getenv("QUINTRA_DOOM_ADDR") or "") or 0
+DoomPilot = {
+    REACH = tonumber(os.getenv("QUINTRA_REACH_QUEUE_ADDR") or "") or 0,
+    BOSS = tonumber(os.getenv("QUINTRA_BOSS_ROOM_ADDR") or "") or 0,
+    HEXA = tonumber(os.getenv("QUINTRA_HEXA_ACTIVE_ADDR") or "") or 0,
+    LARGE = tonumber(os.getenv("QUINTRA_LARGE_BOSS_ADDR") or "") or 0,
+    BB_PHASE = tonumber(os.getenv("QUINTRA_BB_PHASE_ADDR") or "") or 0,
+    BB_SIDE = tonumber(os.getenv("QUINTRA_BB_SIDE_ADDR") or "") or 0,
+    TAIL = tonumber(os.getenv("QUINTRA_SERPENT_TAIL_ADDR") or "") or 0,
+    OMEN_TICKS = 150,   -- boss_doom_begin_len's shortest omen
+    SAFE_MAX = 3,
+    SAFE_SIDE = 7,
+    PX_PER_FRAME = 0.8, -- a walk, with a margin for turns and pushes
+    ARRIVE_SPARE = 16,  -- frames kept in hand at the safe cell
+    TAP_PASSES = 16,    -- room.c: room_tap_age <= 12 passes, with a margin
+    TAP_ORDER = {0x20, 0x10, 0x40, 0x80},   -- room.c's td priority: L, R, U, D
+    DASH_REACH = 28,    -- a dash's ~20 px lunge, with a margin
+    DASH_DIAG = 18,     -- per axis, a diagonal dash's ~14 px
+    CREEP_ALONG = 10, CREEP_DEEP = 6,
+    key = nil, target = nil,
+    bands = {}, idle = {false, false},
+    held = 0, tap_dir = nil, tap_frame = 0,
+    cache = nil,
+}
+if DOOM == 0 and DoomPilot.REACH ~= 0 then DOOM = DoomPilot.REACH + 614 end
+if DoomPilot.REACH == 0 and DOOM ~= 0 then DoomPilot.REACH = DOOM - 614 end
+
+function DoomPilot.room_tiles()
+    -- The frame loop's own extents (224 wide in a boss arena) when the
+    -- launcher passed no WW/WH: 160 would throw out every far-side rect.
+    local w = (WW ~= 0 and emu:read8(WW) or 0)
+    local h = (WH ~= 0 and emu:read8(WH) or 0)
+    if w == 0 then w = QUINTRA_ARENA_W end
+    if h == 0 then h = QUINTRA_ARENA_H end
+    return math.floor(w / 8), math.floor(h / 8)
+end
+
+function DoomPilot.in_boss_room()
+    return DoomPilot.BOSS ~= 0 and emu:read8(DoomPilot.BOSS) ~= 0
+end
+
+-- The omen, or nil: {left, length, rects = {{tx, ty, w, h}, ...}}.
+function DoomPilot.omen()
+    if DOOM == 0 or not DoomPilot.in_boss_room() then return nil end
+    if DoomPilot.HEXA ~= 0 and emu:read8(DoomPilot.HEXA) ~= 0 then return nil end
+    if emu:read8(DOOM) ~= 1 then return nil end
+    local left, length, n = emu:read8(DOOM + 1), emu:read8(DOOM + 2), emu:read8(DOOM + 3)
+    if n < 1 or n > DoomPilot.SAFE_MAX or length < DoomPilot.OMEN_TICKS
+        or left < 1 or left > length then
+        return nil
+    end
+    local rw, rh = DoomPilot.room_tiles()
+    local rects = {}
+    for k = 0, n - 1 do
+        local a = DOOM + 4 + k * 4
+        local tx, ty, w, h = emu:read8(a), emu:read8(a + 1), emu:read8(a + 2), emu:read8(a + 3)
+        if w < 1 or w > DoomPilot.SAFE_SIDE or h < 1 or h > DoomPilot.SAFE_SIDE
+            or tx + w > rw or ty + h > rh then
+            return nil
+        end
+        rects[#rects + 1] = {tx, ty, w, h}
+    end
+    return {left = left, length = length, rects = rects}
+end
+
+-- golem_huge.h's GOLEM_STATUE_BOX (#1595): while a huge boss stands, the
+-- cart refuses any hero whose feet box meets its statue, which is drawn
+-- straight to VRAM, so the room tilemap shows floor there. In pixels, or nil.
+function DoomPilot.statue_box()
+    local R = DoomPilot.REACH
+    if R == 0 or DoomPilot.LARGE == 0 or EN == 0 or not DoomPilot.in_boss_room() then
+        return nil
+    end
+    local g = R + 646                                   -- SCRATCH_GOLEM
+    if emu:read8(g + 12) ~= 0xA5 then return nil end    -- GH_STATUE_UP
+    local boss = emu:read8(DoomPilot.LARGE)
+    if boss >= 32 then return nil end
+    local base = EN + boss * 28
+    if emu:read8(base + 1) % 2 == 0 or emu:read8(base + 19) ~= emu:read8(g + 14) then
+        return nil                                      -- EF_ACTIVE, the skin
+    end
+    local w, h = emu:read8(g + 17), emu:read8(g + 18)
+    if w == 0 or h == 0 then return nil end
+    return {emu:read8(g + 15) * 8, emu:read8(g + 16) * 8, w * 8, h * 8}
+end
+
+-- The hero's pose (player.x, y) for feet cell (cx, cy), and back.
+function DoomPilot.pose(cx, cy) return cx * 8 - 2, cy * 8 - 8 end
+function DoomPilot.feet(px, py)
+    return math.floor(((px + 8) % 256) / 8), math.floor(((py + 12) % 256) / 8)
+end
+
+-- A pose the cart lets the hero stand on: the walls, the statue and the
+-- Kiln King's hot brick.
+function DoomPilot.pose_free(x, y, box)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16 or y > QUINTRA_ARENA_H - 16 then
+        return false
+    end
+    if pixel_feet_blocked(x, y) > 0 or pixel_body_obstacles(x, y) > 0 then return false end
+    if box and x + 13 >= box[1] and x + 2 < box[1] + box[3]
+        and y + 15 >= box[2] and y + 8 < box[2] + box[4] then
+        return false
+    end
+    return not kiln_hot(x, y)
+end
+
+-- Breadth-first over feet cells from the hero's nearest cell. A step between
+-- two neighbouring cells needs both poses and the one between them clear.
+function DoomPilot.walk(px, py, box, blocked)
+    local rw, rh = DoomPilot.room_tiles()
+    local sx = math.max(1, math.min(rw - 2, math.floor((px + 2) / 8)))
+    local sy = math.max(1, math.min(rh - 2, math.floor((py + 8) / 8)))
+    local start = sy * 64 + sx
+    local dist, parent, queue, head = {[start] = 0}, {}, {start}, 1
+    local free = {}
+    local function ok(cx, cy)
+        local c = cy * 64 + cx
+        if free[c] == nil then
+            local x, y = DoomPilot.pose(cx, cy)
+            free[c] = DoomPilot.pose_free(x, y, box)
+        end
+        return free[c]
+    end
+    while head <= #queue do
+        local cur = queue[head]; head = head + 1
+        local cx, cy = cur % 64, math.floor(cur / 64)
+        for n = 1, 4 do
+            local nx, ny = cx + CARD_DX[n], cy + CARD_DY[n]
+            local nk = ny * 64 + nx
+            if dist[nk] == nil and nx >= 1 and ny >= 1 and nx <= rw - 2 and ny <= rh - 2
+                and ok(nx, ny) and not (blocked and blocked(nx, ny)) then
+                local x0, y0 = DoomPilot.pose(cx, cy)
+                if DoomPilot.pose_free(x0 + CARD_DX[n] * 4, y0 + CARD_DY[n] * 4, box) then
+                    dist[nk], parent[nk] = dist[cur] + 1, cur
+                    queue[#queue + 1] = nk
+                end
+            end
+        end
+    end
+    return dist, parent, start, ok
+end
+
+-- The pad toward cell `goal` along the walk: line up on the next cell's
+-- pose across the travel axis (a 1 px offset still fits), then go.
+function DoomPilot.step(px, py, dist, parent, start, goal)
+    local nxt = goal
+    while parent[nxt] and parent[nxt] ~= start do nxt = parent[nxt] end
+    local gx, gy = DoomPilot.pose(nxt % 64, math.floor(nxt / 64))
+    local dx, dy = gx - px, gy - py
+    local hk = (dx > 0 and KEY_RIGHT) or (dx < 0 and KEY_LEFT) or nil
+    local vk = (dy > 0 and KEY_DOWN) or (dy < 0 and KEY_UP) or nil
+    local first, second = vk, hk                  -- a vertical cell step
+    if nxt % 64 ~= start % 64 then first, second = hk, vk end
+    if first == hk and vk and math.abs(dy) > 1 then first, second = vk, hk
+    elseif first == vk and hk and math.abs(dx) > 1 then first, second = hk, vk end
+    if first and can_step(px, py, first) then return first end
+    if second and can_step(px, py, second) then return second end
+    return first or second or 0
+end
+
+-- The pad for this frame of an omen: 0 on the chosen safe cell, a step on
+-- the way, nil when no omen runs.
+function DoomPilot.doom_pad(px, py)
+    local om = DoomPilot.omen()
+    if not om then
+        DoomPilot.key, DoomPilot.target, DoomPilot.cache = nil, nil, nil
+        return nil
+    end
+    local key = om.length
+    for _, r in ipairs(om.rects) do
+        key = key .. ":" .. r[1] .. "," .. r[2] .. "," .. r[3] .. "," .. r[4]
+    end
+    -- One walk per omen and start cell: the BFS is ~1.5k pose checks.
+    local box = DoomPilot.statue_box()
+    local bkey = key .. (box and (":" .. box[1] .. "," .. box[2]) or "")
+    local C = DoomPilot.cache
+    local rw, rh = DoomPilot.room_tiles()
+    local sx = math.max(1, math.min(rw - 2, math.floor((px + 2) / 8)))
+    local sy = math.max(1, math.min(rh - 2, math.floor((py + 8) / 8)))
+    if not (C and C.key == bkey and C.start == sy * 64 + sx) then
+        local d, par, st, ok = DoomPilot.walk(px, py, box, nil)
+        C = {key = bkey, start = st, dist = d, parent = par, ok = ok}
+        DoomPilot.cache = C
+    end
+    local dist, parent, start, ok = C.dist, C.parent, C.start, C.ok
+    local cells = {}
+    for _, r in ipairs(om.rects) do
+        for cy = r[2], r[2] + r[4] - 1 do
+            for cx = r[1], r[1] + r[3] - 1 do
+                local c = cy * 64 + cx
+                -- The start cell is in the walk whatever its pose; it is
+                -- a shelter only if the cart lets the hero stand there.
+                if dist[c] and (c ~= start or ok(cx, cy)) then
+                    local depth = math.min(cx - r[1], r[1] + r[3] - 1 - cx,
+                        cy - r[2], r[2] + r[4] - 1 - cy)
+                    if (cells[c] or -1) < depth then cells[c] = depth end
+                end
+            end
+        end
+    end
+    if next(cells) == nil then return nil end
+    local fx, fy = DoomPilot.feet(px, py)
+    local here = fy * 64 + fx
+    local budget = math.max(0, om.left - DoomPilot.ARRIVE_SPARE) * DoomPilot.PX_PER_FRAME
+    local t = DoomPilot.key == key and DoomPilot.target or nil
+    if t == nil or cells[t] == nil or (dist[t] * 8 > budget and here ~= t) then
+        -- A new omen, or the kept cell is out of time now (a knock-back):
+        -- the deepest cell in time, else the nearest.
+        local best, bd, bdist = nil, -1, nil
+        for c, depth in pairs(cells) do
+            local d = dist[c]
+            -- One cell in from the edge is enough (#1622's hedge lash); a
+            -- deeper cell is a longer walk off the fight (fewer boss wins
+            -- over 150 holds on rbm-train-2, #1623).
+            if depth > 1 then depth = 1 end
+            if d * 8 <= budget and (depth > bd or (depth == bd and d < bdist)
+                or (depth == bd and d == bdist and c < best)) then
+                best, bd, bdist = c, depth, d
+            end
+        end
+        if not best then
+            for c, _ in pairs(cells) do
+                local d = dist[c]
+                if not best or d < bdist or (d == bdist and c < best) then
+                    best, bdist = c, d
+                end
+            end
+        end
+        t = best
+        DoomPilot.key, DoomPilot.target = key, t
+    end
+    if here == t then return 0 end
+    if start == t then
+        local gx, gy = DoomPilot.pose(t % 64, math.floor(t / 64))
+        local hk = (gx > px and KEY_RIGHT) or (gx < px and KEY_LEFT) or nil
+        local vk = (gy > py and KEY_DOWN) or (gy < py and KEY_UP) or nil
+        if vk and can_step(px, py, vk) then return vk end
+        return hk or vk or 0
+    end
+    return DoomPilot.step(px, py, dist, parent, start, t)
+end
+
+-- Briar Crown's Bramble Creep (briar_bar.c): a band grows from a wall, ten
+-- cells along it and up to six deep, as dry twigs and then as live thorn
+-- that bites the hero whose feet cell is in it. Its first cell and depth are
+-- static in the cart, so they are rebuilt as creep_start does, from bb_side
+-- and the hero's feet when the band starts (one cell of slack all round); a
+-- band already running when the bot first saw it is the whole wall strip at
+-- full depth. A warned band is kept off at once, a little earlier than the
+-- PyBoy pilot's 40-frame hazard warning. Returns feet-cell boxes
+-- {x0, y0, x1, y1}, ends exclusive.
+function DoomPilot.thorn_boxes(px, py)
+    local P = DoomPilot
+    if P.BB_PHASE == 0 or P.BB_SIDE == 0 or not P.in_boss_room()
+        or P.TAIL == 0 or emu:read8(P.TAIL) == 0 then
+        P.bands, P.idle = {}, {false, false}
+        return {}
+    end
+    local aw, ah = P.room_tiles()
+    local hx, hy = P.feet(px, py)
+    local out = {}
+    for k = 1, 2 do
+        local ph = emu:read8(P.BB_PHASE + k - 1)
+        local side = emu:read8(P.BB_SIDE + k - 1) % 4
+        local band = P.bands[k]
+        if ph == 0 then
+            P.bands[k] = nil
+        else
+            if band == nil or band.side ~= side then
+                local along_n = side < 2 and aw or ah
+                local deep, lo, hi
+                if ph == 1 and band == nil and P.idle[k] then
+                    local h = side < 2 and hx or hy
+                    local d = ({hy - 1, ah - 2 - hy, hx - 1, aw - 2 - hx})[side + 1]
+                    deep = math.max(3, math.min(P.CREEP_DEEP, d + 2))
+                    local half = math.floor(P.CREEP_ALONG / 2)
+                    local a0 = 1
+                    if h > half + 1 then a0 = h - half end
+                    if a0 + P.CREEP_ALONG > along_n - 1 then a0 = along_n - 1 - P.CREEP_ALONG end
+                    lo, hi, deep = a0 - 1, a0 + P.CREEP_ALONG + 1, deep + 1
+                else
+                    deep, lo, hi = P.CREEP_DEEP, 1, along_n - 1
+                end
+                band = {side = side, deep = deep, lo = lo, hi = hi}
+                P.bands[k] = band
+            end
+            if ph >= 1 and ph <= 3 then              -- WARN, GROW, HOLD
+                local d, lo, hi = band.deep, band.lo, band.hi
+                if side == 0 then out[#out + 1] = {lo, 1, hi, 1 + d}
+                elseif side == 1 then out[#out + 1] = {lo, ah - 1 - d, hi, ah - 1}
+                elseif side == 2 then out[#out + 1] = {1, lo, 1 + d, hi}
+                else out[#out + 1] = {aw - 1 - d, lo, aw - 1, hi} end
+            end
+        end
+    end
+    for k = 1, 2 do P.idle[k] = emu:read8(P.BB_PHASE + k - 1) == 0 end
+    return out
+end
+
+function DoomPilot.in_boxes(boxes, cx, cy)
+    for _, b in ipairs(boxes) do
+        if cx >= b[1] and cx < b[3] and cy >= b[2] and cy < b[4] then return true end
+    end
+    return false
+end
+
+-- Would `travel` px of pad `pad` (one direction or a diagonal) put the feet
+-- in a band?
+function DoomPilot.onto(boxes, px, py, pad, travel)
+    local x, y = px, py
+    if pad % 0x20 >= 0x10 then x = x + travel end              -- RIGHT
+    if pad % 0x40 >= 0x20 then x = x - travel end              -- LEFT
+    if pad % 0x80 >= 0x40 then y = y - travel end              -- UP
+    if pad >= 0x80 then y = y + travel end                     -- DOWN
+    if x == px and y == py then return false end
+    local fx, fy = DoomPilot.feet(px, py)
+    if DoomPilot.in_boxes(boxes, fx, fy) then return false end -- escaping
+    return DoomPilot.in_boxes(boxes, DoomPilot.feet(x, y))
+end
+
+-- The whole rule set on this frame's keys. `frame` counts bot frames.
+function DoomPilot.filter(px, py, keys, frame)
+    local P = DoomPilot
+    local pad = keys - keys % 16
+    local doom = P.doom_pad(px, py)
+    local boxes = P.thorn_boxes(px, py)
+    if doom ~= nil then
+        -- The omen outranks every goal. On the way to the safe cell walk (no
+        -- A: Wolfkin's held stab roots it; B stays held, as a Stoneskin ward
+        -- let go early casts Thunder instead). On the cell stand with no key:
+        -- the plan's own keys there (A+B is the Oath chord) cost 17 of 48
+        -- Harkstone wins over 150 holds, standing still none (#1623).
+        if doom == 0 then keys = 0 else keys = doom + keys % 4 - keys % 2 end
+        pad = keys - keys % 16
+    elseif #boxes > 0 then
+        local fx, fy = P.feet(px, py)
+        if P.in_boxes(boxes, fx, fy) then
+            -- In a band: out the shortest way, still casting (B).
+            local dist, parent, start = P.walk(px, py, P.statue_box(), nil)
+            local best, bd = nil, nil
+            for c, d in pairs(dist) do
+                if not P.in_boxes(boxes, c % 64, math.floor(c / 64))
+                    and (not bd or d < bd or (d == bd and c < best)) then
+                    best, bd = c, d
+                end
+            end
+            if best then
+                pad = P.step(px, py, dist, parent, start, best)
+                keys = pad + keys % 4 - keys % 2
+            end
+        else
+            for _, bit in ipairs(CARD_KEYS) do
+                if pad % (bit * 2) >= bit and P.onto(boxes, px, py, bit, 4) then
+                    pad = pad - bit
+                end
+            end
+            if pad ~= 0 and P.onto(boxes, px, py, pad, 4) then pad = 0 end
+            keys = pad + keys % 16
+        end
+    end
+    -- room.c's dodge-dash: the frame's fresh press (priority L, R, U, D) is
+    -- the same cardinal as the last fresh press, within 12 loop passes. It
+    -- lunges ~20 px (diagonal with the perpendicular held): off a shelter,
+    -- or into a band. Only that press is dropped; a turn (L, U, L) is a new
+    -- tap each time and costs nothing.
+    while true do
+        local td = nil
+        for _, bit in ipairs(P.TAP_ORDER) do
+            if pad % (bit * 2) >= bit and P.held % (bit * 2) < bit then td = bit; break end
+        end
+        if not td then break end
+        local again = td == P.tap_dir and frame >= P.tap_frame
+            and frame - P.tap_frame <= P.TAP_PASSES
+        if again and (doom ~= nil or (#boxes > 0
+                and (P.onto(boxes, px, py, td, P.DASH_REACH)
+                     or P.onto(boxes, px, py, pad, P.DASH_DIAG)))) then
+            pad, keys = pad - td, keys - td     -- no fresh press: no tap
+        else
+            if again then P.tap_dir = nil       -- the cart dashes
+            else P.tap_dir, P.tap_frame = td, frame end
+            break
+        end
+    end
+    P.held = pad
+    return keys
+end
+
+-- #1480: the kiln's door is in its south face, and only a shot from below
+-- reaches it (kiln.c armor). Each lurch steps toward the champion, so a
+-- pilot that retreats straight away from the anchor is chased into a strip
+-- between a wall and the brick, where no shot lands (test_wolfkin_shop_exit
+-- after the #1464 merge: 6,450 frames at 4 HP, the door opening every
+-- cycle). The way round: out sideways from over the brick, down beside it,
+-- then under the door. nil at the door itself (the claw route) and once
+-- lined up under it, where the caller's approach takes over.
+function kiln_round_step(px, py)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return nil end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = px + 8, py + 12
+    if cy >= ky + 48 then
+        local gx = kx + 24
+        if px < gx - 4 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+        if px > gx + 4 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+        return nil
+    end
+    if cx >= kx - 2 and cx < kx + 66 then
+        if cy >= ky + 10 then return nil end
+        local near = cx < kx + 32 and KEY_LEFT or KEY_RIGHT
+        local far = near == KEY_LEFT and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, near) then return near end
+        if can_step(px, py, far) then return far end
+        return nil
+    end
+    if can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    return nil
 end
 
 -- A tile node can be feet-valid while the hero's upper body is tucked under
@@ -1541,7 +2070,7 @@ end
 -- from the live giant. This is still ordinary D-pad input; it only prevents
 -- the controller from selecting a visibly doomed wall dash.
 function quintra_giant_body_dash_dir(px, py, target, fallback)
-    local best_key, best_clearance = nil, -1
+    local best_key, best_clearance, best_spread = nil, -1, -1
     for _, key in ipairs({fallback, KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_LEFT}) do
         local dx = key == KEY_RIGHT and 1 or key == KEY_LEFT and -1 or 0
         local dy = key == KEY_DOWN and 1 or key == KEY_UP and -1 or 0
@@ -1556,10 +2085,17 @@ function quintra_giant_body_dash_dir(px, py, target, fallback)
             end
         end
         if legal then
-            local clearance = math.max(math.abs(px + dx * 8 - target.x),
-                math.abs(py + dy * 8 - target.y))
-            if clearance > best_clearance then
-                best_key, best_clearance = key, clearance
+            local gx = math.abs(px + dx * 8 - target.x)
+            local gy = math.abs(py + dy * 8 - target.y)
+            local clearance = math.max(gx, gy)
+            -- On a wall the major-axis gap usually decides, so both sidesteps
+            -- tie and key order picked one: at #1551's north-wall pin it was
+            -- RIGHT, ending one pixel off the Rope's column (#1561). Break
+            -- the tie by the other gap too, so the sidestep opens it.
+            local spread = gx + gy
+            if clearance > best_clearance
+                or (clearance == best_clearance and spread > best_spread) then
+                best_key, best_clearance, best_spread = key, clearance, spread
             end
         end
     end
@@ -1581,6 +2117,30 @@ function quintra_giant_body_dash_dir(px, py, target, fallback)
     if px <= 7 then return KEY_RIGHT end
     if px >= QUINTRA_ARENA_W - 24 then return KEY_LEFT end
     return fallback
+end
+
+-- The body-pin dash's direction (#1561). Every body, not only the giants
+-- (kind 1), goes through the eight-pixel lane check above. The old choice,
+-- away along the major axis and turned aside when one pixel of that is
+-- walled, is its fallback: it wins ties, and it is the first one-pixel
+-- release tried when no whole lane is open. A Rope pinning Vespine to the north wall at y=3 got a
+-- one-pixel-legal UP that spent the whole dash in the wall. In the open the
+-- away lane already has the most clearance, so the answer there is unchanged.
+function body_dash_dir(px, py, target)
+    local dx, dy = px - target.x, py - target.y
+    local dir
+    if math.abs(dx) >= math.abs(dy) then
+        dir = dx >= 0 and KEY_RIGHT or KEY_LEFT
+        if not can_step(px, py, dir) then
+            dir = can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN
+        end
+    else
+        dir = dy >= 0 and KEY_DOWN or KEY_UP
+        if not can_step(px, py, dir) then
+            dir = can_step(px, py, KEY_LEFT) and KEY_LEFT or KEY_RIGHT
+        end
+    end
+    return quintra_giant_body_dash_dir(px, py, target, dir)
 end
 
 -- Projectile dodges use the same ordinary eight-pixel double tap as a body
@@ -3186,6 +3746,7 @@ function wide_cardinal_route_step(px, py, wanted)
     elseif wanted == 2 then goal_y = QUINTRA_ARENA_H - 12
     else goal_x = 4 end
     local step = target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
+    door_spike_crossing = false
     if target_step_reached then return step end
     -- #603: no spike-free lane reaches this door. Ember Depths' room 48 on
     -- the town_continuation seed walls its east half off with a column of
@@ -3195,6 +3756,7 @@ function wide_cardinal_route_step(px, py, wanted)
     route_spikes_ok = true
     step = target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
     route_spikes_ok = false
+    door_spike_crossing = target_step_reached and step ~= nil and step ~= 0
     return step
 end
 
@@ -4209,19 +4771,19 @@ end
 -- target has no lane (asleep behind a wall, off the live band, inside a
 -- seam). On 248x248 scrolling fields that full flood cost ~1 s of host CPU
 -- per emulated frame and turned 40k-frame trials into host timeouts. Cap
--- each search and remember a miss for 45 frames per coarse target cell; the
--- caller's fallback step is used meanwhile, exactly as for any other miss.
+-- each search and rate-limit retries per coarse target cell. A cached path
+-- can still be followed while a new search is on cooldown.
 PIXEL_SEARCH_NODE_CAP = 24000
-pixel_search_misses = {}
-function pixel_search_miss_key(kind, room, ex, ey)
+pixel_search_retry_at = {}
+function pixel_search_key(kind, room, ex, ey)
     return kind .. ":" .. room .. ":" .. math.floor(ex / 16) .. ":" .. math.floor(ey / 16)
 end
-function pixel_search_missed(kind, room, ex, ey)
-    local until_frame = pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)]
+function pixel_search_deferred(kind, room, ex, ey)
+    local until_frame = pixel_search_retry_at[pixel_search_key(kind, room, ex, ey)]
     return until_frame ~= nil and emu:currentFrame() < until_frame
 end
-function pixel_search_mark_miss(kind, room, ex, ey)
-    pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)] = emu:currentFrame() + 45
+function defer_pixel_search(kind, room, ex, ey)
+    pixel_search_retry_at[pixel_search_key(kind, room, ex, ey)] = emu:currentFrame() + 45
 end
 
 function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
@@ -4238,17 +4800,21 @@ function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
             return spore_pixel_route.aims[start], true
         end
     end
-    if pixel_search_missed("spore", room, ex, ey) then return fallback, true end
+    if pixel_search_deferred("spore", room, ex, ey) then return fallback, true end
+    -- The emulator does not advance during a search. Read the mine centres
+    -- once instead of scanning all 32 enemy slots for every candidate pixel.
+    local spores = {}
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 17 then
+            spores[#spores + 1] = {emu:read8(p + 3) + 4, emu:read8(p + 7) + 4}
+        end
+    end
     local function safely_outside_all_spores(x, y)
-        for i = 0, 31 do
-            local p = EN + i * 28
-            if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
-                and emu:read8(p + 17) == 17 then
-                local sx = emu:read8(p + 3) + 4
-                local sy = emu:read8(p + 7) + 4
-                if math.abs(x + 8 - sx) + math.abs(y + 12 - sy) < 48 then
-                    return false
-                end
+        for _, spore in ipairs(spores) do
+            if math.abs(x + 8 - spore[1]) + math.abs(y + 12 - spore[2]) < 48 then
+                return false
             end
         end
         return true
@@ -4277,10 +4843,11 @@ function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
         end
         if tail > PIXEL_SEARCH_NODE_CAP then break end
     end
-    if not found then
-        pixel_search_mark_miss("spore", room, ex, ey)
-        return fallback, true
-    end
+    -- In Mire room 96 movement pulls Sauran off a valid path on consecutive
+    -- frames. Throttle replanning too: cached steps and shots above still
+    -- win, but displacement cannot trigger a fresh flood every frame.
+    defer_pixel_search("spore", room, ex, ey)
+    if not found then return fallback, true end
     local dirs, node = {}, found
     while previous[node] do
         dirs[previous[node]] = step[node]
@@ -4577,7 +5144,7 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
             if aim then return aim, true end
         end
     end
-    if pixel_search_missed("fold", room, ex, ey) then return fallback, false end
+    if pixel_search_deferred("fold", room, ex, ey) then return fallback, false end
     local qx, qy, head, tail = {px}, {py}, 1, 1
     local seen, previous, step = {[start] = true}, {}, {}
     local found, found_aim = nil, nil
@@ -4608,7 +5175,7 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
         local until_frame = emu:currentFrame() + 180
         for oy = -16, 16, 16 do
             for ox = -16, 16, 16 do
-                pixel_search_misses[pixel_search_miss_key("fold", room,
+                pixel_search_retry_at[pixel_search_key("fold", room,
                     ex + ox, ey + oy)] = until_frame
             end
         end
@@ -5424,14 +5991,16 @@ end
 -- The well (0-based) whose landing opens next: w itself while it is open.
 -- A breath is every period-th landing (harkstone.c BREATH_EVERY: hk_beat
 -- counts landings and the core opens on 0), and a quiet stone steps the
--- wells in turn, so the next breath lands (5 - beat) % 5 wells on. A full
--- noise meter sends a jump at the hero instead; the next landing re-reads.
+-- wells in turn, so the next breath lands (period - beat) % period wells on.
+-- A full noise meter sends a jump at the hero instead; the next landing
+-- re-reads. #1657: one landing in 2 on Easy, 3 on Normal (was 5 and 7);
+-- Boss Rush is 3 too (HK_BREATH_EVERY_RUSH).
 function hark_goal_well(w, open)
     if hark_seen_well ~= w then
         hark_seen_well, hark_land_beat = w, emu:read8(HK_BEAT_ADDR)
     end
     if open then return w end
-    local period = EASY and 5 or 7
+    local period = EASY and 2 or 3
     local n = (period - hark_land_beat) % period
     if n == 0 then n = period end
     return (w + n) % 3
@@ -5463,7 +6032,221 @@ function hark_keys(target, px, py, frame)
     return step
 end
 
+-- #1505: the Frost Wyrm (stage 4, pattern 3). Its 80px body is armour and
+-- lunges down to the row the hero stood on at the tell; only the jaws (the
+-- head's 32 columns) bite, so the pilot steps clear of them at the tell
+-- (and of the breath's fan),
+-- then shoots up from under the stuck head. It waits mid-room, swaying 8px
+-- every 32 frames off an icicle's mark, and shoots the throat while the
+-- wyrm inhales. In the whiteout only the eyes show: stand just south of
+-- where the body would surface round them and shoot up. Mirrors
+-- run_pyboy_checkpoints.wyrm_action. nil when the wyrm is not live.
+function wyrm_combat_keys(px, py, frame)
+    if WY_MODE == 0 or target_wyrm_live() == false then return nil end
+    local gx, gy, fire
+    if WY_IC_T ~= 0 and wyrm_on_mark(px + 8, py + 12) then
+        -- On a mark (from Act II in a row): wyrm_mark_step (#1628).
+        return wyrm_mark_step(px, py)
+    end
+    if emu:read8(WY_SUNK) ~= 0 then
+        gx = emu:read8(WY_EYE_X) - 1
+        gy = emu:read8(WY_EYE_Y) + 16
+        fire = true
+    else
+        local bx, by = emu:read8(WY_TX) * 8, emu:read8(WY_TY) * 8
+        local m = emu:read8(WY_MODE)
+        -- Only the jaws bite (body px 24..56): step clear at the tell.
+        if m == 2 or m == 3 or m == 8 then
+            if px + 13 >= bx + 20 and px + 2 < bx + 60 then
+                return (px + 8 < bx + 40) and KEY_LEFT or KEY_RIGHT
+            end
+            return 0          -- clear of the jaws: hold until the lunge lands
+        end
+        gx = bx + 32
+        if emu:read8(WY_OPEN) ~= 0 or m == 6 then
+            gy, fire = by + 44, true
+        else
+            gy, fire = 72, false
+            gx = gx + ((math.floor(frame / 32) % 2 == 0) and -8 or 8)
+        end
+    end
+    if gy > QUINTRA_ARENA_H - 24 then gy = QUINTRA_ARENA_H - 24 end
+    if fire and math.abs(px - gx) <= 10 and py >= gy - 4 and frame % 2 == 0 then
+        return KEY_A + KEY_UP
+    end
+    if py < gy - 2 and can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    if py > gy + 6 and can_step(px, py, KEY_UP) then return KEY_UP end
+    if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+    if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+    return 0
+end
+
+-- #1628: the step off the icicle marks, as run_pyboy_checkpoints
+-- wyrm_mark_step. A step was clear only 12 px from every mark (the cart
+-- hits within 8), so with Act II+'s two aimed icicles 16 px apart on the
+-- hero's row Down failed and the pilot took Up, into the stuck head's
+-- body, where the cart holds it on the mark until the icicle falls. Only
+-- walkable steps count (the room, and the body while it stands); of those
+-- the first that leaves every hit box, else the one ending farthest off.
+WYRM_MARK_STEPS = {
+    {KEY_DOWN, 0, 1}, {KEY_UP, 0, -1}, {KEY_RIGHT, 1, 0}, {KEY_LEFT, -1, 0},
+    {KEY_DOWN + KEY_RIGHT, 1, 1}, {KEY_DOWN + KEY_LEFT, -1, 1},
+    {KEY_UP + KEY_RIGHT, 1, -1}, {KEY_UP + KEY_LEFT, -1, -1},
+}
+
+function wyrm_pose_ok(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16 or y > QUINTRA_ARENA_H - 16 then
+        return false
+    end
+    if pixel_feet_blocked(x, y) ~= 0 or pixel_body_obstacles(x, y) ~= 0 then return false end
+    if emu:read8(WY_SUNK) == 0 then
+        -- frost_wyrm.c hero_in: the standing body (drawn to VRAM only).
+        local bx, by = emu:read8(WY_TX) * 8, emu:read8(WY_TY) * 8
+        if not (x + 13 < bx or x + 2 >= bx + 80 or y + 15 < by or y + 8 >= by + 48) then
+            return false
+        end
+    end
+    return true
+end
+
+function wyrm_mark_step(px, py)
+    local best, best_d = nil, -1
+    for i = 1, #WYRM_MARK_STEPS do
+        local s = WYRM_MARK_STEPS[i]
+        local sx, sy = s[2] * 12, s[3] * 12
+        if wyrm_pose_ok(px + sx // 2, py + sy // 2) and wyrm_pose_ok(px + sx, py + sy) then
+            local d = 999
+            for k = 0, 2 do
+                if emu:read8(WY_IC_T + k) ~= 0 then
+                    local m = math.max(math.abs(px + 8 + sx - emu:read8(WY_IC_X + k)),
+                                       math.abs(py + 12 + sy - emu:read8(WY_IC_Y + k)))
+                    if m < d then d = m end
+                end
+            end
+            if d >= 10 then return s[1] end
+            if d > best_d then best, best_d = s[1], d end
+        end
+    end
+    return best or KEY_DOWN
+end
+
+function wyrm_on_mark(cx, cy)
+    for k = 0, 2 do
+        if emu:read8(WY_IC_T + k) ~= 0
+            and math.abs(cx - emu:read8(WY_IC_X + k)) < 12
+            and math.abs(cy - emu:read8(WY_IC_Y + k)) < 12 then
+            return true
+        end
+    end
+    return false
+end
+
+function target_wyrm_live()
+    return emu:read8(WY_DEAD) == 0
+end
+
+-- #1575: Bogheart (stage 5, pattern 4). Its bark is armour and each beat
+-- thumps the rows at its foot, so the pilot waits below the ring and steps
+-- in under the valve while it is open (the slack, or a gasp), leaving the
+-- ring on the swell. A ripe sap bladder is burst first, crossing below the
+-- ring and climbing once lined up; spore marks are stepped off. Mirrors
+-- run_pyboy_checkpoints.bog_action. nil when the heart is not live.
+function bog_on_mark(cx, cy)
+    for k = 0, 2 do
+        if emu:read8(BOG_SP_T + k) ~= 0
+            and math.abs(cx - emu:read8(BOG_SP_X + k)) < 12
+            and math.abs(cy - emu:read8(BOG_SP_Y + k)) < 12 then
+            return true
+        end
+    end
+    return false
+end
+
+-- #1575: the walkable way (eight, 14 px out) that ends farthest from every
+-- spore mark: not into a wall (centre x 16..208, y 20..124), nor up into
+-- the bark (run_pyboy_checkpoints.bog_spore_step).
+-- In its own block: the main chunk is at Lua 5.4's 200-local limit.
+do
+local BOG_STEPS = {
+    {KEY_DOWN, 0, 1}, {KEY_LEFT, -1, 0}, {KEY_RIGHT, 1, 0}, {KEY_UP, 0, -1},
+    {KEY_DOWN + KEY_LEFT, -1, 1}, {KEY_DOWN + KEY_RIGHT, 1, 1},
+    {KEY_UP + KEY_LEFT, -1, -1}, {KEY_UP + KEY_RIGHT, 1, -1}}
+function bog_spore_step(cx, cy, vx, foot_y)
+    local best, best_d = KEY_DOWN, -1
+    for _, s in ipairs(BOG_STEPS) do
+        local x, y = cx + 14 * s[2], cy + 14 * s[3]
+        if x >= 16 and x <= 208 and y >= 20 and y <= 124
+                and not (math.abs(x - vx) < 48 and y < foot_y + 12) then
+            local d = 9999
+            for k = 0, 2 do
+                if emu:read8(BOG_SP_T + k) ~= 0 then
+                    local e = math.max(math.abs(x - emu:read8(BOG_SP_X + k)),
+                                       math.abs(y - emu:read8(BOG_SP_Y + k)))
+                    if e < d then d = e end
+                end
+            end
+            if d > best_d then best, best_d = s[1], d end
+        end
+    end
+    return best
+end
+end
+
+function bog_combat_keys(target, px, py, frame)
+    if BOG_MODE == 0 or emu:read8(BOG_DEAD) ~= 0 then return nil end
+    local cx, cy = px + 8, py + 12
+    if bog_on_mark(cx, cy) then
+        return bog_spore_step(cx, cy, target.x + 4, target.y + 13)
+    end
+    local m, open = emu:read8(BOG_MODE), emu:read8(BOG_OPEN) ~= 0
+    local vx = target.x + 4
+    local foot_y = target.y + 13
+    local safe_y = foot_y + 24
+    local in_ring = py < safe_y - 4 and cx >= vx - 56 and cx <= vx + 56
+    if m == 1 and not open and in_ring then return KEY_DOWN end
+    local gx, gy, fire
+    local best, best_d = nil, 9999
+    if m ~= 3 then
+        for k = 0, 3 do
+            if emu:read8(BOG_BL + k) >= 3 then
+                local bx, by = emu:read8(BOG_BL_X + k) * 8, emu:read8(BOG_BL_Y + k) * 8
+                local d = math.abs(bx - px) + math.abs(by - py)
+                if d < best_d then best, best_d = {bx, by}, d end
+            end
+        end
+    end
+    if best then
+        gx, gy, fire = best[1], best[2] + 18, true
+        if math.abs(px - gx) > 10 and gy < safe_y then gy = safe_y end
+    elseif open then
+        gx, gy, fire = vx - 8, foot_y, true
+    else
+        gx, gy, fire = vx - 8, safe_y, false
+        if m ~= 1 then gx = gx + ((math.floor(frame / 32) % 2 == 0) and -8 or 8) end
+    end
+    if fire and math.abs(px - gx) <= 6 and math.abs(py - gy) <= 10 and frame % 2 == 0 then
+        return KEY_A + KEY_UP
+    end
+    if math.abs(py - gy) <= 8 and math.abs(px - gx) > 2 then
+        local k = (px < gx) and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, k) then return k end
+    end
+    if py < gy - 2 and can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    if py > gy + 2 and can_step(px, py, KEY_UP) then return KEY_UP end
+    if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+    if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+    return 0
+end
+
 function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, py)
+    if target.pattern == 3 then
+        local w = wyrm_combat_keys(px, py, frame)
+        if w then return w end
+    end
+    if target.pattern == 4 then
+        local b = bog_combat_keys(target, px, py, frame)
+        if b then return b end
+    end
     local adx, ady = math.abs(dx), math.abs(dy)
     local reach = (adx > ady) and adx or ady
     local offaxis = (aim == KEY_UP or aim == KEY_DOWN) and adx or ady
@@ -5587,18 +6370,22 @@ function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, p
             frame, CINDER_OPEN ~= 0 and emu:read8(CINDER_OPEN) or 255,
             px, py, target.x, target.y, target.hp, reach, offaxis))
     end
-    if target.pattern == 2 and CINDER_OPEN ~= 0
-        and emu:read8(CINDER_OPEN) == 0 then
+    if target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0)
+        and not cinder_open() then
         -- The five Kilnbacks and Cinder Rex are furnace armor until their
         -- bright recovery vent opens. Preserve projectiles/MP and circle the
         -- formation at a real ranged buffer instead of attacking the hidden
         -- logical anchor or walking into a rendered body that cannot be hurt.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if reach < 72 and can_step(px, py, retreat) then return retreat end
         return giant_orbit_step(px, py, aim, retreat)
-    elseif target.pattern == 2 and CINDER_OPEN ~= 0 then
+    elseif target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0) then
         -- The vent peels toward the champion for a short punish beat. Commit
         -- the actual held weapon to that moving anchor while it is targetable;
         -- generic orbit correction used to spend the whole window sidestepping.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if offaxis <= 6 and reach <= 112 then return KEY_A + aim end
         return KEY_A + target_step(px, py, target.x, target.y, aim, 10)
     elseif held_style == "lunge" and CLASS == 1 and reach < SAURAN_GIANT_ESCAPE_RANGE then
@@ -5855,6 +6642,9 @@ reaper_dashing, reaper_prev_cut, reaper_prev_frame, reaper_rate = false, nil, 0,
 -- HP, position, or iframe write.
 local body_dash_frames, body_dash_source = 0, 255
 local last_body_hit_source, last_body_hit_frame, body_hit_streak = 255, -120, 0
+-- i-frames the cart granted at that hit (#1551); a global, not a local:
+-- the main chunk is at Lua's 200-local limit.
+last_body_hit_iframes = 0
 -- Once a feet box lands on spikes, keep one escape lane until it has truly
 -- crossed a safe tile. Re-choosing every pixel can ping-pong on a wall seam.
 local spike_escape_dir = 0
@@ -6200,13 +6990,20 @@ while frames < LIMIT do
                 -- wall-pin signature for Sauran/Vespine; Wolfkin instead
                 -- spends the first recovery beat immediately because its
                 -- basic attack owns the tightest contact lane.
+                -- The window runs from the end of the hit's recovery: the
+                -- cart grants 30 i-frames on Normal, so a re-contact lands
+                -- 30-90 frames on. Easy grants 120 (EASY_IFRAME_MULTIPLIER),
+                -- which a flat 90 never reached: the dash was dead on every
+                -- Easy hold (#1551). Normal keeps exactly 90.
                 if threat.kind == last_body_hit_source
-                    and frames - last_body_hit_frame <= 90 then
+                    and frames - last_body_hit_frame
+                        <= math.max(90, last_body_hit_iframes + 60) then
                     body_hit_streak = body_hit_streak + 1
                 else
                     body_hit_streak = 1
                 end
                 last_body_hit_source, last_body_hit_frame = threat.kind, frames
+                last_body_hit_iframes = iframes
                 -- Wolfkin is the one physical-contact kit whose basic
                 -- weapon needs a body-adjacent lane. A controller that waits
                 -- for a second scrape before using its normal dodge spends
@@ -6577,6 +7374,13 @@ while frames < LIMIT do
     -- The Sigil outranks optional combat, but not a body already on the
     -- hero's heels (pursuer_guard, #203).
     if loot and loot.kind == 11 and not pursuer_guard(target, px, py, frames) then
+        target = nil
+    end
+    -- The guaranteed Colossus relic lingers for four seconds, so it outranks
+    -- an enemy that outlived the boss in the same way (#1641: a faster
+    -- stage-1 kill left one hostile, and the counter fight let the orb expire).
+    if loot and loot.kind == 3 and boss_relic_pending ~= 0
+        and not pursuer_guard(target, px, py, frames) then
         target = nil
     end
     local shop = (not target and not loot and world_mode == 0)
@@ -7525,7 +8329,7 @@ while frames < LIMIT do
                 if not recovery_ready and target.giant == 0
                     and target_stall_frames >= 900
                     and target_stall_frames % 300 == 0
-                    and pixel_search_missed("fold", room, target.x, target.y)
+                    and pixel_search_deferred("fold", room, target.x, target.y)
                     and not target_has_reachable_lane(px, py, target.x,
                         target.y, recovery_range) then
                     unreachable_targets[target.slot] = {x=target.x, y=target.y}
@@ -8026,6 +8830,9 @@ while frames < LIMIT do
             end
         else
             keys = target_step(px, py, loot.x, loot.y, direct, 0)
+            -- #1546: give up on a drop the route never closes on; the next
+            -- frame's pickup_target skips it.
+            if boss_relic_pending == 0 then loot_pursuit_stale(loot, px, py, frames) end
             if DEBUG and boss_relic_pending ~= 0 and frames % 120 == 0 then
                 debug_log(string.format(
                     "BOTRELICROUTE f=%d room=%d pos=%d,%d relic=%d,%d step=%02X",
@@ -8288,24 +9095,7 @@ while frames < LIMIT do
             target and target.kind == 33 and target.slot or nil)
             | (keys & (KEY_A | KEY_B))
     elseif body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
-        local dx, dy = px - target.x, py - target.y
-        if math.abs(dx) >= math.abs(dy) then
-            dodge_dir = dx >= 0 and KEY_RIGHT or KEY_LEFT
-            if not can_step(px, py, dodge_dir) then
-                dodge_dir = can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN
-            end
-        else
-            dodge_dir = dy >= 0 and KEY_DOWN or KEY_UP
-            if not can_step(px, py, dodge_dir) then
-                dodge_dir = can_step(px, py, KEY_LEFT) and KEY_LEFT or KEY_RIGHT
-            end
-        end
-        -- Both full stage colossi and the required Warden use the giant
-        -- entity body (kind 1). The Warden has no colossal variant byte, but
-        -- can pin the same screen edge and needs the same full-lane check.
-        if target.kind == 1 then
-            dodge_dir = quintra_giant_body_dash_dir(px, py, target, dodge_dir)
-        end
+        dodge_dir = body_dash_dir(px, py, target)
         dodge_phase, dodge_count = 1, dodge_count + 1
         body_dash_frames, body_dash_source = 0, 255
         if DEBUG then
@@ -8728,7 +9518,8 @@ while frames < LIMIT do
                 end
             end
         end
-    elseif not sigil_pixel_active and not edge_hazard_crossing then
+    elseif not sigil_pixel_active and not edge_hazard_crossing
+        and not door_spike_crossing then
         spike_escape_dir = 0
         if math.floor(keys / KEY_RIGHT) % 2 == 1
             and body_on_spike(px + 1, py) then keys = keys - KEY_RIGHT end
@@ -8758,6 +9549,7 @@ while frames < LIMIT do
             end
         end
     end
+    door_spike_crossing = false     -- one frame: the router sets it afresh
     -- An expanded Fold Star is a temporary positioning lesson, not a target
     -- to face-tank while a nearby Bomber/Leech owns the normal selection.
     -- Preserve an already-committed dodge; otherwise take the legal outward
@@ -9022,6 +9814,9 @@ while frames < LIMIT do
     else
         b_tap_phase = 0
     end
+    -- A Doom Strike's omen outranks every other plan (#1577), and no step
+    -- or lunge carries the feet into a Bramble Creep band (#1623).
+    keys = DoomPilot.filter(px, py, keys, frames)
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,
         equipped_weapon, active_charge, observed_shield_timer, iframes)

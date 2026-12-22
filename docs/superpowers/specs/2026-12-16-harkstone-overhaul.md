@@ -483,8 +483,60 @@ The tuning:
 - **Hit share (#661): stage 1 pays 17% of raw hits** (was 50), and Sauran
   130% of that (`SAURAN_HARK_PCT`: at 115 it won 5 of 12; at 130, 0 of 10).
 
-Not yet done from this section: the oracle bot's unavoidable-hit audit and
-the scripted Rhythm/Hush/Refraction route runs.
+### Follow-ups (#1468)
+
+**Unavoidable-hit audit: none found.** `scripts/quintra_harkstone_oracle.py`
+searches with the emulator. Every 4 frames it saves the state, replays
+candidate plans for 40 frames (stand, 8 walks, 8 dodge-dashes, firing
+throughout) and keeps a plan that costs no HP. Each act is held by HP for 20
+landings, Normal campaign HP, with two goals:
+- chasing the live stone, which meets the fans, the ring, the Echo, the
+  Ripple, the Lance and the Choir;
+- waiting in the next well's footprint, which meets the crush.
+
+| | Act I | Act II | Act III | Act IV |
+|---|---|---|---|---|
+| Oracle hits (chase / bait) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Same goals, no search (control) | 1 / 2 | 2 / 3 | 1 / 2 | 2 / 3 |
+| Threats met and dodged (chase + bait) | 19 | 52 | 43 | 59 |
+
+The dodged threats include 49 crushes, 24 Ripples, the Lance and Shard
+volleys. `test_harkstone_oracle.py` runs a short version of this audit (8
+landings an act) on every build.
+
+**Route runs: all three finish** (Normal campaign HP 102, oracle dodging).
+`--route` in the same script.
+
+| Route | Kill | Hits | Note |
+|---|---|---|---|
+| Hush: fire only into an open core, no dash; pylons held down | 3.4 min | 1 | an Act III shard dodgeable only by a dash |
+| Refraction: tune an aligned pylon, wait beyond it | 13.3 min | 0 | 4 refracted Lances |
+| Rhythm: fire constantly; pylons held down | 28.4 min | 0 | the stone answers every full meter |
+
+Rhythm works but pays for its noise. At a full meter every answer jumps
+onto the hero (the crush to dodge) and opens the short 34-tick window. This
+is §4's "quiet pays", and the route is left as designed.
+
+**Non-shot damage** went past the shut stone's armour. Each path now asks
+`harkstone_shut`, and `test_harkstone_armour.py` drives each one into the
+shut stone and the open core:
+- Oath Miasma (hp/8) and Red Harvest (1);
+- a confused hostile shot.
+
+A splash burst (`PROJ_AUX_SPLASH`) went past it too. That is #1522, fixed
+by #1550's gate in `combat_apply_player_shot_hit`, which every hit passes.
+
+**A refraction's stagger crossing an act threshold.** If a refracted Lance's
+chunk crossed an act threshold, the open stagger ran on into the act
+change's: up to 88 ticks open, though an act change's stunner stays shut.
+`act_begin` now ends the refraction's opening.
+
+**Post-win descent (bosses_beaten >= 9): no change.** The descent Harkstone
+has 255 HP. Average-tier heroes with stage-9 kits deal 11.8 HP a minute and
+survive 92 s. The descent Briar, at the same 255 HP, takes 9.6 HP a minute
+with 91 s survival. The fear that Harkstone's armour makes this fight run
+very long does not hold against its descent peer. The descent as a whole is
+a wall (#1523).
 
 ## 11. Art
 
@@ -521,3 +573,116 @@ Golem's generator does.
 5. Wreck (#1443 sync).
 6. Art pass, then the bot playtest and tuning, then an independent review,
    then the PR through lane1.
+
+## 13. Punish windows, the open state, armour against a hit (#1657)
+
+Carmelo, beta125: "I can't land a hit on the first colossus where is this
+alleged weak point", and "its really hard to tell if the hit lands we need
+to make it painfully obvious whether its ineffective or not". As Sauran,
+walking right up to the stone cost nothing.
+
+### Windows
+
+The stone lands every 96 ticks. It opened on one landing in 7, for 34 ticks
+(loud) or 50 (quiet): about 6% of the fight, and too short to see the crack,
+move and land a volley.
+
+| | before | #1657 |
+|---|---|---|
+| landings that open, Normal | 1 in 7 | 1 in 3 (as Boss Rush, #1642) |
+| landings that open, Easy | 1 in 5 | 1 in 2 (windows half again as long, capped at `HK_EASY_WINDOW_MAX` 112 so they end inside the hold) |
+| loud window (`HK_PUNISH_TICKS`) | 34 | 90 (1.5 s) |
+| quiet window (`HK_QUIET_TICKS`) | 50 | 110 (1.8 s) |
+| stone held in the well after an opening landing | 0 | `HK_BREATH_HOLD` 24 |
+
+The hold keeps the next jump from cutting a window short: an opening landing
+waits 96 + 24 ticks before the next jump.
+
+### The open state reads
+
+- The landing that opens it plays the weak point's crystal ping (`SFX_WEAK`)
+  and throws a bright burst at the core, on top of the visor and prism glow.
+  Not in the Choir (Act III): there they would mark the real stone among
+  its echoes.
+- The glow burns steady while it is open, and blinks off and on in the last
+  `HK_CLOSE_WARN` (24) ticks: it is about to shut.
+
+### Armour against a hit
+
+The two must never be mistaken for each other.
+
+| | the shut stone turns it | the open core takes it |
+|---|---|---|
+| sound | `sfx_play_armour`: a thin falling metallic ting over bright 7-bit noise (a ricochet) | `sfx_play_boss_hit`: a low falling thump under a long, heavy crunch |
+| spark | at the stone, and a second flung back the way the shot came | the impact burst |
+| body | no flash | white flash (7 ticks) |
+| world | no hit-stop | 2 ticks of hit-stop |
+| boss bar | still | jolts 2 px, twice |
+
+Both sounds are banked (`src/audio/sfx_impact.c`, bank 55), so `sfx.c` and
+its enum are untouched (#1658 adds `SFX_BLOCK` there). Their CH1 half plays
+at most once per 24 frames and claims CH1 for 6, and never under a melody
+lock: CH1 is the melody's, and a held volley clanks several times a second.
+
+Scope:
+- The ricochet is the armour sound for every body that goes through the
+  coil catch (`hydra_huge_coil_hit`: Harkstone's shut stone and the Hydra's
+  coil) and for spells on a shut body (`magic.c`).
+- A shot the colossus guard refuses (`colossus_guard.c`, a rate meter) keeps
+  the quiet `SFX_TICK`: it refuses a volley's later shots into an OPEN core,
+  which must never sound shut.
+- The impact sound, the 7-tick flash and the second beat of hit-stop are
+  Harkstone's. The other giants keep `SFX_HIT`, a 4-tick flash and one beat:
+  a 7-tick flash would mask their volley tell (`enemy_ai.c` arms it at flash
+  0), and their fights were tuned on one beat. The bar jolt is every
+  Colossus's.
+
+### Contact
+
+`harkstone_contact()` returned 0. The shut stone now bites a hero pressed to
+its left, right or back face: half a hit and a shove, as any Colossus body.
+The open stone does not: that is the moment to close in. The hero's box is
+x − 1..x + 17, y + 9..y + 17; measured against where the stone's tiles stop
+the hero, it overlaps by 1 px pressed and misses at 2 px off.
+
+The front does not bite. y + 9 is every Colossus's hurtbox top (the hero's
+lower body, `large_boss.c`), and pressed to the front the hero's feet stop
+at the stone's base. That is where a hero fights the stone from, and below
+the third well, by the room's bottom wall, it is the only floor: with
+y + 7 the oracle (`test_harkstone_oracle`) took an unavoidable hit there in
+Act IV.
+
+`test_harkstone_feedback` walks the hero into all four faces (well 1: left,
+right, bottom; well 0: top; well 2 stands against the room's right wall).
+It checks contact on the shut sides and back, never the front, the open
+stone or 2 px off, that 16 touches cost HP (a half hit at the stage-1 share
+mostly soaks to 0), and that a Wolfkin stab and a Corvin shot fired pressed
+to each face land on the open core.
+
+### HP and the hit share
+
+The wider windows land about twice the hits a minute: at the old 102 HP and
+17% share the stage-1 arena (8 seeds a hero) went from 2/40 average-tier
+wins (median 2.8 min) to 40/40 with no deaths (1.2 min). The campaign stone
+now keeps `HK_HP_NORMAL` 255 (the u8 cap) and Easy 15% of it (38 HP).
+Stage-1 arena, campaign Normal, 255 HP, front exempt:
+
+| share | average wins | skilled wins | median win |
+|---|---|---|---|
+| 17 | 6/40 (Wolfkin 1, Sauran 2, Corvin 1, Picsean 2) | 14/40 (all five) | 2.1 min |
+| 18 | 6/40 (Sauran, Corvin 3, Picsean, Vespine) | 7/40 | 1.9 min |
+| **19 (shipped)** | **4/40 (Wolfkin, Corvin, Picsean 2)** | **5/40 (four heroes)** | **1.8 min** |
+| 20 | 2/40 | 1/40 (skilled below average: the cliff) | 2.0 min |
+| 25 | 0/40 | 1/40 | — |
+
+With the front biting (the `y + 7` box), 30 and 45 lost all 80 fights in
+about a minute: the bot fights from below the stone.
+
+19 is the highest share in the 0-10% average-tier band (addendum 1: raise
+17) where the skilled tier still wins at least as often as the average one.
+Per-class stage-1 shares: Wolfkin 19, Sauran 24 (130%), Corvin 11 (3/4,
+then 80%), Picsean 19, Vespine 14 (3/4).
+
+Follow-up: the median win (1.8 min) is under the 3.5-6 min bar, and HP is
+at the u8 cap. Length needs phase HP (an act refill, as Duskharrow's 80) or
+shorter windows, never more damage to the hero.

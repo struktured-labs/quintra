@@ -299,7 +299,7 @@ def check_doors(grid):
 
 
 def free_slot(r):
-    return next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
+    return next(i for i in range(31, -1, -1) if not r.m(EN + i * 28 + 1) & 1)
 
 
 def place_shot(r, x, y, vy=-2):

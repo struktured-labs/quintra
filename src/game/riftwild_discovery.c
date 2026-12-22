@@ -10,8 +10,34 @@
 #include "game/run_state.h"
 #include "render/tiles.h"
 
+// #1494: a region's second and third crossings land far from the authored
+// well on screen 1, so their Riftwell waits on the arrival field. It sits on
+// the east/west trail (rows 8/9 cross every field, waygear.c), 32 px from
+// the hero's centre arrival at (72, 60) so it reads as a landmark rather
+// than firing on the landing frame. The first spot whose pickup box is all
+// walkable wins; the hero's own landing apron is the last resort.
+static const u8 arrival_well_x[3] = { 104, 40, 72 };
+
+static void riftwild_arrival_well(void) {
+    u8 i;
+    if (RUN_RIFTWELL_USED() || RUN_RIFTWILD_IS_HOLLOW()
+        || run_state.world_screen != run_state_riftwild_arrival_screen())
+        return;
+    for (i = 0; i < 3; ++i) {
+        u8 x = arrival_well_x[i];
+        if (room_tile_walkable(room_tile_at_px(x, 64))
+            && room_tile_walkable(room_tile_at_px((i16)(x + 7), 71))
+            && room_tile_walkable(room_tile_at_px(x, 71))
+            && room_tile_walkable(room_tile_at_px((i16)(x + 7), 64))) {
+            pickup_spawn_riftwell(FIX8(x), FIX8(64));
+            return;
+        }
+    }
+}
+
 void riftwild_discovery_prepare(void) BANKED {
     u8 x,y,i;
+    riftwild_arrival_well();
     if (run_state.riftwild_region || run_state.world_screen
         || RUN_RIFTWILD_IS_HOLLOW()) return;
 

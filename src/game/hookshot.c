@@ -12,8 +12,12 @@
 #include "game/rare_enemy.h"
 #include "game/room.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
+#include "game/bogheart.h"
+#include "game/hydra_huge.h"
 #include "game/status.h"
 #include "game/briar_crown.h"
+#include "game/kiln.h"
 #include "game/sun_lattice.h"
 #include "game/will.h"
 #include "render/tiles.h"
@@ -80,6 +84,7 @@ static u8 hook_turned(const entity_t *t) {
     enemy_def_t def;
     if (boss_link_active || ENEMY_IS_CLEAR_HAZARD(t)) return 1;
     if (briar_shut((u8)(t - entities))) return 1;      // #1467: the shut crown
+    if (kiln_shut((u8)(t - entities))) return 1;       // #1480: the shut kiln
     if (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR || eid == ENEMY_HUE_MIMIC) return 1;
     if (eid >= N_ENEMIES) return 0;
     enemy_load_def(eid, &def);
@@ -94,7 +99,7 @@ static u8 hook_strike(entity_t *e, u8 idx, u8 i) {
     entity_t *t = &entities[i];
     u8 tier = e->ai_data[1] & 3, tough = hook_tough(t), giant = 0, hp = t->hp;
     // #1445: Harkstone's shut stone turns the hook like armour.
-    if (hook_turned(t) || harkstone_shut(i)) {
+    if (hook_turned(t) || (harkstone_shut(i) || wyrm_shut(i) || bog_shut(i) || hydra_shut(i))) {
         status_enemy_apply(i, QSTATUS_STOP, 4);
         return 1;
     }

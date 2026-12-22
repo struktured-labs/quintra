@@ -11,8 +11,9 @@ own rules, restated here:
    Ripple arm cell of every well (rip_cell, rip_touch tests the feet box),
    and the strike from it crosses the target well's box (box_hit).
 2. hark_goal_well names the well of the next breath landing. The model steps
-   the wells in turn and counts hk_beat per landing (BREATH_EVERY 5 on Easy,
-   7 otherwise; the core opens on beat 0), as a quiet stone does.
+   the wells in turn and counts hk_beat per landing (HK_BREATH_EVERY_EASY
+   and HK_BREATH_EVERY, read from harkstone.h: 2 and 3 since #1657; the
+   core opens on beat 0), as a quiet stone does.
 3. hark_keys presses A only while hk_window is open, and in the window at
    the pose it strikes on alternate frames toward the stone.
 4. hark_walk reaches every well's pose from a spread of start poses without
@@ -21,6 +22,7 @@ Control: with QUINTRA_BOT_HARK=0 hark_keys hands the fight back (nil).
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from lupa import LuaRuntime
@@ -228,7 +230,11 @@ def main():
     mem = {}
     lua, g = bot(mem)
     free = check_poses(g)
-    for easy, period in ((True, 5), (False, 7)):
+    hdr = (ROOT / "src/game/harkstone.h").read_text()
+    every = {k: int(re.search(rf"#define {k}\s+(\d+)", hdr).group(1))
+             for k in ("HK_BREATH_EVERY_EASY", "HK_BREATH_EVERY")}
+    for easy, period in ((True, every["HK_BREATH_EVERY_EASY"]),
+                         (False, every["HK_BREATH_EVERY"])):
         elua, eg = bot(mem, easy=easy)
         check_goal(elua, eg, mem, period)
     check_fire(lua, g, mem)

@@ -1,0 +1,61 @@
+{
+ "slug": "riftwild_den",
+ "passed": false,
+ "failures": [
+  "lead bars < 0.75: [39, 53]",
+  "lead: consecutive bars < 0.9 starting at [38, 39]",
+  "drum bars F1 < 0.7: [39, 40, 41, 52, 53, 54]",
+  "drums: consecutive bars < 0.85 starting at [39, 40, 52, 53, 54]"
+ ],
+ "lead": 0.9881,
+ "drum_f1": 0.9431,
+ "drum_class": 0.9944,
+ "length_ratio": 1.0137,
+ "loudness_r": 0.7236,
+ "bass_reported": 0.7044,
+ "heard_r": 0.9313,
+ "lead_skyline_reported": 0.2444,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 4,
+  "drum": 0
+ },
+ "lead_merged": 2033,
+ "chord_window": 0.05,
+ "bars": [
+  66,
+  66
+ ],
+ "apex": [
+  51,
+  59,
+  0.9649122807017544
+ ],
+ "sections": [
+  [
+   16,
+   0.834
+  ],
+  [
+   31,
+   0.867
+  ],
+  [
+   39,
+   0.724
+  ],
+  [
+   51,
+   0.676
+  ],
+  [
+   60,
+   0.634
+  ]
+ ],
+ "seconds": 122.65706634521484,
+ "take_seconds": 120.99566450114465
+}

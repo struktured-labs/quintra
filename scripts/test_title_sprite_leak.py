@@ -37,9 +37,10 @@ WALK_BASE = 82
 STRIDE = 4
 SETTLE = 16
 OUT = ROOT / "tmp" / "title-sprite-leak"
-# The OBJ Colossus body: the stage-4 6x4 quad (render/large_boss.c) draws
-# 24 tiles from 40. Stage 1 was the 4x4 SPR_BOSS_BIG (40..55) until
-# Harkstone (#1445) became a BG-tile stone. The refraction pose uses
+# The OBJ Colossus body: stage 6's Duskharrow draws its 4x5 bank-1 body
+# from tile 40 (the stage-5 Mire Heart's 24-tile grid until Bogheart, #1575). Stage 1 was the 4x4 SPR_BOSS_BIG (40..55) until
+# Harkstone (#1445) became a BG-tile stone, and stage 4 the Spider's 6x4
+# quad until the Frost Wyrm (#1505) did too. The refraction pose uses
 # bank-1 OBJ 128..143.
 BODY_LO = 40
 BODY_HI = 63
@@ -441,7 +442,7 @@ def new_game_from_title(pb, label):
 
 def park_colossus_tail(pb):
     """Line the Colossus quad's bottom row up with the title leak (written
-    for stage 1's old 4x4 quad; the stage-4 6x4 quad reaches 20..27 anyway).
+    for stage 1's old 4x4 quad; Duskharrow's body reaches 20..35 anyway).
 
     Game over samples OAM after 99 more draws. The quad is 16 sprites
     from slot 4, so tiles 52..55 stay below that leak unless one of the
@@ -459,10 +460,10 @@ def boss_death(reference, room_reference):
     # Pin the run seed: the Colossus' volley (and so whether pellets are
     # still in OAM 20..39 at the fall) follows the run RNG, which menu-timing
     # changes used to reroll. 181 is beta89's counter at enter_boss's A.
-    # #1445: stage 1's Harkstone is a BG-tile stone with no OBJ body, so
-    # the OBJ Colossus this guards is stage 4's 6x4 quad, whose bottom rows
-    # sit in OAM 20..27.
-    pb, _boss = enter_boss(3, keep_open=True, clock=181)
+    # #1445/#1505/#1575: Harkstone, the Frost Wyrm and Bogheart are BG-tile
+    # bodies with no OBJ body, so the OBJ Colossus this guards is stage 6's
+    # Duskharrow, whose rows sit in OAM 20..35.
+    pb, _boss = enter_boss(5, keep_open=True, clock=181)
     park_colossus_tail(pb)
     # The owner's title capture is this exact pair: body tiles on the
     # prompt, and boss pellets (tile 208) still queued behind them.
@@ -470,10 +471,13 @@ def boss_death(reference, room_reference):
     # CONTINUE menu, so compare its sprites and palettes, not the picture
     # of the fresh-boot PRESS START title.
     kill_to_title(
-        pb, "stage-4 colossus", need_body=True, projectile_tiles=BOSS_SHOT_TILES,
+        # #1575: Bogheart is BG tiles, so the OBJ Colossus is stage 6's
+        # Duskharrow, whose body fills OAM 20..35 at the fall with no pellet
+        # behind it; pellets in the tail are crowded_enemy_death's.
+        pb, "stage-6 colossus", need_body=True, projectile_tiles=None,
         checkpoint=True,
     )
-    assert_title_palettes(pb, reference, "stage-4 colossus")
+    assert_title_palettes(pb, reference, "stage-6 colossus")
     save_frame(pb, "colossus-title-after.png")
     # Class select shows sprites too, and it only rewrites objects 0..4.
     # The tail has to already be gone before that screen enables them.
@@ -559,7 +563,7 @@ def main():
     crowded_enemy_death(reference, room_reference)
     continue_then_die(reference, room_reference)
     print(
-        "[title-sprite-leak] PASS stage-4 colossus (body and pellets), "
+        "[title-sprite-leak] PASS stage-6 colossus (body), "
         "enemy volley, and continue-then-death leave only the five "
         "title spirits, with fresh-boot BG and OBJ palettes on the "
         "title and in the first room"

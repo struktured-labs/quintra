@@ -63,12 +63,14 @@ def authored_fight(pb, boss=None, stage=None):
         pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
-def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False):
+def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False,
+               beaten=None):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
     fight (HP, the latched max in ai_data[6] and full damage) for mechanics
     tests; see authored_fight(). `clock` pins loop_frame_counter before the
     confirming A (#572 seed drift). `easy` switches the run to Easy before the
-    arena spawns (#1369's Easy HP pins)."""
+    arena spawns (#1369's Easy HP pins). `beaten` overrides bosses_beaten
+    (stage 8's arena with beaten >= 9 is the post-win descent, #1523)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
@@ -98,7 +100,7 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False)
 
     target = STAGE_BOSS_ROOM[stage]
     pb.memory[RS + 1] = target - 1
-    pb.memory[RS + 11] = stage
+    pb.memory[RS + 11] = stage if beaten is None else beaten
     pb.memory[RS + 6] = 0xFF
     # Boss identity begins at an authored compact sanctuary threshold after
     # rewriting only the logical counter. Normalize the real wide foyer state
@@ -111,7 +113,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False)
     # Sigil. This identity harness is sampling an already-qualified stage,
     # so grant that objective instead of mistaking its progression gate for
     # a failed room transition.
-    put16(pb, RS + 23, 1 << stage)
+    # The descent's sanctuary wants every sigil (the run has all nine).
+    put16(pb, RS + 23, (1 << stage) if beaten is None else 0x1FF)
     pb.memory[RS + 27] = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 7)
     pb.memory[RS + 28] |= (1 << 2) | (1 << 7)
     for i in range(32):
@@ -169,7 +172,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False)
         pb.memory[boss + 14] = pb.memory[boss + 23] = authored_hp
     assert pb.memory[boss + 12] == SPR_BOSS_BIG, "large boss tile slot drifted"
     assert pb.memory[boss + 20] & 1, "boss giant flag missing"
-    assert pb.memory[boss + 19] == stage, "boss attack variant does not match stage"
+    variant = stage if beaten is None else beaten % 9
+    assert pb.memory[boss + 19] == variant, "boss attack variant does not match stage"
 
     # CPU-visible VRAM reads are blocked during active LCD transfer. This
     # disposable test instance can disable the LCD after taking its screenshot
@@ -213,19 +217,26 @@ def main():
         f"Golden Temple HP balance cap drifted: {pb.memory[temple + 14]}")
     pb.stop(save=False)
     pb, hydra = enter_boss(7, keep_open=True)
-    # Bloodmoon's Hydra is the high-damage, sustained-weave endurance boss.
-    # Its finite 150-HP window is still deliberately lower than the static
-    # late-game caps because its streams remain live for the entire fight,
-    # while keeping the strongest base kit above an eight-second ideal floor.
-    # Normal and Easy keep 45% of it (#202).
-    assert pb.memory[hydra + 14] == 67, (  # 150 x 0.45
-        f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
+    # Bloodmoon's Hydra sets its own campaign HP (#1659, hydra_bar.h): HY_HP
+    # on Normal, refilled at each act, and HY_EASY_HP_PCT of it on Easy.
+    hy_h = (ROOT / "src/game/hydra_bar.h").read_text()
+    hy_hp = int(re.search(r"#define HY_HP\s+(\d+)", hy_h).group(1))
+    hy_easy = int(re.search(r"#define HY_EASY_HP_PCT\s+(\d+)", hy_h).group(1))
+    assert pb.memory[hydra + 14] == hy_hp, (
+        f"Bloodmoon Hydra HP drifted: {pb.memory[hydra + 14]}")
+    pb.stop(save=False)
+    pb, hydra = enter_boss(7, keep_open=True, easy=True)
+    assert pb.memory[hydra + 14] == hy_hp * hy_easy // 100, (
+        f"Bloodmoon Hydra Easy HP drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
     # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661);
-    # Harkstone scales its share to the design doc's 255 cap (#1445).
-    assert pb.memory[boss + 14] == 102, (  # 220 x 0.40 = 88, x 255/220
-        f"starter Colossus pacing drifted: {pb.memory[boss + 14]}")
+    # the campaign Harkstone keeps HK_HP_NORMAL outright (#1657; was 102,
+    # 220 x 0.40 = 88 x 255/220).
+    hk_hp = int(re.search(r"#define HK_HP_NORMAL\s+(\d+)",
+                          (ROOT / "src/game/harkstone.h").read_text()).group(1))
+    assert pb.memory[boss + 14] == hk_hp, (
+        f"starter Colossus pacing drifted: {pb.memory[boss + 14]}, want {hk_hp}")
     assert pb.memory[boss + 25] == 0xFF, "early Colossus contact body drifted"
     max_hp = pb.memory[boss + 23]  # ai_data[6], captured by boss_tick
     assert max_hp > 1, "boss never captured its starting HP for enrage"
@@ -279,20 +290,22 @@ def main():
         f"Harkstone did not emit its three-wide Prism Lance: {prism_shots}")
     pb.stop(save=False)
     pb, serpent = enter_boss(1, keep_open=True)
-    assert pb.memory[serpent + 14] == 86, (  # 240 x 0.36 on Normal (#1467)
+    assert pb.memory[serpent + 14] == 100, (  # 240 x 0.42 on Normal (#1481)
         f"Verdant Serpent HP pacing drifted: {pb.memory[serpent + 14]}")
     assert pb.memory[serpent + 25] == 0xDD, (
         "Verdant's mobile Serpent did not receive its fair contact body")
     pb.stop(save=False)
     pb, cinder = enter_boss(2, keep_open=True)
-    # Ember is now two fights in one: five Kilnback bands followed by Cinder
-    # Rex, with damage restricted to visible vent windows. Normal keeps 24%
-    # of the 240 cap (#661, #1094); the Cinder tests drive the authored 240.
-    assert pb.memory[cinder + 14] == 57, (
-        f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
+    # Ember is two fights in one: five Kilnback bands over the top quarter,
+    # then the Kiln King, hurt only through its open door or, in a
+    # backdraft, its soft brick. Normal keeps 66% of the 240 cap (#1480;
+    # was 24% for Cinder Rex, #661, #1094); the Cinder tests drive the
+    # authored 240.
+    assert pb.memory[cinder + 14] == 158, (
+        f"Kilnback/Kiln King pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)
-    assert pb.memory[frost + 14] == 112, (  # 150 x 0.75 on Normal (#202)
+    assert pb.memory[frost + 14] == 255, (  # WYRM_HP, set by wyrm_spawn (#1505)
         f"Frost Vault HP balance cap drifted: {pb.memory[frost + 14]}")
     assert pb.memory[frost + 25] == 0xDD, (
         "Frost Vault giant did not receive its tighter late-run contact body")

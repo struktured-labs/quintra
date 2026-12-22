@@ -408,7 +408,7 @@ def check_doors(grid):
 
 def shot_at(r, x, y, stopped=True):
     """Place one live player shot on a world pixel and let it resolve."""
-    free = next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
+    free = next(i for i in range(31, -1, -1) if not r.m(EN + i * 28 + 1) & 1)
     e = EN + free * 28
     for k in range(28):
         r.pb.memory[e + k] = 0
@@ -557,6 +557,9 @@ def main():
         if not r.m(LOCKED):
             break
         r.tick()
+    # The lock's 2x2 is redrawn as LOCKED clears and can still be half
+    # drawn on that tick: let the frame finish before reading it.
+    r.tick(2)
     assert r.m(LOCKED) == 0 and block(r, *LOCK) == FLOOR, (
         f"the lock held ({r.m(BREATHS)} breaths in {frames} frames)")
     assert frames >= BREATH - 2, f"the lock broke early ({frames} frames)"

@@ -1,0 +1,62 @@
+{
+ "slug": "shadow_reaper",
+ "passed": false,
+ "failures": [
+  "take section changes the console does not follow (chroma-change cos < 0.5): {69: 0.358}"
+ ],
+ "lead": 1.0,
+ "drum_f1": 0.9947,
+ "drum_class": 0.9987,
+ "length_ratio": 1.0036,
+ "loudness_r": 0.9102,
+ "bass_reported": 0.6849,
+ "heard_r": 0.9437,
+ "lead_skyline_reported": 0.2722,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 1,
+  "drum": 0
+ },
+ "lead_merged": 1923,
+ "chord_window": 0.05,
+ "bars": [
+  81,
+  81
+ ],
+ "apex": [
+  68,
+  76,
+  1.0
+ ],
+ "sections": [
+  [
+   10,
+   0.89
+  ],
+  [
+   14,
+   0.834
+  ],
+  [
+   18,
+   0.72
+  ],
+  [
+   22,
+   0.525
+  ],
+  [
+   69,
+   0.358
+  ],
+  [
+   74,
+   0.688
+  ]
+ ],
+ "seconds": 129.60528945922852,
+ "take_seconds": 129.14399986400036
+}

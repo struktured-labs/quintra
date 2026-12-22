@@ -76,6 +76,48 @@ PUZZLE_PHASE_BIT=$(awk '/DEF _room_puzzle_phase_bit / {print $3}' "$NOI")
 SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
 SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
+WY_MODE=$(awk '/DEF _wy_mode / {print $3}' "$NOI")
+WY_OPEN=$(awk '/DEF _wy_open / {print $3}' "$NOI")
+WY_DEAD=$(awk '/DEF _wy_dead / {print $3}' "$NOI")
+WY_TX=$(awk '/DEF _wy_tx / {print $3}' "$NOI")
+WY_TY=$(awk '/DEF _wy_ty / {print $3}' "$NOI")
+WY_SUNK=$(awk '/DEF _wy_sunk / {print $3}' "$NOI")
+WY_EYE_X=$(awk '/DEF _wy_eye_x / {print $3}' "$NOI")
+WY_EYE_Y=$(awk '/DEF _wy_eye_y / {print $3}' "$NOI")
+WY_IC_X=$(awk '/DEF _wy_ic_x / {print $3}' "$NOI")
+WY_IC_Y=$(awk '/DEF _wy_ic_y / {print $3}' "$NOI")
+WY_IC_T=$(awk '/DEF _wy_ic_t / {print $3}' "$NOI")
+# Bogheart (#1575): its beat, valve, bladders and spore marks.
+BOG_MODE=$(awk '/DEF _bog_mode / {print $3}' "$NOI")
+BOG_OPEN=$(awk '/DEF _bog_open / {print $3}' "$NOI")
+BOG_DEAD=$(awk '/DEF _bog_dead / {print $3}' "$NOI")
+BOG_BL=$(awk '/DEF _bog_bl / {print $3}' "$NOI")
+BOG_BL_X=$(awk '/DEF _bog_bl_x / {print $3}' "$NOI")
+BOG_BL_Y=$(awk '/DEF _bog_bl_y / {print $3}' "$NOI")
+BOG_SP_X=$(awk '/DEF _bog_sp_x / {print $3}' "$NOI")
+BOG_SP_Y=$(awk '/DEF _bog_sp_y / {print $3}' "$NOI")
+BOG_SP_T=$(awk '/DEF _bog_sp_t / {print $3}' "$NOI")
+# The Kiln King (#1480): live while kiln_on; hurt through its open door, and
+# through any brick during a backdraft (kiln_mode 2).
+KILN_ON=$(awk '/DEF _kiln_on / {print $3}' "$NOI")
+KILN_DOOR=$(awk '/DEF _kiln_door / {print $3}' "$NOI")
+KILN_MODE=$(awk '/DEF _kiln_mode / {print $3}' "$NOI")
+KILN_TX=$(awk '/DEF _kiln_tx / {print $3}' "$NOI")
+KILN_TY=$(awk '/DEF _kiln_ty / {print $3}' "$NOI")
+# Boss bar v2 (#1577): the Doom Strike's state, reach_queue bytes 614..640
+# (boss_doom.c SCRATCH_DOOM: state, T, LEN, N, three tx,ty,w,h safe rects).
+REACH_QUEUE=$(awk '/DEF _reach_queue / {print $3}' "$NOI")
+DOOM_ADDR=""
+if [ -n "$REACH_QUEUE" ]; then DOOM_ADDR=$(printf '0x%X' $((REACH_QUEUE + 614))); fi
+# #1623: the omen is believed only in a boss room that is not Hexa's; a
+# standing huge boss's statue box (SCRATCH_GOLEM) is a wall to its route;
+# Briar Crown's Bramble Creep bands, while its hedge is live.
+BOSS_ROOM=$(awk '/DEF _procgen_current_room_is_boss / {print $3}' "$NOI")
+HEXA_ACTIVE=$(awk '/DEF _hexa_boss_active / {print $3}' "$NOI")
+LARGE_BOSS=$(awk '/DEF _large_boss_index / {print $3}' "$NOI")
+BB_PHASE=$(awk '/DEF _bb_phase / {print $3}' "$NOI")
+BB_SIDE=$(awk '/DEF _bb_side / {print $3}' "$NOI")
+SERPENT_TAIL=$(awk '/DEF _serpent_tail_active / {print $3}' "$NOI")
 HK_WELL=$(awk '/DEF _hk_well / {print $3}' "$NOI")
 HK_WINDOW=$(awk '/DEF _hk_window / {print $3}' "$NOI")
 HK_BEAT=$(awk '/DEF _hk_beat / {print $3}' "$NOI")
@@ -194,6 +236,13 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_CAMERA_X_ADDR="$CAMX" QUINTRA_CAMERA_Y_ADDR="$CAMY" \
         QUINTRA_SCREEN_ADDR="$LS" \
         QUINTRA_FRAME_ADDR="$FC" \
+        QUINTRA_WY_MODE_ADDR="$WY_MODE" QUINTRA_WY_OPEN_ADDR="$WY_OPEN" QUINTRA_WY_DEAD_ADDR="$WY_DEAD" \
+        QUINTRA_WY_TX_ADDR="$WY_TX" QUINTRA_WY_TY_ADDR="$WY_TY" QUINTRA_WY_SUNK_ADDR="$WY_SUNK" \
+        QUINTRA_WY_EYE_X_ADDR="$WY_EYE_X" QUINTRA_WY_EYE_Y_ADDR="$WY_EYE_Y" \
+        QUINTRA_WY_IC_X_ADDR="$WY_IC_X" QUINTRA_WY_IC_Y_ADDR="$WY_IC_Y" QUINTRA_WY_IC_T_ADDR="$WY_IC_T" \
+        QUINTRA_BOG_MODE_ADDR="$BOG_MODE" QUINTRA_BOG_OPEN_ADDR="$BOG_OPEN" QUINTRA_BOG_DEAD_ADDR="$BOG_DEAD" \
+        QUINTRA_BOG_BL_ADDR="$BOG_BL" QUINTRA_BOG_BL_X_ADDR="$BOG_BL_X" QUINTRA_BOG_BL_Y_ADDR="$BOG_BL_Y" \
+        QUINTRA_BOG_SP_X_ADDR="$BOG_SP_X" QUINTRA_BOG_SP_Y_ADDR="$BOG_SP_Y" QUINTRA_BOG_SP_T_ADDR="$BOG_SP_T" \
         QUINTRA_HITSTOP_ADDR="$GH" \
         QUINTRA_SEALED_ADDR="$SEALED" \
         QUINTRA_PUZZLE_KIND_ADDR="$PUZZLE_KIND" \
@@ -201,6 +250,13 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_PUZZLE_PHASE_BIT_ADDR="$PUZZLE_PHASE_BIT" \
         QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
+        QUINTRA_KILN_ON_ADDR="$KILN_ON" QUINTRA_KILN_DOOR_ADDR="$KILN_DOOR" \
+        QUINTRA_KILN_MODE_ADDR="$KILN_MODE" QUINTRA_KILN_TX_ADDR="$KILN_TX" QUINTRA_KILN_TY_ADDR="$KILN_TY" \
+        QUINTRA_DOOM_ADDR="$DOOM_ADDR" \
+        QUINTRA_REACH_QUEUE_ADDR="$REACH_QUEUE" QUINTRA_BOSS_ROOM_ADDR="$BOSS_ROOM" \
+        QUINTRA_HEXA_ACTIVE_ADDR="$HEXA_ACTIVE" QUINTRA_LARGE_BOSS_ADDR="$LARGE_BOSS" \
+        QUINTRA_BB_PHASE_ADDR="$BB_PHASE" QUINTRA_BB_SIDE_ADDR="$BB_SIDE" \
+        QUINTRA_SERPENT_TAIL_ADDR="$SERPENT_TAIL" \
         QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \
         QUINTRA_HK_BEAT_ADDR="$HK_BEAT" QUINTRA_HK_DEAD_ADDR="$HK_DEAD" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \

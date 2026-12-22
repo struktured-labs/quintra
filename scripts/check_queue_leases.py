@@ -26,6 +26,38 @@ assumption fails the link instead of corrupting a room:
      or a callee-cleanup return (`pop hl`), and a `pop rr; push rr; ret`
      return, are not pointer calls.
 
+It also checks the trap placers' floor map (trap_hazards.h, #1499 part 2),
+reach_queue bytes 364..518, a cache rebuilt on every use:
+
+  6. trap_hazards.h declares the offsets and row count this check
+     expects, the two arrays fit the range without meeting, the range
+     misses every byte ROOM and MAP keep, the floor modules name the queue
+     inside it only at those two offsets, and no module but them and the
+     known borrowers in FLOOR_SHARERS names a byte in it.
+  7. Every function that names the floor map is reachable from a screen,
+     the main loop or an interrupt only through stage_event_prepare_room.
+     (The placement writers also test trap_floor_bits_live, which
+     stage_event_prepare_room leaves at 0, as a second guard; the gate
+     does not rely on it.)
+  8. stage_event_prepare_room reaches no other borrower of those bytes (the
+     single-call ones above, the Law Lock generator, the vignette) and no
+     other function that names a queue byte in 364..518; none of them
+     reaches stage_event_prepare_room.
+
+It also checks the two arrays law_lock_gen.c lays over its own leases
+(#1499 item 3): ll_alt shares LL_SCRATCH_PATH with ll_path, and ll_depth
+the first 30 bytes of LL_SCRATCH_DIST with ll_dist:
+
+  9. The functions naming each shared lease are exactly the two declared
+     users, and neither user reaches the other. For ll_dist, every function
+     in the module is traced in listing order, callees expanded to any
+     depth: a search (ll_bfs), a labelling (ll_label) or a read (an
+     instruction naming ll_dist). No read may follow a labelling without
+     a search in between. Listing order is not control flow, so a loop
+     whose next pass reads after it labelled would slip by;
+     law_lock_parity (cargo) runs the generator itself on 27,000 host
+     cases against the Rust reference.
+
 usage: check_queue_leases.py OBJDIR [SRCDIR]
 """
 import collections
@@ -54,12 +86,38 @@ LAW_LEASES = {"DIST": 60, "FROM": 60, "QUEUE": 60, "BLOCK": 60,
 LAW_ENTRIES = ("ll_generate", "ll_route_first")
 LAW_MODULE = "game/law_lock_gen"
 LAW_SCREENS = {"SCREEN_ROOM", "SCREEN_MAP"}
+# Leases law_lock_gen.c shares between two of its own arrays: (the user
+# that lays its array over the lease, the lease's own users). Neither side
+# may reach the other (rule 9).
+LAW_SHARED = {
+    "PATH": ({"ll_bfs"}, {"ll_find_candidates"}),          # ll_alt over ll_path
+    "DIST": ({"ll_label"}, {"ll_bfs", "ll_reached", "ll_tour", "ll_route_first"}),
+}
+LAW_LABEL, LAW_SEARCH = "ll_label", "ll_bfs"
 # Borrowers whose bytes are live only inside one call.
 ONE_CALL = ("mark_spawn_reachable", "mark_enemy_spawn_reachable",
             "spawn_reachable_enemy", "snap_reward_to_reachable",
             "snap_major_pickup_to_reachable", "riftwild_setpiece_apply",
             "combat_player_shots", "escape_ok", "boss_projectile_batch")
 ISRS = ("obj_band_isr", "loop_vbl_isr")
+
+# The trap placers' floor map (trap_hazards.h).
+FLOOR = {"BITS": (364, 124), "BUILT": (488, 31)}
+FLOOR_SPAN = (364, 518)
+FLOOR_MODULES = ("game/trap_hazards", "game/trap_holes", "game/trap_wheel")
+FLOOR_ENTRY = "stage_event_prepare_room"
+# Other borrowers of bytes in FLOOR_SPAN, live only on their own screen.
+FLOOR_OTHERS = ("vignette_enter",)
+# The other modules that may name bytes in FLOOR_SPAN, each a borrower
+# already in ONE_CALL, LAW_ENTRIES or FLOOR_OTHERS (spawn_reach.h's table).
+# Rule 8 keeps every function of theirs that names the span out of the window.
+FLOOR_SHARERS = {
+    "game/riftwild_setpiece": "the Riftwild fit maps",
+    "game/combat": "the shot sweep's cut list",
+    "game/combat_cut": "the melee cut list",
+    "game/law_lock_gen": "the Law Lock search scratch",
+    "game/vignette": "the stage vignette",
+}
 DISPATCH = {("game/loop", "loop_run"), ("game/loop", "loop_switch"),
             ("game/loop", "loop_init")}
 
@@ -106,6 +164,7 @@ def listings(objdir):
 def load(objdir):
     defs = collections.defaultdict(set)
     raw, indirect, qrefs = {}, set(), collections.defaultdict(set)
+    fqrefs = collections.defaultdict(set)
     for mod, path in listings(objdir):
         cur, insns = None, []
         with open(path, errors="replace") as fh:
@@ -118,7 +177,10 @@ def load(objdir):
                 code = line.split(";")[0]
                 if ".globl" not in code and ".ds" not in code:
                     for m in QREF.finditer(code):
-                        qrefs[mod].add(int(m.group(1), 0) if m.group(1) else 0)
+                        off = int(m.group(1), 0) if m.group(1) else 0
+                        qrefs[mod].add(off)
+                        if cur is not None:
+                            fqrefs[cur].add(off)
                 m = FUNC.search(line)
                 if m:
                     cur = (mod, m.group(1))
@@ -139,7 +201,7 @@ def load(objdir):
             if mods:
                 out.add((mod, c) if mod in mods else (sorted(mods)[0], c))
         graph[(mod, fn)] = out
-    return graph, defs, indirect, qrefs
+    return graph, defs, indirect, qrefs, fqrefs
 
 
 def named(graph, names):
@@ -192,10 +254,189 @@ def screens(srcdir):
     return out
 
 
+def floor_offsets(srcdir):
+    """The floor map's (offset, bytes) per array, as trap_hazards.h has them."""
+    text = open(os.path.join(srcdir, "game/trap_hazards.h")).read()
+    got = {k: int(v) for k, v in re.findall(r"#define\s+TRAP_FLOOR_(BITS|BUILT)_OFS\s+(\d+)", text)}
+    rows = re.search(r"#define\s+TRAP_FLOOR_ROWS\s+(\d+)", text)
+    want = {k: o for k, (o, _) in FLOOR.items()}
+    if got != want or not rows:
+        fail(f"trap_hazards.h declares the floor map at {got}, this check expects {want}")
+        return FLOOR
+    n = int(rows.group(1))
+    return {"BITS": (got["BITS"], 4 * n), "BUILT": (got["BUILT"], n)}
+
+
+def without(graph, node):
+    return {k: {c for c in v if c != node} for k, v in graph.items() if k != node}
+
+
+def check_floor(graph, srcdir, qrefs, fqrefs):
+    lo, hi = FLOOR_SPAN
+    arrays = floor_offsets(srcdir)
+    for name, (o, n) in arrays.items():
+        if not (lo <= o and o + n - 1 <= hi):
+            fail(f"the floor map's {name} ({o}..{o + n - 1}) leaves {lo}..{hi}")
+    (b0, bn), (r0, rn) = arrays["BITS"], arrays["BUILT"]
+    if b0 <= r0 + rn - 1 and r0 <= b0 + bn - 1:
+        fail(f"the floor map's BITS ({b0}..{b0 + bn - 1}) and BUILT ({r0}..{r0 + rn - 1}) meet")
+    # 6. Clear of the kept bytes; the floor modules use the declared offsets.
+    for name, ((k0, k1), _) in KEPT.items():
+        if lo <= k1 and k0 <= hi:
+            fail(f"the floor map ({lo}..{hi}) overlaps the {name} ({k0}..{k1})")
+    bases = {o for o, _ in FLOOR.values()}
+    for mod in FLOOR_MODULES:
+        inside = {o for o in qrefs.get(mod, ()) if lo <= o <= hi}
+        if inside - bases:
+            fail(f"{mod} names queue bytes {sorted(inside - bases)} inside the floor map, "
+                 f"not at its declared offsets {sorted(bases)}")
+    for mod, offs in sorted(qrefs.items()):
+        if mod in FLOOR_MODULES or mod in FLOOR_SHARERS:
+            continue
+        inside = sorted(o for o in offs if lo <= o <= hi)
+        if inside:
+            fail(f"{mod} names queue bytes {inside} inside the floor map's {lo}..{hi}: "
+                 f"a new user or sharer; add it to FLOOR_MODULES or FLOOR_SHARERS "
+                 f"with its lifetime")
+    users = {fn for fn, offs in fqrefs.items() if fn[0] in FLOOR_MODULES and offs & bases}
+    if not any(u[1] == "trap_floor_row" for u in users):
+        fail("trap_floor_row no longer names the floor map: the offsets moved; update this check")
+    entry = named(graph, {FLOOR_ENTRY})
+    if len(entry) != 1:
+        fail(f"{FLOOR_ENTRY} is not in the listings")
+        return
+    (entry,) = entry
+    # 7. Reachable only through stage_event_prepare_room.
+    cut = without(graph, entry)
+    roots = DISPATCH & set(cut)
+    for fns in screens(srcdir).values():
+        roots |= named(cut, set(fns))
+    roots |= named(cut, set(ISRS))
+    outside = reach(cut, roots)
+    for u in sorted(users):
+        if u in outside:
+            fail(f"{u[0]}:{u[1]} names the floor map and is reachable without "
+                 f"{FLOOR_ENTRY}: {path(cut, roots, {u})}")
+    if not users & reach(graph, {entry}):
+        fail(f"{FLOOR_ENTRY} reaches no floor map user: the check is vacuous")
+    # 8. No other borrower of the bytes inside the window, in either direction.
+    inner = reach(graph, {entry})
+    others = named(graph, set(ONE_CALL) | set(LAW_ENTRIES) | set(FLOOR_OTHERS))
+    for o in sorted(others):
+        if o in inner:
+            fail(f"{FLOOR_ENTRY} reaches {o[1]}, which borrows the floor map's bytes: "
+                 f"{path(graph, {entry}, {o})}")
+        p = path(graph, {o}, {entry})
+        if p:
+            fail(f"{o[1]} reaches {FLOOR_ENTRY}: {p}")
+    for fn in sorted(inner):
+        clash = sorted(off for off in fqrefs.get(fn, ()) if lo <= off <= hi) if fn not in users else []
+        if clash:
+            fail(f"{fn[0]}:{fn[1]} runs inside {FLOOR_ENTRY} and names queue bytes {clash}")
+    print(f"[queue-leases] trap floor map {lo}..{hi}: {len(users)} users, "
+          f"reachable only through {FLOOR_ENTRY}")
+
+
+def ordered_calls(objdir, module, dist):
+    """{function: [callee or "<dist>", ...]} in listing order for one module;
+    "<dist>" marks an instruction naming queue byte `dist`."""
+    out, cur = {}, None
+    with open(os.path.join(objdir, "src", module + ".lst"), errors="replace") as fh:
+        for line in fh:
+            m = FUNC.search(line)
+            if m:
+                cur = m.group(1)
+                out[cur] = []
+                continue
+            if cur is None:
+                continue
+            code = line.split(";")[0]
+            if ".globl" not in code and ".ds" not in code:
+                for q in QREF.finditer(code):
+                    if (int(q.group(1), 0) if q.group(1) else 0) == dist:
+                        out[cur].append("<dist>")
+            out[cur] += CALL.findall(code)
+    return out
+
+
+def check_law_overlay(graph, fqrefs, offs, objdir):
+    """Rule 9: the arrays law_lock_gen.c lays over its own leases."""
+    mod = LAW_MODULE
+    fns = {k[1]: k for k in graph if k[0] == mod}
+    for lease, (over, own) in LAW_SHARED.items():
+        off = offs.get(lease)
+        if off is None:
+            fail(f"LL_SCRATCH_{lease} is not declared: update LAW_SHARED")
+            continue
+        users = {f for (m, f), o in fqrefs.items() if m == mod and off in o}
+        # ll_reached and the like read the lease too; every one must be named.
+        if users != over | own:
+            fail(f"LL_SCRATCH_{lease} is named by {sorted(users)}, LAW_SHARED "
+                 f"declares {sorted(over | own)}: classify the change")
+        for a, b in ((over, own), (own, over)):
+            for fa in sorted(a):
+                if fa not in fns:
+                    fail(f"{fa} is not in {mod}'s listing: update LAW_SHARED")
+                    continue
+                p = path(graph, {fns[fa]}, {fns[f] for f in b if f in fns})
+                if p:
+                    fail(f"LL_SCRATCH_{lease} is shared, but {fa} reaches its other "
+                         f"user: {p}")
+    calls = ordered_calls(objdir, mod, offs.get("DIST"))
+    if LAW_LABEL not in calls or LAW_SEARCH not in calls:
+        fail(f"{LAW_LABEL} or {LAW_SEARCH} is missing from {mod}: update rule 9")
+        return
+    memo = {}
+
+    def events(fn, stack=()):
+        """ll_dist's history through fn, in listing order: S a search, L a
+        labelling, R a read, with callees expanded to any depth."""
+        if fn == LAW_SEARCH:
+            return "S"
+        if fn == LAW_LABEL:
+            return "L"
+        if fn in memo:
+            return memo[fn]
+        if fn in stack or fn not in calls:
+            return ""
+        out = ""
+        for tok in calls[fn]:
+            e = "R" if tok == "<dist>" else events(tok, stack + (fn,))
+            for ch in e:
+                if not out or out[-1] != ch:
+                    out += ch
+        memo[fn] = out
+        return out
+
+    checked = 0
+    for fn in sorted(calls):
+        if fn in (LAW_LABEL, LAW_SEARCH):
+            continue
+        ev = events(fn)
+        if "S" not in ev or "R" not in ev[ev.index("S"):]:
+            continue
+        checked += 1
+        # After a search, a labelling must be followed by a new search
+        # before ll_dist is read again.
+        last = None
+        for ch in ev:
+            if ch in "SL":
+                last = ch
+            elif ch == "R" and last == "L":
+                fail(f"{fn} reads ll_dist after region labelling with no search "
+                     f"between ({ev}): ll_depth over ll_dist would clobber the "
+                     f"distances")
+                break
+    if not checked:
+        fail("rule 9 checked no ll_dist reader: the check is vacuous")
+    print(f"[queue-leases] law overlay: ll_alt over PATH, ll_depth over DIST; "
+          f"{checked} search-then-read functions keep labelling first")
+
+
 def main():
     objdir = sys.argv[1] if len(sys.argv) > 1 else "obj"
     srcdir = sys.argv[2] if len(sys.argv) > 2 else "src"
-    graph, defs, indirect, qrefs = load(objdir)
+    graph, defs, indirect, qrefs, fqrefs = load(objdir)
     if not graph:
         fail(f"no listings under {objdir}/src")
 
@@ -252,6 +493,9 @@ def main():
     p = path(graph, DISPATCH & set(graph), law)
     if p:
         fail(f"the main loop reaches the Law Lock generator outside a screen: {p}")
+
+    check_floor(graph, srcdir, qrefs, fqrefs)
+    check_law_overlay(graph, fqrefs, offs, objdir)
 
     # 5. Completeness.
     others = sorted(f"{m}:{f}" for m, f in indirect if (m, f) not in DISPATCH)

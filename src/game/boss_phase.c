@@ -1,9 +1,16 @@
 #pragma bank 15
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
+#include "game/boss_doom.h"
+#include "game/unnamer_bar.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
+#include "game/duskharrow.h"
+#include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
@@ -24,10 +31,15 @@ static u8 summon_sites;
 static u8 area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
-// Harkstone (#1445, stage 1, skin 0) and Briar Crown (#1467) have the
-// finale's four acts too, at 75 / 50 / 25%.
+// Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467), the Kiln King
+// (#1480, skin 2: the Kilnback pack, then the kiln's three), the Frost
+// Wyrm (#1505, skin 3), Bogheart (#1575, skin 4), Duskharrow (#1582,
+// skin 5) and the Sun Golem (#1583, skin 6) have the finale's four acts
+// too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
-    || (e)->ai_data[2] == BRIAR_SKIN)
+    || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == 2 \
+    || (e)->ai_data[2] == WYRM_SKIN || (e)->ai_data[2] == BOG_SKIN \
+    || (e)->ai_data[2] == DUSK_SKIN || (e)->ai_data[2] == GOLEM_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -37,8 +49,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? player.hp - damage : 0;
     player.iframes = 45;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 static u8 summon_clear(u8 x, u8 y) {
@@ -90,42 +101,26 @@ static void summon(entity_t *boss) {
     if (boss_phase_clock == 192) summon_sites = 0;
 }
 
-static void mire_ring_tick(void) {
-    static const i8 dx[8] = { 0,17,24,17,0,-17,-24,-17 };
-    static const i8 dy[8] = { -24,-17,0,17,24,17,0,-17 };
-    u8 i;
-    i16 x, y, distance;
-    if (boss_phase_clock == 112) {
-        area_x = player.x + 8;
-        area_y = player.y + 12;
-        area_armed = 1;
-        boss_voice(4,BOSS_VOICE_ATTACK);
-    }
-    if (area_armed && boss_phase_clock >= 112 && boss_phase_clock < 144 && !(boss_phase_clock & 7))
-        for (i=0;i<8;++i)
-            if (fx_spawn(SPR_SHIELD_AURA,3,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,7) == 0xFF)
-                area_armed = 0;
-    if (boss_phase_clock != 144 || !area_armed) return;
-    area_armed = 0;
-    for (i=0;i<8;++i)
-        fx_spawn(SPR_FX_IMPACT,3,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,16);
-    x = magnitude(player.x + 8 - area_x);
-    y = magnitude(player.y + 12 - area_y);
-    if (x < 30 && y < 30) {
-        distance = x*x + y*y;
-        if (distance >= 16*16 && distance < 30*30) hurt(2);
-    }
-    for (i=0;i<8;i+=2)
-        boss_projectile_spawn((i16)area_x+dx[i],(i16)area_y+dy[i],i*4,BOSS_SHOT_WAVE,0,1);
-}
-
 static void area_tick(entity_t *e) {
     static const i8 dx[4] = { -16,16,0,0 };
     static const i8 dy[4] = { 0,0,-16,16 };
     u8 i, stage = e->ai_data[2];
     i16 x, y;
-    if (stage == 4) { mire_ring_tick(); return; }
+#ifndef HY_KEEP_PRESSURE
+    // #1659: the Blood Hydra's pools, vents and Bloodtide (hydra_bar.c)
+    // replace the shared area strike, whose burst spawned on the hero. The
+    // test lives here, not on boss_phase_tick's path: one compare there on
+    // every boss tick cost Briar Crown's room frames (boss_frantic_music).
+    if (stage == HYDRA_SKIN) return;
+#endif
+    // A Doom Strike's omen is the only thing to read (#1577). Bogheart's
+    // stage-4 roots and bog stay below (#1607 replaced the mire ring).
+    if (boss_doom_live()) { area_armed = 0; return; }
     if (boss_phase_clock == 64) {
+        // #1583: the Sun Golem's meteors and grid replace the strike. The
+        // test sits on the arming tick, not every tick: Briar Crown's room
+        // is at its frame floor (test_boss_frantic_music, stage 2).
+        if (stage == GOLEM_SKIN) return;
         area_x = player.x + 8;
         area_y = player.y + 12;
         area_armed = 1;
@@ -145,6 +140,25 @@ static void area_tick(entity_t *e) {
     if (x < 18 && y < 18 && x*x+y*y < 18*18) hurt(2);
     for (i=0;i<4;++i)
         boss_projectile_spawn(area_x,area_y,i*8,BOSS_SHOT_ARC,0,1);
+}
+
+// #1582: a Harvest returns before the link code below, but its omen holds
+// the Soul Link (duskharrow.c sets boss_link_active). Show it the same way:
+// the HUD icon, the linked palette, and hero shots already flying are
+// PRELINK on the tick it comes on, as they are at a clock link.
+static void dusk_link_show(entity_t *e) {
+    u8 i;
+    if (boss_link_active) {
+        if (e->palette != 3)
+            for (i = 0; i < MAX_ENTITIES; ++i)
+                if (entities[i].type == ENT_PROJECTILE && (entities[i].flags & EF_PLAYER_PROJ))
+                    entities[i].ai_data[4] |= PROJ_PRELINK;
+        hud_show_boss_link(1);
+        e->palette = 3;
+    } else {
+        hud_show_boss_link(2);
+        e->palette = 6;
+    }
 }
 
 u8 boss_phase_tick(entity_t *e) BANKED {
@@ -187,19 +201,52 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     if (boss_phase && FOUR_ACTS(e)) boss_phase--;
     boss_phase_clock = e->y_frac;
     // #1467: Briar Crown's armour and bloom run every tick, stagger included.
+    // #1583: the Sun Golem's temple (sun_golem.c): a Solar Judgment holds
+    // the statue (no volley, no Sunfall), the fists answer to it. It is the
+    // else of Briar's test so Briar Crown, whose room is at its frame floor,
+    // pays no compare for it (test_boss_frantic_music, stage 2).
     if (e->ai_data[2] == BRIAR_SKIN) briar_tick(e);
+    else if (e->ai_data[2] == GOLEM_SKIN && sun_tick(e)) return 1;
 
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
-    if (e->ai_data[2] == 5) reaper_anim_tick(e);
+    // #1582: Duskharrow's Harvest holds it (no motion, volley or sweep).
+    if (e->ai_data[2] == 5) {
+        reaper_anim_tick(e);
+        if (dusk_tick(e)) {
+            dusk_link_show(e);
+            return 1;
+        }
+    }
     // #1445: Harkstone's stone (harkstone.c) runs every tick, the stagger
     // included. boss_tick's bank is full, so it is called from here, before
     // the jump: a landing is seen the tick after it.
     else if (e->ai_data[2] == HARK_SKIN) harkstone_tick(e, e->x_pad);
+    // #1585: the Unnamer's doom, Falling Stars, Void Rifts and Halos, every
+    // tick (enemy_ai.c's bank is full).
+    else if (e->ai_data[2] == 8 && (e->ai_data[3] & 1)) unnamer_bar_tick(e);
+    // #1505: the Frost Wyrm (frost_wyrm.c) owns its attacks: no area
+    // strike, no Hornet summons.
+    else if (e->ai_data[2] == WYRM_SKIN) {
+        wyrm_tick(e, e->x_pad);
+        if (e->x_pad) { e->x_pad--; return 1; }
+        boss_phase_clock = ++e->y_frac;
+        return 0;
+    }
+    // #1575: Bogheart (bogheart.c) beats on its own clock: no root cast,
+    // no area strike, no summons.
+    else if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) {
+        bog_tick(e, e->x_pad);
+        if (e->x_pad) { e->x_pad--; return 1; }
+        boss_phase_clock = ++e->y_frac;
+        return 0;
+    }
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
-    if (e->ai_data[2] == 5 && boss_phase) {
+    // #1582: the Soul Link from Act II (four acts: boss_act, not the
+    // shared half-health phase).
+    if (e->ai_data[2] == 5 && boss_act) {
         linked = boss_phase_clock >= 128 && boss_phase_clock < 224;
         if (linked && !boss_link_active) {
             for (i=0;i<MAX_ENTITIES;++i)
@@ -220,7 +267,9 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         return 0;
     }
     boss_link_active = 0;
-    if (boss_phase && e->ai_data[2] != 1) area_tick(e);
+    // The Kiln King's own attacks replace the area blast (#1480).
+    // The Sun Golem's meteors and grid replace it too (#1583, in area_tick).
+    if (boss_phase && e->ai_data[2] != 1 && e->ai_data[2] != 2) area_tick(e);
     if (boss_phase && (boss_phase_clock == 160 || boss_phase_clock == 192)
         && (e->ai_data[2] == 3 || e->ai_data[2] == 4 || e->ai_data[2] == 8)) summon(e);
     return 0;

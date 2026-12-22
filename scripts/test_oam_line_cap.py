@@ -9,6 +9,12 @@ line, rotating each frame, with the hero's OAM 0..3 and the body never
 hidden. Since #1145 the every-line pass does this for the body rows too
 (#1028's own row walk is gone), so the control turns that pass off.
 
+#1505: the Spider became the BG-tile Frost Wyrm (no OBJ body), so the fight
+was stage 5's Mire Heart, the last OBJ-bodied large Colossus; #1575 made
+that the BG-tile Bogheart too. The fight is now stage 6's Duskharrow (its
+own 4x5 bank-1 OBJ body, not large_boss.c's grid, so the body-row count
+reads 0): uncapped worst line 14, capped 10, 1444 vs 1394 loop frames.
+
 The fight is played twice from the same save, with the same inputs:
 
   capped    the ROM as built;
@@ -68,7 +74,7 @@ PATTERN = ["left", "up", "right", "down"]
 
 
 def fight(capped):
-    pb, _boss = enter_boss(3, keep_open=True)
+    pb, _boss = enter_boss(5, keep_open=True)
     mem = pb.memory
     base_a, y_a, rows_a = (addr(n) for n in (
         "_large_boss_oam_base", "_large_boss_oam_y", "_large_boss_oam_rows"))
@@ -218,9 +224,13 @@ def main():
           f"worst line {line['worst']}, longest hide per crawler {line['max_run']}, "
           f"shown per crawler {line['shown']}")
     fails = []
-    if off["body_over"] == 0:
+    # #1575: Duskharrow is not large_boss.c's grid, so the body-row count
+    # reads 0; the fight's crowding is judged on any line (14 uncapped).
+    if off["worst_any"] <= 10:
         fails.append("CONTROL: the uncapped fight never put more than 10 OBJs "
-                     "on a body line; the scenario no longer crowds")
+                     "on a line; the scenario no longer crowds")
+    if on["worst_any"] > 10:
+        fails.append(f"a capped line held {on['worst_any']} OBJs")
     if on["body_over"]:
         fails.append(f"{on['body_over']} frames had a body line over 10 "
                      f"(worst {on['worst_body']})")

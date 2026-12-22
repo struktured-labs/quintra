@@ -28,7 +28,8 @@ WILL_MAX = 90
 WIN = 0x9C00
 SCREEN = addr("_loop_current_screen")
 SCREEN_ROOM = 5
-HUD_DIGIT_0 = 9
+HUD_WILL_TIER = 123      # digit 0..4 composed with the mastery pips (#1683)
+DIGIT_0_ROWS = (0, 0x70, 0x88, 0x88, 0x88, 0x88, 0x70, 0)
 GEAR = ("Titan Glove", "Tide Raft", "Rift Hook", "Rift Glass")
 
 
@@ -90,8 +91,12 @@ def main():
         pb.memory[PLAYER + 15] = 200
         pb.tick()
     assert pb.memory[PLAYER + LEVEL_OFFSET] == 0 and cap(pb) == 1
-    assert pb.memory[0, WIN + 12] == HUD_DIGIT_0, (
-        f"the Will digit does not start at 0: tile {pb.memory[0, WIN + 12]}")
+    # Columns 0..4 are the digit; 6..7 hold the mastery pips.
+    rows = tuple(pb.memory[0, 0x9000 + HUD_WILL_TIER * 16 + 2 * y] & 0xF8
+                 for y in range(8))
+    assert pb.memory[0, WIN + 12] == HUD_WILL_TIER and rows == DIGIT_0_ROWS, (
+        f"the Will digit does not start at 0: tile {pb.memory[0, WIN + 12]} "
+        f"rows {rows}")
 
     for gear in (0, 1, 2):
         before = cap(pb)

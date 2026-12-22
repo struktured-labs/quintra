@@ -8,6 +8,8 @@ import heapq
 import json
 import os
 import re
+from collections import deque
+from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
@@ -72,11 +74,30 @@ _move = {"walkable": WALKABLE}
 # seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
 # on one gets them back for that beat, so it can always step off.
 HAZARD_FLOOR = {31}
+HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch (#1659) or a thorn reads
+THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
+# observation_grid's per-tile map, by raw tile byte: the collision id alone,
+# or (#1495) with a dungeon thorn as hazard floor. A thorn bloom's ring borrows
+# the Riftwild snow id, which is walkable ground only in the Riftwild; in a
+# dungeon room it is always a thorn (trap_thorn.c). One table lookup, since
+# the pilot builds the grid ~270 times a frame: a second pass over the tiles
+# cost the balance smokes 1.6x the CPU.
+_TILE_IDS = tuple(tile & 0x7F for tile in range(256))
+_DUNGEON_TILE_IDS = tuple(HAZARD_FLOOR_AS if tile == THORN_TILE else tile
+                          for tile in _TILE_IDS)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
 # poses, 400 frames); without such lanes it walks round to a clear one.
 SHOT_LANE_TILES = WALKABLE - HAZARD_FLOOR
+# #1480: the Kiln King's body is BG art over plain floor. To the pilot its
+# cells are no floor (a 64x48 contact hazard to route round), but shots fly
+# over them: kiln_lane_clear decides which brick stops a shot.
+KILN_BODY_AS = 126
+# #1595: a standing huge boss's statue (GOLEM_STATUE_BOX), for the cart-only
+# grid: BGT_WALL stops the feet probes and, like the statue, no body probe.
+STATUE_WALL_AS = 2
+SHOT_LANE_TILES = SHOT_LANE_TILES | {KILN_BODY_AS}
 
 
 def move_walkable(obs: dict, gates: set[int]) -> set[int]:
@@ -92,27 +113,84 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
     return walkable
 
 
-def observation_grid(obs: dict) -> tuple[list[int], int, int]:
+def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation.
 
     #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
     as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
-    go round it like spikes."""
+    go round it like spikes.
+
+    The fading plates, the Hydra coil, Hexa's limbs and the Kiln King's body
+    are the pilot's own keep-out cells, painted over floor the cart walks.
+    overlays=False leaves them out: the cart's collision alone, which is what
+    qa_sweep's in_wall test must judge (#1595). The cart's collision includes
+    a standing huge boss's statue box (statue_box), drawn to VRAM only, so
+    that is painted as wall instead: it stops the feet probes as
+    GOLEM_STATUE_BOX does, and no body probe."""
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
+    ids = _DUNGEON_TILE_IDS if overlays and not obs.get("world_mode") else _TILE_IDS
     if len(world) == width * height:
-        tiles = [tile & 0x7F for tile in world]
+        tiles = [ids[tile] for tile in world]
     else:
         # Compatibility with older recorded observations and compact unit fixtures.
-        tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+        tiles, width, height = [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
+    if not overlays:
+        box = obs.get("statue_box")
+        if box:
+            bx, by, bw, bh = box
+            for cy in range(by, min(by + bh, height)):
+                for cx in range(bx, min(bx + bw, width)):
+                    tiles[cy * width + cx] = STATUE_WALL_AS
+        return tiles, width, height
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
         tiles[cy * width + cx] = HYDRA_COIL_AS
     for cx, cy in hexa_limb_cells(obs, width, height):
         tiles[cy * width + cx] = HYDRA_COIL_AS
+    for cx, cy in kiln_body_cells(obs, width, height):
+        tiles[cy * width + cx] = KILN_BODY_AS
+    # #1659: a boss_floor patch (warning or live) is hazard floor, as spikes:
+    # routes go round it and a hero already on one may step any way off.
+    for tx, ty, w, h, _kind in obs.get("floor_patches", ()):
+        for cy in range(ty, min(ty + h, height)):
+            for cx in range(tx, min(tx + w, width)):
+                if tiles[cy * width + cx] in WALKABLE:
+                    tiles[cy * width + cx] = HAZARD_FLOOR_AS
     return tiles, width, height
+
+
+def kiln_body_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    """#1480: the Kiln King's hurt box as tiles. kiln.c body_touches_player
+    hurts a hero centre in x+4..x+60, y+12..y+46; the aligned pose of cell
+    (x, y) has its centre at (8x+6, 8y+4) and its feet on columns x, x+1,
+    so the tiles under columns tx+1..tx+6, rows ty+1..ty+5 keep every such
+    pose out (and leave the body's 4 px rim, where a hero squeezed against a
+    wall may stand, open)."""
+    box = next((h["kiln_box"] for h in obs.get("hostiles", []) if "kiln_box" in h), None)
+    if box is None:
+        return []
+    tx, ty = box[0] // 8, box[1] // 8
+    return [(cx, cy) for cy in range(ty + 1, ty + 6) for cx in range(tx + 1, tx + 7)
+            if cx < width and cy < height]
+
+
+def kiln_escape(obs: dict, box: tuple) -> int:
+    """Step out of the Kiln King's hurt box (a lurch or a charge can end
+    beside the hero, a knockback can throw it in): toward the nearest edge."""
+    bx, by = box
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    if not (bx + 2 <= cx < bx + 62 and by + 10 <= cy < by + 48):
+        return 0
+    exits = ((cx - bx, ACTION_LEFT), (bx + 64 - cx, ACTION_RIGHT),
+             (by + 48 - cy, ACTION_DOWN), (cy - by, ACTION_UP))
+    for _, pad in sorted(exits):
+        dx, dy = pad_delta(pad)
+        if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+            return pad
+    return 0
 
 
 # #1300 step 4: Hexa's limbs are no targets but their 24x24 boxes hurt on
@@ -152,7 +230,11 @@ def hexa_limb_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]
 # at y >= 56 and the sprite clear of the art.
 HYDRA_COIL_AS = 2                    # BGT_WALL
 HYDRA_COIL_ROWS = ((1, 11, 16), (2, 11, 16), (3, 10, 17), (4, 10, 17),
-                   (5, 10, 17), (6, 10, 17))
+                   (5, 10, 17), (6, 10, 17),
+                   # #1659: feet row 7 too, so the sprite top stays clear
+                   # of row 5's art; a step up or down dodges the tell now,
+                   # and that step sent the pilot there.
+                   (7, 9, 18))
 
 
 def hydra_coil_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
@@ -168,12 +250,27 @@ def hydra_coil_escape(obs: dict) -> int:
     From there every pad's simulated path starts in a wall, so evasion found
     nothing to choose and held Up into the coil until its i-frames ran out.
     The way out is down, away from the body above."""
+    return ACTION_DOWN if on_hydra_coil(obs, obs["x"], obs["y"]) else 0
+
+
+def on_hydra_coil(obs: dict, px: int, py: int) -> bool:
+    """The hero's sprite at (px, py) overlaps the coil's walled cells."""
+    return any(px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
+               and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8
+               for cx, cy in hydra_coil_cells(obs, 255, 255))
+
+
+def onto_hydra_coil(obs: dict, pad: int, travel: int = 4) -> bool:
+    """Does `pad` carry the hero from outside the coil into it within
+    `travel` px? A knockback can leave the hero beside the coil, above the
+    rows the planner uses; a chase of the head below then walked sideways
+    into the body (Picsean, Normal stage 8: x 152 to 141 at y 40, 3 HP)."""
     px, py = obs["x"], obs["y"]
-    for cx, cy in hydra_coil_cells(obs, 255, 255):
-        if (px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
-                and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8):
-            return ACTION_DOWN
-    return 0
+    if on_hydra_coil(obs, px, py):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(on_hydra_coil(obs, px + dx * k, py + dy * k)
+               for k in range(1, travel + 1))
 
 
 # #1227: Stage 6's fading floor (STAGE_EVENT_FADING_FLOOR). Its eight panels
@@ -231,6 +328,46 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
             if best is None or dist < best[0]:
                 best = (dist, bit)
     return best[1] if best else 0
+
+
+def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
+    """#1659: a direction off a boss_floor patch under the feet centre, or 0.
+
+    A Blood Rain pool is aimed at the hero and warns 48 ticks; a person
+    steps off. HAZARD_FLOOR keeps the pilot from walking onto a patch but
+    lets it stand on one it was standing on, so take the first step of the
+    shortest walk (a patch up to 4 tiles across) to a cell outside every
+    patch."""
+    patches = obs.get("floor_patches")
+    if not patches:
+        return 0
+    cells = {(cx, cy) for tx, ty, w, h, _k in patches
+             for cy in range(ty, ty + h) for cx in range(tx, tx + w)}
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    start = (fx // 8, fy // 8)
+    if start not in cells:
+        return 0
+    tiles, width, height = observation_grid(obs)
+    steps = ((ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+             (ACTION_UP, 0, -1), (ACTION_DOWN, 0, 1))
+    seen = {start}
+    frontier = [(start, 0)]
+    while frontier:
+        nxt = []
+        for (cx, cy), first in frontier:
+            for bit, dx, dy in steps:
+                nx, ny = cx + dx, cy + dy
+                if (nx, ny) in seen or not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                seen.add((nx, ny))
+                tile = tiles[ny * width + nx]
+                if (nx, ny) in cells:
+                    if tile in walkable | HAZARD_FLOOR:
+                        nxt.append(((nx, ny), first or bit))
+                elif tile in walkable and tile not in HAZARD_FLOOR:
+                    return first or bit
+        frontier = nxt
+    return 0
 
 
 def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
@@ -452,17 +589,30 @@ def shot_inside_border(centre_x: int, centre_y: int,
     return 8 <= x <= room_w * 8 - 8 and 8 <= y <= room_h * 8 - 8
 
 
-def pose_open(obs: dict, px: int, py: int) -> bool:
-    """Match the trainer's champion-sized wall probes for a candidate pose."""
-    tiles, room_w, room_h = observation_grid(obs)
+def pose_open(obs: dict, px: int, py: int, overlays: bool = True) -> bool:
+    """The cart's own step test (room_step.c room_player_step_allowed).
+
+    Columns x + 2, x + 8 and x + 13; feet rows y + 8 and y + 15 must be
+    walkable, body rows y and y + 7 free of full-body blockers. #1487: the
+    pilot sampled only the two edge columns, so a one-tile pillar under the
+    body's centre (x 99 over a column-13 pillar, Void room 213) read open:
+    Sauran held Up into it for 1,200 frames beside a Fold Star, which hit
+    it from 13 HP to 1. A pit stays closed at the edge columns only, as
+    before: on the cart it is open air under the feet (a fall is the feet
+    centre's business, pit_guard), so the centre column passes over one."""
+    tiles, room_w, room_h = observation_grid(obs, overlays)
     feet = ((px + 2, py + 8), (px + 13, py + 8),
             (px + 2, py + 15), (px + 13, py + 15))
     if any(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
            or tiles[(y // 8) * room_w + x // 8] not in _move["walkable"]
            for x, y in feet):
         return False
-    body = ((px + 2, py), (px + 13, py),
-            (px + 2, py + 7), (px + 13, py + 7))
+    if any(0 <= y < room_h * 8 and tiles[(y // 8) * room_w + (px + 8) // 8]
+           not in _move["walkable"] and tiles[(y // 8) * room_w + (px + 8) // 8] != BGT_PIT
+           for y in (py + 8, py + 15)):
+        return False
+    body = ((px + 2, py), (px + 8, py), (px + 13, py),
+            (px + 2, py + 7), (px + 8, py + 7), (px + 13, py + 7))
     return all(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
                or tiles[(y // 8) * room_w + x // 8]
                not in FULL_BODY_BLOCKERS for x, y in body)
@@ -525,6 +675,117 @@ def orbit_remember(obs: dict, action: int) -> None:
     counter = obs.get("loop_counter")
     if counter is not None:
         _orbit.update(key=_orbit_key(obs), counter=counter, pad=action)
+
+
+# #1661: a cornered retreat looks this many pixels (4-way steps) round the
+# hero for a pose with a firing lane before giving up to a wall press.
+CORNER_LANE_REACH = 8
+# #1661: once cornered, keep fighting that target from its corner for this
+# many frames: a step off the wall makes the plain retreat open again (back
+# into the pocket), and it undid the step on the next beat.
+CORNER_COMMIT = 90
+_corner = {"key": None, "until": 0}
+
+
+def cart_safe_pose(obs: dict, px: int, py: int) -> bool:
+    """#1661: the cart's own rule for standing at (px, py), not the pilot's.
+
+    pose_open with move_walkable drops HAZARD_FLOOR (spikes) at every foot
+    probe. The cart walks spikes (room_step) and its spike damage reads only
+    the feet centre, (x + 8, y + 12) (room.c feet_tile), so a pose with one
+    probe on a spike tile and the centre off it is free on the cart."""
+    saved = _move["walkable"]
+    _move["walkable"] = saved | HAZARD_FLOOR
+    try:
+        if not pose_open(obs, px, py):
+            return False
+    finally:
+        _move["walkable"] = saved
+    return not feet_on_hazard(obs, px, py)
+
+
+def feet_on_hazard(obs: dict, px: int, py: int) -> bool:
+    """The feet centre at pose (px, py) is on spikes or a pit (room.c's
+    feet_tile: spike damage, a fall)."""
+    tiles, room_w, room_h = observation_grid(obs)
+    fx, fy = (px + 8) // 8, (py + 12) // 8
+    return (0 <= fx < room_w and 0 <= fy < room_h
+            and tiles[fy * room_w + fx] in HAZARD_FLOOR | {BGT_PIT})
+
+
+def lands_on_hazard(obs: dict, px: int, py: int) -> bool:
+    """#1661: a tap to (px, py) would put the feet centre on a hazard. A tap
+    the cart blocks (a wall) only turns the hero (room.c sets facing either
+    way), so it is not one."""
+    saved = _move["walkable"]
+    _move["walkable"] = saved | HAZARD_FLOOR
+    try:
+        if not pose_open(obs, px, py):
+            return False
+    finally:
+        _move["walkable"] = saved
+    return feet_on_hazard(obs, px, py)
+
+
+def cornered_lane_action(obs: dict, enemy: dict, max_range: int) -> int:
+    """#1661: fight from a corner the room retreat cannot leave.
+
+    Sauran sat 1,400 frames in a one-tile pocket on Ember room 49's north
+    wall beside a Fold Star, pressing the lava to its left: left, up and
+    every pose below read closed (a foot probe on spikes), and from y 0 no
+    shot lives (projectile.c despawns fire born inside the 8 px border,
+    #1146). Fire the lane from here if there is one: turn with a tap, then
+    A alone (an aim tap also walks a pixel, toward the body). Otherwise step
+    toward the nearest cart-safe pose, within CORNER_LANE_REACH and touching
+    no hazard, that has one. Returns 0 when there is none."""
+    px, py = obs["x"], obs["y"]
+
+    def lane_from(x: int, y: int) -> int:
+        """A lane from (x, y) whose turn tap (it walks a pixel) is safe."""
+        lane = hostile_firing_action(obs, enemy, max_range,
+                                     player_x=x, player_y=y)
+        tx, ty = pad_delta(lane)
+        return lane if lane and not lands_on_hazard(obs, x + tx, y + ty) \
+            else 0
+
+    lane = hostile_firing_action(obs, enemy, max_range)
+    if lane and KILN_FACE.get(lane) == obs.get("facing"):
+        return ACTION_A
+    lane = lane_from(px, py) if lane else 0
+    if lane:
+        return lane | ACTION_A
+    steps = ((ACTION_DOWN, 0, 1), (ACTION_UP, 0, -1),
+             (ACTION_RIGHT, 1, 0), (ACTION_LEFT, -1, 0))
+    seen = {(px, py)}
+    queue = deque([(px, py, 0)])
+    while queue:
+        x, y, first = queue.popleft()
+        for action, sx, sy in steps:
+            nx, ny = x + sx, y + sy
+            if ((nx, ny) in seen
+                    or abs(nx - px) + abs(ny - py) > CORNER_LANE_REACH):
+                continue
+            seen.add((nx, ny))
+            if (not cart_safe_pose(obs, nx, ny) or hazard_score(obs, nx, ny)
+                    or any(detour_too_close({**obs, "x": nx, "y": ny}, h, 0)
+                           for h in obs["hostiles"])):
+                continue
+            step = first or action
+            if lane_from(nx, ny):
+                return step
+            queue.append((nx, ny, step))
+    return 0
+
+
+def corner_holding(obs: dict, elapsed: int) -> bool:
+    """#1661: a cornered fight is live in this room and the hero stands on a
+    cart-safe pose of it. unstick_step (#1178) would walk it back to a pose
+    the pilot calls legal: the pocket, where no shot lives."""
+    key = _corner["key"]
+    return (key is not None
+            and key[:2] == (obs.get("room"), obs.get("world_screen"))
+            and 0 <= _corner["until"] - elapsed <= CORNER_COMMIT
+            and cart_safe_pose(obs, obs["x"], obs["y"]))
 
 
 def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
@@ -725,6 +986,9 @@ DITHER_COMMIT = 40
 DITHER_MIN_TRAVEL = 8
 JITTER_NET = 4
 DETOUR_FRAMES = 240
+# #1495: px kept between a detour target's hitbox and the hero's hurtbox
+# before the detour may hold a firing pose (see detour_too_close).
+DETOUR_CONTACT_MARGIN = 6
 _dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
            "trail": [], "detour": None}
@@ -822,6 +1086,10 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
     # stall with the last brood asleep off view, bot Wolfkin seed 1).
     pool = ([h for h in pool if not h.get("hexa_idle")]
             or [h for h in obs["hostiles"] if not h.get("hexa_idle")] or pool)
+    if dusk_linked(obs):
+        # #1582: shots on the linked reaper come back; its wisps are the
+        # target while the link holds.
+        pool = [h for h in pool if not h.get("giant")] or pool
     best = min(pool, key=lambda h: target_cost(obs, h))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
@@ -837,13 +1105,148 @@ def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
     return pick_target(obs, elapsed)
 
 
+# #1596: a body that holds still and is hittable only from inside the
+# retreat radius. Wolfkin's Claw lanes on a Nox Basilisk wedged in Void room
+# 191's corner all lay 8-16 px from it (Wolfkin retreats at 24), so the route
+# stepped in, the retreat stepped out, and the hero shuttled 8 px for 5,000
+# frames at 1 HP (the beam leaves the last half-heart, enemy_new_ai.c) with
+# no hit either way. The dither breaker tripped every ~540 frames, but its
+# detour handed the retreat back (#1495's contact margin covers every one of
+# those lanes) and shunning the room's only body re-picked it. Backing off
+# can never hit a body that does not move and has no lane outside the
+# radius, and the sealed room never opens: engage instead, from a lane pose
+# STILL_CONTACT_MARGIN px off the body's hitbox, never stepping into contact
+# (scripts/test_pilot_still_body.py).
+STILL_FRAMES = 90           # unmoved (within STILL_DRIFT px) this long
+STILL_DRIFT = 1
+STILL_CONTACT_MARGIN = 1    # px a firing pose keeps off its hitbox
+_still: dict = {}
+_outside_seen: dict = {}  # (target, pose, reach, radius) -> a lane outside
+
+
+def target_still(obs: dict, enemy: dict, elapsed: int) -> bool:
+    """True once ``enemy`` has stayed within STILL_DRIFT px of one spot for
+    STILL_FRAMES frames (observed positions only; no AI state)."""
+    key = _target_key(obs, enemy)
+    x, y = enemy["x"], enemy["y"]
+    seen = _still.get(key)
+    if (seen is None or abs(seen[0] - x) > STILL_DRIFT
+            or abs(seen[1] - y) > STILL_DRIFT or elapsed < seen[2]):
+        _still[key] = (x, y, elapsed)
+        return False
+    return elapsed - seen[2] >= STILL_FRAMES
+
+
+def _centre_away(obs: dict, enemy: dict) -> int:
+    """A pad that walks the hero's hurtbox centre away from the body's hitbox
+    centre (open poses only; 0 when boxed in). ordinary_retreat_action works
+    from the body's top-left, which points the wrong way once the hero's feet
+    are inside a 15 px box (#1596: it stepped DOWN into a Nox Basilisk)."""
+    hb = enemy.get("hitbox", 0x66) or 0x66
+    dx = enemy["x"] + (hb >> 4) // 2 - (obs["x"] + 8)
+    dy = enemy["y"] + (hb & 0x0F) // 2 - (obs["y"] + 12)
+    away = axis_action(dx, dy, away=True)
+    side = ((ACTION_LEFT, ACTION_RIGHT) if away & (ACTION_UP | ACTION_DOWN)
+            else (ACTION_UP, ACTION_DOWN))
+    for pad in (away, *side):
+        sx, sy = pad_delta(pad)
+        if (pose_open(obs, obs["x"] + sx, obs["y"] + sy)
+                and not detour_too_close({**obs, "x": obs["x"] + sx,
+                                          "y": obs["y"] + sy}, enemy, -1)):
+            return pad
+    for pad in (away, *side):
+        sx, sy = pad_delta(pad)
+        if pose_open(obs, obs["x"] + sx, obs["y"] + sy):
+            return pad
+    return 0
+
+
+def _clear_step(obs: dict, enemy: dict, pad: int, margin: int = 0) -> bool:
+    """True when a press of ``pad`` keeps the hero ``margin`` px off contact.
+    One press can move 2 px: room.c carries player.move_acc across frames
+    (5 per px), so Wolfkin (SPD 6) gains a second pixel one press in five."""
+    sx, sy = pad_delta(pad & 0x0F)
+    return not detour_too_close({**obs, "x": obs["x"] + 2 * sx,
+                                 "y": obs["y"] + 2 * sy}, enemy, margin)
+
+
+def _lane_outside(obs: dict, enemy: dict, reach: int, retreat: int) -> bool:
+    """route_to_hostile's verdict on a lane outside the radius, kept per body
+    pose: the goal scan is ~8 ms, and a still body asks it every beat."""
+    key = (_target_key(obs, enemy), enemy["x"], enemy["y"], reach, retreat)
+    if key not in _outside_seen:
+        _route_outside["found"] = False
+        route_to_hostile(obs, enemy, reach, retreat)
+        _outside_seen[key] = _route_outside["found"]
+    return _outside_seen[key]
+
+
+def engage_still(obs: dict, enemy: dict, reach: int, retreat: int,
+                 elapsed: int, still: bool) -> int | None:
+    """One beat against a still body with no lane outside the retreat radius
+    (#1596): strike from a lane, or step toward one, never onto the body.
+    None keeps the ordinary beat (the target moves, or a lane outside the
+    radius exists)."""
+    if enemy.get("kind") == ENEMY_FOLD_STAR or not still:
+        return None
+    if detour_too_close(obs, enemy, 0):
+        # Touching it (a dodge or a knock can land the hero inside the box):
+        # get out by the centres first.
+        return _centre_away(obs, enemy) or None
+    if _lane_outside(obs, enemy, reach, retreat):
+        return None
+    lane = hostile_firing_action(obs, enemy, reach)
+    if lane:
+        # A d-pad press both aims and walks, and from these poses a press or
+        # two closer is contact. Press the lane only while that stays clear.
+        clear = _clear_step(obs, enemy, lane)
+        if obs.get("class_id") == 0:
+            # Wolfkin: a pad + A is the stab (+6); neutral A is the spin (+2),
+            # which needs no aim (wolfkin_sword.c), so it never walks in.
+            return (lane | ACTION_A) if clear and elapsed % 8 < 2 else ACTION_A
+        if _taps.get("aim") == lane:
+            return ACTION_A          # every pad press re-aims (room.c)
+        if clear:
+            return lane | ACTION_A
+        return _centre_away(obs, enemy) or ACTION_A
+    # A goal pose keeps STILL_CONTACT_MARGIN px off the body; the walk there
+    # never touches it.
+    step = route_to_hostile(
+        obs, enemy, reach, lane_ok=lambda x, y: not detour_too_close(
+            {**obs, "x": x, "y": y}, enemy, STILL_CONTACT_MARGIN)) & 0x0F
+    if not step or not _clear_step(obs, enemy, step):
+        return None
+    return step
+
+
+def detour_too_close(obs: dict, enemy: dict,
+                     margin: int = DETOUR_CONTACT_MARGIN) -> bool:
+    """True when ``enemy``'s hitbox (entity_t.hitbox nibbles from its x, y)
+    comes within ``margin`` px of the hero's hurtbox, x+5..x+10 and y+9..y+14
+    inclusive (entity.c aabb_overlap_player); margin 0 is the cart's contact."""
+    px, py = obs["x"], obs["y"]
+    hb = enemy.get("hitbox", 0x66) or 0x66
+    ex, ey, ew, eh = enemy["x"], enemy["y"], hb >> 4, hb & 0x0F
+    return (px + 11 + margin > ex and px + 5 - margin < ex + ew
+            and py + 15 + margin > ey and py + 9 - margin < ey + eh)
+
+
 def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     """One beat of a detour: fire from a lane on the detour target, or step
-    along the BFS route to one. None when the target is gone or unreachable."""
+    along the BFS route to one. None when the target is gone or unreachable.
+
+    #1495: a target whose body is on the hero gets the routed beat (the
+    retreat) instead. The detour used to hold its lane at any range, so
+    against the Dread Reaper, a 160-HP hunt that walks at the hero and hits
+    for 2 on contact, the pilot stood still firing point-blank while the
+    Reaper walked onto it every time its invulnerability ran out: 15 soak
+    deaths, Picsean 3/3 in stage-3 room 56 on main b30c7bfb5."""
     slot = _dither["detour"]
     enemy = next((h for h in obs["hostiles"] if h.get("slot", -1) == slot), None)
     if enemy is None:
         return None
+    if detour_too_close(obs, enemy):
+        return action
     reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
     lane = hostile_firing_action(obs, enemy, reach)
     if lane:
@@ -1143,6 +1546,55 @@ def route_world(obs: dict) -> int | None:
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
 
 
+# #1597: a village is a 3x3 grid of streets on one room counter, left only
+# by the arrival square's north gate (town_layout.c). route_to_exit's door
+# choice is per room, so in a village it picked a street door by the clock
+# and walked village 2's road end to end, up to five times, before the gate
+# came up. In a village the pilot takes the next door on the shortest street
+# path to the arrival square, then the gate. The links come from the cart's
+# own table, both villages.
+TOWN_GATE, TOWN_NO_LINK = 0xFE, 0xFF
+
+
+@lru_cache(maxsize=1)
+def town_links() -> tuple:
+    """town_layout.c's links[2][9][4]: each street's neighbour N, E, S, W."""
+    text = (Path(__file__).resolve().parent.parent
+            / "src/game/town_layout.c").read_text()
+    body = text[text.index("links[2][TOWN_SCREENS][4]"):]
+    body = body[:body.index("};")]
+    rows = re.findall(r"\{\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*\}",
+                      body)
+    value = {"G": TOWN_GATE, "X": TOWN_NO_LINK}
+    cells = [tuple(value.get(v, None) if v in value else int(v) for v in row) for row in rows]
+    assert len(cells) == 18, f"town_layout.c links: {len(cells)} rows, want 18"
+    return (tuple(cells[:9]), tuple(cells[9:]))
+
+
+def town_exit_dir(room: int, screen: int) -> int | None:
+    """The door (0 N .. 3 W) on the shortest street path to the gate, or None."""
+    links = town_links()[1 if room > 63 else 0]     # town_layout.c village()
+    if not 0 <= screen < len(links):
+        return None
+    dist = {0: 0}
+    frontier = [0]
+    while frontier:
+        nxt = []
+        for s in frontier:
+            for t in range(len(links)):
+                if t not in dist and s in links[t]:
+                    dist[t] = dist[s] + 1
+                    nxt.append(t)
+        frontier = nxt
+    if screen == 0:
+        return links[0].index(TOWN_GATE)
+    if screen not in dist:
+        return None
+    best = [d for d, t in enumerate(links[screen])
+            if t < len(links) and dist.get(t, 99) == dist[screen] - 1]
+    return best[0] if best else None
+
+
 def route_to_exit(obs: dict, elapsed: int) -> int:
     """Path a champion-sized footprint to a non-return boundary door."""
     if obs.get("world_mode"):
@@ -1170,8 +1622,14 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     # old ordering.
     _, reachable = _bfs(tiles, room_w, room_h, start, set())
     room = obs.get("room")
+    town = obs.get("town_screen")
+    if town is not None:
+        room = (room, town)         # one key per village street (#1597)
     doors = [direction for direction in range(4) if edge_goals[direction]]
     doors = [d for d in doors if (room, d) not in _blocked_doors] or doors
+    way = town_exit_dir(obs.get("room"), town) if town is not None else None
+    if way in doors and any(g in reachable for g in edge_goals[way]):
+        doors = [way]
     candidates = ([d for d in doors if d != back
                    and any(g in reachable for g in edge_goals[d])]
                   or [d for d in doors
@@ -1277,15 +1735,233 @@ def route_target(obs: dict, enemy: dict) -> dict:
     return out if out != enemy else enemy
 
 
+def onto_kiln(obs: dict, pad: int, travel: int = 2) -> bool:
+    """#1480: does `pad` carry the hero centre from outside the Kiln King's
+    contact box (kiln.c body_touches_player: x+4..x+60, y+12..y+46) into it
+    within `travel` px? Already inside, kiln_escape steers."""
+    box = next((h["kiln_box"] for h in obs.get("hostiles", ()) if "kiln_box" in h), None)
+    if box is None:
+        return False
+    bx, by = box
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+
+    def inside(x, y):
+        return bx + 4 <= x < bx + 60 and by + 12 <= y < by + 46
+
+    if inside(cx, cy):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
+
+
+# A pad direction's player.facing (player.h: FACE_S 0, E 1, N 2, W 3).
+KILN_FACE = {ACTION_DOWN: 0, ACTION_RIGHT: 1, ACTION_UP: 2, ACTION_LEFT: 3}
+
+
+def kiln_in_brick(x: int, y: int, box: tuple, opened: bool) -> bool:
+    """kiln.c armor(): a shot point (centre) the Kiln King's brick stops:
+    below the brick line and inside the body, but not in the open door."""
+    bx, by = box
+    if not (bx + 4 <= x < bx + 60 and by + 12 <= y < by + 46):
+        return False
+    # The open door and its sill (kiln.c: door columns from the door's top).
+    return not (opened and bx + 22 <= x < bx + 42 and y >= by + 24)
+
+
+def kiln_lane_clear(obs: dict, spot: dict, reach: int, px: int, py: int,
+                    box: tuple, opened: bool, soft: bool = False) -> bool:
+    """#1480: the lane from pose (px, py) at ``spot`` carries a shot to it
+    without brick in the way, and the pose is not inside the kiln."""
+    bx, by = box
+    if bx - 4 <= px + 8 < bx + 64 and by + 4 <= py + 12 < by + 50:
+        return False
+    aim = hostile_firing_action(obs, spot, reach, player_x=px, player_y=py)
+    dx = (1 if aim & ACTION_RIGHT else 0) - (1 if aim & ACTION_LEFT else 0)
+    dy = (1 if aim & ACTION_DOWN else 0) - (1 if aim & ACTION_UP else 0)
+    if not (dx or dy):
+        return False
+    x, y = px + 6, py + 6
+    w, h = spot["hitbox"] >> 4, spot["hitbox"] & 15
+    for _ in range(0, reach + 24, 2):
+        if spot["x"] <= x < spot["x"] + w and spot["y"] <= y < spot["y"] + h:
+            return True
+        if kiln_in_brick(x, y, box, opened):
+            # A backdraft's soft brick takes the shot (kiln.c armor).
+            return soft
+        x += 2 * dx
+        y += 2 * dy
+    return False
+
+
+WYRM_REAR, WYRM_BITE, WYRM_INHALE, WYRM_BREATH = 2, 3, 6, 8
+WYRM_WAIT_Y = 72
+WYRM_ARENA_H = 136      # mid-room: a stuck head then leaves floor under it
+# frost_wyrm.c icicles_tick: an icicle hits a hero whose centre (x + 8,
+# y + 12) is within 8 px of its mark on both axes.
+WYRM_ICICLE_HIT = 9
+WYRM_MARK_NEAR = 12     # the pilot leaves a mark this close (a margin)
+WYRM_MARK_STEP = 12
+_WYRM_MARK_STEPS = ((ACTION_DOWN, 0, 1), (ACTION_UP, 0, -1), (ACTION_RIGHT, 1, 0),
+                    (ACTION_LEFT, -1, 0), (ACTION_DOWN | ACTION_RIGHT, 1, 1),
+                    (ACTION_DOWN | ACTION_LEFT, -1, 1), (ACTION_UP | ACTION_RIGHT, 1, -1),
+                    (ACTION_UP | ACTION_LEFT, -1, -1))
+
+
+def wyrm_mark_step(marks, px: int, py: int, open_at=None) -> int:
+    """#1628: the step off the icicle marks. A step was clear only 12 px
+    from every mark (the cart hits within 8), and Act II+ drops two aimed
+    icicles 16 px apart on the hero's row, so Down failed that test and the
+    pilot took Up: into the stuck head's body, a press the cart (and the
+    pilot's own wall filter) refuses. The hero stood on the mark, no key
+    held, until the icicle fell (Picsean and Corvin in Act III, room 86).
+    Only walkable steps (open_at: the cart's step test, the standing
+    body's statue box included) count; of those, the first that leaves every hit box, else the one that
+    ends farthest from the marks."""
+    cx, cy = px + 8, py + 12
+    best, best_d = None, -1
+    for act, ux, uy in _WYRM_MARK_STEPS:
+        sx, sy = ux * WYRM_MARK_STEP, uy * WYRM_MARK_STEP
+        if open_at is not None and not (open_at(px + sx // 2, py + sy // 2)
+                                        and open_at(px + sx, py + sy)):
+            continue
+        d = min(max(abs(cx + sx - mx), abs(cy + sy - my)) for mx, my in marks)
+        if d >= WYRM_ICICLE_HIT + 1:
+            return act
+        if d > best_d:
+            best, best_d = act, d
+    return best if best is not None else ACTION_DOWN
+
+
+def wyrm_action(w: dict, px: int, py: int, elapsed: int,
+                open_at=None) -> int | None:
+    """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
+    to the hero's row, so the pilot steps out of the column at the tell (and
+    out of the breath's fan), then shoots up from under the stuck head. It
+    waits mid-room, swaying 8 px every 32 frames off an icicle's mark, and
+    fires at the throat while the wyrm inhales. In the whiteout it shoots
+    the eyes from just south of where the body would surface round them."""
+    cx, cy = px + 8, py + 12
+    marks = w.get("icicles", ())
+    if any(abs(cx - mx) < WYRM_MARK_NEAR and abs(cy - my) < WYRM_MARK_NEAR
+           for mx, my in marks):
+        # On a mark (they fall in ~40 ticks, from Act II in a row).
+        return wyrm_mark_step(marks, px, py, open_at)
+    if w["eyes"] is not None:
+        gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16, True
+    else:
+        bx, by, mode = w["x"], w["y"], w["mode"]
+        # Only the jaws bite (the head's columns, body px 24..56), and the
+        # breath fans out of the head: step clear of them at the tell.
+        under_jaws = px + 13 >= bx + 20 and px + 2 < bx + 60
+        if mode in (WYRM_REAR, WYRM_BITE, WYRM_BREATH):
+            if under_jaws:
+                return ACTION_LEFT if px + 8 < bx + 40 else ACTION_RIGHT
+            return 0          # clear of the jaws: hold until the lunge lands
+        gx = bx + 32
+        if w["open"] or mode == WYRM_INHALE:
+            gy, fire = by + 44, True
+        else:
+            gy, fire = WYRM_WAIT_Y, False
+            gx += -8 if elapsed % 64 < 32 else 8
+    gy = min(gy, WYRM_ARENA_H - 24)   # the south wall (mirrors the Lua clamp)
+    if fire and abs(px - gx) <= 10 and py >= gy - 4 and elapsed % 2 == 0:
+        return ACTION_UP | ACTION_A
+    if py < gy - 2:
+        return ACTION_DOWN
+    if py > gy + 6:
+        return ACTION_UP
+    if px < gx - 2:
+        return ACTION_RIGHT
+    if px > gx + 2:
+        return ACTION_LEFT
+    return 0
+
+
+BOG_SWELL, BOG_GASP = 1, 3          # bogheart.h BM_*
+
+
+# #1575: the Bogheart arena (28x17 tiles) in hero-centre space, and the
+# heart's half-width: a step off a spore mark must stay walkable.
+BOG_CX, BOG_CY = (16, 208), (20, 124)
+BOG_HALF_W = 48
+_BOG_STEPS = ((ACTION_DOWN, 0, 1), (ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+              (ACTION_UP, 0, -1), (ACTION_DOWN | ACTION_LEFT, -1, 1),
+              (ACTION_DOWN | ACTION_RIGHT, 1, 1), (ACTION_UP | ACTION_LEFT, -1, -1),
+              (ACTION_UP | ACTION_RIGHT, 1, -1))
+
+
+def bog_spore_step(marks, cx: int, cy: int, vx: int, foot_y: int) -> int:
+    """The walkable way (eight, 14 px out) that ends farthest from every
+    spore mark: not into a wall, nor up into the bark (a mark at the
+    heart's foot or by a wall pinned the old four-way step in place)."""
+    best, best_d = ACTION_DOWN, -1
+    for act, ux, uy in _BOG_STEPS:
+        x, y = cx + 14 * ux, cy + 14 * uy
+        if not (BOG_CX[0] <= x <= BOG_CX[1] and BOG_CY[0] <= y <= BOG_CY[1]):
+            continue
+        if abs(x - vx) < BOG_HALF_W and y < foot_y + 12:
+            continue
+        d = min(max(abs(x - mx), abs(y - my)) for mx, my in marks)
+        if d > best_d:
+            best, best_d = act, d
+    return best
+
+
+def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
+    """#1575: Bogheart's bark is armour and each beat thumps the rows at its
+    foot, so the pilot waits below the ring and steps in under the valve
+    while it is open (the slack after a thump, or a gasp), backing out on
+    the swell. A ripe sap bladder is burst first (all burst: the gasp), from
+    just south of it. Spore marks are stepped off like the Wyrm's icicles."""
+    cx, cy = px + 8, py + 12
+    # Right under the valve (the bark stops a climb there), and clear of the
+    # thump's ring, the rows under the heart.
+    foot_y, safe_y = b["foot"], b["foot"] + 24
+    marks = b.get("spores", ())
+    if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
+        return bog_spore_step(marks, cx, cy, b["vx"], foot_y)
+    # The ring is a tile wider than the heart each side.
+    in_ring = py < safe_y - 4 and b["vx"] - 56 <= cx <= b["vx"] + 56
+    ripe = [(x, y) for x, y, st in b["bladders"] if st >= 3]
+    if b["mode"] == BOG_SWELL and not b["open"] and in_ring:
+        return ACTION_DOWN                    # the tell: out of the ring first
+    if ripe and b["mode"] != BOG_GASP:
+        bx, by = min(ripe, key=lambda r: abs(r[0] - px) + abs(r[1] - py))
+        gx, gy, fire = bx, by + 18, True
+        if abs(px - gx) > 10:
+            gy = max(gy, safe_y)          # cross below the ring, then climb
+    elif b["mode"] == BOG_SWELL and not b["open"]:
+        gx, gy, fire = b["vx"] - 8, safe_y, False
+    elif b["open"]:
+        gx, gy, fire = b["vx"] - 8, foot_y, True
+    else:
+        gx, gy, fire = b["vx"] - 8, safe_y, False
+        gx += -8 if elapsed % 64 < 32 else 8
+    if fire and abs(px - gx) <= 6 and abs(py - gy) <= 10 and elapsed % 2 == 0:
+        return ACTION_UP | ACTION_A
+    # Near the row already: line up first (the bark stops a climb short).
+    if abs(py - gy) <= 8 and abs(px - gx) > 2:
+        return ACTION_RIGHT if px < gx else ACTION_LEFT
+    if py < gy - 2:
+        return ACTION_DOWN
+    if py > gy + 2:
+        return ACTION_UP
+    if px < gx - 2:
+        return ACTION_RIGHT
+    if px > gx + 2:
+        return ACTION_LEFT
+    return 0
+
+
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
-                     min_reach: int = 0) -> int:
+                     min_reach: int = 0, lane_ok=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane
     (_route_to_lane). A Mirror Moth is planned at its meeting point first
     (#1146); a plan that holds there while the caller, which only routes
     without a real lane, still has none is planned again at the moth."""
     planned = route_target(obs, enemy)
     if planned is not enemy:
-        step = _route_to_lane(obs, planned, max_range, min_reach)
+        step = _route_to_lane(obs, planned, max_range, min_reach, lane_ok)
         if step:
             return step
         # Holding at the meeting point without a real lane: the moth did not
@@ -1293,11 +1969,11 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
         # next step off the hold re-plans the meeting point and walks back.
         if obs.get("loop_counter") is not None:
             _mirror_real[_mirror_key(obs, enemy)] = obs["loop_counter"]
-    return _route_to_lane(obs, enemy, max_range, min_reach)
+    return _route_to_lane(obs, enemy, max_range, min_reach, lane_ok)
 
 
 def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
-                   min_reach: int = 0) -> int:
+                   min_reach: int = 0, lane_ok=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane.
 
     ``min_reach`` is the caller's retreat distance. A firing pose closer than
@@ -1305,6 +1981,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
     fire 96) shuttled a pixel either side of 56 px under a Frost Lancer for
     4000 frames (stage 4 room 77, #893). Prefer poses outside it; keep the
     nearer goals when there are none.
+
+    ``lane_ok(px, py)``, when given, also gates a goal pose: a lane the
+    weapon has but whose shot cover stops (#1480's kiln brick).
     """
     tiles, room_w, room_h = observation_grid(obs)
 
@@ -1314,7 +1993,8 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
              if cell_open(tiles, room_w, room_h, x, y)
              and hostile_firing_action(obs, enemy, max_range,
                                        player_x=x * 8 - 2,
-                                       player_y=y * 8 - 8)}
+                                       player_y=y * 8 - 8)
+             and (lane_ok is None or lane_ok(x * 8 - 2, y * 8 - 8))}
     def outside_cell(cell: tuple[int, int]) -> bool:
         return max(abs(enemy["x"] - (cell[0] * 8 - 2)),
                    abs(enemy["y"] - (cell[1] * 8 - 8))) >= min_reach
@@ -1331,7 +2011,8 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
         # for good (#720 follow-up). Step onto the aligned pose first.
         ax, ay = start[0] * 8 - 2, start[1] * 8 - 8
         if ((obs["x"], obs["y"]) != (ax, ay)
-                and not hostile_firing_action(obs, enemy, max_range)):
+                and not (hostile_firing_action(obs, enemy, max_range)
+                         and (lane_ok is None or lane_ok(obs["x"], obs["y"])))):
             step = axis_action(ax - obs["x"], ay - obs["y"])
             dx, dy = pad_delta(step)
             if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
@@ -1398,6 +2079,22 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
 _b_release_beats = 0
 _will_press = 0
 _will_lane = 0
+# #1619: every kit's hold-B ward (magic.c cast_ward). The cart casts on the
+# B release after MAGIC_HOLD_FRAMES (24) held, and A during the hold is the
+# A+B chord, which cancels it. WARD_COST is ward_cost[] by class.
+MAGIC_HOLD_FRAMES = 24
+WARD_HOLD = MAGIC_HOLD_FRAMES + 8     # passes, when the ROM has no _magic_hold
+WARD_HOLD_GIVE_UP = 64    # the cart dropped the charge (a room change, a gap)
+WARD_RETRY = 120          # passes after a release before the next hold
+WARD_COST = (2, 2, 2, 5, 2)
+SECONDARY_ITEMS = range(45, 49)       # Boomerang, Hookshot, Morningstar, Bombs
+WARD_BLOCKED = (7, 15)    # QSTATUS_MUTE and QSTATUS_SEAL refuse every B cast
+# Shot ETAs, in room passes (hostile shots move vx, vy a pass). A long ward
+# starts on any shot on course within WARD_SOON. Shadow Veil's cast lands
+# 25-29 passes into the hold and its 20+ i-frames run from there.
+WARD_SOON = 60
+VEIL_SOON = (MAGIC_HOLD_FRAMES + 8, MAGIC_HOLD_FRAMES + 24)
+_ward = {"hold": 0, "release": 0, "at": None, "n": 0, "last": None}
 # Per-class primary reach, shared by the pilot and the MAX trigger.
 FIRE_RANGES = (36, 52, 96, 96, 52)
 SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
@@ -1421,6 +2118,16 @@ def will_max_lane(obs: dict) -> int:
     giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
     if giant is None:
         return 0
+    # #1575: Bogheart's bark turns a MAX and keeps the level banked, so the
+    # beat repeated every other frame and walked the hero into the thump.
+    if giant.get("bog_target") and not giant["bog_target"]["open"]:
+        return 0
+    # #1628: on a Frost Wyrm icicle mark the step off comes first; the MAX
+    # beat (Up + A at the head) outranked it and held the hero on the mark.
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    if any(h["kind"] == "icicle" and h["x0"] <= cx < h["x1"] and h["y0"] <= cy < h["y1"]
+           for h in obs.get("hazards", ())):
+        return 0
     lane = hostile_firing_action(obs, giant, FIRE_RANGES[obs["class_id"]])
     if not lane:
         return 0
@@ -1435,8 +2142,27 @@ def will_max_lane(obs: dict) -> int:
 # igniting.
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
+                 "fist": 3, "floor": 2,
+                 # #1621: a Bramble Creep band bites the feet cell, and the
+                 # band is already one cell wider than the cart's.
+                 "thorn": 1,
+                 # #1628: the obs box is the cart's own; 2 px of margin.
+                 "icicle": 2,
+                 # #1495: a fault lane and a thorn ring come exact from the
+                 # env (the cart's own hit boxes in hero-centre space), so
+                 # they need no margin.
+                 "fault": 0, "thorn_bloom": 0}
 HAZARD_WARN_FRAMES = 40
+# #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
+# the contracted core only differs in taking hits). In the stage 2-8 soak
+# the hero closed 13-83 px of each fatal gap and the star 0-14: the pilot
+# walked into slow or still stars, mostly expanded ones in 9-14-star
+# courts, because evade_filter only knew shots, hazard cells and giants.
+# The cart's test (aabb_overlap_player) puts the hero's 6x6 hurtbox at
+# (x+5, y+9), so with the centre at (x+8, y+12) a touch is a centre within
+# 3 px of the star's hitbox; FOLD_BODY_MARGIN keeps a step more than that.
+FOLD_BODY_MARGIN = 3
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
 
@@ -1505,16 +2231,136 @@ def signature_danger(obs: dict, px: int, py: int, margin: int = 4) -> bool:
     return abs(hx - cx) < 96 + margin and abs(hy - cy) < 96 + margin
 
 
+# #1662: the Dread Reaper hunt (kind 34). Its 14x14 body deals contact
+# damage in every phase, and the room stays sealed until it dies. The mGBA
+# balance bot keeps four px off it (#881, reaper_body_away); this pilot had
+# only #1495's detour yield, and walked into it. Stage-3 Corvin (room 56)
+# lost all 8 HP to the body, three hits of four while it stood still.
+ENEMY_STAGE_REAPER = 34
+REAPER_BODY_MARGIN = 4      # px between the hurtbox and the body (#881)
+# In stages 3, 6 and 9 the hunt Reaper charges (enemy_patterns.c
+# enemy_return_variant, variant bosses_beaten % 3 == 2): a 32-frame tell
+# (ai_data[2] 1) locks a cardinal, ai_data[4], then 24 frames of up to two
+# 1-px steps a frame (ai_data[2] 2). The hero leaves the swept lane.
+REAPER_CHARGE_REACH = 52    # 24 x 2 px, and a little
+REAPER_LANE_MARGIN = 3
+DIR8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+
+
+def reaper_boxes(obs: dict) -> list[tuple[int, int, int, int, int]]:
+    """(x0, y0, x1, y1, margin) contact boxes the hero keeps off: each live
+    Reaper's body and, while a charge is told or under way, its lane."""
+    boxes = []
+    for g in obs.get("hostiles", ()):
+        if g.get("kind") != ENEMY_STAGE_REAPER:
+            continue
+        hb = g.get("hitbox") or 0xEE
+        x0, y0 = g["x"], g["y"]
+        x1, y1 = x0 + (hb >> 4), y0 + (hb & 15)
+        boxes.append((x0, y0, x1, y1, REAPER_BODY_MARGIN))
+        # The variant is run_state.bosses_beaten % 3. obs["stage"] stops at
+        # 9, but the post-win descent keeps counting bosses.
+        bosses = obs.get("bosses", obs.get("stage", 1) - 1)
+        if bosses % 3 == 2 and g.get("pattern") in (1, 2):
+            dx, dy = DIR8[g.get("collapse", 0) & 7]
+            r = REAPER_CHARGE_REACH
+            boxes.append((min(x0, x0 + dx * r), min(y0, y0 + dy * r),
+                          max(x1, x1 + dx * r), max(y1, y1 + dy * r),
+                          REAPER_LANE_MARGIN))
+    return boxes
+
+
+def reaper_touch(obs: dict, px: int, py: int,
+                 margin: int | None = None) -> bool:
+    """The hero's hurtbox at (px, py), x+5..x+10 and y+9..y+14 (entity.c
+    aabb_overlap_player), within a box's margin of a Reaper box."""
+    for x0, y0, x1, y1, m in reaper_boxes(obs):
+        m = m if margin is None else margin
+        if (px + 11 + m > x0 and px + 5 - m < x1
+                and py + 15 + m > y0 and py + 9 - m < y1):
+            return True
+    return False
+
+
+def onto_reaper(obs: dict, pad: int, travel: int) -> bool:
+    """#1662: does a `travel`-px lunge on `pad` carry the hurtbox into a
+    Reaper's body or told charge lane? Already in one, only a lunge that
+    ends in one counts: a dash out is the escape."""
+    dx, dy = pad_delta(pad)
+    px, py = obs["x"], obs["y"]
+    if not (dx or dy):
+        return False
+    if reaper_touch(obs, px, py, margin=0):
+        return reaper_touch(obs, px + dx * travel, py + dy * travel, margin=0)
+    return any(reaper_touch(obs, px + dx * k, py + dy * k, margin=0)
+               for k in range(1, travel + 1))
+
+
+REAPER_ESCAPE_HORIZON = 48   # frames: leaving a lane can take 20 px
+REAPER_STEP_LOOK = 4         # frames of a step checked for entering a box
+
+
+def reaper_guard(obs: dict, action: int) -> int:
+    """#1662: keep the hurtbox out of every Reaper box (reaper_boxes).
+
+    Inside one, take the pad that leaves it soonest (evade_filter's 24-frame
+    horizon is too short to leave a charge lane, so every pad tied and the
+    routed retreat ran along it). Outside, drop a pad whose next poses enter
+    one. A/B bits are kept, so a lined-up shot still fires. Neither pick
+    walks into a shot evade_filter dodged: the variant-2 charge throws arcs
+    at d+2 and d+6 every 8 frames, square across the sidestep."""
+    if not any(g.get("kind") == ENEMY_STAGE_REAPER for g in obs["hostiles"]):
+        return action
+    px, py = obs["x"], obs["y"]
+    pad = action & 0x0F
+
+    def exit_frame(cand):
+        if not cand:
+            return REAPER_ESCAPE_HORIZON + 1
+        for t, (x, y) in enumerate(_path(obs, cand, REAPER_ESCAPE_HORIZON), 1):
+            if not reaper_touch(obs, x, y):
+                return t
+        return REAPER_ESCAPE_HORIZON + 1
+
+    def shot_soon(cand):
+        return _first_hit(obs, _path(obs, cand)) <= DASH_TRIGGER
+
+    if reaper_touch(obs, px, py):
+        exits = {c: exit_frame(c) for c in _CANDIDATES}
+        best = min(_CANDIDATES, key=lambda c: (shot_soon(c), exits[c], c != pad))
+        if exits[best] > REAPER_ESCAPE_HORIZON:
+            return action
+        return (action & ~0x0F) | best
+
+    def enters(cand):
+        return any(reaper_touch(obs, x, y)
+                   for x, y in _path(obs, cand)[:REAPER_STEP_LOOK])
+
+    if pad and enters(pad):
+        for cand in [b for b in DIR_ACTIONS if pad & b] + [0]:
+            if not (cand and enters(cand)) and not shot_soon(cand):
+                return (action & ~0x0F) | cand
+    return action
+
+
 def hazard_score(obs: dict, px: int, py: int) -> int:
-    """How many visible boss-part hazards the pose at (px, py) touches."""
+    """How many visible hazards (boss parts, room traps) the pose at (px, py) touches."""
     cx, cy = px + 8, py + 12
     hits = 2 if signature_danger(obs, px, py) else 0
+    if reaper_touch(obs, px, py):
+        hits += 1
     # A Colossus body is contact damage too: its 16px anchor sits inside a
     # roughly 36x24 contact box (large_boss_contact / the anchor hitbox).
     for g in obs["hostiles"]:
         if g.get("giant") and (g["x"] - 6 <= cx < g["x"] + 34
                                and g["y"] - 2 <= cy < g["y"] + 30):
             hits += 1
+        elif g.get("kind") == ENEMY_FOLD_STAR:
+            hb = g.get("hitbox") or 0xFF
+            m = 3 + FOLD_BODY_MARGIN
+            if (g["x"] - m < cx < g["x"] + (hb >> 4) + m
+                    and g["y"] - m < cy < g["y"] + (hb & 15) + m):
+                hits += 1
     for h in obs.get("hazards", ()):
         if h["delay"] > HAZARD_WARN_FRAMES:
             continue
@@ -1522,6 +2368,45 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
         if h["x0"] - m <= cx < h["x1"] + m and h["y0"] - m <= cy < h["y1"] + m:
             hits += 1
     return hits
+
+
+def dash_into_strike(obs: dict, bit: int) -> bool:
+    """#1659: a dodge-dash along `bit` (DASH_TRAVEL px) would end in, or
+    cross, a Hydra head's marked strike (its tell or lunge column). An aim
+    tap re-pressed 8 frames after stepping out of a tell dashed the hero
+    20 px back under the head for the bite."""
+    marks = [h for h in obs.get("hazards", ()) if h.get("kind") == "hydra_head"]
+    if not marks:
+        return False
+    dx, dy = pad_delta(bit)
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    for step in (8, 16, DASH_TRAVEL):
+        x, y = cx + dx * step, cy + dy * step
+        if any(h["x0"] <= x < h["x1"] and h["y0"] <= y < h["y1"] for h in marks):
+            return True
+    return False
+
+
+# #1495: room traps (env _room_trap_cells). Never in a boss room. evade_filter
+# breaks its ties by the frames a move spends in one of these; another
+# floor hazard that should weigh the same is one more kind here (#1673).
+ROOM_TRAP_KINDS = frozenset({"fault", "thorn_bloom"})
+
+
+def trap_exposure(obs: dict, poses: list[tuple[int, int]]) -> int:
+    """Frames along `poses` inside a warned or hot room-trap box (#1495).
+
+    judge samples three poses, so every way out of a fault lane scored
+    alike and the routed pad won the tie: a route alternating LEFT (made
+    UP) and DOWN shuttled Corvin mid-lane until the band came (stage 7
+    court, seed 3). Counting every frame breaks the tie toward the shortest
+    way out. Only room traps count, so Colossus fights are unchanged."""
+    boxes = [h for h in obs.get("hazards", ())
+             if h["kind"] in ROOM_TRAP_KINDS and h["delay"] <= HAZARD_WARN_FRAMES]
+    if not boxes:
+        return 0
+    return sum(any(h["x0"] <= x + 8 < h["x1"] and h["y0"] <= y + 12 < h["y1"]
+                   for h in boxes) for x, y in poses)
 
 
 def hazard_depth(obs: dict, px: int, py: int) -> int:
@@ -1553,15 +2438,16 @@ _CANDIDATES = (0, ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT,
                ACTION_DOWN | ACTION_RIGHT, ACTION_DOWN | ACTION_LEFT)
 
 
-def _path(obs: dict, pad: int) -> list[tuple[int, int]]:
-    """Hero poses for frames 1..EVADE_HORIZON holding `pad`, stopping at
+def _path(obs: dict, pad: int,
+          horizon: int = EVADE_HORIZON) -> list[tuple[int, int]]:
+    """Hero poses for frames 1..horizon holding `pad`, stopping at
     walls (the same feet/body probes as routing)."""
     dx, dy = pad_delta(pad)
     # The hero, like every body, moves once per room-loop pass.
     scale = HERO_SPEED * _pace["rate"] * (0.75 if dx and dy else 1.0)
     px, py = obs["x"], obs["y"]
     poses, last = [], (px, py)
-    for t in range(1, EVADE_HORIZON + 1):
+    for t in range(1, horizon + 1):
         nx = round(px + dx * scale * t)
         ny = round(py + dy * scale * t)
         if (nx, ny) != last and not pose_open(obs, nx, ny):
@@ -1620,8 +2506,55 @@ _evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0, "still": 0}
 EVADE_FREEZE_FRAMES = 20
 EVADE_NEAR = 4
 _dash = {"seq": [], "ready_at": None}   # None: ready now
+
+# #1494: a cleared room's loot. The pilot routed only to Sigils, so after
+# every Colossus it walked out past the boss relic (PICKUP_ITEM) and its
+# hearts, and it never drank a Riftwell: 15 of 30 runs that beat Briar
+# Crown reached the next Riftwild without either and died there. A player
+# takes both. The relic and hearts count only in the room where a giant
+# was alive (its arena), hearts and a well only while they would heal, and
+# each room gets LOOT_BUDGET beats so a drop the pilot cannot reach never
+# holds it in place.
+PICKUP_HEART_HALF, PICKUP_ITEM, PICKUP_RIFTWELL = 0, 3, 16
+LOOT_BUDGET = 900
+_loot = {"room": None, "giant_room": None, "giant": False, "spent": 0}
+
+
+def loot_note(obs: dict) -> None:
+    """Track the room and whether a giant is, or has been, alive in it.
+
+    Read the raw hostiles, before controller_action hides a blinking Void
+    Lord (#1253): while it is gone the fight is not over, and the first
+    version of this rule sent the pilot after hearts mid-fight (stage-9
+    boss deaths 3 -> 9 of 15)."""
+    key = (obs.get("room"), obs.get("world_screen"), obs.get("world_mode"))
+    if _loot["room"] != key:
+        _loot["room"], _loot["spent"] = key, 0
+    _loot["giant"] = any(enemy.get("giant") for enemy in obs["hostiles"])
+    if _loot["giant"]:
+        _loot["giant_room"] = key
+
+
+def loot_target(obs: dict) -> dict | None:
+    """The nearest loot worth a detour in a cleared room, or None."""
+    if _loot["spent"] >= LOOT_BUDGET or _loot["giant"]:
+        return None
+    hurt = obs["hp"] < obs["hp_max"]
+    arena = _loot["room"] == _loot["giant_room"]
+    wanted = []
+    for pickup in obs.get("pickups", []):
+        kind = pickup["kind"]
+        if arena and (kind == PICKUP_ITEM or (kind == PICKUP_HEART_HALF and hurt)):
+            wanted.append(pickup)
+        elif (kind == PICKUP_RIFTWELL and obs.get("world_mode")
+              and (hurt or obs["mp"] < obs["mp_max"])):
+            wanted.append(pickup)
+    if not wanted:
+        return None
+    return min(wanted, key=lambda item: abs(item["x"] - obs["x"])
+               + abs(item["y"] - obs["y"]))
 # Pad press edges, for spotting an accidental dodge-dash double tap.
-_taps = {"last_pad": 0, "press_at": {}}
+_taps = {"last_pad": 0, "press_at": {}, "aim": 0}
 DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
 # The same window in loop passes. Under load a pass takes 2-3 frames, so a
 # 14-frame window let a re-press through that the cart still counted as the
@@ -1641,7 +2574,8 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
-    _signature["armed"] = False
+    _ward.update(hold=0, release=0, at=None, n=0, last=None)
+    _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
@@ -1649,12 +2583,27 @@ def reset_pilot() -> None:
     _blocked_world_edges.clear()
     _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
-    _taps.update(last_pad=0, press_at={})
+    _taps.update(last_pad=0, press_at={}, aim=0)
     _shunned.clear()
     _trips.clear()
     _held_target["key"] = None
+    _corner.update(key=None, until=0)
+    _still.clear()
+    _outside_seen.clear()
+    _doom.update(key=None, target=None)
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None, hp0={})
+    # #1495: keyed by room and the cart's loop counter, which every state
+    # restarts near the same value, so a previous task's orbit side or Mirror
+    # Moth plan in the same room carried into the next task on that qa_sweep
+    # worker: Sauran's stage-4 court seed 3 stalled in room 66 in a 4-job
+    # sweep and walked on through it when run alone.
+    _orbit.clear()
+    _mirror_seen.clear()
+    _mirror_real.clear()
+    # #1494's loot memory: a giant room from the last task must not make the
+    # next task's room an arena.
+    _loot.update(room=None, giant_room=None, giant=False, spent=0)
     pilot_puzzles.reset()
 
 
@@ -1717,7 +2666,8 @@ def evade_filter(obs: dict, action: int) -> int:
     the A/B bits are kept, so a sidestep may still fire.
     """
     if (not obs["projectiles"] and not obs.get("hazards")
-            and not any(g.get("giant") for g in obs["hostiles"])):
+            and not any(g.get("giant") or g.get("kind") in (
+                ENEMY_FOLD_STAR, ENEMY_STAGE_REAPER) for g in obs["hostiles"])):
         return action
     pad = action & 0x0F
     if pad and action & ACTION_A:
@@ -1755,7 +2705,7 @@ def evade_filter(obs: dict, action: int) -> int:
                 away = -max(abs(ex + 8 - giant["x"] - 12),
                             abs(ey + 12 - giant["y"] - 12))
         depth[cand] = hazard_depth(obs, *poses[-1])
-        return (-min(hit, EVADE_HORIZON + 1), haz, away)
+        return (-min(hit, EVADE_HORIZON + 1), haz, away, trap_exposure(obs, poses))
 
     base = judge(pad)
     _evade["best_hit"] = -base[0]
@@ -1927,6 +2877,122 @@ def rune_guard(obs: dict, action: int) -> int:
 PIT_LOOKAHEAD = 4
 
 
+DUSK_SKIN = 5             # ai_data[2] of Duskharrow (src/game/duskharrow.h)
+
+
+def dusk_linked(obs: dict) -> bool:
+    """#1582: Duskharrow's Soul Link holds (the HUD shows the link icon)."""
+    dusk = obs.get("dusk")
+    return bool(dusk and dusk.get("link")) and any(
+        h.get("giant") and h.get("pattern") == DUSK_SKIN for h in obs["hostiles"])
+
+
+def link_guard(obs: dict, action: int) -> int:
+    """#1582: no attack while the Soul Link holds and only the reaper is left
+    to hit: a player who sees the link holds fire and keeps moving. With a
+    wisp alive the pilot targets it (pick_target) and fires on. B is kept:
+    held, it is the ward, and the barriers dodge with it."""
+    if not dusk_linked(obs) or any(not h.get("giant") for h in obs["hostiles"]):
+        return action
+    return action & ~ACTION_A
+
+
+def harvest_guard(obs: dict, action: int) -> int:
+    """#1582: in Duskharrow's Harvest omen, walk the feet onto the lantern
+    path (the Doom Strike's safe rectangles) and hold there.
+
+    A player reads the darkened room, the lit lanterns and the DOOM on the
+    HUD, and walks to the nearest light. The pilot does that and no more: it
+    does not fire (the Soul Link holds through the omen, so shots on the
+    reaper come back), and it does not try the link reversal (taking two
+    hits on purpose), which is left to skilled players."""
+    dusk = obs.get("dusk")
+    if not dusk or dusk.get("mode") != 2 or not dusk.get("rects"):
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    best = None
+    for tx, ty, w, h in dusk["rects"]:
+        # The nearest point of the rectangle, a few px inside its edge.
+        gx = min(max(fx, tx * 8 + 4), (tx + w) * 8 - 4)
+        gy = min(max(fy, ty * 8 + 4), (ty + h) * 8 - 4)
+        d = abs(gx - fx) + abs(gy - fy)
+        if best is None or d < best[0]:
+            best = (d, gx, gy)
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return pad
+
+
+def sun_grid_burns(cx: int, cy: int, par: int) -> bool:
+    """#1583: a cell the Solar Grid's current cast burns (sun_golem.c)."""
+    return 1 <= cx <= 26 and 2 <= cy <= 14 and ((cx >> 2) + (cy >> 2) + par) & 1 == 1
+
+
+def grid_guard(obs: dict, action: int) -> int:
+    """#1583: off the Sun Golem's warned squares before they burn.
+
+    A player sees the cracked sunlit squares of the Solar Grid and steps onto
+    a plain one. With the feet on a warned or burning square, the pad heads
+    for the nearest square of the other parity that the hero can stand on;
+    A and B are kept (the pilot fires on while it moves)."""
+    grid = obs.get("sun_grid")
+    if not grid:
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    par = grid["par"]
+    if not sun_grid_burns(fx >> 3, fy >> 3, par):
+        # Off the warned squares: no step onto one (a few px ahead), as
+        # pit_guard keeps the feet off a pit.
+        pad = action & 0x0F
+        if not pad:
+            return action
+        dx, dy = pad_delta(pad)
+        if not any(sun_grid_burns((fx + dx * k) >> 3, (fy + dy * k) >> 3, par)
+                   for k in (2, 4, 6)):
+            return action
+        for side in (pad & (ACTION_LEFT | ACTION_RIGHT), pad & (ACTION_UP | ACTION_DOWN)):
+            if not side:
+                continue
+            sx, sy = pad_delta(side)
+            if not any(sun_grid_burns((fx + sx * k) >> 3, (fy + sy * k) >> 3, par)
+                       for k in (2, 4, 6)):
+                return (action & ~0x0F) | side
+        return action & ~0x0F
+    best = None
+    for dy in range(-6, 7):
+        for dx in range(-6, 7):
+            cx, cy = (fx >> 3) + dx, (fy >> 3) + dy
+            if sun_grid_burns(cx, cy, par) or not (1 <= cx <= 26 and 2 <= cy <= 14):
+                continue
+            gx, gy = cx * 8 + 4, cy * 8 + 4
+            if not pose_open(obs, gx - 8, gy - 12):
+                continue
+            d = abs(gx - fx) + abs(gy - fy)
+            if best is None or d < best[0]:
+                best = (d, gx, gy)
+    if best is None:
+        return action
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return (action & ~0x0F) | pad
+
+
 def pit_guard(obs: dict, action: int) -> int:
     """#1152: never walk the feet centre onto a trap pit.
 
@@ -2003,6 +3069,183 @@ def unstick_step(obs: dict) -> int:
     return 0
 
 
+# #1621: the Doom Strike (boss_doom.c). Through the omen every other goal
+# waits: the pilot walks to a safe cell, then stands on the deepest one it can
+# reach in time (a cell on a safe rectangle's edge can sit inside a part's
+# contact reach, #1622) and fires from there without moving. The target is
+# chosen once an omen and kept: re-choosing every beat flipped between two
+# equally deep cells and the re-presses became a dodge-dash off the shelter.
+# The slowest hero walks 0.8 px a frame; DOOM_ARRIVE_SPARE frames are kept
+# for the last alignment and a slip.
+DOOM_PX_PER_FRAME = 0.8
+DOOM_ARRIVE_SPARE = 16
+_doom = {"key": None, "target": None}
+
+
+def _doom_pose(cell: tuple[int, int]) -> tuple[int, int]:
+    return cell[0] * 8 - 2, cell[1] * 8 - 8
+
+
+def doom_feet_cell(obs: dict) -> tuple[int, int]:
+    """boss_doom.c hero_tx / hero_ty: the cart works in u8."""
+    return ((obs["x"] + 8) & 0xFF) >> 3, ((obs["y"] + 12) & 0xFF) >> 3
+
+
+def doom_grid(obs: dict) -> tuple[list[int], int, int]:
+    """The pilot's grid plus a standing huge boss's statue box as wall: the
+    cart refuses any pose whose feet meet it (GOLEM_STATUE_BOX), and a route
+    under Harkstone's stone pressed into it for the whole omen."""
+    tiles, room_w, room_h = observation_grid(obs)
+    box = obs.get("statue_box")
+    if box:
+        tiles = list(tiles)
+        bx, by, bw, bh = box
+        for cy in range(by, min(by + bh, room_h)):
+            for cx in range(bx, min(bx + bw, room_w)):
+                tiles[cy * room_w + cx] = STATUE_WALL_AS
+    return tiles, room_w, room_h
+
+
+def doom_safe_cells(obs: dict, grid=None, clear=None) -> dict:
+    """Open cells of the omen's safe rectangles -> (hazard free, depth):
+    depth is the cell's distance in from its rectangle's nearest edge."""
+    doom = obs.get("doom")
+    if not doom:
+        return {}
+    tiles, room_w, room_h = grid or doom_grid(obs)
+    clear = clear or _hazard_free(obs)
+    cells = {}
+    for tx, ty, rw, rh in doom["rects"]:
+        for y in range(ty, ty + rh):
+            for x in range(tx, tx + rw):
+                if 0 < x < room_w - 1 and 0 < y < room_h - 1 \
+                        and cell_open(tiles, room_w, room_h, x, y):
+                    depth = min(x - tx, tx + rw - 1 - x, y - ty, ty + rh - 1 - y)
+                    best = cells.get((x, y), (False, -1))
+                    cells[(x, y)] = max(best, (clear((x, y)), depth))
+    return cells
+
+
+def _hazard_free(obs: dict):
+    """cell -> no visible part at its grid pose, memoised for one beat."""
+    memo = {}
+
+    def free(cell):
+        if cell not in memo:
+            memo[cell] = not hazard_score(obs, *_doom_pose(cell))
+        return memo[cell]
+    return free
+
+
+def _doom_walk(grid, cells, start, free):
+    tiles, room_w, room_h = grid
+    dist, parent, queue = {start: 0}, {start: None}, [start]
+    for cur in queue:
+        x, y = cur
+        for nxt in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
+            if (nxt not in parent and cell_open(tiles, room_w, room_h, *nxt)
+                    and (free is None or nxt in cells or free(nxt))):
+                parent[nxt] = cur
+                dist[nxt] = dist[cur] + 1
+                queue.append(nxt)
+    return dist, parent
+
+
+def doom_action(obs: dict) -> int | None:
+    """The pad for this beat of a Doom Strike omen, or None when no omen is
+    live. 0 means stand (the feet are on the chosen safe cell)."""
+    doom = obs.get("doom")
+    if not doom:
+        _doom.update(key=None, target=None)
+        return None
+    grid = doom_grid(obs)
+    free = _hazard_free(obs)
+    cells = doom_safe_cells(obs, grid, free)
+    if not cells:
+        _doom.update(key=None, target=None)
+        return None
+    _, room_w, room_h = grid
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    # Round the parts on the way when there is a way round.
+    dist, parent = _doom_walk(grid, cells, start, free)
+    if not any(c in dist for c in cells):
+        dist, parent = _doom_walk(grid, cells, start, None)
+    reach = [c for c in cells if c in dist]
+    if not reach:
+        return None
+    budget = max(0, doom["left"] - DOOM_ARRIVE_SPARE) * DOOM_PX_PER_FRAME
+    key = (doom["length"], tuple(doom["rects"]))
+    target = _doom["target"] if _doom["key"] == key else None
+    if target not in reach or (dist[target] * 8 > budget
+                               and doom_feet_cell(obs) != target):
+        # A new omen, or the kept cell is out of time now (a knock-back, a
+        # dropped re-press): the deepest cell in reach, else the nearest.
+        in_time = [c for c in reach if dist[c] * 8 <= budget] or \
+            [min(reach, key=lambda c: (dist[c], c))]
+        target = max(in_time, key=lambda c: (cells[c], -dist[c], c))
+        _doom.update(key=key, target=target)
+    if doom_feet_cell(obs) == target:
+        return 0
+    if start == target:
+        px, py = _doom_pose(target)
+        return axis_action(px - obs["x"], py - obs["y"])
+    step = target
+    while parent[step] != start:
+        step = parent[step]
+    return grid_step_action(obs, start, step[0] - start[0], step[1] - start[1])
+
+
+# #1621: Briar Crown's Bramble Creep bands (obs["hazards"] kind "thorn",
+# already one cell wider than the cart's). A band bites the feet cell, so it
+# is a floor rule like the Kiln's body: once one is warned within
+# HAZARD_WARN_FRAMES the pilot walks out the shortest way, and outside one no
+# pad bit may carry the feet into it. The generic evade only breaks ties, and
+# in a corner band every candidate tied while the fight walked the hero in.
+def thorn_boxes(obs: dict) -> list[tuple[int, int, int, int]]:
+    """Warned or live bands as feet-cell boxes (x0, y0, x1, y1), half-open."""
+    return [(h["x0"] // 8, h["y0"] // 8, h["x1"] // 8, h["y1"] // 8)
+            for h in obs.get("hazards", ())
+            if h["kind"] == "thorn" and h["delay"] <= HAZARD_WARN_FRAMES]
+
+
+def _in_thorn(boxes, cell) -> bool:
+    return any(x0 <= cell[0] < x1 and y0 <= cell[1] < y1 for x0, y0, x1, y1 in boxes)
+
+
+def thorn_escape(obs: dict) -> int | None:
+    """The pad out of a band under the feet, else None."""
+    boxes = thorn_boxes(obs)
+    if not boxes or not _in_thorn(boxes, doom_feet_cell(obs)):
+        return None
+    tiles, room_w, room_h = doom_grid(obs)
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    goals = {(x, y) for y in range(1, room_h - 1) for x in range(1, room_w - 1)
+             if not _in_thorn(boxes, (x, y))}
+    found, parent = _bfs(tiles, room_w, room_h, start, goals)
+    if found is None:
+        return None
+    if found == start:
+        px, py = _doom_pose(found)
+        return axis_action(px - obs["x"], py - obs["y"])
+    while parent[found] != start:
+        found = parent[found]
+    return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+
+
+def onto_thorn(obs: dict, pad: int, travel: int = 4) -> bool:
+    """Would `pad` carry the feet from outside every band into one within
+    `travel` px? Already inside, thorn_escape steers."""
+    boxes = thorn_boxes(obs)
+    if not boxes or _in_thorn(boxes, doom_feet_cell(obs)):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(_in_thorn(boxes, doom_feet_cell({"x": obs["x"] + dx * k,
+                                                 "y": obs["y"] + dy * k}))
+               for k in range(1, travel + 1))
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -2013,6 +3256,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
     hostiles are alive, or when it would lunge over a trap pit (#1152);
     dashes queued by dash_macro are deliberate and kept.
     """
+    loot_note(obs)
     if any(is_clear_hazard(enemy) for enemy in obs["hostiles"]):
         # #893: the nearest-target fight chased an immortal Bubble for 4000+
         # frames in the stage 3/4 courts (rooms 44 and 67) while a killable
@@ -2032,7 +3276,32 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
-    escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
+    # #1621: only in a room (a dialog beat is the pilot's A pulse).
+    in_room = obs.get("screen", SCREEN_ROOM) != SCREEN_DIALOG
+    doom = doom_action(obs) if in_room else None
+    if doom is not None:
+        # The omen outranks every goal. On the safe cell keep firing (A/B)
+        # without a pad bit; on the way there, only walk. A queued dodge
+        # (dash_macro, evade) would lunge past a 3x3 shelter: drop it.
+        action = doom if doom else action & (ACTION_A | ACTION_B)
+        _dash["seq"] = []
+        deliberate = False
+    elif in_room:
+        thorn = thorn_escape(obs)
+        if thorn:
+            action = thorn | (action & ACTION_B)
+        else:
+            # Pad + A is Wolfkin's stab, a lunge of ~14 px (an aim tap for
+            # the other kits): look as far as a dash reaches then.
+            stab = action & ACTION_A and obs.get("class_id") == 0
+            reach = DASH_REACH if stab else 4
+            for bit in DIR_ACTIONS:
+                if action & bit and onto_thorn(obs, bit, reach):
+                    action &= ~bit
+            if action & 0x0F and onto_thorn(obs, action & 0x0F, reach):
+                action &= ~0x0F
+    escape = (fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
+              or floor_patch_escape(obs, _move["walkable"]))
     if escape:
         action = (action & ~0x0F) | escape
     else:
@@ -2043,6 +3312,26 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 action &= ~bit
         if action & 0x0F and onto_fading_plate(obs, action & 0x0F):
             action &= ~0x0F
+        # #1480: never step into the Kiln King's hot brick. The planner's
+        # walls are its cells, but an aim tap, a route step toward a door
+        # with no lane-legal pose (a short reach) or a fallback chase can
+        # still press into the body.
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_kiln(obs, bit):
+                action &= ~bit
+        if action & 0x0F and onto_kiln(obs, action & 0x0F):
+            action &= ~0x0F
+        # Nor sideways or up into the Hydra's coil. With no pad left, go
+        # down: the coil hangs from the top wall and the floor is below it.
+        coil = [bit for bit in DIR_ACTIONS
+                if action & bit and onto_hydra_coil(obs, bit)]
+        for bit in coil:
+            action &= ~bit
+        if action & 0x0F and onto_hydra_coil(obs, action & 0x0F):
+            coil.append(action & 0x0F)
+            action &= ~0x0F
+        if coil and not action & 0x0F and not onto_hydra_coil(obs, ACTION_DOWN):
+            action |= ACTION_DOWN
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
@@ -2061,7 +3350,19 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if (not deliberate and recent
                 and ((obs["hostiles"] and steps_out_door(
                         obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
-                     or dash_into_pit(obs, bit))):
+                     or dash_into_pit(obs, bit)
+                     or onto_kiln(obs, bit, DASH_TRAVEL + 4)
+                     # #1621: a lunge carries the hero off the shelter, or
+                     # into a thorn band.
+                     or doom is not None
+                     or onto_thorn(obs, bit, DASH_TRAVEL + 4)
+                     # #1659: an aim tap re-pressed in the Hydra's tell
+                     # dashed the hero back into the strike's column.
+                     or dash_into_strike(obs, bit)
+                     # #1662: an aim tap's double tap lunged into a resting
+                     # Reaper's body.
+                     or onto_reaper(obs, bit, DASH_TRAVEL + 4)
+                     or onto_reaper(obs, pad, DASH_TRAVEL + 4))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
@@ -2073,7 +3374,105 @@ def controller_action(obs: dict, elapsed: int) -> int:
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
-    return confusion_premap(obs, action)
+    if in_room:
+        action = ward_overlay(obs, action)
+    action = confusion_premap(obs, action)
+    if action & 0x0F:
+        _taps["aim"] = action & 0x0F    # room.c re-aims on every pad frame
+    return action
+
+
+def shot_eta(obs: dict, horizon: int) -> int | None:
+    """Frames until the nearest hostile shot's straight path meets the
+    hero's hurtbox (x+5..x+10, y+9..y+14, a pixel of margin), or None."""
+    px, py = obs["x"], obs["y"]
+    best = None
+    for shot in obs["projectiles"]:
+        for eta in range(1, horizon + 1):
+            sx = shot["x"] + shot["vx"] * eta
+            sy = shot["y"] + shot["vy"] * eta
+            if sx + 6 > px + 4 and sx < px + 12 and sy + 6 > py + 8 and sy < py + 16:
+                if best is None or eta < best:
+                    best = eta
+                break
+    return best
+
+
+def ward_wanted(obs: dict) -> bool:
+    """#1619: start a hold-B ward now (each kit's own, magic.c cast_ward).
+
+    Flame Ward (Wolfkin, 180 frames of shot-eating wisps), Stoneskin
+    (Sauran, a 90+ frame shield) and Thorn Mirror (Vespine, reflects shots)
+    last long: any shot on course within WARD_SOON frames starts one.
+    Shadow Veil (Corvin) is i-frames for 20+ frames from the cast and eats
+    shots within 20 px of it, so the hold starts when the shot is 26-48
+    frames out and the release lands just before it. Cure (Picsean) is a
+    once-a-room heal: at half HP or below, in a fight."""
+    c = obs.get("class_id", -1)
+    if not 0 <= c < 5 or obs.get("ward_ticks") or obs.get("ward_cd"):
+        return False
+    if obs.get("status_kind") in WARD_BLOCKED:
+        return False
+    now, last = obs.get("loop_counter"), _ward["last"]
+    if last is not None and now is not None and (now - last) & 0xFFFF < WARD_RETRY:
+        # A refused cast (Cure with healing blocked and nothing to cure, a
+        # status the overlay cannot see) changes none of the gates above:
+        # without this, the pilot would hold B, with A up, over and over.
+        return False
+    if obs["mp"] < WARD_COST[c] or obs.get("active_item") in SECONDARY_ITEMS:
+        return False
+    if c == 3:
+        return (not obs.get("cure_used") and bool(obs["hostiles"])
+                and obs["hp"] * 2 <= obs["hp_max"])
+    if not obs["projectiles"]:
+        return False
+    if c == 2:
+        eta = shot_eta(obs, VEIL_SOON[1])
+        return eta is not None and eta >= VEIL_SOON[0]
+    return shot_eta(obs, WARD_SOON) is not None
+
+
+def _ward_passes(obs: dict) -> int:
+    """Room-loop passes since the phase began (magic_hold counts passes,
+    and a dense room takes 1-3 video frames a pass); frames without one."""
+    now = obs.get("loop_counter")
+    if now is None or _ward["at"] is None:
+        _ward["n"] += 1
+        return _ward["n"]
+    return (now - _ward["at"]) & 0xFFFF
+
+
+def _ward_phase(obs: dict, phase: str) -> None:
+    _ward.update(hold=0, release=0, at=obs.get("loop_counter"), n=0)
+    _ward[phase] = 1
+
+
+def _ward_charged(obs: dict) -> bool:
+    """The cart's own charge (magic_hold) is past MAGIC_HOLD_FRAMES with a
+    pass to spare; a hitstop pass holds it back while loop_counter runs."""
+    held = obs.get("magic_hold")
+    if held is not None:
+        return held > MAGIC_HOLD_FRAMES
+    return _ward_passes(obs) >= WARD_HOLD
+
+
+def ward_overlay(obs: dict, action: int) -> int:
+    """Hold B with A up until the charge is full, then let it go (the cast)
+    with A still up for two passes. The pad bits are the pilot's own, so
+    evasion and routing go on during the hold."""
+    if _ward["release"]:
+        if _ward_passes(obs) >= 2:
+            _ward["release"] = 0
+        return action & 0x0F
+    if not _ward["hold"] and ward_wanted(obs):
+        _ward_phase(obs, "hold")
+    if _ward["hold"]:
+        if _ward_charged(obs) or _ward_passes(obs) >= WARD_HOLD_GIVE_UP:
+            _ward_phase(obs, "release")
+            _ward["last"] = obs.get("loop_counter")
+            return action & 0x0F
+        return (action & 0x0F) | ACTION_B
+    return action
 
 
 def _pilot_action(obs: dict, elapsed: int) -> int:
@@ -2108,13 +3507,18 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pilot_puzzles.puzzle_action(obs, elapsed)
     if action is None:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
-        if not action & 0x0F and obs["hostiles"]:
+        if (not action & 0x0F and obs["hostiles"]
+                and not corner_holding(obs, elapsed)):
             action |= unstick_step(obs)
     routed = action
     action = evade_filter(obs, action)
+    action = reaper_guard(obs, action)
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
+    action = harvest_guard(obs, action)
+    action = grid_guard(obs, action)
+    action = link_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
@@ -2157,6 +3561,12 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
             # #1152: a trap pit is open air, so the lunge does not stop at
             # its lip the way it stops at a wall; the hero falls and dies.
             pad = 0
+        if pad and onto_reaper(obs, pad, DASH_REACH):
+            # #1662: nor into a Reaper's body or told lane; the pad
+            # reaper_guard chose is the next best.
+            alt = action & 0x0F
+            pad = alt if alt and not onto_reaper(obs, alt, DASH_REACH) \
+                and not dash_into_pit(obs, alt) else 0
         dash_macro(obs, pad)
         if _dash["seq"]:
             return _dash["seq"].pop(0)
@@ -2347,11 +3757,17 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if void is not None:
         return collapse_action(obs, void)
     # #202: plain dodging lives in evade_filter (every shot, every
-    # direction), so this beat keeps attacking. Sauran and Picsean keep
-    # their genuine B barrier: on an approaching lane they raise it with
-    # the edge alone while stepping perpendicular, as before.
-    if (class_id in (1, 3) and obs["active_charge"] == 0
-            and obs["shield_timer"] == 0 and obs["mp"] >= 2):
+    # direction), so this beat keeps attacking. Sauran taps B on an
+    # approaching lane while stepping perpendicular. #1619: a one-beat B is
+    # the tap spell (1 MP), not the ward. For Sauran it is worth keeping:
+    # with it gone, the stage-9 boss fell 3 times in 32 seeds, against 16.
+    # Picsean no longer taps here: its taps spent the MP that Cure needs,
+    # and with them it beat the stage-4 boss 11 times in 32, against 19
+    # without (main, which never cast Cure: 2). The hold-B wards are
+    # ward_overlay's (controller_action).
+    if (class_id == 1 and obs["active_charge"] == 0
+            and obs["shield_timer"] == 0 and obs["mp"] >= 2
+            and not _ward["hold"]):
         threats = []
         for shot in obs["projectiles"]:
             for eta in range(1, 31):
@@ -2402,14 +3818,64 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             step = route_to_hostile(obs, bud, reach, 16)
             if step:
                 return step
+        elif enemy.get("kiln_target"):
+            # #1480: the Kiln King's bricks are armour. Its firebox door
+            # (open) takes hits, and a smoking chimney chokes on a shot
+            # (observe() chose which). A shut door with no smoke is still the
+            # spot to hold a lane on: it opens there.
+            tx, ty, hb = enemy["kiln_target"]
+            spot = {**enemy, "x": tx, "y": ty, "hitbox": hb, "giant": False}
+            reach = FIRE_RANGES[class_id]
+            out = kiln_escape(obs, enemy["kiln_box"])
+            if out:
+                return out
+
+            def lane_ok(px, py, spot=spot, box=enemy["kiln_box"],
+                        opened=enemy["kiln_open"],
+                        soft=enemy.get("kiln_soft", False)):
+                return kiln_lane_clear(obs, spot, reach, px, py, box, opened,
+                                       soft)
+
+            lane = hostile_firing_action(obs, spot, reach)
+            if lane and lane_ok(obs["x"], obs["y"]):
+                # Tap the pad only to turn: an aim tap also walks a pixel,
+                # and the planner's walls (observation_grid) are not the
+                # cart's, so taps toward the door from right under it
+                # walked a melee hero into the burning body.
+                if KILN_FACE.get(lane) == obs.get("facing"):
+                    return ACTION_A
+                return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+            step = route_to_hostile(obs, spot, reach, 16, lane_ok)
+            if step:
+                return step
+        elif enemy.get("wyrm_target"):
+            # The cart's collision (the standing body's statue box is
+            # painted only without overlays) and the pilot's keep-outs.
+            action = wyrm_action(enemy["wyrm_target"], px, py, elapsed,
+                                 lambda x, y: (pose_open(obs, x, y, False)
+                                               and pose_open(obs, x, y)))
+            if action is not None:
+                return action
+        elif enemy.get("bog_target"):
+            action = bog_action(enemy["bog_target"], px, py, elapsed)
+            if action is not None:
+                return action
         elif enemy.get("hydra_target"):
             # #1391: the huge Hydra's core sits in the coil, which is armour
             # (#1352); only its heads take hits. Aim at the nearest head
             # observe() chose; observation_grid walls the coil off.
             tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("giant") and enemy.get("pattern") == DUSK_SKIN:
+            # #1582: Duskharrow's contact box is 36x24 about (x + 16, y + 16)
+            # (large_boss_contact), but spacing below is measured from the
+            # body's top-left. From the east or south flank a hero 16 px
+            # "out" stood inside the robe: half of all hits were the body.
+            # Measure from the robe's centre, as a player reads it.
+            enemy = {**enemy, "x": enemy["x"] + 8, "y": enemy["y"] + 8}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
+        still = target_still(obs, enemy, elapsed)   # every beat (#1596)
         # These are controller safety lanes, not ROM buffs. They mirror the
         # measured per-class spacing used by the full mGBA victory pilot:
         # Wolfkin can work inside its 64px Fang lane, while ranged kits should
@@ -2458,6 +3924,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # lane is already open, spend one beat in four facing/firing and
             # use the other three to preserve space. This is ordinary
             # controller kiting, not hidden aim or a cartridge-side assist.
+            # #1596: a still body hittable only from in here is engaged,
+            # not backed off from; that beat owns the lane tap too (the tap
+            # below walks a pixel in, and nothing would walk it back out).
+            beat = engage_still(obs, enemy, fire_ranges[class_id], retreat,
+                                elapsed, still)
+            if beat is not None:
+                return beat
             lane = hostile_firing_action(obs, enemy, fire_ranges[class_id])
             # #978: every kit takes the lane beat, not only Corvin/Picsean.
             # A chasing Orc holds itself inside Sauran's and Vespine's 24 px
@@ -2469,7 +3942,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # every beat there added Normal deaths in the stage-2/3 courts.
             if lane and (elapsed % 4 == 0
                          or (class_id != 0 and fold_open(enemy))):
-                return lane | ACTION_A
+                # #1661: an aim tap walks a pixel. Already facing the lane,
+                # never let it walk the feet centre onto spikes: fire alone.
+                tx, ty = pad_delta(lane)
+                if not lands_on_hazard(obs, px + tx, py + ty):
+                    return lane | ACTION_A
+                if KILN_FACE.get(lane) == obs.get("facing"):
+                    return ACTION_A
             if (class_id in (2, 3) and not lane
                     and not enemy["vx"] and not enemy["vy"]):
                 # #912: path-aware retreat (room-range kits; Sauran held a
@@ -2489,7 +3968,21 @@ def _controller_action(obs: dict, elapsed: int) -> int:
                         return step
             # Retreating while holding A aims the attack away from the target.
             # Preserve spacing first, then reacquire a cardinal lane.
-            return ordinary_retreat_action(obs, enemy)
+            back = ordinary_retreat_action(obs, enemy)
+            bx, by = pad_delta(back)
+            key = _target_key(obs, enemy)
+            committed = (_corner["key"] == key
+                         and 0 <= _corner["until"] - elapsed <= CORNER_COMMIT)
+            if committed or not pose_open(obs, px + bx, py + by):
+                # #1661: cornered, so this retreat is a wall press (or was,
+                # a few beats ago). Fight from here instead.
+                corner = cornered_lane_action(obs, enemy,
+                                              fire_ranges[class_id])
+                if corner:
+                    if not committed:
+                        _corner.update(key=key, until=elapsed + CORNER_COMMIT)
+                    return corner
+            return back
 
         aim = hostile_firing_action(obs, enemy, fire_ranges[class_id])
         if not aim:
@@ -2509,6 +4002,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # preserve the lane without continuously walking into the boss.
             return aim | ACTION_A
         return ACTION_A
+    loot = loot_target(obs)
+    if loot is not None:
+        _loot["spent"] += 1
+        return route_to_pickup(obs, loot)
     sigils = [pickup for pickup in obs.get("pickups", [])
               if pickup["kind"] == 11]
     if sigils:

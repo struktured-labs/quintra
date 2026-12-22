@@ -16,7 +16,11 @@ def main():
         fixture='Fresh entry, fixed player position and half/quarter boss HP. Player health replenished, no attacks. Native summons and projectiles are not injected or suppressed.',
         guard='At least 600 entity updates per 1200 LCD frames, including transition and stall frames. Engineering floor, not hardware qualification.')
     try:
-        for stage in (3,4,8):
+        # #1505: stage 4's Frost Wyrm summons no escorts, and since #1575
+        # neither does stage 5's Bogheart, so only the Void Lord can sustain
+        # the dense fixture; the BG bosses' own busy frames are
+        # test_arena_frame_time's.
+        for stage in (8,):
             for phase in (1,2):
                 # Main's class-select clock (181): the fold's menus reach A two
                 # loop passes sooner, and that seed sustains two Spider escorts

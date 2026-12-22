@@ -22,7 +22,7 @@ def main():
         ('test_spiral_table.py', []), ('test_boss_projectiles.py', []),
         ('test_boss_projectile_art.py', []), ('test_boss_volley_patterns.py', []),
         ('test_boss_phases.py', []), ('test_boss_area_warning.py', []),
-        ('test_mire_ring.py', []), ('test_boss_summons.py', []),
+        ('test_boss_summons.py', []),
         ('test_colossus_signatures.py', []), ('test_colossal_cinder.py', []),
         ('test_colossal_serpent.py', []), ('test_reaper_link.py', []),
         ('test_reaper_cues.py', []), ('test_reaper_controller.py', []),

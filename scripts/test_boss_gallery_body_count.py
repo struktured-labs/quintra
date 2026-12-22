@@ -20,9 +20,27 @@ Synthetic part (no ROM): a fake memory holding a body only on the BG map.
     full-width HUD window, and an unset (0x0) or garbage box all count 0;
   * the other BG map (LCDC bit 3) is the one read when it is shown.
 
-Live part (needs rom/working/quintra.gbc): boot to the stage 7 and stage 8
-bosses with the gallery's own helpers and require at least 16 BG body tiles
-from the stamp alone.
+Bar-v2 bodies (#1637): the Kiln King, the Frost Wyrm and Bogheart draw
+their own bodies in bank-1 BG tiles on palettes 5 and 6, in a box their
+module publishes (kiln_tx/ty 8x6, wy_tx/ty 10x6, Bogheart fixed at 9,2
+10x7). Synthetic: such a body counts through module_bg_body_tiles; the same
+cells on another palette, outside the box, or with no box count 0.
+
+Body pixels (#1649): every reaper pose is the same 20 OBJ tiles, so the
+gallery kept Duskharrow's thin teleport wisp, a 20-tile sliver, and passed
+it. It now counts drawn pixels and holds each panel to BODY_PIXEL_FLOOR.
+Synthetic: a full 8x8 OBJ tile draws 64 pixels, a one-column tile 8,
+colour 0 (transparent) none; a tile read from the wrong VRAM bank, an
+OBJ under the HUD window, or off the LCD draws none; 8x16 OBJ read the tile
+pair; stamped BG cells sum their tile data. Twenty full tiles clear the
+floor, the same twenty drawn one column wide do not.
+
+Live part (needs rom/working/quintra.gbc):
+  * stages 7 and 8: at least 16 BG body tiles from the stamp alone;
+  * all nine stages: at least 16 body tiles through the gallery's own
+    body_tiles_in_frame and module_boxes (stage 3 after the pack fuses);
+  * stage 6 (#1649): over the window, a standing reaper frame clears
+    BODY_PIXEL_FLOOR and every wisp frame stays under it.
 """
 from __future__ import annotations
 
@@ -71,10 +89,17 @@ class FakeMemory:
         self.vram[0][base + y * 32 + x] = tile
         self.vram[1][base + y * 32 + x] = attr
 
-    def obj(self, slot: int, tile: int) -> None:
-        self.flat[0xFE00 + slot * 4] = 40
-        self.flat[0xFE00 + slot * 4 + 1] = 40
+    def obj(self, slot: int, tile: int, attr: int = 0, y: int = 40, x: int = 40) -> None:
+        self.flat[0xFE00 + slot * 4] = y
+        self.flat[0xFE00 + slot * 4 + 1] = x
         self.flat[0xFE00 + slot * 4 + 2] = tile
+        self.flat[0xFE00 + slot * 4 + 3] = attr
+
+    def tile_data(self, bank: int, addr: int, lo: int, hi: int) -> None:
+        """Every row of the 8x8 tile at addr: bitplanes lo and hi."""
+        for row in range(8):
+            self.vram[bank][addr + 2 * row] = lo
+            self.vram[bank][addr + 2 * row + 1] = hi
 
 
 GOLEM_ROWS = ("..BBBB..", "..BBBB..", "BBBBBBBB", "BBBBBBBB",
@@ -169,6 +194,177 @@ def synthetic() -> None:
     check(count(mem) == 52, f"...and 52 when LCDC shows that map ({count(mem)})")
 
 
+def bar_v2() -> None:
+    mem = FakeMemory()
+    for y in range(2, 9):
+        for x in range(9, 19):
+            mem.cell(x, y, 100 + x, 0x08 | (6 if y == 5 else 5))
+    box = [(9, 2, 10, 7)]
+    got = gallery.module_bg_body_tiles(mem, box)
+    check(got == 70, f"a bar-v2 body (10x7, palettes 5/6) counts 70 ({got})")
+    check(count(mem) == 0, "...which no other count sees")
+    got = gallery.body_tiles_in_frame(mem, TILEMAP, REACH, RUN_STATE, box)
+    check(got == 70, f"body_tiles_in_frame counts it with its box ({got})")
+    check(gallery.module_bg_body_tiles(mem, []) == 0, "no box counts 0")
+    check(gallery.module_bg_body_tiles(mem, [(0, 10, 10, 7)]) == 0,
+          "bank-1 palette-5 cells outside the box count 0")
+    for y in range(2, 9):
+        for x in range(9, 19):
+            mem.vram[1][0x9800 + y * 32 + x] = 0x08 | 2
+    check(gallery.module_bg_body_tiles(mem, box) == 0,
+          "bank-1 cells on another palette (floor, doom paint) count 0")
+    for y in range(2, 9):
+        for x in range(9, 19):
+            mem.vram[1][0x9800 + y * 32 + x] = 5
+    check(gallery.module_bg_body_tiles(mem, box) == 0,
+          "bank-0 cells inside the box count 0")
+
+
+def pixels() -> None:
+    floor = gallery.BODY_PIXEL_FLOOR
+    header = (ROOT / "src/render/reaper_anim.h").read_text()
+    import re
+    fold = int(re.search(r"#define REAPER_POSE_FOLD\s+(\d+)", header).group(1))
+    check(gallery.REAPER_POSE_FOLD == fold,
+          f"the gallery's REAPER_POSE_FOLD matches reaper_anim.h ({fold})")
+    mem = FakeMemory()
+    mem.tile_data(1, 0x8000 + 40 * 16, 0xFF, 0xFF)       # full
+    mem.tile_data(1, 0x8000 + 41 * 16, 0x01, 0x00)       # one column, colour 1
+    mem.tile_data(1, 0x8000 + 42 * 16, 0x00, 0x80)       # one column, colour 2
+    mem.obj(0, 40, 0x08)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 64, f"a full bank-1 OBJ tile draws 64 pixels ({got})")
+    mem.obj(0, 41, 0x08)
+    check(gallery.obj_body_pixels(mem) == 8, "a one-column tile draws 8")
+    mem.obj(0, 42, 0x08)
+    check(gallery.obj_body_pixels(mem) == 8, "...on colour 2 as well")
+    mem.obj(0, 43, 0x08)
+    check(gallery.obj_body_pixels(mem) == 0, "a colour-0 (transparent) tile draws 0")
+    mem.obj(0, 40, 0x00)
+    check(gallery.obj_body_pixels(mem) == 0, "the same id from VRAM bank 0 draws 0")
+    mem.obj(0, 40, 0x08, y=136 + 16)
+    check(gallery.obj_body_pixels(mem) == 0, "an OBJ under the HUD window draws 0")
+    mem.obj(0, 40, 0x08, y=136 + 12)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 32, f"an OBJ half under the HUD draws its top half ({got})")
+    mem.obj(0, 40, 0x08, x=4)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 32, f"an OBJ half off the left edge draws its right half ({got})")
+    # Bit 0 is the tile's rightmost column: half off the left edge it still
+    # draws; half off the right edge it does not (pins bit -> x).
+    mem.obj(0, 41, 0x08, x=4)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 8, f"a right-column tile half off the left edge draws 8 ({got})")
+    mem.obj(0, 41, 0x08, x=164)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 0, f"...and 0 half off the right edge ({got})")
+    mem.obj(0, 40, 0x08)
+    mem.tile_data(1, 0x8000 + 41 * 16, 0xFF, 0x00)
+    mem.flat[0xFF40] |= 0x04
+    got = gallery.obj_body_pixels(mem)
+    check(got == 128, f"8x16 OBJ read the tile pair 40/41 ({got})")
+    mem.flat[0xFF40] &= ~0x04
+    # The reaper: 20 tiles standing against the same 20 drawn one column wide.
+    full, thin = FakeMemory(), FakeMemory()
+    for slot in range(20):
+        full.tile_data(1, 0x8000 + (40 + slot) * 16, 0xFF, 0xFF)
+        thin.tile_data(1, 0x8000 + (40 + slot) * 16, 0x10, 0x00)
+        for m in (full, thin):
+            m.obj(slot, 40 + slot, 0x08, y=40 + (slot // 4) * 8, x=40 + (slot % 4) * 8)
+    for m, want, what in ((full, True, "twenty full tiles"), (thin, False, "the same twenty, one column wide")):
+        got = gallery.body_pixels_in_frame(m, TILEMAP, REACH, RUN_STATE)
+        tiles = gallery.body_tiles_in_frame(m, TILEMAP, REACH, RUN_STATE)
+        check(tiles == 20 and (got >= floor) == want,
+              f"{what}: {tiles} tiles, {got} pixels {'>=' if want else '<'} floor {floor}")
+    # Stamped BG cells sum their tile data. LCDC bit 4 clear (the fake's
+    # 0xE3): ids 0..127 at 0x9000 + id * 16; set: unsigned 0x8000.
+    mem = FakeMemory()
+    golem(mem)
+    for t in range(128):
+        mem.tile_data(1, 0x9000 + t * 16, 0xF0, 0x00)
+    got = gallery.engine_bg_body_tiles(mem, REACH, ROOM, True)
+    check(got == 52 * 32, f"the Golem stamp's 52 half-filled cells draw {52 * 32} ({got})")
+    # A signed id (>= 128) reads below 0x9000 under LCDC bit 4 clear.
+    mem.cell(0, 0, 200, 0x08)
+    mem.tile_data(1, 0x9000 + (200 - 256) * 16, 0xFF, 0xFF)
+    got = gallery.bg_cell_pixels(mem, 0x9800)
+    check(got == 64, f"tile id 200 reads 0x9000 - 56*16 (signed) ({got})")
+    mem.flat[0xFF40] |= 0x10
+    got = gallery.engine_bg_body_tiles(mem, REACH, ROOM, True)
+    check(got == 0, f"...and 0 from 0x8000 once LCDC bit 4 is set (empty there) ({got})")
+    for t in range(128):
+        mem.tile_data(1, 0x8000 + t * 16, 0xFF, 0xFF)
+    got = gallery.engine_bg_body_tiles(mem, REACH, ROOM, True)
+    check(got == 52 * 64, f"...and {52 * 64} from full tiles at 0x8000 ({got})")
+
+
+def live_all(rom, addrs) -> None:
+    from make_stage_states import advance_to_boss, advance_to_sanctuary, boot_to_stage
+    tilemap, entities, player = (addrs["_room_tilemap"], addrs["_entities"],
+                                 addrs["_player"])
+    reach = gallery.symbol_address(rom, "_reach_queue")
+    run_state = gallery.symbol_address(rom, "_run_state")
+    phase = gallery.symbol_address(rom, "_cinder_phase")
+    reaper = gallery.symbol_address(rom, "_reaper_loaded")
+    syms = {n: gallery.symbol_address(rom, n) for n in (
+        "_kiln_on", "_kiln_dead", "_kiln_tx", "_kiln_ty", "_wy_dead",
+        "_wy_sunk", "_wy_tx", "_wy_ty", "_bog_dead")}
+    for stage, name in enumerate(gallery.NAMES):
+        pyboy, _, _ = boot_to_stage(rom, addrs, stage, "normal", 0)
+        try:
+            advance_to_sanctuary(pyboy, addrs, stage)
+            advance_to_boss(pyboy, addrs, stage)
+            core = next((entities + k * 28 for k in range(32)
+                         if pyboy.memory[entities + k * 28] == 2
+                         and pyboy.memory[entities + k * 28 + 1] & 1
+                         and pyboy.memory[entities + k * 28 + 20] & 1), None)
+            if core is None:
+                check(False, f"stage {stage + 1} {name}: no live weak point")
+                continue
+            best = 0
+            standing = wisp = 0
+            shown_pose = shown_px = None
+            # The gallery's own window: 121 frames (stage 3 at two ticks each).
+            for frame in range(240 if stage == 2 else 121):
+                pyboy.memory[player + 15] = 255
+                if stage == 2 and frame == 10:
+                    # Cross the pack's half-HP line: the husks fuse and the
+                    # Kiln King rises 64 ticks later (the gallery's staging).
+                    pyboy.memory[core + 14] = max(
+                        1, (pyboy.memory[core + 23] >> 1) - 8)
+                pyboy.tick()
+                if stage == 5:
+                    # Each sample pairs a pose with its own pixels; it is
+                    # classified on the next pass (the last sample is not).
+                    if shown_pose is not None:
+                        if shown_pose >= gallery.REAPER_POSE_FOLD + 1:
+                            wisp = max(wisp, shown_px)
+                        elif shown_pose < gallery.REAPER_POSE_FOLD:
+                            standing = max(standing, shown_px)
+                    shown_pose = pyboy.memory[reaper]
+                    shown_px = gallery.body_pixels_in_frame(
+                        pyboy.memory, tilemap, reach, run_state)
+                if stage == 2 and pyboy.memory[phase] != 2:
+                    continue
+                best = max(best, gallery.body_tiles_in_frame(
+                    pyboy.memory, tilemap, reach, run_state,
+                    gallery.module_boxes(pyboy.memory, syms, stage)))
+            if stage == 1:
+                # Briar grows its crown meal by meal; the gallery stages it.
+                check(best > 0, f"stage 2 {name}: {best} body tiles (> 0)")
+                continue
+            check(best >= 16, f"stage {stage + 1} {name}: {best} body tiles "
+                  "in frame (>= 16)")
+            if stage == 5:
+                floor = gallery.BODY_PIXEL_FLOOR
+                check(standing >= floor, f"stage 6 {name}: a standing reaper "
+                      f"draws {standing} body pixels (>= {floor})")
+                check(0 < wisp < floor, f"stage 6 {name}: its wisp draws at most "
+                      f"{wisp} (0 < wisp < {floor}): the floor fails a sliver")
+        finally:
+            pyboy.stop(save=False)
+
+
 def live() -> None:
     if not ROM.exists():
         print("  skip live part: no rom/working/quintra.gbc")
@@ -195,10 +391,13 @@ def live() -> None:
                   "body tiles in frame (>= 16)")
         finally:
             pyboy.stop(save=False)
+    live_all(rom, addrs)
 
 
 def main() -> int:
     synthetic()
+    bar_v2()
+    pixels()
     live()
     print(f"{'FAIL' if failures else 'PASS'} test_boss_gallery_body_count "
           f"({len(failures)} failure{'s' if len(failures) != 1 else ''})")

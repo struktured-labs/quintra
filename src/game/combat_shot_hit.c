@@ -2,8 +2,15 @@
 // Cold player-shot damage. The miss scan stays in bank 3 and must not carry
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
+#include "game/frost_wyrm.h"
+#include "game/bogheart.h"
+#include "game/hydra_huge.h"
+#include "game/harkstone.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
+#include "game/fight_relief.h"
+#include "game/boss_rush.h"
+#include "content.h"
 #include "render/large_boss.h"
 #include "audio/boss_voice.h"
 #include "core/rng.h"
@@ -32,11 +39,30 @@
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
+#include "game/duskharrow.h"
+#include "game/sun_golem.h"
+#include "game/boss_bar.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
+
+// #1545: a post-win descent Colossus loses stage_boss_descent_dealt_pct of
+// each hero hit (content descent_dealt_pct, per silhouette), with a carried
+// remainder, so the silhouettes that fall in a minute at their u8 HP ceiling
+// last the minutes the descent asks for. Not static: a test hook like
+// colossus_soak_carry (FIGHT_SOAK_OFF turns the share off).
+u8 descent_dealt_carry;
+
+static u8 descent_dealt(u8 dmg) {
+    u16 v;
+    if (descent_dealt_carry == FIGHT_SOAK_OFF) return dmg;
+    v = (u16)((u16)dmg * stage_boss_descent_dealt_pct[
+            (u8)(run_state.bosses_beaten % N_STAGES)] + descent_dealt_carry);
+    descent_dealt_carry = (u8)(v % 100);
+    return (u8)(v / 100);
+}
 
 /* BSS, not a function-local: two 16-byte enemy_def_t copies on this
    BANKED frame made the shot-hit stack 40 bytes and could prevent
@@ -72,6 +98,15 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     // #1467: Briar Crown's shut crown turns every path away here: shots,
     // blades, splash, and the spell, Vortex and Max-Will carriers.
     if (briar_reject(i, j)) return 1;
+    // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
+    // turns splash away too; a blast skips the body scan's wyrm_shot.
+    if (wyrm_shut(j) || bog_shut(j) || hydra_shut(j)) return 1;
+    // #1522: so does Harkstone's shut stone. A splash blast never reaches
+    // the large-boss branch that asks the armour (#1445), so the gate is
+    // here, where every path to the body passes. 0, not 1: the stone takes
+    // nothing and the blast's sweep goes on to any other body in reach,
+    // as the direct-shot armour passes a shot on (hydra_huge_coil_hit).
+    if (harkstone_shut(j)) return 0;
     // Per-volley cap of 2 copy hits on boss parts, counted only when the
     // copy actually overlaps a boss/miniboss body (not mid-air, not minions).
     if (shot->ai_data[3] & PROJ_FLAG_PU_COPY) {
@@ -219,12 +254,15 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         }
     }
 
+
     if (boss_link_active && boss_link_reflect(ej, shot, dmg)) {
         entity_kill(i);
         return 1;
     }
     if (guarded) {
-        // Spent like a hit (pierce, blade lockout) but no damage.
+        // Spent like a hit (pierce, blade lockout) but no damage. Not the
+        // armour's ricochet (#1657 review): the guard refuses a volley's
+        // later shots into an OPEN core, which must never sound shut.
         sfx_play(SFX_TICK);
         goto spent;
     }
@@ -236,10 +274,39 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             dmg > 1 ? (u8)((dmg + 1) >> 1) : 1, j);
     }
 
+    // #1545: a post-win descent Colossus (not Boss Rush, not Hexa Dragmar)
+    // loses its silhouette's share of a hit that lands. Applied here, after
+    // the Soul Link reflect, the guard and the splash, so those still see
+    // the full hit. A hit the share rounds to 0 still flashes, knocks back
+    // and sounds as a hit: it costs no HP.
+    if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && (ej->ai_data[3] & 1)
+        && ej->ai_data[2] != HEXA_STAGE && !hexa_boss_active
+        && run_state.bosses_beaten >= BOSSES_TO_WIN && !rush_active)
+        dmg = descent_dealt(dmg);
+
+    // #1582: Duskharrow's Harvest recovery takes every shot double.
+    dmg = dusk_dealt(j, dmg);
+    // #1583: the Sun Golem's heart lies open after a Solar Judgment. The
+    // WRAM flag keeps the bank-58 call out of every other fight's hits
+    // (Briar Crown's frame floor, test_perf_survey).
+    if (sg_live) dmg = sun_dealt(j, dmg);
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
+        // #1657: a hit that lands on a Colossus is an impact, never a tick:
+        // the heavier sound (below) and the bar jolts. Its armour's catch
+        // is the opposite (sfx_play_armour). Harkstone alone also flashes
+        // longer and holds a second beat: a 7-tick flash on the other giants
+        // would mask their volley tell (enemy_ai.c arms it at flash 0), and
+        // their fights were tuned on one beat of hit-stop.
+        if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && (ej->ai_data[3] & 1)) {
+            boss_bar_jolt_start();
+            if (ej->ai_data[2] == HARK_SKIN) {
+                ej->ai_data[7] = 7;
+                if (g_hitstop < 2) g_hitstop = 2;
+            }
+        }
         if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
             i8 kvx = shot->vx, kvy = shot->vy;
             if (!kvx && !kvy) {   /* #447: see claw_knock.c */
@@ -258,11 +325,20 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             i16 hy = FIX8_TO_INT(ej->y) + 4;
             fx_spawn(SPR_FX_IMPACT, 3, hx, hy, 10);
             sfx_play(SFX_WEAK);
+        } else if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
+                   && (ej->ai_data[3] & 1)) {
+            // #1657: Harkstone's hit is the impact; the other giants keep
+            // SFX_HIT (their cues were tuned and tested on it, #1119). The
+            // voice first: its CH4 growl would overwrite the crunch.
+            if (ej->ai_data[2] == HARK_SKIN) {
+                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+                sfx_play_boss_hit();
+            } else {
+                sfx_play(SFX_HIT);
+                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+            }
         } else {
             sfx_play(SFX_HIT);
-            if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
-                && (ej->ai_data[3] & 1))
-                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
         }
     } else {
         shot_spent_for_split = combat_defeat_enemy(j, i, weak);

@@ -5,6 +5,9 @@ Covers each den gate (CAIRN stone, DROWNED pond island, Hollow-only SCAR
 sinkhole island), den completion and its reward, claim persistence across
 backtracking, a dungeon trip and a power cycle, the Compass reveal, the Echo
 Chime hint state, and that every den room keeps a way home (no softlock).
+The den theme (#279, #1530) plays in every den room, through a power cycle,
+the Pack and the map, and gives way to the field track on every exit and to
+Game Over on a death.
 """
 import io
 import os
@@ -13,6 +16,7 @@ from collections import deque
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_song_index import LAYER_SONG, song_header
 from quintra_topology import STAGE_BOSS_ROOM
 from quintra_vignettes import mute_vignettes
 
@@ -192,9 +196,59 @@ def enter_riftwild(pb, clock=None):
     assert_music(pb, MUSIC_RIFTWILD, "Riftwild field")
 
 
+# #1530: the den plays the Riftwild secret dungeon's Suno original whole,
+# in song mode (#1528): the song index's rows and bank for track 24. It is
+# a field theme, so no low-HP tempo step (LAYER_FRANTIC_OK stays clear),
+# and the song carries on from room to room instead of restarting.
+MUSIC_LAYERS = addr("_music_layers")
+SONG_COUNT = addr("_music_song_count")
+SONG_BANK = addr("_music_song_bank")
+SONG_ROW = addr("_music_song_row")
+FRANTIC_OK = 0x02
+DEN_SONG = song_header(MUSIC_RIFTWILD_DEN)
+den_rows_heard = []
+
+
+NR52, NR12 = 0xFF26, 0xFF12
+
+
+def leave_den_song(pb, frames, where):
+    """Tick through a den exit. The den song's counter-line holds on CH1 with
+    no decay; when the field theme takes over, CH1 must not keep the den's
+    last note (it held for up to half a second before the release)."""
+    m = pb.memory
+    last = (m[MUSIC], m[NR52] & 1, m[NR12])
+    seen = {last[0]}
+    for _ in range(frames):
+        pb.tick()
+        m = pb.memory
+        now = (m[MUSIC], m[NR52] & 1, m[NR12])
+        if last[0] == MUSIC_RIFTWILD_DEN and now[0] != MUSIC_RIFTWILD_DEN:
+            # Volume 0 with the DAC on (NR12 0x08) is a rest, not a held
+            # note: since #1603/#1618 a mute keeps CH1 enabled (no pop).
+            held = now[1] and now[2] == last[2] and last[1] and (now[2] & 0xF0)
+            assert not held, (
+                f"the den's counter note (NR12 0x{now[2]:02X}) still sounds on CH1 "
+                f"after the switch to track {now[0]} ({where})")
+            print(f"  {where}: CH1 {'on' if last[1] else 'off'} (NR12 0x{last[2]:02X}) "
+                  f"-> {'on' if now[1] else 'off'} (NR12 0x{now[2]:02X}) at the switch")
+        last = now
+        seen.add(now[0])
+    return seen
+
+
 def assert_den_room(pb, screen):
     assert ws(pb) == screen, f"expected den screen {screen}, got {ws(pb)}"
     assert_music(pb, MUSIC_RIFTWILD_DEN, f"den room {screen}")
+    m = pb.memory
+    layers = m[MUSIC_LAYERS]
+    count = m[SONG_COUNT] | m[SONG_COUNT + 1] << 8
+    assert layers & LAYER_SONG, f"den room {screen}: the provisional cut, not the song"
+    assert count == DEN_SONG["rows"] and m[SONG_BANK] == DEN_SONG["bank"], (
+        f"den room {screen}: a song of {count} rows in bank {m[SONG_BANK]}, not "
+        f"{DEN_SONG['slug']}'s {DEN_SONG['rows']} in bank {DEN_SONG['bank']}")
+    assert not layers & FRANTIC_OK, f"den room {screen}: a field theme opted in to frantic"
+    den_rows_heard.append(m[SONG_ROW] | m[SONG_ROW + 1] << 8)
     # The harness skips real fights; keep the hero alive between rooms.
     pb.memory[PL + 2] = pb.memory[PL + 1]
     assert pb.memory[WORLD_W] == 160 and pb.memory[LARGE] == 0, \
@@ -294,6 +348,11 @@ def cairn(pb, frames):
 
     at(pb, 144, 60); tick(pb, 150)
     assert_den_room(pb, DEN_BASE + 1)
+    # The song carries on through the door (150 frames is ~43 rows), not
+    # from row 0 again.
+    assert den_rows_heard[-1] > den_rows_heard[-2] + 20, (
+        f"the den's song restarted at the door: row {den_rows_heard[-2]} "
+        f"then {den_rows_heard[-1]}")
     assert room_tile(pb, 5, 11) == BLOCK, "puzzle crate missing"
     assert room_tile(pb, 15, 8) == PILLAR, "alcove must start sealed"
     assert not pb.memory[RS + RS_SHADOW] & 0x10
@@ -323,7 +382,8 @@ def cairn(pb, frames):
     inv = bytes(pb.memory[PL + PL_INV:PL + PL_INV + 16])
     assert RIFT_BOMB_ID in inv, f"Rift Bomb reward not collected: {inv.hex()}"
 
-    feet_on(pb, 17, 12); tick(pb, 150)
+    feet_on(pb, 17, 12)
+    leave_den_song(pb, 150, "CAIRN exit portal")
     assert ws(pb) == CAIRN_FIELD and pb.memory[WORLD_W] == 248, "exit portal failed"
     assert_music(pb, MUSIC_RIFTWILD, "CAIRN exit portal")
     assert wide_tile(pb, 24, 22) == PORTAL, "found stair resealed"
@@ -350,6 +410,50 @@ def power_cycle(pb):
     assert_den_room(second, DEN_BASE + 1)
     assert second.memory[RS + RS_SHADOW] & 0x10 and second.memory[RS + RS_XXHI] & 0x10
     return second
+
+
+SCREEN_ROOM, SCREEN_MAP, SCREEN_INVENTORY, SCREEN_GAMEOVER = 5, 8, 9, 11
+MUSIC_GAMEOVER, MUSIC_STOPPED = 20, 0xFF
+
+
+def den_menus(pb):
+    """#1530: the Pack and the map, opened and closed in a den, keep the den's
+    own theme: neither screen picks a track, and the room resume goes back
+    through play_stage_music."""
+    for button, screen in (("start", SCREEN_INVENTORY), ("select", SCREEN_MAP)):
+        press_until(pb, button, screen)
+        tick(pb, 30)
+        assert_music(pb, MUSIC_RIFTWILD_DEN, f"den {button} screen")
+        press_until(pb, "b" if button == "start" else "select", SCREEN_ROOM)
+        tick(pb, 60)
+        assert_den_room(pb, DEN_BASE + 1)
+
+
+def den_death(pb):
+    """#1530: a fall in a den ends its theme. A copy of the run dies there
+    (the room loop reads hp 0 as a death) and must reach Game Over's own
+    track, the den theme silenced on the way."""
+    state = io.BytesIO()
+    pb.save_state(state)
+    state.seek(0)
+    dead = PyBoy(str(ROM), window="null", cgb=True)
+    dead.load_state(state)
+    assert ws(dead) == DEN_BASE + 1 and dead.memory[SCREEN] == SCREEN_ROOM
+    dead.memory[PL + 2] = 0
+    silenced = MUSIC_STOPPED in leave_den_song(dead, 120, "a death's fall beat")
+    for _ in range(480):
+        dead.tick()
+        # room_start_death's music_stop: the fall beat is silent before
+        # Game Over starts its own track.
+        if dead.memory[MUSIC] == MUSIC_STOPPED:
+            silenced = True
+        if dead.memory[SCREEN] == SCREEN_GAMEOVER and dead.memory[MUSIC] == MUSIC_GAMEOVER:
+            break
+    assert silenced, "the den theme never stopped for the fall beat"
+    assert dead.memory[SCREEN] == SCREEN_GAMEOVER, \
+        f"a death in a den never reached Game Over: screen {dead.memory[SCREEN]}"
+    assert_music(dead, MUSIC_GAMEOVER, "Game Over after a death in a den")
+    dead.stop(save=False)
 
 
 def dungeon_trip(pb):
@@ -411,7 +515,8 @@ def drowned(pb, frames):
     assert_den_room(pb, DEN_BASE + 4)
     # Leave by the entry stair, look from the next field: the found,
     # unclaimed den is now marked as loot on the Compass.
-    feet_on(pb, 4, 4); tick(pb, 150)
+    feet_on(pb, 4, 4)
+    leave_den_song(pb, 150, "DROWNED entry stair")
     assert ws(pb) == DROWNED_FIELD, "den entry stair did not lead home"
     assert_music(pb, field_track(pb), "DROWNED entry stair home")
     teleport_field(pb, DROWNED_FIELD - 1)
@@ -495,7 +600,8 @@ def scar(pb, frames):
     assert room_tile(pb, 15, 12) == PORTAL, "no exit after the keeper"
     no_stat_rewards(pb)
     frames["scar_reward"] = pb.screen.image.copy()
-    feet_on(pb, 15, 12); tick(pb, 150)
+    feet_on(pb, 15, 12)
+    leave_den_song(pb, 150, "SCAR keeper exit")
     assert ws(pb) == SCAR_FIELD, (
         f"keeper exit failed: ws={ws(pb)} screen={pb.memory[SCREEN]} "
         f"hp={pb.memory[PL + 2]} xy=({pb.memory[PL + PL_X]},{pb.memory[PL + PL_Y]}) "
@@ -550,13 +656,16 @@ def main(frames=None):
     enter_riftwild(pb)
     cairn(pb, frames)
     pb = power_cycle(pb)
+    den_menus(pb)
+    den_death(pb)
     dungeon_trip(pb)
     drowned(pb, frames)
     scar(pb, frames)
     pb.stop(save=False)
     chime(frames)
     print("[riftwild-dens] PASS gated discovery, completion, rewards, "
-          "persistence, Compass reveal and exits for all three dens")
+          "persistence, Compass reveal, exits, the den theme through the Pack, "
+          "map and a death, for all three dens")
     return frames
 
 

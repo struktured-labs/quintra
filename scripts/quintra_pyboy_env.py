@@ -49,6 +49,8 @@ _BUTTONS = (
 SCREEN_GAMEOVER = 11
 SCREEN_VICTORY = 12
 ROOM_PIXEL_W = 20 * 8
+# run_state_room_is_town (run_state.c): the two villages' room counters.
+TOWN_ROOMS = (63, 136)
 ROOM_PIXEL_H = 17 * 8
 ROOM_W = 20
 ROOM_H = 17
@@ -78,7 +80,16 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
             raise RuntimeError(f"missing ROM symbol {name}")
         result[name] = int(found.group(1), 16)
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
-    for name in ("_serpent_tail_active", "_serpent_tail_visible",
+    for name in (# #1659: the Hydra's tell shortens in Act IV's rage, and
+                 # each head's strike depth is locked at its tell.
+                 "_boss_act", "_hh_depth",
+                 # #1659: boss bar v2 floor patches (boss_floor.h).
+                 "_boss_floor_live", "_procgen_current_room_is_boss", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
+                 "_bf_kind", "_bf_painted",
+                 # #1619: the hold-B ward's state (magic.c).
+                 "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
+                 "_magic_hold",
+                 "_serpent_tail_active", "_serpent_tail_visible",
                  "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
                  "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
@@ -100,10 +111,30 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hue_slot", "_hue_colour",
                  # #1467: Briar Crown's buds and bloom (_mark_briar_target).
                  "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither",
+                 # #1505: the Frost Wyrm's state (_mark_wyrm_target).
+                 "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
+                 "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
+                 # #1575: Bogheart's beat, valve, bladders and spores.
+                 "_bog_mode", "_bog_open", "_bog_dead", "_large_boss_index", "_bog_bl", "_bog_bl_x",
+                 "_bog_bl_y", "_bog_sp_x", "_bog_sp_y", "_bog_sp_t",
+                 # #1480: the Kiln King's body, door and chimneys.
+                 "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
+                 "_kiln_mode",
+                 # #1582: Duskharrow's Harvest (its omen's safe cells are
+                 # the Doom Strike's, reach_queue + 614).
+                 "_dk_mode", "_boss_link_active", "_sg_mode", "_sun_state",
+                 # #1583: a floor patch's warning left (_golem_fists).
+                 "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
+                 # #1595: the huge boss's statue wall (statue_box). #1495:
+                 # room traps share reach_queue with boss arenas, so they are
+                 # read only outside a boss room.
+                 "_large_boss_index", "_procgen_current_room_is_boss",
+                 # #1621: Briar Crown's Bramble Creep bands (briar_bar.c).
+                 "_bb_phase", "_bb_side",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -152,6 +183,9 @@ class QuintraPyBoyEnv:
         self._last_bosses = 0
 
     def _new_emulator(self) -> None:
+        # #1621: the Bramble Creep bands the observation has seen start.
+        self._bb_bands: list = [None, None]
+        self._bb_seen_idle = [False, False]
         if self.pb is not None:
             self.pb.stop(save=False)
         # RL/checkpoint runs must not inherit a developer's adjacent .ram file.
@@ -254,6 +288,9 @@ class QuintraPyBoyEnv:
         """
         path = Path(state_path)
         manifest_path = path.parent / "manifest.json"
+        # A band seen in an earlier state is no part of this one (#1621).
+        self._bb_bands = [None, None]
+        self._bb_seen_idle = [False, False]
         record = None
         if not manifest_path.exists() and require_manifest:
             raise RuntimeError(f"checkpoint manifest is missing: {manifest_path}")
@@ -322,13 +359,64 @@ class QuintraPyBoyEnv:
         self._last_room = obs["room"]
         self._last_bosses = obs["bosses"]
 
+    def _floor_patches(self, mem) -> list[tuple[int, int, int, int, int]]:
+        """(tx, ty, w, h, kind) for each painted boss_floor patch (#1659).
+
+        boss_floor_live stays set after a bar-v2 fight, and the tables are
+        boss_overlay bytes the serpent Colossus and Briar Crown (skin 1)
+        reuse, so the cart reads them only in a boss room
+        (procgen_current_room_is_boss); the pilot also wants a live Colossus
+        that is not skin 1."""
+        a = self.addrs
+        if "_boss_floor_live" not in a or not mem[a["_boss_floor_live"]]:
+            return []
+        if not mem[a["_procgen_current_room_is_boss"]]:
+            return []
+        en = a["_entities"]
+        skins = [mem[en + i * 28 + 19] for i in range(32)
+                 if mem[en + i * 28] == 2 and mem[en + i * 28 + 1] & 1
+                 and mem[en + i * 28 + 20] & 1]
+        if not skins or 1 in skins:
+            return []
+        out = []
+        for i in range(4):                       # BF_SLOTS
+            if mem[a["_bf_painted"] + i] and mem[a["_bf_kind"] + i]:
+                out.append((mem[a["_bf_tx"] + i], mem[a["_bf_ty"] + i],
+                            mem[a["_bf_w"] + i], mem[a["_bf_h"] + i],
+                            mem[a["_bf_kind"] + i]))
+        return out
+
+    def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
+        """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.
+
+        golem_huge.h's GOLEM_STATUE_BOX: while the Golem, Hydra, Harkstone or
+        Frost Wyrm stands, room_player_position_clear refuses any hero whose
+        feet box (x+2..x+13, y+8..y+15) meets gh_box. Its tiles are drawn
+        straight to VRAM, so room_tilemap shows floor there (#1595)."""
+        need = ("_reach_queue", "_large_boss_index", "_procgen_current_room_is_boss")
+        if not all(n in self.addrs for n in need):
+            return None
+        g = self.addrs["_reach_queue"] + 646        # SCRATCH_GOLEM (spawn_reach.h)
+        if mem[g + 12] != 0xA5:                     # gh_statue != GH_STATUE_UP
+            return None
+        boss = mem[self.addrs["_large_boss_index"]]
+        if not mem[self.addrs["_procgen_current_room_is_boss"]] or boss >= 32:
+            return None
+        base = entities + boss * 28
+        if not mem[base + 1] & 0x01 or mem[base + 17 + 2] != mem[g + 14]:
+            return None                             # EF_ACTIVE, ai_data[2] == skin
+        box = (mem[g + 15], mem[g + 16], mem[g + 17], mem[g + 18])
+        return box if box[2] and box[3] else None
+
     def observe(self, *, include_tiles: bool = True) -> dict[str, Any]:
         """Return the complete current-world player-visible observation.
 
         ``tiles`` retains the compact 20x17 compatibility view while
         ``world_tiles`` spans the live generated field or Colossus arena.
         Enemy bodies are public world entities; no private RNG, future rooms,
-        or collision hooks are exposed.
+        or collision hooks are exposed. ``statue_box`` is the one piece of
+        collision state: a standing huge boss's statue, a wall drawn on
+        screen but missing from room_tilemap (#1595).
         """
         mem = self.pb.memory
         rs = self.addrs["_run_state"]
@@ -429,9 +517,13 @@ class QuintraPyBoyEnv:
                 if enemy["kind"] == ENEMY_HUE_MIMIC and enemy["slot"] == hue_slot:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
+        self._mark_wyrm_target(mem, hostiles, player)
+        self._mark_bog_target(mem, hostiles)
         self._mark_hexa_target(mem, hostiles, player)
+        self._last_hostiles = hostiles      # #1583: _golem_fists
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
+        self._mark_kiln_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -472,6 +564,11 @@ class QuintraPyBoyEnv:
             "stage": min(9, mem[rs + 11] + 1),
             "world_mode": bool(mem[rs + 17]),
             "world_screen": mem[rs + 18],
+            # #1597: a village's 3x3 streets share one room counter (63 or
+            # 136, run_state_room_is_town); world_return_screen holds the
+            # street (town_layout.h). None outside a village.
+            "town_screen": (mem[rs + 19] if mem[rs + 1] in TOWN_ROOMS
+                            and not mem[rs + 17] else None),
             # #883: regional Warden bits (RIFT_REGION_GUARD_n_BIT 0x04/
             # 0x08/0x10). A cleared Warden wakes its region's arch; the
             # compass shows the same fact as its next target.
@@ -491,6 +588,8 @@ class QuintraPyBoyEnv:
             "x": self._u16(mem, player + 9),
             "y": self._u16(mem, player + 11),
             "iframes": mem[player + 15],
+            # player.facing: FACE_S 0, E 1, N 2, W 3 (player.h).
+            "facing": mem[player + 13],
             # #940: the HUD names the hero's status ("CONFUS"), and a
             # confused d-pad is remapped (status_kind.c remap_dirs). A
             # player learns the turn within a step; the pilot reads it.
@@ -501,12 +600,30 @@ class QuintraPyBoyEnv:
             # #1227: the room's stage event. 4 is Stage 6's fading floor,
             # whose panels show a gold warning plate before they drop; the
             # plates are on screen and the event starts with a tick SFX.
+            "statue_box": self._statue_box(mem, entities),
+            # #1659: boss bar v2 arena tile attacks (boss_floor.h), warning
+            # or live: a person sees the cracked warning and the molten
+            # floor, but the cart leaves the collision tile plain floor.
+            "floor_patches": self._floor_patches(mem),
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
             "shield_timer": mem[player + 20],
+            # #1619: the hold-B ward (magic.c). A secondary weapon on B
+            # (player.active_item 45..48) fires instead of the hero power.
+            "active_item": mem[player + 18],
+            "ward_ticks": (mem[self.addrs["_magic_ward_ticks"]]
+                           if "_magic_ward_ticks" in self.addrs else 0),
+            "ward_cd": (mem[self.addrs["_magic_ward_cd"]]
+                        if "_magic_ward_cd" in self.addrs else 0),
+            "cure_used": (mem[self.addrs["_magic_cure_used"]]
+                          if "_magic_cure_used" in self.addrs else 0),
+            # Passes B has been held for the hold spell (a hitstop pass
+            # skips magic_input, so it can trail loop_counter).
+            "magic_hold": (mem[self.addrs["_magic_hold"]]
+                           if "_magic_hold" in self.addrs else None),
             # #202: the HUD Will meter. A banked level fires the class MAX
             # attack on the next fresh A press.
             # Room-loop passes so far: shots and bodies move once a pass,
@@ -530,11 +647,63 @@ class QuintraPyBoyEnv:
             "hostiles": hostiles,
             "projectiles": projectiles,
             "pickups": pickups,
-            "hazards": self._hazards(mem),
+            "hazards": self._hazards(mem) + self._wyrm_icicles(hostiles),
+            # #1621: the Doom Strike's omen and its safe rectangles, or None.
+            "doom": self._doom(mem),
+            "dusk": self._dusk(mem, hostiles),
+            "sun_grid": self._sun_grid(mem, hostiles),
             # #1061: the room's Trial puzzle (Prism Toggle barriers, Rune
             # Sequence plates, Sun Lattice vanes), as drawn on screen.
             "puzzle": read_puzzle(mem, self.addrs),
         }
+
+    # #1582: Duskharrow's Harvest. dk_mode 2 is the omen; the lantern path is
+    # the Doom Strike's safe rectangles (boss_doom.c: SCRATCH_DOOM at
+    # reach_queue + 614; byte 3 the count, then tx, ty, w, h each).
+    DUSK_SKIN = 5                     # duskharrow.h
+
+    GOLEM_SKIN = 6                    # golem_huge.h
+    # #1583: the Solar Grid (sun_golem.c): sun_state + 8 is the state (1 warn,
+    # 2 burn), + 10 the parity: a floor cell (x, y) in cols 1..26, rows 2..14
+    # burns when ((x >> 2) + (y >> 2) + parity) is odd.
+    SUN_GRID, SUN_GRID_PAR = 8, 10
+
+    def _sun_grid(self, mem, hostiles: list[dict]) -> dict[str, int] | None:
+        a = self.addrs.get("_sun_state")
+        if a is None or not mem[a + self.SUN_GRID] or not any(
+                h["giant"] and h["pattern"] == self.GOLEM_SKIN for h in hostiles):
+            return None
+        return {"state": mem[a + self.SUN_GRID], "par": mem[a + self.SUN_GRID_PAR]}
+
+    def _dusk(self, mem, hostiles: list[dict]) -> dict[str, Any] | None:
+        a = self.addrs.get("_dk_mode")
+        if a is None:
+            return None
+        mode = mem[a]
+        base = self.addrs["_reach_queue"] + 614
+        # #1583: the Sun Golem's Solar Judgment is the same Doom Strike, its
+        # safe rectangles the two shadows under the raised fists: the pilot
+        # walks into one as into Duskharrow's lantern path.
+        sg = self.addrs.get("_sg_mode")
+        if (sg is not None and mem[sg] == 1 and mem[base] == 1 and any(
+                h["giant"] and h["pattern"] == self.GOLEM_SKIN for h in hostiles)):
+            n = min(mem[base + 3], 3)
+            return {"mode": 2, "link": False,
+                    "rects": [tuple(mem[base + 4 + i * 4 + k] for k in range(4)) for i in range(n)]}
+        # dk_mode outlives a death mid-omen (it is reset at the next fight):
+        # only a doom in its omen (state 1) beside a live reaper is a Harvest,
+        # else the "rects" are another room's scratch (review, #1582).
+        if mode == 2 and (mem[base] != 1 or not any(
+                h["giant"] and h["pattern"] == self.DUSK_SKIN for h in hostiles)):
+            mode = 0
+        # The Soul Link (boss_phase.c): the HUD shows it; a hero shot on the
+        # linked reaper comes back at the hero (boss_link_reflect).
+        link = bool(mem[self.addrs["_boss_link_active"]]) if "_boss_link_active" in self.addrs else False
+        if mode != 2:
+            return {"mode": mode, "rects": [], "link": link}
+        n = min(mem[base + 3], 3)
+        return {"mode": mode, "link": link,
+                "rects": [tuple(mem[base + 4 + i * 4 + k] for k in range(4)) for i in range(n)]}
 
     # Hexa Dragmar (#839). In phase 0 only the five limbs take hits
     # (enemy_hexa.c hexa_shot_overlap): the core box opens from phase 1. The
@@ -619,8 +788,23 @@ class QuintraPyBoyEnv:
     # head. The heads are on screen, and a striking head opens its jaws.
     HYDRA_SKIN = 7
     HYDRA_DEAD = 5
+    HYDRA_IDLE = 0
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+    HYDRA_BACK = 4                 # stuck in the ground, then drawing back
+
+    def _hydra_tell(self, mem) -> int:
+        """The aim's still frames (HH_TELL, Act IV's HH_TELL_RAGE), from
+        hydra_huge.c: the pilot sees the whole tell, as a person does."""
+        if not hasattr(self, "_hydra_tells"):
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/hydra_huge.c").read_text()
+            tell = re.search(r"#define HH_TELL\s+(\d+)", text)
+            rage = re.search(r"#define HH_TELL_RAGE\s+(\d+)", text)
+            self._hydra_tells = (int(tell.group(1)) if tell else 10,
+                                 int(rage.group(1)) if rage else 10)
+        act = mem[self.addrs["_boss_act"]] if "_boss_act" in self.addrs else 0
+        return self._hydra_tells[1] if act >= 3 else self._hydra_tells[0]
 
     def _hydra_heads_at(self) -> int | None:
         if not hasattr(self, "_hydra_scratch"):
@@ -644,19 +828,29 @@ class QuintraPyBoyEnv:
         if core is None or base is None:
             return
         heads = []
+        tell = self._hydra_tell(mem)
         for i in range(3):
             hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
             if state == self.HYDRA_DEAD:
                 continue
             heads.append({"x": hx, "y": hy,
-                          "striking": state in self.HYDRA_STRIKING})
+                          "striking": state in self.HYDRA_STRIKING,
+                          # #1659: an idle head's scales are shut (all open
+                          # in a Bloodtide, which the pilot does not read).
+                          "open": state != self.HYDRA_IDLE,
+                          # #1659: stuck after its bite or drawing back:
+                          # harmless, the head a person punishes.
+                          "spent": state == self.HYDRA_BACK})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
-            # last 10 aim frames, the head still over the hero) marks the
-            # column it is about to strike, since a strike reaches any y;
-            # a lunge marks its path to the depth in its timer.
-            if state == self.HYDRA_AIM and timer <= 10:
-                y0, y1 = 9, 128
+            # last HH_TELL aim frames, the head still over the hero) marks
+            # the strike; a lunge marks its path to the depth in its timer.
+            if state == self.HYDRA_AIM and timer <= tell:
+                # #1659: the depth is locked as the tell starts (hh_depth),
+                # so the tell marks the lunge's own box.
+                depth = (mem[self.addrs["_hh_depth"] + i]
+                         if "_hh_depth" in self.addrs else 128)
+                y0, y1 = min(hy, depth) + 1, max(hy, depth) + 17
             elif state == self.HYDRA_STRIKING[0]:
                 y0, y1 = min(hy, timer) + 1, max(hy, timer) + 17
             elif state == self.HYDRA_STRIKING[1]:
@@ -669,8 +863,65 @@ class QuintraPyBoyEnv:
         core["hydra_heads"] = heads
         if heads:
             px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
-            near = min(heads, key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+            # #1659: a spent head first (it has bitten: open and harmless),
+            # then any open one (a shot on a shut head is refused). An aiming
+            # head is open too, but walking under it is walking into its
+            # strike.
+            near = min(heads, key=lambda h: (not h["spent"], not h["open"],
+                                             abs(h["x"] - px) + abs(h["y"] - py)))
             core["hydra_target"] = (near["x"], near["y"])
+
+    # #1583: the huge Golem's two fists (golem_huge.c), 5 bytes each in
+    # SCRATCH_GOLEM: x, y (16x16 mark, top-left), height, state, timer. A
+    # player sees the fist hold still over its mark (the last 24 tracking
+    # frames), the drop, the dust of the landing and the sweep along a row.
+    # golem_huge_contact in hero-centre space (x+8, y+12) is the half-open box
+    # fx-2..fx+19, fy-h+2..fy-h+19.
+    GH_TRACK, GH_DROP, GH_LANDED, GH_SWEEP = 1, 2, 3, 5
+    GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 24   # SG_FIST_TELL
+
+    def _golem_fists(self, mem) -> list[dict[str, int]]:
+        base = self._hydra_heads_at()
+        if base is None or not any(
+                h["giant"] and h["pattern"] == self.GOLEM_SKIN
+                for h in getattr(self, "_last_hostiles", ())):
+            return []
+        out = []
+        for i in range(2):
+            fx, fy, fh, fs, ft = (mem[base + i * 5 + k] for k in range(5))
+            state = fs & 0x7F
+            if state == self.GH_TRACK and ft <= self.GH_TELL:
+                delay = ft + 3
+            elif state == self.GH_DROP:
+                delay = 0
+            elif state == self.GH_LANDED and ft > self.GH_LANDED_TICKS - self.GH_HURT_LANDED:
+                delay = 0
+            elif state == self.GH_SWEEP:
+                # The rest of its slide along the row, to the far edge.
+                end = 8 if i else (mem[self.addrs["_room_world_width"]] or 160) - 24
+                x0, x1 = (min(fx, end), max(fx, end) + 16)
+                out.append({"kind": "fist", "x0": x0 - 2, "y0": fy - fh + 2,
+                            "x1": x1 + 3, "y1": fy - fh + 19, "delay": 0})
+                continue
+            else:
+                continue
+            out.append({"kind": "fist", "x0": fx - 2, "y0": fy + 2,
+                        "x1": fx + 19, "y1": fy + 19, "delay": delay})
+        # The Golem's floor patches (meteor shadows, then their rubble): a
+        # player sees the cracked shadow and steps off it. Feet space, the
+        # tile box itself; delay is the warning left. _floor_patches (#1659)
+        # reports painted patches for every Colossus; this adds the lead time.
+        a = self.addrs
+        if "_bf_kind" in a:
+            for k in range(4):
+                if not mem[a["_bf_kind"] + k]:
+                    continue
+                x0, y0 = mem[a["_bf_tx"] + k] * 8, mem[a["_bf_ty"] + k] * 8
+                out.append({"kind": "floor", "x0": x0, "y0": y0,
+                            "x1": x0 + mem[a["_bf_w"] + k] * 8,
+                            "y1": y0 + mem[a["_bf_h"] + k] * 8,
+                            "delay": mem[a["_bf_warn"] + k]})
+        return out
 
     BRIAR_SKIN = 1
     BRIAR_RIPE = 2
@@ -695,6 +946,139 @@ class QuintraPyBoyEnv:
         px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
         bx, by = min(buds, key=lambda b: abs(b[0] * 8 - px) + abs(b[1] * 8 - py))
         core["briar_target"] = (bx * 8, by * 8)
+
+    KILN_SKIN = 2
+    KC_SMOKE = 2
+    KM_BACKDRAFT = 2
+
+    def _kiln_box(self, mem):
+        """The Kiln King's 64x48 body top-left (world px), or None."""
+        a = self.addrs
+        if "_kiln_on" not in a or not mem[a["_kiln_on"]]:
+            return None
+        return mem[a["_kiln_tx"]] * 8, mem[a["_kiln_ty"]] * 8
+
+    def _mark_kiln_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1480: the Kiln King's anchor sits on its firebox door and takes
+        hits only while the door is open; its other bricks are armour, but a
+        shot into a smoking chimney chokes it (three choked: the door blows
+        open). Give the Colossus hostile ``kiln_target`` = (x, y, hitbox):
+        the open door, else the nearest smoking chimney mouth, else the shut
+        door (wait in front of it). The shut kiln is kept as a hostile: its
+        anchor lacks EF_ON_SCREEN, which would read as vanished."""
+        box = self._kiln_box(mem)
+        if box is None:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.KILN_SKIN), None)
+        if core is None:
+            return
+        a = self.addrs
+        bx, by = box
+        core["on_screen"] = True
+        core["kiln_box"] = box
+        core["kiln_open"] = bool(mem[a["_kiln_door"]])
+        # A backdraft staggers the kiln: its whole brick below the chimney
+        # band takes hits (kiln.c armor), so aim at the nearest brick.
+        core["kiln_soft"] = mem[a["_kiln_mode"]] == self.KM_BACKDRAFT
+        if core["kiln_soft"]:
+            cx = self._u16(mem, player + 9) + 8
+            cy = self._u16(mem, player + 11) + 12
+            tx = min(max(cx, bx + 4), bx + 59) - 7
+            ty = min(max(cy, by + 12), by + 45) - 7
+            core["kiln_target"] = (min(max(tx, bx + 4), bx + 45),
+                                   min(max(ty, by + 12), by + 31), 0xFF)
+            return
+        if core["kiln_open"]:
+            core["kiln_target"] = (core["x"], core["y"], 0xFF)
+            return
+        smoking = [k for k in range(3) if mem[a["_kiln_chim"] + k] == self.KC_SMOKE]
+        if smoking:
+            px = self._u16(mem, player + 9)
+            k = min(smoking, key=lambda c: abs(bx + 10 + 15 * c - px))
+            # kiln.c armor(): chimney k catches shots at x 10+15k..25+15k,
+            # above the brick line (y < 12).
+            core["kiln_target"] = (bx + 10 + 15 * k, by + 1, 0xEA)
+            return
+        core["kiln_target"] = (core["x"], core["y"], 0xFF)
+
+    WYRM_SKIN = 3
+
+    def _mark_wyrm_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1505: the Frost Wyrm's body is armour; its head opens when a bite
+        misses (fangs in the ice) or a throat shot chokes the inhale, and in
+        the whiteout only its eyes take hits. Give the core hostile
+        ``wyrm_target``, the state a player reads off the screen: the body's
+        top-left px, the move (frost_wyrm.h WM_*), whether the head is open,
+        and while it is under the ice the left eye's px (else None)."""
+        a = self.addrs
+        if "_wy_dead" not in a or mem[a["_wy_dead"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.WYRM_SKIN), None)
+        if core is None:
+            return
+        eyes = ((mem[a["_wy_eye_x"]], mem[a["_wy_eye_y"]])
+                if mem[a["_wy_sunk"]] else None)
+        core["wyrm_target"] = {
+            "x": mem[a["_wy_tx"]] * 8, "y": mem[a["_wy_ty"]] * 8,
+            "mode": mem[a["_wy_mode"]], "open": bool(mem[a["_wy_open"]]),
+            "eyes": eyes,
+            # The icicle marks on the floor (each falls when its ticks run out).
+            "icicles": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k])
+                        for k in range(3) if mem[a["_wy_ic_t"] + k]],
+            "icicle_ticks": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k],
+                              mem[a["_wy_ic_t"] + k])
+                             for k in range(3) if mem[a["_wy_ic_t"] + k]],
+        }
+
+    @staticmethod
+    def _wyrm_icicles(hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1628: the Frost Wyrm's icicle marks as hazards. frost_wyrm.c
+        icicles_tick hits a hero whose centre is within 8 px of a mark on
+        both axes, the tick its count runs out (``delay``, ticks to go). The
+        evade layer did not see them: a walk out past the eyes' contact box
+        scored worse than standing on a mark, so it stood there 12 frames
+        before its freeze cap let the step through."""
+        core = next((h for h in hostiles if h.get("wyrm_target")), None)
+        if core is None:
+            return []
+        return [{"kind": "icicle", "x0": mx - 8, "y0": my - 8, "x1": mx + 9,
+                 "y1": my + 9, "delay": t - 1}
+                for mx, my, t in core["wyrm_target"]["icicle_ticks"]]
+
+    BOG_SKIN = 4
+
+    def _bog_live(self, mem) -> bool:
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return False
+        idx = mem[a["_large_boss_index"]]
+        return idx < 32 and mem[a["_entities"] + idx * 28 + 19] == self.BOG_SKIN
+
+    def _mark_bog_target(self, mem, hostiles: list[dict]) -> None:
+        """#1575: Bogheart's bark is armour; its valve (the core's spot) opens
+        on the slack after each thump and wide in a gasp. Give the core
+        hostile ``bog_target``, the state a player reads off the screen: the
+        beat (bogheart.h BM_*), whether the valve is open, the sap bladders
+        (top-left px and stage, 3 ripe) and the spore marks."""
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.BOG_SKIN), None)
+        if core is None:
+            return
+        core["bog_target"] = {
+            "vx": core["x"] + 4, "vy": core["y"] + 8,
+            # The hero's top row right under the valve: the bark stops it.
+            "foot": core["y"] + 13,
+            "mode": mem[a["_bog_mode"]], "open": bool(mem[a["_bog_open"]]),
+            "bladders": [(mem[a["_bog_bl_x"] + k] * 8, mem[a["_bog_bl_y"] + k] * 8,
+                          mem[a["_bog_bl"] + k]) for k in range(4) if mem[a["_bog_bl"] + k]],
+            "spores": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k])
+                       for k in range(3) if mem[a["_bog_sp_t"] + k]],
+        }
 
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
@@ -750,6 +1134,126 @@ class QuintraPyBoyEnv:
                  "x1": (hi + 1) * 8, "y1": (y1 + 1) * 8, "delay": delay}
                 for lo, hi in spans if lo <= hi]
 
+    # #1621: the Doom Strike (boss_doom.c, #1577). Its state is SCRATCH_DOOM
+    # = reach_queue + 614, leased to boss rooms only (spawn_reach.h); Hexa's
+    # sanctum keeps its coil state at the same bytes, so neither a non-boss
+    # room nor Hexa reads it. D[0] state, D[1] ticks left, D[2] the omen's
+    # length, D[3] safe rectangles, D[4 + 4i] tx, ty, w, h (tiles). A hero is
+    # safe when the feet cell ((x + 8) >> 3, (y + 12) >> 3) is in one.
+    # Nothing clears these bytes on a boss-room build (only a doom boss's
+    # spawn does), and other borrowers leave values there (the Kite Kennel,
+    # the Riftwild fit maps, Hexa's sanctum after the kill). So an omen is
+    # believed only when every field is one boss_doom_begin_len can write.
+    DOOM_OFS = 614
+    DOOM_OMEN = 1
+    DOOM_SAFE_MAX = 3
+    DOOM_SAFE_SIDE = 7
+    DOOM_OMEN_TICKS = 150
+
+    def _doom(self, mem) -> dict[str, Any] | None:
+        a = self.addrs
+        if ("_reach_queue" not in a or "_procgen_current_room_is_boss" not in a
+                or not mem[a["_procgen_current_room_is_boss"]]
+                or ("_hexa_boss_active" in a and mem[a["_hexa_boss_active"]])):
+            return None
+        d = a["_reach_queue"] + self.DOOM_OFS
+        if mem[d] != self.DOOM_OMEN:
+            return None
+        left, length, n = mem[d + 1], mem[d + 2], mem[d + 3]
+        if (not 1 <= n <= self.DOOM_SAFE_MAX or length < self.DOOM_OMEN_TICKS
+                or not 1 <= left <= length):
+            return None
+        room_w = (mem[a["_room_world_width"]] or 160) >> 3
+        room_h = (mem[a["_room_world_height"]] or 128) >> 3
+        rects = [tuple(mem[d + 4 + 4 * i + k] for k in range(4)) for i in range(n)]
+        if not all(1 <= w <= self.DOOM_SAFE_SIDE and 1 <= h <= self.DOOM_SAFE_SIDE
+                   and x + w <= room_w and y + h <= room_h for x, y, w, h in rects):
+            return None
+        return {"left": left, "length": length, "rects": rects}
+
+    # #1621: Briar Crown's Bramble Creep (briar_bar.c). A band grows from a
+    # wall, BB_CREEP_ALONG cells along it and up to BB_CREEP_DEEP deep, as
+    # dry twigs for BB_CREEP_WARN frames (Easy x1.5) and then as live thorn
+    # that bites the hero whose feet cell is in it. Its first cell and depth
+    # are static in the cart, so they are rebuilt here as creep_start does,
+    # from bb_side and the hero's feet when the band starts; a band already
+    # running when observation began is the whole wall strip at full depth.
+    # The warning is timed in loop passes (_loop_frame_counter), as the
+    # crown counts it: qa_sweep ticks the emulator itself, so episode_frames
+    # does not move there.
+    BB_CREEPS = 2
+    BB_CREEP_ALONG = 10
+    BB_CREEP_DEEP = 6
+    BB_CREEP_WARN = 48
+    BBC_NONE, BBC_WARN, BBC_GROW, BBC_HOLD = 0, 1, 2, 3
+
+    def _bramble_bands(self, mem) -> list[dict[str, int]]:
+        a = self.addrs
+        if "_bb_phase" not in a or "_bb_side" not in a:
+            return []
+        # Briar's fight only: bb_phase is cleared at its spawn and kill, so a
+        # hero who fell mid-creep leaves it set for a later run's boss room.
+        if ("_procgen_current_room_is_boss" not in a
+                or not mem[a["_procgen_current_room_is_boss"]]
+                or "_serpent_tail_active" not in a
+                or not mem[a["_serpent_tail_active"]]):
+            self._bb_bands = [None, None]
+            self._bb_seen_idle = [False, False]
+            return []
+        at_w = (mem[a["_room_world_width"]] or 160) >> 3
+        at_h = (mem[a["_room_world_height"]] or 128) >> 3
+        player = a["_player"]
+        hx = ((self._u16(mem, player + 9) + 8) & 0xFF) >> 3
+        hy = ((self._u16(mem, player + 11) + 12) & 0xFF) >> 3
+        easy = bool(mem[a["_run_state"] + 26])
+        warn = self.BB_CREEP_WARN + (self.BB_CREEP_WARN >> 1 if easy else 0)
+        now = self._u16(mem, a["_loop_frame_counter"])
+        out = []
+        for k in range(self.BB_CREEPS):
+            ph = mem[a["_bb_phase"] + k]
+            side = mem[a["_bb_side"] + k] & 3
+            band = self._bb_bands[k]
+            if ph == self.BBC_NONE:
+                self._bb_bands[k] = None
+                continue
+            if band is None or band["side"] != side:
+                along_n = at_w if side < 2 else at_h
+                if ph == self.BBC_WARN and band is None and self._bb_seen_idle[k]:
+                    h = hx if side < 2 else hy
+                    d = (hy - 1, at_h - 2 - hy, hx - 1, at_w - 2 - hx)[side]
+                    deep = max(3, min(self.BB_CREEP_DEEP, d + 2))
+                    a0 = h - self.BB_CREEP_ALONG // 2 if h > self.BB_CREEP_ALONG // 2 + 1 else 1
+                    if a0 + self.BB_CREEP_ALONG > along_n - 1:
+                        a0 = along_n - 1 - self.BB_CREEP_ALONG
+                    # One cell of slack all round: the hero may have crossed
+                    # a cell between creep() and this observation.
+                    lo, hi, deep = a0 - 1, a0 + self.BB_CREEP_ALONG + 1, deep + 1
+                else:
+                    deep, lo, hi = self.BB_CREEP_DEEP, 1, along_n - 1
+                band = {"side": side, "deep": deep, "lo": lo, "hi": hi,
+                        "start": now}
+                self._bb_bands[k] = band
+            if ph not in (self.BBC_WARN, self.BBC_GROW, self.BBC_HOLD):
+                continue                        # receding: the bite is over
+            deep, lo, hi = band["deep"], band["lo"], band["hi"]
+            if side == 0:
+                cells = (lo, 1, hi, 1 + deep)
+            elif side == 1:
+                cells = (lo, at_h - 1 - deep, hi, at_h - 1)
+            elif side == 2:
+                cells = (1, lo, 1 + deep, hi)
+            else:
+                cells = (at_w - 1 - deep, lo, at_w - 1, hi)
+            x0, y0, x1, y1 = cells
+            delay = (max(0, warn - ((now - band["start"]) & 0xFFFF))
+                     if ph == self.BBC_WARN else 0)
+            # Feet-cell test, in the hero-centre space hazard_score uses.
+            out.append({"kind": "thorn", "x0": x0 * 8, "y0": y0 * 8,
+                        "x1": x1 * 8, "y1": y1 * 8, "delay": delay})
+        for k in range(self.BB_CREEPS):
+            self._bb_seen_idle[k] = mem[a["_bb_phase"] + k] == self.BBC_NONE
+        return out
+
     def _hazards(self, mem) -> list[dict[str, int]]:
         """On-screen boss threats that are not entities (#202).
 
@@ -775,6 +1279,12 @@ class QuintraPyBoyEnv:
                 ty = (mem[a["_serpent_tail_y"] + i] & 0xF8) + 4
                 out.append({"kind": "tail", "x0": tx - 7, "y0": ty - 7,
                             "x1": tx + 8, "y1": ty + 8, "delay": 0})
+        kiln = self._kiln_box(mem)
+        if kiln is not None:
+            # #1480: kiln.c body_touches_player, hero-centre space.
+            kx, ky = kiln
+            out.append({"kind": "kiln", "x0": kx + 4, "y0": ky + 12,
+                        "x1": kx + 60, "y1": ky + 46, "delay": 0})
         if "_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]:
             phase = mem[a["_cinder_phase"]]
             if phase != 2:
@@ -784,6 +1294,9 @@ class QuintraPyBoyEnv:
                     ky = mem[a["_cinder_pack_y"] + i]
                     out.append({"kind": "kilnback", "x0": kx + 1, "y0": ky + 4,
                                 "x1": kx + 15, "y1": ky + 18, "delay": 0})
+        # #1575: Bogheart's Act III flood lays the same pools. Only these two
+        # fights own those boss_overlay bytes (Briar's tail spans them).
+        if ("_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]) or self._bog_live(mem):
             for i in range(8):
                 if not mem[a["_cinder_fire_ttl"] + i]:
                     continue
@@ -804,12 +1317,124 @@ class QuintraPyBoyEnv:
                         "y0": ly + 8 - half - 2, "x1": lx + 8 + half + 3,
                         "y1": ly + 8 + half + 3, "delay": 0})
         out.extend(self._hexa_coil_cells(mem))
+        out.extend(self._bramble_bands(mem))
         out.extend(self._hexa_mark_cells(mem))
         # #1391: the huge Hydra's heads in their tell and strike, from
         # _mark_hydra_target (observe calls it first).
         out.extend(getattr(self, "_hydra_hazards", ()))
+        out.extend(self._golem_fists(mem))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
+        out.extend(self._room_trap_cells(mem))
+        return out
+
+    # #1495: room traps the cartridge draws on the BG map. A fault line's
+    # crack (trap_fault.c) is BG-only, so the tile grid never shows it, and
+    # a thorn bloom's ring (trap_thorn.c) borrows the walkable Riftwild snow
+    # id. Both live in reach_queue scratch, which boss arenas reuse: read
+    # them only in a dungeon room that is not a boss room.
+    TRAP_OFS, MAGMA_COUNT_OFS, THORN_OFS = 642, 667, 608
+    TRAP_KIND_MASK, TRAP_KIND_FAULT = 0xB0, 0x90
+    FAULT_WARN_MIN, FAULT_CRAWL_STEP = 64, 2
+    FAULT_ST_WEST, FAULT_ST_HIT, FAULT_ST_CRAWLED = 0x04, 0x08, 0x40
+    THORN_MARK, THORN_STEPS = 0x81, 7
+    THORN_STEP_RADIUS = (0, 0, 1, 2, 3, 2, 1)
+
+    def _room_trap_cells(self, mem) -> list[dict[str, int]]:
+        a = self.addrs
+        if ("_reach_queue" not in a or "_procgen_current_room_is_boss" not in a
+                or mem[a["_procgen_current_room_is_boss"]]
+                or mem[a["_run_state"] + 17]):
+            return []
+        return self._fault_cells(mem) + self._thorn_cells(mem)
+
+    def _fault_cells(self, mem) -> list[dict[str, int]]:
+        """A live fault lane, in hero-centre space (x+8, y+12).
+
+        fault_hit tests the band (16x16 at lx, top) against the body
+        x+3..x+12, y+4..y+15: the centre is hit for cx in [lx-4, lx+21)
+        and cy in [top-3, top+24). While the crack crawls the whole lane
+        is coming (delay = frames to the eruption, at least); once it
+        erupts, the lane from the band onward in its run is hot."""
+        t = self.addrs["_reach_queue"] + self.TRAP_OFS
+        count, world_w = mem[t + 5], mem[t + 22]
+        out = []
+        for i in range(min(count, 4)):
+            state = mem[t + 14 + i]
+            phase = state & 3
+            if (state & self.TRAP_KIND_MASK != self.TRAP_KIND_FAULT
+                    or phase not in (1, 2) or state & self.FAULT_ST_HIT):
+                continue
+            row, head, timer = mem[t + 6 + i], mem[t + 10 + i], mem[t + 18 + i]
+            west = bool(state & self.FAULT_ST_WEST)
+            top = row * 8
+            x0, x1 = -4, world_w * 8 + 21
+            if phase == 1:
+                delay = max(self.FAULT_WARN_MIN - timer, 1)
+                if not state & self.FAULT_ST_CRAWLED:
+                    left = (head + 1) if west else (world_w - head)
+                    delay = max(delay, left * self.FAULT_CRAWL_STEP)
+            else:
+                delay = 0
+                # The band is the last head painted and the one behind it
+                # (the head has already stepped on): fault_hit's lx is
+                # band * 8 running west, (band - 1) * 8 running east. Ahead
+                # of it the lane is still to come; behind it is safe.
+                # A u8 on the cart (trap_fault.c): past column 0 running west
+                # the head wraps to 255, and a band at or past world_w hits
+                # nothing (#1673 review: the lane read hot for ~9 passes
+                # after the band had left). Running east, head 0 at the
+                # eruption's start has the whole lane still ahead.
+                band = ((head + 1) if west else (head - 1)) & 0xFF
+                if band >= world_w:
+                    if west:
+                        continue
+                elif west:
+                    x1 = band * 8 + 21
+                else:
+                    x0 = (band - 1) * 8 - 4
+            out.append({"kind": "fault", "x0": x0, "y0": top - 3,
+                        "x1": x1, "y1": top + 24, "delay": delay})
+        return out
+
+    def _thorn_cells(self, mem) -> list[dict[str, int]]:
+        """A thorn bloom's ring as drawn (delay 0), the ring a repaint job is
+        drawing (delay 1), else the next ring while the beat is on its way
+        to it (delay = passes left in the step).
+
+        A thorn hurts when the hero's feet centre (x+8, y+12) is on one:
+        each ring is four strips of tiles round the 2x2 pod. The 2-tile gap
+        is left in (it is a way through, so it is a small loss of room)."""
+        q = self.addrs["_reach_queue"]
+        if mem[q + self.MAGMA_COUNT_OFS] != self.THORN_MARK:
+            return []
+        b = q + self.THORN_OFS
+        px, py, step, timer, radius, job, want, reach = (
+            mem[b], mem[b + 1], mem[b + 2], mem[b + 3], mem[b + 4],
+            mem[b + 6], mem[b + 7], mem[b + 8])
+        out = []
+
+        def ring(d: int, delay: int) -> None:
+            x0, x1 = (px - d) * 8, (px + 2 + d) * 8
+            y0, y1 = (py - d) * 8, (py + 2 + d) * 8
+            for box in ((x0, y0, x1, y0 + 8), (x0, y1 - 8, x1, y1),
+                        (x0, y0 + 8, x0 + 8, y1 - 8),
+                        (x1 - 8, y0 + 8, x1, y1 - 8)):
+                # #1673: "thorn_bloom", not "thorn": Briar Crown's Bramble
+                # Creep bands (#1621) already report as "thorn".
+                out.append({"kind": "thorn_bloom", "x0": box[0], "y0": box[1],
+                            "x1": box[2], "y1": box[3], "delay": delay})
+
+        if radius:
+            ring(radius, 0)
+        if job and want and want != radius:
+            # A repaint job is in hand (one a pass): the step has already
+            # moved on, and its ring is drawn within the next few passes.
+            ring(want, 1)
+        elif step < self.THORN_STEPS:
+            nxt = min(self.THORN_STEP_RADIUS[(step + 1) % self.THORN_STEPS], reach)
+            if nxt and nxt != radius:
+                ring(nxt, max(timer, 1))
         return out
 
     # Fold Star (#263): the fractal bloom and the laser paint the room's BG

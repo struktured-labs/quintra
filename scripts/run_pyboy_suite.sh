@@ -4,7 +4,8 @@
 #   scripts/run_pyboy_suite.sh [LIST] [JOBS]
 #
 # LIST defaults to scripts/pyboy_suite.txt (one scripts/test_*.py per line,
-# '#' comments allowed). A scripts/test_*.sh line is an mGBA balance-bot
+# '#' comments allowed; a line may end in timeout=SECONDS to lift the
+# PYBOY_SUITE_TIMEOUT cap for that test alone, #1495). A scripts/test_*.sh line is an mGBA balance-bot
 # contract, run as `bash SCRIPT rom/working/quintra.gbc`
 # (scripts/balance_contracts.txt). Each test writes tmp/pyboy-suite/<name>.log; the
 # summary lists failures with their last assertion line. Exit status is 1
@@ -40,18 +41,22 @@ if [ "${#TESTS[@]}" -eq 0 ]; then
 fi
 
 run_one() {
-  local script=$1 name start rc
+  # A line is "SCRIPT [timeout=SECONDS]" (word-split on purpose).
+  set -- $1
+  local script=$1 name start rc TIMEOUT=$TIMEOUT
+  case "${2:-}" in timeout=*) TIMEOUT=${2#timeout=} ;; esac
   name=$(basename "$script"); name=${name%.*}
   start=$SECONDS
   case "$script" in
     # mGBA balance-bot contracts (#603) take the ROM as their argument.
     *.sh) timeout "$TIMEOUT" bash "$script" rom/working/quintra.gbc \
             >"$OUT/$name.log" 2>&1 ;;
+    # lupa: the balance-bot unit tests load quintra_balance_bot.lua (#1442).
     *) timeout "$TIMEOUT" uv run --quiet --with "$PYBOY_SPEC" --with pillow \
-         --with numpy python "$script" >"$OUT/$name.log" 2>&1 ;;
+         --with numpy --with lupa python "$script" >"$OUT/$name.log" 2>&1 ;;
   esac
   rc=$?
-  printf '%s %d %d\n' "$name" "$rc" "$((SECONDS - start))" >>"$OUT/results.txt"
+  printf '%s %d %d %d\n' "$name" "$rc" "$((SECONDS - start))" "$TIMEOUT" >>"$OUT/results.txt"
 }
 export -f run_one
 export OUT PYBOY_SPEC TIMEOUT
@@ -69,9 +74,9 @@ failed=$(awk '$2 != 0' "$OUT/results.txt" | sort)
 echo "[pyboy-suite] $((total - $(printf '%s' "$failed" | awk 'NF' | wc -l)))/$total passed"
 if [ -n "$failed" ]; then
   status=1
-  while read -r name rc secs; do
+  while read -r name rc secs cap; do
     last=$(command grep -a -E 'Error|ERROR|FAIL' "$OUT/$name.log" | tail -1 | cut -c1-200)
-    [ "$rc" = 124 ] && last="timed out after ${TIMEOUT}s"
+    [ "$rc" = 124 ] && last="timed out after ${cap}s"
     echo "  FAIL $name (rc=$rc, ${secs}s): $last"
   done <<<"$failed"
 fi

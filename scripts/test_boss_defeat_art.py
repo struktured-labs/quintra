@@ -52,21 +52,36 @@ def main():
             try:
                 r['initial_projection_cells'] = projection_count(pb)
                 if stage == 4:
-                    # Roots reuse tiles 55..63 on the hardware map only. The
-                    # logical arena must stay floor so the overlay is not terrain.
+                    # Bogheart's body is BG and uses no OBJ (#1575). Its live
+                    # veins and sap bladders sit on map ids 55..63 (the
+                    # hardware map only: the logical arena stays floor), and
+                    # the defeat below must clear every one. Its bark is shut
+                    # but for the valve's slack: hold it open.
                     logical = sum(55 <= v <= 63 for v in pb.memory[TM:TM + 20 * 17])
-                    assert logical == 0, 'Mire roots wrote the logical map'
+                    assert logical == 0, 'Bogheart veins wrote the logical map'
+                    assert r['initial_projection_cells'] > 0, 'Bogheart has no veins'
+                    assert pb.memory[addr('_bog_dead')] == 0, 'Bogheart not standing'
+                    keep_core_open(pb, 4)
                 elif stage == 0:
                     # Harkstone's stone is BG and uses no OBJ (#1445).
                     assert r['initial_projection_cells'] == 0, 'Harkstone still has a detached mural'
                     assert pb.memory[HK_WELL] < 3, 'Harkstone stone not standing'
                     keep_core_open(pb)       # its shut stone eats shots
-                elif stage in (3, 5, 6, 7, 8):
+                elif stage == 3:
+                    # The Frost Wyrm's body is BG and uses no OBJ (#1505):
+                    # the Spider's 24-OBJ body is gone. Its head is shut
+                    # but for its punish windows, so hold it open.
+                    assert r['initial_projection_cells'] == 0, 'Frost Wyrm still has a detached mural'
+                    assert pb.memory[addr('_wy_dead')] == 0, 'Frost Wyrm not standing'
+                    keep_core_open(pb, 3)
+                elif stage in (5, 6, 7, 8):
                     assert r['initial_projection_cells'] == 0, 'Moving boss still has a detached mural'
+                    if stage == 7:
+                        keep_core_open(pb, 7)   # #1659: the Hydra's idle heads are shut
                     r['entry_oam_trace'] = []
                     stable = 0
                     for frame in range(60):
-                        large = stage in (3,4,7)
+                        large = stage in (4,7)
                         # #1306: the huge Golem's body is BG; its two
                         # fists are the 8 OBJ at tiles 40..47.
                         # The tall Duskharrow is 20 bank-1 OBJ (4x5); the
@@ -98,6 +113,9 @@ def main():
                 pb.memory[boss+2] = 4 if stage in (7, 8) else 3  # four-act finales (#318)
                 pb.memory[boss+5] = 240
                 pb.tick(4)
+                # The Frost Wyrm (#1505) and Bogheart (#1575) regain phase HP
+                # as the act jumps to IV in that settle: put the one HP back.
+                pb.memory[boss+14] = 1
                 r['settled_anchor'] = list(pb.memory[boss:boss+28])
                 pb.memory[boss+1] |= 4
                 pb.memory[boss+25] = 0xEE

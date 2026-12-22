@@ -249,20 +249,32 @@ static u8 facet_choose_facing(entity_t *e) {
 
 void facet_ram_anim_tick(void) BANKED;
 
+// The rear shot's tell (blink + click) comes when ai_data[1] reaches
+// FACET_RAM_TELL, and the shot leaves backwards along the facing the Ram
+// has on the frame it fires. A turn in between swung the announced lane
+// onto a hero who had stood on the flank or in front: Sauran and Vespine
+// stage-1 courts died to a 6-damage shot 1-6 frames after a turn the tell
+// never showed (#1495). While a shot is announced (from the tell frame
+// through the firing frame: ai_data[1] <= FACET_RAM_TELL + 1 before its
+// decrement) a due turn, wall bumps included, waits at most 16 frames and
+// happens on the frame after the shot, starting its fresh timer then.
+#define FACET_RAM_TELL 14
+
 void facet_ram_update(entity_t *e) BANKED {
     u8 facing = (u8)(e->state & 6);
 
     facet_ram_anim_tick();
 
     if (e->state_timer) e->state_timer--;
-    if (e->state_timer == 0) {
+    if (e->state_timer == 0 && e->ai_data[1] > FACET_RAM_TELL + 1) {
         e->state = facet_choose_facing(e);
         facing = (u8)(e->state & 6);
         e->state_timer = (u8)(56 + (rng_next_u8() & 0x3F));
     }
 
     // Deliberate cardinal patrol: one pixel every three frames. A blocked
-    // face turns next frame instead of scraping forever along the obstacle.
+    // face turns next frame (after the shot, if one is announced) instead
+    // of scraping forever along the obstacle.
     if (++e->ai_data[2] >= 3) {
         e->ai_data[2] = 0;
         if (!enemy_try_step(e, dir8_dx[facing], dir8_dy[facing]))
@@ -271,7 +283,7 @@ void facet_ram_update(entity_t *e) BANKED {
 
     if (e->ai_data[1]) {
         e->ai_data[1]--;
-        if (e->ai_data[1] == 14) {
+        if (e->ai_data[1] == FACET_RAM_TELL) {
             // A blink/click makes the high-damage reversal learnable. The
             // projectile still emerges behind the creature, contrary to the
             // familiar front-facing armored-patrol expectation.

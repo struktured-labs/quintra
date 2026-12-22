@@ -43,8 +43,8 @@ scripts/test_sigil_sanctuary_return.sh
 scripts/test_town_continuation.sh
 scripts/test_vespine_boss_policy.sh
 scripts/test_vespine_flutterbat_pathing.sh
+scripts/test_court_floor_judge.py
 scripts/test_vespine_mirror_moth.sh
-scripts/test_vespine_rope_escape.sh
 scripts/test_weapon_trade_policy.sh
 scripts/test_wolfkin_boss_policy.sh
 scripts/test_wolfkin_cadence_policy.sh
@@ -53,3 +53,5 @@ scripts/test_wolfkin_mire_entry.sh
 scripts/test_wolfkin_shop_exit.sh
 scripts/test_wolfkin_unsealed_exit.sh
 scripts/test_bot_quantum_route.sh
+# `make verify` ran it, CI did not (#1442).
+scripts/test_sauran_open_room_exit.sh

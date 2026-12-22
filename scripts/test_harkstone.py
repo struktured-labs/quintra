@@ -8,8 +8,8 @@ Spec: docs/superpowers/specs/2026-12-16-harkstone-overhaul.md
   - the well-jump timing is the original (enemy_boss_motion.c case 0): 96
     frames a jump, and the core is pinned to its well's anchor;
   - the stone is a wall to the hero;
-  - shots on the shut stone do nothing; damage lands only while the core is
-    open (the punish window after a landing);
+  - shots on the shut stone do nothing, nor does splash (#1522); damage
+    lands only while the core is open (the punish window after a landing);
   - a landing on the hero pushes them clear and hurts;
   - the kill leaves the wreck, which the hero can cross.
 """
@@ -18,7 +18,11 @@ from pathlib import Path
 
 from test_boss_identity import EN, ENEMY_STATUS as STATUS, PL, TM, addr, enter_boss, put16
 from quintra_vram import vram
-from quintra_harkstone import breathe_next, guard_next
+from quintra_harkstone import _header_int, breathe_next, guard_next
+
+BREATH_HOLD = _header_int("HK_BREATH_HOLD")      # #1657
+PUNISH = _header_int("HK_PUNISH_TICKS")          # #1657: 90 (was 34)
+QUIET = _header_int("HK_QUIET_TICKS")            # #1657: 110 (was 50)
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN = (ROOT / "src/render/harkstone_gen.c").read_text()
@@ -27,7 +31,6 @@ ANCHORS = [(24, 48), (96, 32), (176, 72)]
 WELLS = [(2, 5), (11, 3), (21, 8)]          # body top-left tile
 HK = 6                                       # body tiles a side
 ROOM_W, BGT_FLOOR = 20, 1
-PUNISH = 34
 PLAYER_HP = PL + 2
 
 
@@ -119,12 +122,18 @@ def main():
     assert pb.memory[HK_WELL] == w, (pb.memory[HK_WELL], w)
     assert not stone_at(pb, w), f"stone cells wrong at well {w}: {stone_at(pb, w)[:4]}"
 
-    # 2. Jumps: the original 96-frame cycle; the core sits on its anchor; the
-    # new stone is complete and the old well is floor again 8 frames later.
+    # 2. Jumps: the original 96-frame cycle, held HK_BREATH_HOLD longer after
+    # a landing that opened the core (#1657); the core sits on its anchor;
+    # the new stone is complete and the old well is floor again 8 frames
+    # later.
     wait_jump(pb, boss)
-    gaps, settle = [], 0
+    for _ in range(2):              # the landing's own tick opens the window
+        hold_safe(pb)
+        pb.tick()
+    gaps, want, settle = [], [], 2
     for _ in range(3):
         old = pb.memory[boss + 15]
+        want.append(96 + (BREATH_HOLD if pb.memory[HK_WINDOW] else 0))
         gaps.append(wait_jump(pb, boss) + settle)
         settle = 8
         new = pb.memory[boss + 15]
@@ -135,7 +144,9 @@ def main():
             pb.tick()
         assert not stone_at(pb, new), f"stone incomplete at well {new}"
         assert not floor_at(pb, old), f"well {old} not floor again: {floor_at(pb, old)[:4]}"
-    assert gaps == [96, 96, 96], f"jump cycle drifted: {gaps}"
+    assert gaps == want, f"jump cycle drifted: {gaps}, want {want}"
+    # One landing in HK_BREATH_EVERY (3) opens: of three, exactly one held.
+    assert want.count(96 + BREATH_HOLD) == 1, f"breath landings: {want}"
     pb.screen.image.save(SHOTS / "harkstone-stone.png")
 
     # 3. The stone is a wall: walking north from under well B stops at its foot.
@@ -450,7 +461,7 @@ def hearing():
         pb.tick()
     assert pb.memory[noise] == 0, "noise never decayed"
     pb.stop(save=False)
-    print("[harkstone] PASS cracks mark the landing, quiet landing opens 50, clanks fill "
+    print(f"[harkstone] PASS cracks mark the landing, quiet landing opens {QUIET}, clanks fill "
           "the meter, a full meter turns the jump to the hero and fires the Echo, quiet decays it")
 
 
@@ -590,7 +601,14 @@ def acts():
             pb.memory[addr("_hk_noise")] = 0
     assert fans >= 3, f"no echo fan in two landings ({fans} shots)"
     # 4. A quarter: Act IV goes dark and calls a Shard Ring on each landing;
-    # the echoes go back to floor.
+    # the echoes go back to floor. Let a Prism Cataclysm omen (#1578) end
+    # first: its amber floor is not the room's own colour.
+    doom = addr("_reach_queue") + 614
+    for _ in range(300):
+        if not pb.memory[doom]:
+            break
+        hold_safe(pb)
+        pb.tick()
     bright = palette_word(pb, 0, 3)
     pb.memory[boss + 14] = top // 4 - 2
     for _ in range(4):
@@ -843,7 +861,86 @@ def spell_armour():
     print("[harkstone] PASS spells on the shut stone take nothing: " + "; ".join(report))
 
 
+# #1522: a PROJ_AUX_SPLASH blast (a fuse bomb's five, secondary_heavy.c)
+# tests only its 18-pixel reach (combat.c splash_reaches_enemy) and goes
+# straight to combat_apply_player_shot_hit, never the large-boss branch that
+# asks the armour, so it used to hurt the shut stone.
+PROJ_AUX_SPLASH = 0xF2
+
+
+def plant_splash(pb, boss, damage=4):
+    """projectile_spawn_splash's blast, centred on the boss's anchor. From
+    slot 31 down: a free low slot can be claimed mid-frame by the boss."""
+    for slot in range(31, -1, -1):
+        e = EN + slot * 28
+        if pb.memory[e] == 0:
+            break
+    else:
+        raise AssertionError("no free entity slot for the splash")
+    for k in range(28):
+        pb.memory[e + k] = 0
+    bx = pb.memory[boss + 3] | pb.memory[boss + 4] << 8
+    by = pb.memory[boss + 7] | pb.memory[boss + 8] << 8
+    put16(pb, e + 3, bx - 3)                # burst +7 meets the enemy's +4
+    put16(pb, e + 7, by - 3)
+    pb.memory[e + 12] = 0                   # sprite tile: unseen, harmless
+    pb.memory[e + 13] = 4
+    pb.memory[e + 14] = 8                   # hp (pierce)
+    pb.memory[e + 16] = 3                   # state_timer: one sweep armed
+    pb.memory[e + 22] = 0xFF                # ai_data[5]: no slot avoided
+    pb.memory[e + 23] = PROJ_AUX_SPLASH     # ai_data[6]
+    pb.memory[e + 24] = 1                   # ai_data[7]: freshly spawned
+    pb.memory[e + 25] = 0xFF                # hitbox
+    pb.memory[e + 26] = damage
+    pb.memory[e + 1] = 0x11                 # EF_ACTIVE | EF_PLAYER_PROJ, last
+    pb.memory[e] = 1                        # ENT_PROJECTILE
+    return e
+
+
+def splash_armour():
+    """#1522: splash respects the shut stone like a direct hit. Blasts on
+    the shut stone take nothing; the same blasts on the open core take HP,
+    so the shut check is not vacuous (the blast really reaches the body)."""
+    pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
+    for _ in range(10):
+        hold_safe(pb)
+        pb.tick()
+
+    def blasts(window, count=16):
+        lost = 0
+        for _ in range(count):
+            hold_safe(pb)
+            clear_hostile_shots(pb)
+            if pb.memory[boss + 10] > 36:
+                (breathe_next if window else guard_next)(pb)
+            pb.memory[HK_WINDOW] = window
+            if pb.memory[boss + 14] < 40:         # keep the open core alive
+                pb.memory[boss + 14] = 100
+            e = plant_splash(pb, boss)
+            for _ in range(8):
+                hold_safe(pb)
+                pb.memory[HK_WINDOW] = window
+                hp = pb.memory[boss + 14]
+                pb.tick()
+                pb.memory[HK_WINDOW] = window
+                lost += max(0, hp - pb.memory[boss + 14])
+            if pb.memory[e] == 1 and pb.memory[e + 23] == PROJ_AUX_SPLASH:
+                pb.memory[e] = pb.memory[e + 1] = 0
+        return lost
+
+    shut = blasts(0)
+    opened = blasts(PUNISH)
+    pb.stop(save=False)
+    assert shut == 0, f"16 splash blasts took {shut} HP off the shut stone"
+    assert opened > 0, (
+        "16 splash blasts on the open core took no HP; the shut-stone check "
+        "proves nothing if the blast never reaches the body")
+    print(f"[harkstone] PASS splash on the shut stone takes nothing: "
+          f"16 blasts shut 0 HP, open {opened} HP")
+
+
 if __name__ == "__main__":
+    splash_armour()
     spell_armour()
     main()
     hearing()

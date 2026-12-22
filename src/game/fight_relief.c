@@ -1,16 +1,43 @@
-#pragma bank 34
+#pragma bank 42   /* #1593: bank 34 filled up; pinned (banks 1-31 are full) */
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/boss_rush.h"
+#include "game/hexa_boss.h"
 #include "game/sram.h"
 #include "content.h"
+#include "audio/sfx.h"
+#include "render/hud.h"
+
+u8 fight_soak_quiet;
+static u8 block_sfx_at;
+
+void fight_block_sfx(void) BANKED {
+    u8 now = (u8)sys_time;
+    if ((u8)(now - block_sfx_at) < FIGHT_BLOCK_SFX_GAP) return;
+    block_sfx_at = now;
+    sfx_play(SFX_BLOCK);
+}
+
+u8 fight_hurt_feedback(u8 taken, u8 hurt_sfx) BANKED {
+    if (taken) {
+        fight_soak_quiet = 0;
+        hud_redraw_hp();
+        sfx_play(hurt_sfx);
+        return 1;
+    }
+    fight_soak_quiet = player.iframes;
+    fight_block_sfx();
+    return 0;
+}
 
 // Stop was the top status killer: the frozen hero was hit as it thawed.
 // Normal and Easy both get the grace; it never shortens existing i-frames.
 void fight_stop_thaw(void) BANKED {
-    if (player.iframes < STOP_END_IFRAMES) player.iframes = STOP_END_IFRAMES;
+    if (player.iframes < STOP_END_IFRAMES) {
+        player.iframes = STOP_END_IFRAMES;
+    }
 }
 
 // Normal's first three Colossus fights cost this percent of their raw hits
@@ -46,31 +73,71 @@ void fight_stop_thaw(void) BANKED {
 // deaths; Wolfkin's frontal guard wins it at any share. A share over 100
 // is an extra cost, carried like the cut. Easy and Boss Rush keep 68.
 #define EASY_SUN_GOLEM_PCT 68
+// #1642: Boss Rush fight 1 (stage-1 Harkstone) takes its own share. At the
+// campaign's 17 (#1445) a 1-damage Harkstone hit is soaked to 0 five times
+// in six, yet still flashes, sounds and grants i-frames: a playtester took
+// "tons of damage" and lost half a heart. The campaign fight keeps 17.
+// Swept with HK_BREATH_EVERY_RUSH (balance_rush.py fight 1, average tier,
+// 5 heroes x 8 seeds, --seed-base 1): at 25 with the stone open one
+// landing in 3, 31 clears / 6 deaths / 3 timeouts and 3.3 HP lost a
+// minute; main's 17 at one in 7 gave 7 / 3 / 30 and 2.2. 33 gave 11
+// deaths, 50 gave 27, 100 37. On fresh seeds (--seed-base 101) 25 cost
+// more: 28 / 11 / 1 and 3.4 (17 at one in 7: 10 / 2 / 28 and 2.1), so
+// fight 1 of a one-life rush now loses about one average run in four.
+#ifndef RUSH_HARKSTONE_PCT
+#define RUSH_HARKSTONE_PCT 25
+#endif
 #define COLOSSUS_HIT_STAGES 9
-#define PICSEAN_FROST_PCT 85
-#define PICSEAN_MIRE_PCT 80
+#define PICSEAN_FROST_PCT 60
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
+#ifndef HARKSTONE_PCT
+#define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
+#endif
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 25,  60, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17
+    HARKSTONE_PCT, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
+// #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
+// fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
+// takes the whole hit there.
+#define SAURAN_KILN_PCT 150
+// #1480: at 158 HP Vespine brought the kiln under half in 6 of 20 fights
+// (Corvin 15, Picsean 14); she keeps 75% of her 3/4 share there.
+#define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
-#define CORVIN_FROST_PCT 95
+#define CORVIN_FROST_PCT 70
 #define VESPINE_FROST_PCT 85
-#define SAURAN_MIRE_PCT 90
+// #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a
+// hero and tier, with the drain cap and the pilots' pool/spore dodges).
+// Before any cut Wolfkin and Sauran won 7 and 8 of 8 while the ranged three
+// won 1 of 24; once the drains were capped the spread turned over (Corvin 11
+// and Picsean 8 of 16, Wolfkin 1 and Vespine 0: dead in Act IV to the spore
+// rows at the valve). The cuts are steep: a 60/130 swap flipped Wolfkin and
+// Vespine to 9 and 12 of 16. Sauran pays 140%, Corvin 115% (Picsean at 115
+// won 0 of 8 skilled: it takes the share plain), Wolfkin and Vespine keep
+// 60%. Average tier 3 of 40, every hero winning skilled.
+#define SAURAN_MIRE_PCT 140
+#define WOLFKIN_BOG_PCT 60
+#define VESPINE_BOG_PCT 60
+#define CORVIN_BOG_PCT 115
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
 // 10 seeds); it pays 130% of the share there (115: 5 of 12; 130: 0 of 10).
 #define SAURAN_HARK_PCT 130
-#define HERO_STAGE_CUTS 9
+#define HERO_STAGE_CUTS 14
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
+    { 2, 1, SAURAN_KILN_PCT },      // #1480
+    { 2, 4, VESPINE_KILN_PCT },     // #1480
     { 0, 2, CORVIN_CRYSTAL_PCT },   // #1095
     { 0, 1, SAURAN_HARK_PCT },      // #1445
     { 3, 3, PICSEAN_FROST_PCT },    // #1030
     { 3, 2, CORVIN_FROST_PCT },     // #1095
     { 3, 4, VESPINE_FROST_PCT },    // #1095
-    { 4, 1, SAURAN_MIRE_PCT },      // #1095
+    { 4, 1, SAURAN_MIRE_PCT },      // #1095, #1575
+    { 4, 0, WOLFKIN_BOG_PCT },      // #1575
+    { 4, 4, VESPINE_BOG_PCT },      // #1575
+    { 4, 2, CORVIN_BOG_PCT },       // #1575
     { 5, 4, VESPINE_KEEP_PCT },     // #1079
     { 6, 3, PICSEAN_SUN_PCT },      // #1080
     { 6, 2, CORVIN_SUN_PCT },       // #1080
@@ -80,14 +147,37 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
 // carry is always under 100.
 u8 colossus_soak_carry;
 
+// #1545: the post-win descent's Colossi (bosses_beaten >= 9, outside Boss
+// Rush and Hexa Dragmar's sanctum) cost content's descent_hit_pct of their
+// raw hits (stage_boss_descent_hit_pct, one slot per silhouette =
+// bosses_beaten % 9), on every difficulty. The descent hits at its full
+// damage tier, so with #1523's HP the first lap's fights were over in 10-90
+// s. Tuned with descent_boss_hp and, for silhouettes 3-7 whose u8 HP fell in
+// a minute, descent_dealt_pct (combat_shot_hit.c): balance_arena, stage-9
+// kits, 5 heroes x 2 seeds a Colossus, median average-tier wins of 2-3.5 min
+// at 3-6 in 10. The registry test and test_descent_colossus_hit.py pin it.
+
+// The share with its carried remainder, so 1-damage hits are cut too.
+static u8 soak(u16 v, u8 taken) {
+    v = (u16)((u16)taken * v + colossus_soak_carry);
+    colossus_soak_carry = (u8)(v % 100);
+    return (u8)(v / 100);
+}
+
 u8 fight_colossus_soak(u8 taken) BANKED {
     u16 v;
     u8 stage = run_state.bosses_beaten;
-    if (stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
-        || !run_state_is_boss_room()) return taken;
+    if (colossus_soak_carry == FIGHT_SOAK_OFF || !run_state_is_boss_room())
+        return taken;
+    if (stage >= COLOSSUS_HIT_STAGES) {
+        if (rush_active || hexa_boss_active) return taken;
+        return soak(stage_boss_descent_hit_pct[(u8)(stage % N_STAGES)], taken);
+    }
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
+    if (stage == 0 && rush_active)                       // #1642
+        v = RUSH_HARKSTONE_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.
@@ -106,8 +196,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // average-tier fights lost at 50, against Wolfkin 14, Sauran 28, Corvin 14
     // and Vespine 23. At 80% of the share: 18 (70%: 11, 85%: 19; the cliff is
     // past 85). Easy keeps the plain share: no Easy Picsean died there.
-    if (stage == 4 && player.class_id == 3 && !RUN_IS_EASY())
-        v = (u16)((v * PICSEAN_MIRE_PCT) / 100u);
+    // (#1575: the Mire Heart's Picsean cut, PICSEAN_MIRE_PCT, went with it:
+    // Picsean won 4 of 4 average-tier Bogheart fights at the plain share.)
     // #1079: Vespine at the stage-6 (Shadow Keep) Colossus keeps 80% of her
     // 3/4 share; #1080: at the stage-7 Sun Golem Picsean keeps 70% and
     // Corvin 85% of his 3/4 (hero_stage_cut). Easy takes the same shares of
@@ -126,9 +216,7 @@ u8 fight_colossus_soak(u8 taken) BANKED {
                 break;
             }
     }
-    v = (u16)((u16)taken * v + colossus_soak_carry);
-    colossus_soak_carry = (u8)(v % 100);
-    return (u8)(v / 100);
+    return soak(v, taken);
 }
 
 // #710: Vespine 25 (was 50): with 8 HP and 75% shots she still died in 48%
@@ -138,14 +226,32 @@ static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 25 };
 // (#906; was 75), once shots were her top killer in stages 1 and 3.
 static const u8 shot_hit_pct[5] = { 100, 100, 100, 100, 50 };
 #define WOLFKIN_VERDANT_WARDEN_PCT 70
+// #1300 (grokbot call): Hexa Dragmar is outside the Colossus table, and a
+// run reaches the sanctum from the Void Lord's room, so it still counts as the
+// boss room and no share runs there: every hero pays the whole hit. Sauran won
+// 9 of 24 average-tier Hexa fights on Normal (main c2195bb67) against about
+// 1 in 10 for the rest. In the sanctum she pays this percent of every hit,
+// shots and bodies, on this share's carry. 48 seeds, average / bot tier wins:
+// 130 8/24 / 11/24 (24 seeds), 160 6/48 / 25/48, 180 5/48 / 23/48, the
+// others' 10% / 17-83%. Easy, Boss Rush's Hexa (#840) and the other heroes
+// are unchanged.
+#define SAURAN_HEXA_PCT 180
 // No WRAM of its own (the stack floor has no byte to spare): it shares
 // colossus_soak_carry. The two never touch the same hit, since this skips
-// boss rooms, where the soak runs.
+// boss rooms, where the soak runs; Sauran's Hexa share runs in the sanctum,
+// where the soak stands aside (#1545 skips Hexa).
 
 u8 fight_body_share(u8 idx, u8 taken) BANKED {
     entity_t *e = &entities[idx];
     u16 v;
     u8 pct;
+    // Ahead of the boss-room test: the sanctum is one on a run and not on a
+    // fixture, and Sauran pays the same there either way.
+    if (hexa_boss_active && player.class_id == 1 && !RUN_IS_EASY()
+        && !rush_active && colossus_soak_carry != FIGHT_SOAK_OFF) {
+        pct = SAURAN_HEXA_PCT;
+        goto share;
+    }
     if (RUN_IS_EASY() || run_state.world_mode
         || player.class_id >= 5 || colossus_soak_carry == FIGHT_SOAK_OFF
         || run_state_is_boss_room()) return taken;
@@ -163,6 +269,7 @@ u8 fight_body_share(u8 idx, u8 taken) BANKED {
     // Rounds up: the byte holds 99 minus the remainder, so a fresh carry of
     // 0 always lands the hit: one-damage shots at 75% go hit, hit, hit,
     // absorbed, and the first touch after the reset is never free.
+share:
     v = (u16)((u16)taken * pct + (u8)(99u - colossus_soak_carry));
     colossus_soak_carry = (u8)(99u - (u8)(v % 100));
     return (u8)(v / 100);

@@ -12,7 +12,9 @@
 #include "core/types.h"
 #include "game/boss_phase.h"
 #include "game/entity.h"
+#include "game/hydra_bar.h"
 #include "game/hydra_huge.h"
+#include "game/spawn_reach.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/magic.h"
@@ -30,6 +32,22 @@
 // floor above the arena's south wall) less aim_y's 2. At 104 the strip
 // y 109..112 was out of every strike (#1391).
 #define HH_BITE_MAX  110
+// #1659: the tell, the aim's last frames with the head held still over its
+// mark. It was 10, shorter than any reaction the balance model gives a
+// person (15 skilled, 21 average), so a bite was all but unavoidable. It
+// now covers an average reaction plus the ~14 frames a hero needs to walk
+// out of the strike's 22 px column; Act IV's rage keeps a shorter one.
+#ifndef HH_TELL
+#define HH_TELL      44
+#endif
+#define HH_TELL_RAGE 32
+// #1659: the punish window. A head that has bitten stays in the ground,
+// open and harmless (only the lunge and bite hurt), before it draws back.
+#ifndef HH_STUCK
+#define HH_STUCK      48
+#endif
+#define HH_STUCK_RAGE 32
+u8 hh_depth[3];                  // the strike's depth, locked as the tell starts (pilot reads it)
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
@@ -192,22 +210,29 @@ static void head_tick(u8 i, u8 busy) {
         // A side head rests 16 px further in than before #1330: 8 more
         // frames of aim (at the same 2 px a frame) carry it as far out as
         // it reached from the old rest. The tell is still the last 10.
-        h[HH_HT] = (u8)((rage ? 22 : 32) + (i == 1 ? 0 : 8));
+        h[HH_HT] = (u8)((rage ? 22 - 10 + HH_TELL_RAGE : 32 - 10 + HH_TELL)
+                        + (i == 1 ? 0 : 8));
         sfx_play(SFX_TICK);
         return;
     }
     case HH_AIM:
-        // Drift over the hero; the last 10 frames hold still (the tell).
-        if (h[HH_HT] > 10) {
+        // Drift over the hero; the last frames hold still (the tell).
+        if (h[HH_HT] > (rage ? HH_TELL_RAGE : HH_TELL)) {
             u8 ax = aim_x(i);
             h[HH_HX] = toward(h[HH_HX], ax, 2);
             // A stretch past the windows (#1391) can be longer than the aim:
             // the tell waits until the head is over the hero.
-            if (h[HH_HT] == 11 && h[HH_HX] != ax && out_of_reach()) return;
+            if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1)
+                && h[HH_HX] != ax && out_of_reach()) return;
         }
+        // #1659: the tell marks the spot. The strike's depth is read as the
+        // head stops (the tell's first frame), not as it lunges, so a step
+        // away on either axis dodges.
+        if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1))
+            hh_depth[i] = aim_y();
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;
-        h[HH_HT] = aim_y();                // the strike's depth
+        h[HH_HT] = hh_depth[i];            // the strike's depth
         return;
     case HH_LUNGE:
         h[HH_HY] = toward(h[HH_HY], h[HH_HT], 5);
@@ -219,8 +244,10 @@ static void head_tick(u8 i, u8 busy) {
     case HH_BITE:
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_BACK;
+        h[HH_HT] = rage ? HH_STUCK_RAGE : HH_STUCK;
         return;
     case HH_BACK:
+        if (h[HH_HT]) { --h[HH_HT]; return; }      // stuck: the punish window
         // Home on both axes before idling: idle sets x outright, so a head
         // still out to the side would jump there in one frame (#1330). A side
         // head comes back 3 px a frame, its strike reaching up to 56 px out.
@@ -250,6 +277,8 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     // middle one rages through Act IV.
     if (boss_act >= 1) wither(0);
     if (boss_act >= 2) wither(2);
+    // #1584: Bloodtide's omen holds every head (no new strike).
+    if (hydra_bar_tick(core)) busy = 1;
     head_tick(0, busy);
     head_tick(1, busy);
     head_tick(2, busy);
@@ -273,8 +302,21 @@ static u8 coil_box(i16 x0, i16 y0, i16 x1, i16 y1) {
     return 0;
 }
 
+// #1659: the head window. An idle head's scales are closed: a shot on it is
+// refused like a coil catch (spark, no damage). A head opens as it rises to
+// aim and stays open through the strike, the stuck window and the draw
+// back; every living head rears open through a Bloodtide, so tearing a
+// tenth away still breaks the tide (hydra_bar.c).
+#ifndef HY_NO_ARMOUR
+static u8 head_open(const u8 *h) {
+    return h[HH_HS] != HH_IDLE || SCRATCH_DOOM[0];
+}
+#else
+#define head_open(h) 1
+#endif
+
 static u8 head_hit(const entity_t *shot) {
-    u8 i;
+    u8 i, shut = 0;
     const u8 *h;
     i16 sx = shot->x, sy = shot->y;
     u8 sw = (u8)(shot->hitbox >> 4), sh = (u8)(shot->hitbox & 15);
@@ -283,16 +325,40 @@ static u8 head_hit(const entity_t *shot) {
         if (h[HH_HS] == HH_DEAD) continue;
         // A generous 24x24 box round the 16x16 head, which sways.
         if (sx + sw > (i16)h[HH_HX] - 4 && sx < (i16)h[HH_HX] + 20
-            && sy + sh > (i16)h[HH_HY] - 4 && sy < (i16)h[HH_HY] + 20) return 1;
+            && sy + sh > (i16)h[HH_HY] - 4 && sy < (i16)h[HH_HY] + 20) {
+            if (!head_open(h)) { shut = 1; continue; }
+            return 1;
+        }
     }
+    return shut ? HH_SHOT_COIL : 0;
+}
+
+// #1659: every path that hurts a body without a shot's box (spells, splash,
+// Vortex, Will arts, the hookshot strike) asks this first, as it asks
+// Harkstone, the Wyrm and Bogheart: shut while every living head idles and
+// no Bloodtide runs.
+u8 hydra_shut(u8 j) BANKED {
+    u8 i, s;
+    entity_t *e = &entities[j];
+    if (j != large_boss_index || e->ai_data[2] != HYDRA_SKIN
+        || !(e->flags & EF_ACTIVE)) return 0;
+    for (i = 0; i < 3; ++i) {
+        s = hh_head(i)[HH_HS];
+        if (s != HH_IDLE && s != HH_DEAD) return 0;
+    }
+#ifdef HY_NO_ARMOUR
     return 0;
+#else
+    return SCRATCH_DOOM[0] ? 0 : 1;
+#endif
 }
 
 // A living head first, then the coil: a shot into the coil is armour that
 // combat.c spends through hydra_huge_coil_hit (#1352); it used to fly on
 // through the body unseen.
 u8 hydra_huge_shot(const entity_t *shot) BANKED {
-    if (head_hit(shot)) return 1;
+    u8 r = head_hit(shot);
+    if (r) return r;
     return coil_box(shot->x, shot->y, shot->x + (shot->hitbox >> 4),
                     shot->y + (shot->hitbox & 15)) ? HH_SHOT_COIL : 0;
 }
@@ -311,9 +377,14 @@ u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
         if (shot->ai_data[5] == j) return 0;
         shot->ai_data[5] = j;
     }
-    sfx_play(SFX_TICK);
+    // #1657: the armour's answer is a ricochet, never a hit's: a metallic
+    // ting, a spark at the stone and a second flung back the way the shot
+    // came. No flash, no hit-stop, the bar stays still.
+    sfx_play_armour();
     fx_spawn(SPR_FX_IMPACT, 2, (i16)FIX8_TO_INT(shot->x),
              (i16)FIX8_TO_INT(shot->y), 4);
+    fx_spawn(SPR_FX_IMPACT, 5, (i16)FIX8_TO_INT(shot->x) - (i16)(shot->vx * 4),
+             (i16)FIX8_TO_INT(shot->y) - (i16)(shot->vy * 4), 6);
     if (shot->hp <= 1) {
         entity_kill(i);
         return 1;
