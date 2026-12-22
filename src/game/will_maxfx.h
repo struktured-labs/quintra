@@ -30,12 +30,13 @@ extern u8 will_maxfx_oam[WILL_MAXFX_OAM_N * 4];
 
 // Lifetimes in combat ticks.
 #define WILL_MAXFX_SAURAN_TICKS  64
-#define WILL_MAXFX_VESPINE_TICKS 54
+#define WILL_MAXFX_VESPINE_TICKS 54   // L3 and L4; L1 18, L2 28
 #define WILL_MAXFX_CORVIN_TICKS  48
 // Wolfkin ends 8 ticks after the turnaround shear; this is only a safety cap.
 #define WILL_MAXFX_WOLFKIN_TICKS 120
 
-// Every starter MAX shares the Tide Vortex's 360-frame recast lock
+// Every starter MAX shares the Tide Vortex's recast lock, 360 frames at L4
+// (will_levels_recast_frames)
 // (picsean_vortex_slow_charge / picsean_vortex_ready_at).
 #define WILL_MAXFX_HEAVY_CAP 6
 
@@ -46,7 +47,7 @@ extern u8 will_maxfx_t;
 
 // Nonzero when the shared MAX recast lock still holds.
 u8 will_maxfx_locked(void) BANKED;
-// Arm the shared 360-frame lock (Picsean's begin arms it itself).
+// Arm the shared lock for the level just fired (Picsean's begin arms it itself).
 void will_maxfx_arm_lock(void) BANKED;
 // Start the class's art. dir is the dir8 index, damage the MAX damage
 // (tier already added). Returns nonzero if it committed (carrier allocated).
