@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = (ROOT / "src/game/hexa_brood_art.c").read_text()
 GEN = (ROOT / "src/render/hexa_brood_art_gen.h").read_text()
 CURSOR = H.addr("_class_select_cursor")
+TICKS = H.addr("_loop_frame_counter")
 LOOKS = 5
 FIGHT = 1500     # frames per hero for the exclusivity sweep
 
@@ -162,7 +163,7 @@ def test_slots_exclusive():
     for cls in range(5):
         pb = boot(cls)
         summoned = set()
-        last = {}
+        last, allowed, clock = {}, {}, None
         try:
             for f in range(FIGHT):
                 H.hold_safe(pb)
@@ -187,8 +188,15 @@ def test_slots_exclusive():
                     now[limb] = now.get(limb, 0) + 1
                 # OAM is the shadow copied at the next VBlank: a brood that
                 # died this frame still shows for one, so allow last frame's
-                mine = {k: max(now.get(k, 0), last.get(k, 0)) for k in set(now) | set(last)}
-                last = now
+                # too. Only a finished game tick can redraw the shadow, so a
+                # frame with no tick (the arena drops about one in four) keeps
+                # the allowance. A sprite left behind outlives the next tick.
+                ticked = pb.memory[TICKS] != clock
+                clock = pb.memory[TICKS]
+                base = last if ticked else allowed
+                allowed = {k: max(now.get(k, 0), base.get(k, 0))
+                           for k in set(now) | set(base)}
+                mine, last = allowed, now
                 users = {}
                 for (y, x, t, p) in H.oam_sprites(pb):
                     if not (0 < y < 160 and 0 < x < 168) or (p >> 3) & 1 or t not in SLOTS:

@@ -250,6 +250,17 @@ Will window lane has the tile columns and 2bpp VRAM for blank /
 filled states. Pip tiles update only on a cap-up or Continue restore,
 not every frame.
 
+**As built (#1683).** The equipped-B box took the window's last spare
+columns, and bank-1 tiles are full in the BG-Colossus arenas, so the strip
+shares the Will digit's own cell: digit on the left, four stacked pips on
+the right, L1 at the bottom (`HUD_WILL_TIER`, composed in `hud_will.c`,
+uploaded only when the tier or cap changes). The HUD sees a cap-up itself
+and blinks the new pip for 48 ticks; a notice over the lane delays the
+blink. During the §3.6 lock a padlock replaces the digit and the lane goes
+dark, except the pips, because a cap-up often lands during the MAX that
+armed the lock. The padlock is a shape because the BG-tile Colossi and Hexa
+own BG palette 5; in boss rooms the lane is not dimmed at all.
+
 ### 3.6 Recast lock (Picsean cooldown, and the shared MAX lock)
 
 Every starter MAX already shares Tide Vortex's 360-frame recast lock

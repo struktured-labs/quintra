@@ -250,12 +250,27 @@ def hydra_coil_escape(obs: dict) -> int:
     From there every pad's simulated path starts in a wall, so evasion found
     nothing to choose and held Up into the coil until its i-frames ran out.
     The way out is down, away from the body above."""
+    return ACTION_DOWN if on_hydra_coil(obs, obs["x"], obs["y"]) else 0
+
+
+def on_hydra_coil(obs: dict, px: int, py: int) -> bool:
+    """The hero's sprite at (px, py) overlaps the coil's walled cells."""
+    return any(px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
+               and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8
+               for cx, cy in hydra_coil_cells(obs, 255, 255))
+
+
+def onto_hydra_coil(obs: dict, pad: int, travel: int = 4) -> bool:
+    """Does `pad` carry the hero from outside the coil into it within
+    `travel` px? A knockback can leave the hero beside the coil, above the
+    rows the planner uses; a chase of the head below then walked sideways
+    into the body (Picsean, Normal stage 8: x 152 to 141 at y 40, 3 HP)."""
     px, py = obs["x"], obs["y"]
-    for cx, cy in hydra_coil_cells(obs, 255, 255):
-        if (px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
-                and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8):
-            return ACTION_DOWN
-    return 0
+    if on_hydra_coil(obs, px, py):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(on_hydra_coil(obs, px + dx * k, py + dy * k)
+               for k in range(1, travel + 1))
 
 
 # #1227: Stage 6's fading floor (STAGE_EVENT_FADING_FLOOR). Its eight panels
@@ -3306,6 +3321,17 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 action &= ~bit
         if action & 0x0F and onto_kiln(obs, action & 0x0F):
             action &= ~0x0F
+        # Nor sideways or up into the Hydra's coil. With no pad left, go
+        # down: the coil hangs from the top wall and the floor is below it.
+        coil = [bit for bit in DIR_ACTIONS
+                if action & bit and onto_hydra_coil(obs, bit)]
+        for bit in coil:
+            action &= ~bit
+        if action & 0x0F and onto_hydra_coil(obs, action & 0x0F):
+            coil.append(action & 0x0F)
+            action &= ~0x0F
+        if coil and not action & 0x0F and not onto_hydra_coil(obs, ACTION_DOWN):
+            action |= ACTION_DOWN
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
