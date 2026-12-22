@@ -236,8 +236,12 @@ void will_maxfx_surf(u8 step) BANKED {
 
 // ---- shared helpers --------------------------------------------------------
 u8 will_maxfx_locked(void) BANKED {
-    return picsean_vortex_slow_charge
-        && (u16)(loop_frame_counter - picsean_vortex_ready_at) >= 0x8000;
+    if (!picsean_vortex_slow_charge) return 0;
+    if ((u16)(loop_frame_counter - picsean_vortex_ready_at) >= 0x8000) return 1;
+    // Disarm on expiry: the 16-bit compare flips back after 0x8000 frames,
+    // and an armed flag then locked A again for another nine minutes (#1683).
+    picsean_vortex_slow_charge = 0;
+    return 0;
 }
 
 void will_maxfx_arm_lock(void) BANKED {
