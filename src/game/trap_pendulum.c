@@ -1,8 +1,8 @@
 #pragma bank 48   // own bank: 43 overflowed once the hazard trunks met (#1371)
 // Pendulum blades (#1375), the room-trap family's swinging hazard. It lives
 // in one of trap_hazards.c's wall slots (TRAP_KIND_PENDULUM); trap_hazards.c
-// places it (trap_prepare_room) and steps it (trap_wall_tick), and
-// room_draw_overlays draws it. The small tile helpers below are copies of
+// places it (trap_prepare_room) and steps it (trap_wall_tick), and room_draw
+// draws it (trap_pendulum_draw, just before room_draw_overlays, #1631). The small tile helpers below are copies of
 // trap_hazards.c's: placement visits many cells, and a banked call per cell
 // would put room setup on the seam budget.
 
@@ -128,6 +128,12 @@ static u8 law_cell(u8 x, u8 y) {
 #define PEND_DAMAGE     2  // half hearts: one heart
 #define PEND_PUSH      12  // px of knockback along the swing
 #define PEND_TILE      30  // bank-1 OBJ: head TL TR BL BR, pivot, chain
+
+// The pose the tick last stepped to, drawn by trap_pendulum_draw inside
+// room_draw's guarded build (#1631). pend_pose_set is 0 until the first tick
+// of the room, which draws nothing yet, as before.
+static i8 pend_pose_off;
+static u8 pend_pose_set;
 #define PEND_PROP    0x08  // OBJ palette 0 (steel), VRAM bank 1
 #define PEND_FLASH   0x0B  // palette 3 at the ends of the swing
 // round(PEND_AMP * sin(pi * k / PEND_HALF)) for k = 0..PEND_HALF-1.
@@ -226,6 +232,7 @@ void trap_pendulum_place(u8 seed) BANKED {
         trap_wall_timer[slot] = PEND_HALF / 2;
         trap_wall_count++;
         trap_pend_live = (u8)(slot + 1);
+        pend_pose_set = 0;
         entity_oam_top = PEND_OAM_LO;   // the entity pass stops below it
         if (axis) {
             set_raw((u8)(x - 3), y, BGT_FLOOR2);
@@ -311,10 +318,10 @@ static void pend_cell(u8 n, i16 wx, i16 wy, u8 tile, u8 prop) {
     it->prop = prop;
 }
 
-// Drawn from the trap tick, before the entity pass (which stops at
-// entity_oam_top = 34 and parks only what it drew), so a boss room, which
-// never runs the trap tick, pays nothing for it. Will MAX art and the Tide
-// Vortex, drawn later, take 34..35 back while they show.
+// Drawn by trap_pendulum_draw from room_draw, after the entity pass (which
+// stops at entity_oam_top = 34) and before room_draw_overlays: Will MAX art
+// and the Tide Vortex, drawn there, take 34..35 back while they show, and
+// the line cap (oam_cap_end) then sees every cell that will be shown.
 static void pend_draw(u8 i, i8 off) {
     u8 prop = (u8)(off >= PEND_END || off <= -PEND_END ? PEND_FLASH : PEND_PROP);
     i16 cx = pend_cx(i), cy = pend_cy(i), hx = cx, hy = cy;
@@ -355,6 +362,20 @@ u8 trap_pendulum_tick(u8 i) BANKED {
     if (trap_wall_state[i] & 4) hx += off; else hy += off;
     prev = pend_offset((u8)(t ? t - 1 : PEND_PERIOD - 1));
     fatal = pend_hit(i, hx, hy, (i8)(off - prev));
-    pend_draw(i, off);
+    // #1631: the tick runs in the update, outside room_draw's guarded build.
+    // Its OAM writes reached the screen on a lag frame's VBlank (which then
+    // copies shadow OAM as it stands) past the line cap of the build before:
+    // the cap counted a Will MAX art in 34..35, the art ended, the tick drew
+    // the pivot and head there, and a stage-4 court line showed 11 OBJs.
+    // Only the pose is kept here; trap_pendulum_draw draws it in the build.
+    pend_pose_off = off;
+    pend_pose_set = 1;
     return fatal;
+}
+
+void trap_pendulum_draw(void) BANKED {
+    // A Basilisk or Fuse Hurler's cells (35..39, drawn in the entity pass)
+    // keep their place until the tick retires the blade (pend_retire).
+    if (!pend_pose_set || water_ride_mode || new_monsters_in_room) return;
+    pend_draw((u8)(trap_pend_live - 1), pend_pose_off);
 }

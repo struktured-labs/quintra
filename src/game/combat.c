@@ -6,6 +6,7 @@
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
 #include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 
@@ -219,6 +220,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
             // #1582: Duskharrow leaves its robe and scythe where it fell.
             else if (entities[j].ai_data[2] == DUSK_SKIN) dusk_fall(j);
+            // #1583: the Sun Golem's temple goes quiet (grid, idols, pillars).
+            else if (entities[j].ai_data[2] == GOLEM_SKIN) sun_fall();
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;
