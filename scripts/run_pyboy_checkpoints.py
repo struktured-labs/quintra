@@ -113,29 +113,36 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
     return walkable
 
 
+def raw_grid(obs: dict, ids: tuple[int, ...] = _TILE_IDS
+             ) -> tuple[list[int], int, int]:
+    """The room's tiles as the cart has them (mapped through `ids`), before
+    observation_grid marks the warning floor."""
+    world = obs.get("world_tiles", [])
+    width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
+    height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
+    if len(world) == width * height:
+        return [ids[tile] for tile in world], width, height
+    # Compatibility with older recorded observations and compact unit fixtures.
+    return [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
+
+
 def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation.
 
     #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
     as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
-    go round it like spikes.
+    go round it like spikes. #1495: so does a moving hole in its warning
+    (hole_warning_cells).
 
-    The fading plates, the Hydra coil, Hexa's limbs and the Kiln King's body
+    The warning floor, the Hydra coil, Hexa's limbs and the Kiln King's body
     are the pilot's own keep-out cells, painted over floor the cart walks.
     overlays=False leaves them out: the cart's collision alone, which is what
     qa_sweep's in_wall test must judge (#1595). The cart's collision includes
     a standing huge boss's statue box (statue_box), drawn to VRAM only, so
     that is painted as wall instead: it stops the feet probes as
     GOLEM_STATUE_BOX does, and no body probe."""
-    world = obs.get("world_tiles", [])
-    width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
-    height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
     ids = _DUNGEON_TILE_IDS if overlays and not obs.get("world_mode") else _TILE_IDS
-    if len(world) == width * height:
-        tiles = [ids[tile] for tile in world]
-    else:
-        # Compatibility with older recorded observations and compact unit fixtures.
-        tiles, width, height = [ids[tile] for tile in obs["tiles"]], ROOM_W, ROOM_H
+    tiles, width, height = raw_grid(obs, ids)
     if not overlays:
         box = obs.get("statue_box")
         if box:
@@ -144,7 +151,7 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
                 for cx in range(bx, min(bx + bw, width)):
                     tiles[cy * width + cx] = STATUE_WALL_AS
         return tiles, width, height
-    for cx, cy in fading_plate_cells(obs, tiles, width, height):
+    for cx, cy in warning_floor_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
         tiles[cy * width + cx] = HYDRA_COIL_AS
@@ -300,21 +307,75 @@ def fading_plate_cells(obs: dict, tiles: list[int], width: int,
             if x < width and y < height and tiles[y * width + x] == BGT_SWITCH]
 
 
+# #1495: floors with holes (trap_holes.c, #1379). Loose floor cracks under the
+# feet (BGT_CRACKING, a hit click) and falls away CRUMBLE_CRACK_PASSES later;
+# a trapdoor shows BGT_HATCH_WARN (a tick) before it opens. A hero who steps
+# off lives. WALKABLE has both tiles, so the pilot stood on a cracking cell
+# firing at Shades until it fell from 14 HP (normal-sauran-s8-court seed 1,
+# Bloodmoon room 165): every one of the lane 5 soak's three pit deaths.
+BGT_CRACKING, BGT_HATCH_WARN = 42, 44
+# #1548: a shut trapdoor (BGT_HATCH) opens on its own timer, shut -> warning
+# -> open, whoever stands on it: safe to cross, not to stand on. It reads as
+# warning floor too. Intact loose floor (BGT_CRUMBLE) only cracks under the
+# feet, so routes may cross it, but no route to a firing pose or pickup pose
+# ends on it while a firm one will do (prefer_firm). A lane that opens while
+# the hero crosses it still stops the hero there: the cart cracks the cell at
+# once and fading_escape (#1527) takes it off.
+BGT_CRUMBLE, BGT_HATCH = 41, 43
+HOLE_WARNING_TILES = {BGT_CRACKING, BGT_HATCH, BGT_HATCH_WARN}
+
+
+def hole_warning_cells(obs: dict, tiles: list[int],
+                       width: int) -> list[tuple[int, int]]:
+    """The moving holes showing their warning in raw_grid's tiles: about to
+    open, so a pit to the pilot already. Only a room with moving cells
+    (hole_count) reads 42/44 so: elsewhere they are Hexa's body art."""
+    if not obs.get("hole_count") or obs.get("world_mode"):
+        return []
+    return [(i % width, i // width) for i, tile in enumerate(tiles)
+            if tile in HOLE_WARNING_TILES]
+
+
+def crumble_cells(obs: dict, tiles: list[int], width: int) -> set[tuple[int, int]]:
+    """#1548: intact loose floor in a room with moving cells. A goal cell
+    (x, y) stands at pose (8x - 2, 8y - 8), whose feet centre is on tile
+    (x, y): standing there starts the crack."""
+    if not obs.get("hole_count") or obs.get("world_mode"):
+        return set()
+    return {(i % width, i // width) for i, tile in enumerate(tiles)
+            if tile == BGT_CRUMBLE}
+
+
+def prefer_firm(obs: dict, tiles: list[int], width: int,
+                goals: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """#1548: the goal cells not on intact loose floor, or all of them when
+    every one is."""
+    loose = crumble_cells(obs, tiles, width)
+    return (goals - loose) or goals if loose else goals
+
+
+def warning_floor_cells(obs: dict, tiles: list[int], width: int,
+                        height: int) -> list[tuple[int, int]]:
+    """Floor about to drop away, in raw_grid's tiles: #1227's live fading
+    plates and #1495's holes in their warning. The pilot leaves it
+    (fading_escape) and keeps off it (onto_fading_plate)."""
+    return (fading_plate_cells(obs, tiles, width, height)
+            + hole_warning_cells(obs, tiles, width))
+
+
 def fading_escape(obs: dict, walkable: set[int]) -> int:
     """#1227: a direction off a live warning plate under the feet centre, or 0.
+    #1495: or off a moving hole in its warning (warning_floor_cells).
 
     move_walkable lets a hero on hazard floor move any way, which is enough
     for spikes; on a plate that is about to drop, the pilot must leave. Take
     the nearest edge whose neighbour tile is plain walkable floor."""
-    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
-        return 0
-    tiles, width, height = observation_grid(obs)
+    raw, width, height = raw_grid(obs)
     fx, fy = obs["x"] + 8, obs["y"] + 12
     tx, ty = fx // 8, fy // 8
-    if (tx, ty) not in fading_plate_cells(
-            obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
-            width, height):
+    if (tx, ty) not in warning_floor_cells(obs, raw, width, height):
         return 0
+    tiles, width, height = observation_grid(obs)
     best = None
     for bit, dx, dy, dist in ((ACTION_LEFT, -1, 0, fx % 8 + 1),
                               (ACTION_RIGHT, 1, 0, 8 - fx % 8),
@@ -327,7 +388,43 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
         if tile in walkable and tile not in HAZARD_FLOOR:
             if best is None or dist < best[0]:
                 best = (dist, bit)
-    return best[1] if best else 0
+    if best:
+        return best[1]
+    # #1495: a moving hole is a 2x2 cell, and a field joins several. On a
+    # quarter whose outer neighbours are pit or wall and inner ones are the
+    # cell's own cracking quarters, no single step lands on safe floor: walk
+    # through the warning floor to the nearest safe tile instead.
+    return _escape_path(tiles, width, height, tx, ty, walkable)
+
+
+ESCAPE_DEPTH = 8              # tiles: past a 4x4 hole block with room
+
+
+def _escape_path(tiles: list[int], width: int, height: int, tx: int, ty: int,
+                 walkable: set[int]) -> int:
+    """The first step of the shortest path from (tx, ty), through warning
+    floor (HAZARD_FLOOR) but never a pit or a wall, to safe walkable floor;
+    0 if there is none within ESCAPE_DEPTH tiles."""
+    steps = ((ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+             (ACTION_UP, 0, -1), (ACTION_DOWN, 0, 1))
+    seen = {(tx, ty)}
+    frontier = [(tx, ty, 0)]
+    for _ in range(ESCAPE_DEPTH):
+        nxt = []
+        for x, y, first in frontier:
+            for bit, dx, dy in steps:
+                nx, ny = x + dx, y + dy
+                if not (0 <= nx < width and 0 <= ny < height) or (nx, ny) in seen:
+                    continue
+                seen.add((nx, ny))
+                tile = tiles[ny * width + nx]
+                if tile not in walkable:
+                    continue
+                if tile not in HAZARD_FLOOR:
+                    return first or bit
+                nxt.append((nx, ny, first or bit))
+        frontier = nxt
+    return 0
 
 
 def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
@@ -375,17 +472,13 @@ def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
     warning plate onto one within `reach` px. Route steps already go round
     the plates (observation_grid), but aim taps and kiting press raw
     directions; beside a plate that see-sawed the feet on and off its edge
-    until the drop (normal-vespine-s6-entry, the #1384 ROM)."""
-    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
-        return False
+    until the drop (normal-vespine-s6-entry, the #1384 ROM). #1495: a moving
+    hole in its warning counts too (warning_floor_cells)."""
     dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
     dy = (1 if pad & ACTION_DOWN else 0) - (1 if pad & ACTION_UP else 0)
     if not dx and not dy:
         return False
-    tiles, width, height = observation_grid(obs)
-    plates = set(fading_plate_cells(
-        obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
-        width, height))
+    plates = set(warning_floor_cells(obs, *raw_grid(obs)))
     if not plates:
         return False
     fx, fy = obs["x"] + 8, obs["y"] + 12
@@ -989,9 +1082,16 @@ DETOUR_FRAMES = 240
 # #1495: px kept between a detour target's hitbox and the hero's hurtbox
 # before the detour may hold a firing pose (see detour_too_close).
 DETOUR_CONTACT_MARGIN = 6
+# #1610: beats a detour may hand back to the routed beat (its target inside
+# DETOUR_CONTACT_MARGIN) before it counts as failed. Lane 6 traced a 1-HP
+# Wolfkin in Void room 191: every Claw lane pose on a 15x15 Nox Basilisk is
+# inside the margin, so each 240-frame detour returned the retreat, the very
+# beat that made the shuttle, on every frame, and the stall ran ~5,000
+# frames. Past the limit the breaker commits to an escape step instead.
+DETOUR_DEFER_LIMIT = 30
 _dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
-           "trail": [], "detour": None}
+           "trail": [], "detour": None, "deferred": 0}
 
 
 # #1052: a target the breaker keeps tripping on is passed over. In a sealed
@@ -1246,6 +1346,7 @@ def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     if enemy is None:
         return None
     if detour_too_close(obs, enemy):
+        _dither["deferred"] += 1
         return action
     reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
     lane = hostile_firing_action(obs, enemy, reach)
@@ -1258,8 +1359,13 @@ def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     return (action & ~0x0F & ~ACTION_A) | step
 
 
-def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0) -> int:
-    """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more."""
+def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0,
+                   away: dict | None = None) -> int:
+    """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more.
+
+    #1610: with ``away`` (a body the hero is on) see _escape_off instead."""
+    if away is not None:
+        return _escape_off(obs, away)
     px, py = obs["x"], obs["y"]
     near = pick_target(obs, elapsed)
     if last_pad & (ACTION_UP | ACTION_DOWN):
@@ -1280,6 +1386,45 @@ def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0) -> int:
     return 0
 
 
+def _escape_off(obs: dict, body: dict) -> int:
+    """#1610: the cardinal pad that takes the hero off ``body``: it moves
+    DITHER_MIN_TRAVEL px or more, ends farther from the body's centre and
+    out of contact, and touches the body (hurtbox on hitbox, no margin) on
+    the fewest poses of its path, then ends farthest off. Judging by the
+    end alone let a pad cross a 15x15 body to its far side (the review's
+    case: 15 of 24 poses in contact). 0 when no pad qualifies."""
+    px, py = obs["x"], obs["y"]
+
+    def gap(x: int, y: int) -> int:
+        return abs(x + 8 - body["x"] - 8) + abs(y + 12 - body["y"] - 8)
+
+    def touch(x: int, y: int) -> bool:
+        return detour_too_close({"x": x, "y": y}, body, 0)
+    best, best_key = 0, None
+    for pad in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT):
+        path = _path(obs, pad)
+        ex, ey = path[-1]
+        if (abs(ex - px) + abs(ey - py) < DITHER_MIN_TRAVEL
+                or gap(ex, ey) <= gap(px, py) or touch(ex, ey)):
+            continue
+        key = (sum(touch(x, y) for x, y in path), -gap(ex, ey))
+        if best_key is None or key < best_key:
+            best, best_key = pad, key
+    return best
+
+
+def _dither_escalate(obs: dict, action: int, elapsed: int, away: dict) -> int | None:
+    """#1610: drop the detour and commit to an escape step off ``away``.
+    None when no such step moves the hero; the detour stays dropped, and a
+    trip falls back to the plain escape step (walls on every side)."""
+    _dither.update(detour=None, deferred=0)
+    escape = _dither_escape(obs, _dither["last_pad"], elapsed, away)
+    if not escape:
+        return None
+    _dither.update(commit=DITHER_COMMIT - 1, pad=escape)
+    return (action & ~0x0F) | escape
+
+
 def break_dither(obs: dict, action: int, elapsed: int) -> int:
     """Pass ``action`` through, or hold an escape step while a stall in one
     spot is being broken (see DITHER_FRAMES)."""
@@ -1290,7 +1435,16 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
     if _dither["commit"]:
         _dither["commit"] -= 1
         if hostiles and _dither["detour"] is not None:
+            slot = _dither["detour"]
             beat = _dither_detour(obs, action, elapsed)
+            if beat is not None and _dither["deferred"] >= DETOUR_DEFER_LIMIT:
+                # #1610: the detour has only handed back the routed beat.
+                body = next(h for h in hostiles if h.get("slot", -1) == slot)
+                escape = _dither_escalate(obs, action, elapsed, body)
+                if escape is not None:
+                    return escape
+                _dither["commit"] = 0
+                return action
             if beat is not None:
                 return beat
             _dither.update(commit=0, detour=None)
@@ -1329,6 +1483,7 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
         trail.clear()
         target = _dither_nearest(obs, elapsed)
         key = _target_key(obs, target)
+        first = key
         if key in _trips and target.get("hp", 0) >= _trips[key]:
             _shun(obs, target, elapsed)     # #1052: tripped twice, no damage
             target = _dither_nearest(obs, elapsed)
@@ -1346,7 +1501,17 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
             target = _dither_nearest(obs, elapsed)
             key = _target_key(obs, target)
         _trips[key] = target.get("hp", 0)
-        _dither.update(box=None, detour=target.get("slot"))
+        _dither.update(box=None, detour=target.get("slot"), deferred=0)
+        if (key == first and _shunned.get(key, -1) > elapsed
+                and detour_too_close(obs, target)):
+            # #1610: the shun left this body the only pick (every hostile
+            # shunned: the nearest wins), and it is on the hero, so a detour
+            # would only hand back the routed beat (DETOUR_DEFER_LIMIT). Step
+            # off it now instead. A body at range still gets its detour: the
+            # route to a firing pose is a real change of plan.
+            escape = _dither_escalate(obs, action, elapsed, target)
+            if escape is not None:
+                return escape
         if _dither["detour"] is not None and "class_id" in obs:
             beat = _dither_detour(obs, action, elapsed)
             if beat is not None:
@@ -1954,14 +2119,14 @@ def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
 
 
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
-                     min_reach: int = 0, lane_ok=None) -> int:
+                     min_reach: int = 0, lane_ok=None, allow=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane
     (_route_to_lane). A Mirror Moth is planned at its meeting point first
     (#1146); a plan that holds there while the caller, which only routes
     without a real lane, still has none is planned again at the moth."""
     planned = route_target(obs, enemy)
     if planned is not enemy:
-        step = _route_to_lane(obs, planned, max_range, min_reach, lane_ok)
+        step = _route_to_lane(obs, planned, max_range, min_reach, lane_ok, allow)
         if step:
             return step
         # Holding at the meeting point without a real lane: the moth did not
@@ -1969,11 +2134,11 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
         # next step off the hold re-plans the meeting point and walks back.
         if obs.get("loop_counter") is not None:
             _mirror_real[_mirror_key(obs, enemy)] = obs["loop_counter"]
-    return _route_to_lane(obs, enemy, max_range, min_reach, lane_ok)
+    return _route_to_lane(obs, enemy, max_range, min_reach, lane_ok, allow)
 
 
 def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
-                   min_reach: int = 0, lane_ok=None) -> int:
+                   min_reach: int = 0, lane_ok=None, allow=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane.
 
     ``min_reach`` is the caller's retreat distance. A firing pose closer than
@@ -1984,6 +2149,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
 
     ``lane_ok(px, py)``, when given, also gates a goal pose: a lane the
     weapon has but whose shot cover stops (#1480's kiln brick).
+
+    ``allow(cell)``, when given, gates every cell the walk crosses (#1599:
+    around Briar Crown's live hedge, which evade_filter will not walk into).
     """
     tiles, room_w, room_h = observation_grid(obs)
 
@@ -2003,6 +2171,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
         outside = {cell for cell in goals if outside_cell(cell)}
         _route_outside["found"] = bool(outside)
         goals = outside or goals
+    # #1548: after the retreat radius, which outranks it. Dropping loose
+    # poses first could empty `outside` and bring back the #893 shuttle.
+    goals = prefer_firm(obs, tiles, room_w, goals)
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
         # exists. Do not walk out of it here. Goals are tested at the cell's
@@ -2019,33 +2190,112 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
                 return step
         return 0
 
-    found = None
-    if min_reach and _route_outside["found"]:
-        # #1186: the shortest walk to a pose outside the retreat radius can
-        # cut through it. The caller backs out of every step inside, so the
-        # hero shuttled across the radius line for 600+ frames without a
-        # swing (Wolfkin at (112,152) in stage-9 room 201, three stacked
-        # Fold Stars below-left: left along the floor, then up, where up
-        # first, then left, stays outside). Walk around the radius when a
-        # route does; otherwise take the shortest one as before.
-        found, parent = _bfs(tiles, room_w, room_h, start, goals,
-                             allow=outside_cell)
-    if found is None:
-        found, parent = _bfs(tiles, room_w, room_h, start, goals)
-    if found is None:
-        # No reachable firing pose (#720). Holding the straight-line
-        # direction pushed the hero into a wall forever. Walk to the
-        # reachable pose nearest the target instead, and once there, step
-        # toward it only where that step is actually open.
-        found = min(parent, key=lambda c: abs(c[0] * 8 - 2 - enemy["x"])
-                    + abs(c[1] * 8 - 8 - enemy["y"]))
-        if found == start:
-            step = axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
-            dx, dy = pad_delta(step)
-            return step if pose_open(obs, obs["x"] + dx, obs["y"] + dy) else 0
-    while parent[found] != start:
-        found = parent[found]
-    return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+    def plan(forbidden: frozenset) -> tuple[int, tuple[int, int] | None]:
+        """The route's first beat and the cell it leads to (None: none)."""
+        def allowed(cell: tuple[int, int]) -> bool:
+            # #1599: `allow` is the caller's own keep-out (Briar's hedge).
+            return cell not in forbidden and (allow is None or allow(cell))
+
+        found = None
+        if min_reach and _route_outside["found"]:
+            # #1186: the shortest walk to a pose outside the retreat radius
+            # can cut through it. The caller backs out of every step inside,
+            # so the hero shuttled across the radius line for 600+ frames
+            # without a swing (Wolfkin at (112,152) in stage-9 room 201,
+            # three stacked Fold Stars below-left: left along the floor, then
+            # up, where up first, then left, stays outside). Walk around the
+            # radius when a route does; otherwise take the shortest one.
+            found, parent = _bfs(tiles, room_w, room_h, start, goals,
+                                 allow=lambda c: outside_cell(c) and allowed(c))
+        if found is None:
+            found, parent = _bfs(tiles, room_w, room_h, start, goals,
+                                 allow=allowed if forbidden or allow else None)
+        if found is None:
+            # No reachable firing pose (#720). Holding the straight-line
+            # direction pushed the hero into a wall forever. Walk to the
+            # reachable pose nearest the target instead, and once there, step
+            # toward it only where that step is actually open.
+            found = min(parent, key=lambda c: abs(c[0] * 8 - 2 - enemy["x"])
+                        + abs(c[1] * 8 - 8 - enemy["y"]))
+            if found == start:
+                step = axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
+                dx, dy = pad_delta(step)
+                return (step if pose_open(obs, obs["x"] + dx, obs["y"] + dy)
+                        else 0), None
+        while parent[found] != start:
+            found = parent[found]
+        return grid_step_action(obs, start, found[0] - start[0],
+                                found[1] - start[1]), found
+
+    # #1630: the route plans from the start cell ((x + 2) >> 3) and knows no
+    # Rune plates, so it can lead across a dark one. rune_guard turns that
+    # step aside each beat and the next beat routes straight back: stage-4
+    # room 82, Corvin, seed 0x9C1F0A37, shuttled x 68-71 for 2,300 frames
+    # toward a Frost Lancer 150 px south through the phrase. As in rune_beat
+    # (#1508), a step the guard refuses is a forbidden cell: route round it.
+    forbidden: set[tuple[int, int]] = set()
+    step, cell = plan(frozenset())
+    for _ in range(4):
+        if not step or cell is None or rune_guard(obs, step) == step:
+            break
+        forbidden.add(cell)
+        retry, nxt = plan(frozenset(forbidden))
+        if not retry:
+            break
+        step, cell = retry, nxt
+    return step
+
+
+def briar_lane_guards(obs: dict, bud: dict, reach: int):
+    """#1599: a bud sits on Briar Crown's live hedge, and evade_filter keeps
+    the hero out of the hedge's reach. A firing pose whose aim tap (pad + A,
+    which also walks a pixel) steps into that reach lost its pad to
+    evade_filter, and bare A fired along the old heading: 600+ frames into
+    the east wall from the top-right corner (13 pos_stalls). A route along
+    the hedge row was cancelled step by step the same way. ``lane_ok`` keeps
+    firing poses whose pose and aim tap are both clear; ``clear`` keeps the
+    walk to one off every hazard."""
+
+    def lane_ok(px: int, py: int) -> bool:
+        if hazard_score(obs, px, py):
+            return False
+        lane = hostile_firing_action(obs, bud, reach, player_x=px, player_y=py)
+        dx, dy = pad_delta(lane)
+        return not hazard_score(obs, px + dx, py + dy)
+
+    def clear(cell: tuple[int, int]) -> bool:
+        return not hazard_score(obs, cell[0] * 8 - 2, cell[1] * 8 - 8)
+
+    return lane_ok, clear
+
+
+HAZARD_ALIGN_LOOK = 8
+
+
+def hazard_aligned_step(obs: dict, step: int) -> int:
+    """#1599: a BFS edge is checked from its cell's aligned pose, but the
+    hero walks from wherever it stands. A step that runs into a hazard's
+    reach within HAZARD_ALIGN_LOOK px is one evade_filter cancels: 7 px
+    below the top row,
+    LEFT along it brushed the hedge and the hero held still. Slide onto the
+    start cell's aligned pose first, a pixel at a time, while that is
+    clear."""
+    dx, dy = pad_delta(step)
+    # evade_filter judges the move 3 and 7 px out: look as far.
+    if not any(hazard_score(obs, obs["x"] + dx * k, obs["y"] + dy * k)
+               for k in range(1, HAZARD_ALIGN_LOOK + 1)):
+        return step
+    ax = (obs["x"] + 2) // 8 * 8 - 2
+    ay = (obs["y"] + 8) // 8 * 8 - 8
+    for pad in (axis_action(0, ay - obs["y"]) if ay != obs["y"] else 0,
+                axis_action(ax - obs["x"], 0) if ax != obs["x"] else 0):
+        if not pad:
+            continue
+        mx, my = pad_delta(pad)
+        if (pose_open(obs, obs["x"] + mx, obs["y"] + my)
+                and not hazard_score(obs, obs["x"] + mx, obs["y"] + my)):
+            return pad
+    return step
 
 
 def route_to_pickup(obs: dict, pickup: dict) -> int:
@@ -2063,6 +2313,7 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
                     and py + 16 > pickup["y"]
                     and py < pickup["y"] + 6):
                 goals.add((x, y))
+    goals = prefer_firm(obs, tiles, room_w, goals)
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
              max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
     if start in goals:
@@ -2152,7 +2403,14 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
                  # #1495: a fault lane and a thorn ring come exact from the
                  # env (the cart's own hit boxes in hero-centre space), so
                  # they need no margin.
-                 "fault": 0, "thorn_bloom": 0}
+                 "fault": 0, "thorn_bloom": 0,
+                 # #1630: an immortal Bubble or note crawler (bubble_hazard).
+                 # Kept tight: two crawlers charging the hero along a column
+                 # stall under the next note's plate (plates are walls to
+                 # them), and a 6 px berth there covered the plate's trigger
+                 # rows, so evasion held the hero above it for good (stage-7
+                 # room 140, Vespine). Evasion re-reads it every frame.
+                 "bubble": 2}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
@@ -2592,7 +2850,7 @@ def reset_pilot() -> None:
     _outside_seen.clear()
     _doom.update(key=None, target=None)
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
-                   last_pad=0, trail=[], detour=None, hp0={})
+                   last_pad=0, trail=[], detour=None, hp0={}, deferred=0)
     # #1495: keyed by room and the cart's loop counter, which every state
     # restarts near the same value, so a previous task's orbit side or Mirror
     # Moth plan in the same room carried into the next task on that qa_sweep
@@ -2778,6 +3036,22 @@ BUBBLE_IMMORTAL = 0xB7
 
 def is_clear_hazard(enemy: dict) -> bool:
     return enemy.get("kind") == ENEMY_BUBBLE and enemy.get("pattern") == BUBBLE_IMMORTAL
+
+
+def bubble_hazard(enemy: dict) -> dict:
+    """#1630: an immortal Bubble's body as an obs["hazards"] rectangle.
+
+    #893 hides it from the fight (no hit lands), but its contact still costs
+    a heart, and a note crawler's also locks A (#316). Hidden, nothing in the
+    pilot steered round it: freed from a 2-px rune shuttle in stage-4 room
+    82, Corvin walked across the phrase into the crawler three times and
+    died. The cart's touch is its 6x6 body (hitbox 0x66 at x, y) on the
+    hero's 6x6 hurtbox at (x+5, y+9), so in hero-centre space (x+8, y+12)
+    a touch is ex-2 <= cx <= ex+8 (and the same in y). The rectangle is that
+    span with 1 px spare on the left/top edge; HAZARD_MARGIN adds the rest."""
+    x, y = enemy["x"], enemy["y"]
+    return {"kind": "bubble", "x0": x - 3, "y0": y - 3, "x1": x + 9, "y1": y + 9,
+            "delay": 0}
 
 
 def is_vanished(obs: dict, enemy: dict) -> bool:
@@ -3262,9 +3536,14 @@ def controller_action(obs: dict, elapsed: int) -> int:
         # frames in the stage 3/4 courts (rooms 44 and 67) while a killable
         # Bomber waited, and the mid-fight door guards then held the hero
         # inside a cleared room. It is no fight: hide it from the pilot.
-        # Evasion only reads giant bodies, so dodging is unchanged.
-        obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
-                                   if not is_clear_hazard(enemy)]}
+        # #1630: its contact still hurts (and a note crawler's locks A), so
+        # evasion still sees it, as a hazard rectangle (bubble_hazard).
+        obs = {**obs,
+               "hostiles": [enemy for enemy in obs["hostiles"]
+                            if not is_clear_hazard(enemy)],
+               "hazards": list(obs.get("hazards") or ())
+               + [bubble_hazard(enemy) for enemy in obs["hostiles"]
+                  if is_clear_hazard(enemy)]}
     if any(is_vanished(obs, enemy) for enemy in obs["hostiles"]):
         # #1253: not a Void Lord charging World Collapse. Its blink can
         # leave EF_ON_SCREEN clear in full view (#1255) and the body goes
@@ -3812,12 +4091,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # from a lane, else walk to one (evade_filter keeps the hero off
             # the live hedge). Without either, fight the crown as before.
             reach = FIRE_RANGES[class_id]
+            lane_ok, clear = briar_lane_guards(obs, bud, reach)
             lane = hostile_firing_action(obs, bud, reach)
-            if lane:
+            if lane and lane_ok(obs["x"], obs["y"]):
                 return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
-            step = route_to_hostile(obs, bud, reach, 16)
+            step = route_to_hostile(obs, bud, reach, 16, lane_ok, clear)
             if step:
-                return step
+                return hazard_aligned_step(obs, step)
         elif enemy.get("kiln_target"):
             # #1480: the Kiln King's bricks are armour. Its firebox door
             # (open) takes hits, and a smoking chimney chokes on a shot

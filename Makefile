@@ -234,6 +234,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_riftwild_route.py
 	$(PYBOY_RUN) scripts/test_pilot_door_lip.py
 	$(PYBOY_RUN) scripts/test_pilot_stall_fixes.py
+	$(PYBOY_RUN) scripts/test_pilot_briar_corner.py
 	$(PYBOY_RUN) scripts/test_pilot_stall_1146.py
 	$(PYBOY_RUN) scripts/test_pilot_sun_1164.py
 	$(PYBOY_RUN) scripts/test_pilot_qa113.py
@@ -244,6 +245,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_room_traps.py
+	$(PYBOY_RUN) scripts/test_pilot_crumble_stance.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py
@@ -346,6 +348,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
 	uv run --quiet --with lupa python scripts/test_bot_harkstone_windows.py
+	uv run --quiet --with lupa python scripts/test_bot_fang_lane.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
