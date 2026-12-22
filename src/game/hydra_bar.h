@@ -17,12 +17,35 @@
 #define HB_RAIN_EVERY 220        // Blood Rain, Acts II-IV
 #define HB_VENT_EVERY 250        // a wall vent, Acts III-IV
 #define HB_ADDS 2
+// #1659: the campaign Hydra's HP (it took 67 from colossus_spawn_hp and fell
+// in a median 18 s, 36/40 average-tier wins). Easy keeps HY_EASY_HP_PCT of
+// it; Boss Rush and the post-win descent keep what the spawn gave.
+#ifndef HY_HP
+#define HY_HP 255
+#endif
+#ifndef HY_EASY_HP_PCT
+#define HY_EASY_HP_PCT 30u
+#endif
+// Normal campaign: HP the core regains at each act, up to its latched max
+// (the length knob; boss-length rule: phase HP, never hero damage).
+#ifndef HY_PHASE_HP
+#define HY_PHASE_HP 128      // 255 left skilled 7/40, bot 10/40 (gate: ~1 in 3)
+#endif
 
-extern u8 hb_force;              // tests: 1 erupt now; 0xFF no doom, tiles or adds
+// #1659: Three Heads' cadence (finale_acts.c), Act II; Acts III and IV
+// take 10 and 30 off. It was 40 / 36 / 34, sized for an 18 s fight.
+#ifndef HB_SPIT_GAP
+#define HB_SPIT_GAP 150
+#endif
+
+extern u8 hb_force;              // tests: 1 erupt now; 0xFF no doom, tiles, adds or act refill
+extern u8 hb_close;              // #1659: heads within 40 px of the hero
 extern u8 hb_dooms;
 
 // Every Hydra tick, from hydra_huge_tick. Returns 1 while the omen runs
 // (the heads start no strike).
 u8 hydra_bar_tick(entity_t *core) BANKED;
+// At spawn (colossus_body_spawn): the campaign HP above.
+void hydra_bar_hp(entity_t *core) BANKED;
 
 #endif

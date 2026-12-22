@@ -89,10 +89,14 @@ def kill(pb, boss, stage, art, frames):
     hydra_head = None
     if stage == 7:
         import test_huge_hydra as th
+        from quintra_harkstone import keep_open
         hydra_head = th.head
+        keep_open(pb, 7)     # #1659: the idle heads are shut
     dead_at = None
     for f in range(900):
         hold_safe(pb)
+        if dead_at is None:
+            pb.memory[boss + 14] = 1    # an act's refill (#1659) must not lift it
         clear_hostile_shots(pb)
         if dead_at is None:
             if hydra_head:   # only the heads take hits (#1306)

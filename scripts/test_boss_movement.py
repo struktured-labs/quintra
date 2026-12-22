@@ -176,8 +176,9 @@ def main():
     assert volleys == 0, f"the shared volley fired under Bogheart ({volleys} shot-frames)"
     pb.stop(save=False)
 
-    # Hydra retains all five staggered-speed streams, but must not refill the
-    # lane faster than its authored 30-frame read-and-cross beat.
+    # The Hydra's Act I fires three stacked streams on a slow beat (#1659:
+    # 160 frames, sized for a minutes-long fight); it must not refill the
+    # lane faster than that.
     pb, hydra = enter_boss(7, keep_open=True)
     wait_boss_live(pb, hydra)
     pb.memory[hydra + 18] = 0
@@ -185,7 +186,7 @@ def main():
         pb.tick()
         if pb.memory[hydra + 18]:
             break
-    assert 26 <= pb.memory[hydra + 18] <= 30, (
+    assert 156 <= pb.memory[hydra + 18] <= 160, (
         f"Hydra stream recovery lost its lane beat: {pb.memory[hydra + 18]}")
     pb.stop(save=False)
 

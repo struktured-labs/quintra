@@ -74,6 +74,7 @@ _move = {"walkable": WALKABLE}
 # seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
 # on one gets them back for that beat, so it can always step off.
 HAZARD_FLOOR = {31}
+HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch reads (#1659)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
@@ -140,6 +141,13 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
         tiles[cy * width + cx] = HYDRA_COIL_AS
     for cx, cy in kiln_body_cells(obs, width, height):
         tiles[cy * width + cx] = KILN_BODY_AS
+    # #1659: a boss_floor patch (warning or live) is hazard floor, as spikes:
+    # routes go round it and a hero already on one may step any way off.
+    for tx, ty, w, h, _kind in obs.get("floor_patches", ()):
+        for cy in range(ty, min(ty + h, height)):
+            for cx in range(tx, min(tx + w, width)):
+                if tiles[cy * width + cx] in WALKABLE:
+                    tiles[cy * width + cx] = HAZARD_FLOOR_AS
     return tiles, width, height
 
 
@@ -211,7 +219,11 @@ def hexa_limb_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]
 # at y >= 56 and the sprite clear of the art.
 HYDRA_COIL_AS = 2                    # BGT_WALL
 HYDRA_COIL_ROWS = ((1, 11, 16), (2, 11, 16), (3, 10, 17), (4, 10, 17),
-                   (5, 10, 17), (6, 10, 17))
+                   (5, 10, 17), (6, 10, 17),
+                   # #1659: feet row 7 too, so the sprite top stays clear
+                   # of row 5's art; a step up or down dodges the tell now,
+                   # and that step sent the pilot there.
+                   (7, 9, 18))
 
 
 def hydra_coil_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
@@ -290,6 +302,46 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
             if best is None or dist < best[0]:
                 best = (dist, bit)
     return best[1] if best else 0
+
+
+def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
+    """#1659: a direction off a boss_floor patch under the feet centre, or 0.
+
+    A Blood Rain pool is aimed at the hero and warns 48 ticks; a person
+    steps off. HAZARD_FLOOR keeps the pilot from walking onto a patch but
+    lets it stand on one it was standing on, so take the first step of the
+    shortest walk (a patch up to 4 tiles across) to a cell outside every
+    patch."""
+    patches = obs.get("floor_patches")
+    if not patches:
+        return 0
+    cells = {(cx, cy) for tx, ty, w, h, _k in patches
+             for cy in range(ty, ty + h) for cx in range(tx, tx + w)}
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    start = (fx // 8, fy // 8)
+    if start not in cells:
+        return 0
+    tiles, width, height = observation_grid(obs)
+    steps = ((ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+             (ACTION_UP, 0, -1), (ACTION_DOWN, 0, 1))
+    seen = {start}
+    frontier = [(start, 0)]
+    while frontier:
+        nxt = []
+        for (cx, cy), first in frontier:
+            for bit, dx, dy in steps:
+                nx, ny = cx + dx, cy + dy
+                if (nx, ny) in seen or not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                seen.add((nx, ny))
+                tile = tiles[ny * width + nx]
+                if (nx, ny) in cells:
+                    if tile in walkable | HAZARD_FLOOR:
+                        nxt.append(((nx, ny), first or bit))
+                elif tile in walkable and tile not in HAZARD_FLOOR:
+                    return first or bit
+        frontier = nxt
+    return 0
 
 
 def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
@@ -2287,6 +2339,23 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
     return hits
 
 
+def dash_into_strike(obs: dict, bit: int) -> bool:
+    """#1659: a dodge-dash along `bit` (DASH_TRAVEL px) would end in, or
+    cross, a Hydra head's marked strike (its tell or lunge column). An aim
+    tap re-pressed 8 frames after stepping out of a tell dashed the hero
+    20 px back under the head for the bite."""
+    marks = [h for h in obs.get("hazards", ()) if h.get("kind") == "hydra_head"]
+    if not marks:
+        return False
+    dx, dy = pad_delta(bit)
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    for step in (8, 16, DASH_TRAVEL):
+        x, y = cx + dx * step, cy + dy * step
+        if any(h["x0"] <= x < h["x1"] and h["y0"] <= y < h["y1"] for h in marks):
+            return True
+    return False
+
+
 def hazard_depth(obs: dict, px: int, py: int) -> int:
     """How far the pose at (px, py) is inside the hazard rectangles that
     hold it: for each, the distance to its nearest edge (#1483).
@@ -3116,7 +3185,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
                     action &= ~bit
             if action & 0x0F and onto_thorn(obs, action & 0x0F, reach):
                 action &= ~0x0F
-    escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
+    escape = (fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
+              or floor_patch_escape(obs, _move["walkable"]))
     if escape:
         action = (action & ~0x0F) | escape
     else:
@@ -3160,6 +3230,9 @@ def controller_action(obs: dict, elapsed: int) -> int:
                      # into a thorn band.
                      or doom is not None
                      or onto_thorn(obs, bit, DASH_TRAVEL + 4)
+                     # #1659: an aim tap re-pressed in the Hydra's tell
+                     # dashed the hero back into the strike's column.
+                     or dash_into_strike(obs, bit)
                      # #1662: an aim tap's double tap lunged into a resting
                      # Reaper's body.
                      or onto_reaper(obs, bit, DASH_TRAVEL + 4)

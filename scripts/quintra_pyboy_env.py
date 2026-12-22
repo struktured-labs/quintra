@@ -80,7 +80,13 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
             raise RuntimeError(f"missing ROM symbol {name}")
         result[name] = int(found.group(1), 16)
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
-    for name in (# #1619: the hold-B ward's state (magic.c).
+    for name in (# #1659: the Hydra's tell shortens in Act IV's rage, and
+                 # each head's strike depth is locked at its tell.
+                 "_boss_act", "_hh_depth",
+                 # #1659: boss bar v2 floor patches (boss_floor.h).
+                 "_boss_floor_live", "_procgen_current_room_is_boss", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
+                 "_bf_kind", "_bf_painted",
+                 # #1619: the hold-B ward's state (magic.c).
                  "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
                  "_magic_hold",
                  "_serpent_tail_active", "_serpent_tail_visible",
@@ -349,6 +355,33 @@ class QuintraPyBoyEnv:
         self._last_room = obs["room"]
         self._last_bosses = obs["bosses"]
 
+    def _floor_patches(self, mem) -> list[tuple[int, int, int, int, int]]:
+        """(tx, ty, w, h, kind) for each painted boss_floor patch (#1659).
+
+        boss_floor_live stays set after a bar-v2 fight, and the tables are
+        boss_overlay bytes the serpent Colossus and Briar Crown (skin 1)
+        reuse, so the cart reads them only in a boss room
+        (procgen_current_room_is_boss); the pilot also wants a live Colossus
+        that is not skin 1."""
+        a = self.addrs
+        if "_boss_floor_live" not in a or not mem[a["_boss_floor_live"]]:
+            return []
+        if not mem[a["_procgen_current_room_is_boss"]]:
+            return []
+        en = a["_entities"]
+        skins = [mem[en + i * 28 + 19] for i in range(32)
+                 if mem[en + i * 28] == 2 and mem[en + i * 28 + 1] & 1
+                 and mem[en + i * 28 + 20] & 1]
+        if not skins or 1 in skins:
+            return []
+        out = []
+        for i in range(4):                       # BF_SLOTS
+            if mem[a["_bf_painted"] + i] and mem[a["_bf_kind"] + i]:
+                out.append((mem[a["_bf_tx"] + i], mem[a["_bf_ty"] + i],
+                            mem[a["_bf_w"] + i], mem[a["_bf_h"] + i],
+                            mem[a["_bf_kind"] + i]))
+        return out
+
     def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
         """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.
 
@@ -563,6 +596,10 @@ class QuintraPyBoyEnv:
             # whose panels show a gold warning plate before they drop; the
             # plates are on screen and the event starts with a tick SFX.
             "statue_box": self._statue_box(mem, entities),
+            # #1659: boss bar v2 arena tile attacks (boss_floor.h), warning
+            # or live: a person sees the cracked warning and the molten
+            # floor, but the cart leaves the collision tile plain floor.
+            "floor_patches": self._floor_patches(mem),
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
@@ -723,8 +760,23 @@ class QuintraPyBoyEnv:
     # head. The heads are on screen, and a striking head opens its jaws.
     HYDRA_SKIN = 7
     HYDRA_DEAD = 5
+    HYDRA_IDLE = 0
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+    HYDRA_BACK = 4                 # stuck in the ground, then drawing back
+
+    def _hydra_tell(self, mem) -> int:
+        """The aim's still frames (HH_TELL, Act IV's HH_TELL_RAGE), from
+        hydra_huge.c: the pilot sees the whole tell, as a person does."""
+        if not hasattr(self, "_hydra_tells"):
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/hydra_huge.c").read_text()
+            tell = re.search(r"#define HH_TELL\s+(\d+)", text)
+            rage = re.search(r"#define HH_TELL_RAGE\s+(\d+)", text)
+            self._hydra_tells = (int(tell.group(1)) if tell else 10,
+                                 int(rage.group(1)) if rage else 10)
+        act = mem[self.addrs["_boss_act"]] if "_boss_act" in self.addrs else 0
+        return self._hydra_tells[1] if act >= 3 else self._hydra_tells[0]
 
     def _hydra_heads_at(self) -> int | None:
         if not hasattr(self, "_hydra_scratch"):
@@ -748,19 +800,29 @@ class QuintraPyBoyEnv:
         if core is None or base is None:
             return
         heads = []
+        tell = self._hydra_tell(mem)
         for i in range(3):
             hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
             if state == self.HYDRA_DEAD:
                 continue
             heads.append({"x": hx, "y": hy,
-                          "striking": state in self.HYDRA_STRIKING})
+                          "striking": state in self.HYDRA_STRIKING,
+                          # #1659: an idle head's scales are shut (all open
+                          # in a Bloodtide, which the pilot does not read).
+                          "open": state != self.HYDRA_IDLE,
+                          # #1659: stuck after its bite or drawing back:
+                          # harmless, the head a person punishes.
+                          "spent": state == self.HYDRA_BACK})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
-            # last 10 aim frames, the head still over the hero) marks the
-            # column it is about to strike, since a strike reaches any y;
-            # a lunge marks its path to the depth in its timer.
-            if state == self.HYDRA_AIM and timer <= 10:
-                y0, y1 = 9, 128
+            # last HH_TELL aim frames, the head still over the hero) marks
+            # the strike; a lunge marks its path to the depth in its timer.
+            if state == self.HYDRA_AIM and timer <= tell:
+                # #1659: the depth is locked as the tell starts (hh_depth),
+                # so the tell marks the lunge's own box.
+                depth = (mem[self.addrs["_hh_depth"] + i]
+                         if "_hh_depth" in self.addrs else 128)
+                y0, y1 = min(hy, depth) + 1, max(hy, depth) + 17
             elif state == self.HYDRA_STRIKING[0]:
                 y0, y1 = min(hy, timer) + 1, max(hy, timer) + 17
             elif state == self.HYDRA_STRIKING[1]:
@@ -773,7 +835,12 @@ class QuintraPyBoyEnv:
         core["hydra_heads"] = heads
         if heads:
             px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
-            near = min(heads, key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+            # #1659: a spent head first (it has bitten: open and harmless),
+            # then any open one (a shot on a shut head is refused). An aiming
+            # head is open too, but walking under it is walking into its
+            # strike.
+            near = min(heads, key=lambda h: (not h["spent"], not h["open"],
+                                             abs(h["x"] - px) + abs(h["y"] - py)))
             core["hydra_target"] = (near["x"], near["y"])
 
     BRIAR_SKIN = 1
