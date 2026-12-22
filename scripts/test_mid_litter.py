@@ -47,8 +47,9 @@ BASELINE = {
 }
 
 # Mid-sized bodies over the same rooms with the litter pass (mixed rooms,
-# command captains and small pair halves only; broods are left alone).
-AFTER = {3: 9, 4: 19, 5: 6, 6: 11, 7: 5, 8: 4}
+# command captains, small pair halves, and since Dec 22, 2026 a bruiser or
+# two in broods and in pairs or packs that could not promote).
+AFTER = {3: 10, 4: 20, 5: 8, 6: 14, 7: 12, 8: 8}
 
 FAILS = []
 

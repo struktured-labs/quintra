@@ -11,9 +11,10 @@
 // This pass runs once after population. In stages 4..9 an ordinary combat
 // room that holds fewer than mid_litter_quota[stage] 16x16 bodies has small
 // plain bodies turned into the stage's bruisers until it holds the quota.
-// Themed rooms keep their roster contract: a mixed room takes up to the
-// quota, a command pack's captain or a pair's small half (three bodies at
-// most) becomes the bruiser, and a brood is left as one species.
+// A mixed room takes up to the quota; a command pack's captain or a pair's
+// small half (three bodies at most) becomes the bruiser; a brood, or a
+// pair or pack that cannot promote, takes up to the quota as extra bodies
+// and keeps at least two of its own species.
 // Orc, Bomber and Warlock art is resident in every dungeon (tiles.c), so the
 // pass costs no VRAM. It draws no RNG, keeps the head count, and carries each
 // body's stage HP/damage bonus over (as enemy_odd.c's become_themed does).
@@ -135,19 +136,19 @@ static u8 dist8(i16 a, i16 b) {
 // secondary follows it, so the pack is still one leader plus one minion
 // species. Specialist leaders (Bell, Warden, Lantern, Cantor and the
 // lane-12/13 bodies) and captains that are already 16x16 stay.
-static void promote_captain(u8 to) {
+static u8 promote_captain(u8 to) {
     u8 i, cap = 0xFF, ok;
     u8 id = room_roster_secondary;
-    if (id == to || id >= ENEMY_FACET_RAM || is_mid(id)) return;
+    if (id == to || id >= ENEMY_FACET_RAM || is_mid(id)) return 0;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (e->ai_data[0] == to) return;   // its minions already wear it
+        if (e->ai_data[0] == to) return 0; // its minions already wear it
         if (e->ai_data[0] != id) continue;
-        if (cap != 0xFF) return;           // not a single captain
+        if (cap != 0xFF) return 0;         // not a single captain
         cap = i;
     }
-    if (cap == 0xFF || cap == room_encounter_target) return;
+    if (cap == 0xFF || cap == room_encounter_target) return 0;
     {
         entity_t *e = &entities[cap];
         u8 kept = e->flags & (EF_ELITE | EF_ALPHA);
@@ -155,64 +156,67 @@ static void promote_captain(u8 to) {
         e->flags &= (u8)~(EF_ELITE | EF_ALPHA);
         ok = may_convert(cap);
         e->flags |= kept;
-        if (!ok) return;
+        if (!ok) return 0;
         convert(cap, to);
         // An alpha captain keeps its alpha colour (pack_alpha.c).
         if (kept) e->palette = 0x06;
     }
     room_roster_secondary = to;
+    return 1;
 }
 
 // A pair alternates two species. When neither half is 16x16 and its smaller
 // half is at most three plain bodies, that whole half becomes the stage's
 // first litter species and room_roster_* follows, so the room still
 // alternates two species (later wave bodies arrive as the bruiser too).
-static void promote_pair_half(u8 to) {
+static u8 promote_pair_half(u8 to) {
     u8 i, a = 0, b = 0, from;
     u8 p = room_roster_primary, q = room_roster_secondary;
-    if (p == to || q == to || is_mid(p) || is_mid(q)) return;
+    if (p == to || q == to || is_mid(p) || is_mid(q)) return 0;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
         if (e->ai_data[0] == p) a++;
         else if (e->ai_data[0] == q) b++;
-        else return;                       // not a clean pair
+        else return 0;                     // not a clean pair
     }
-    if (!a || !b) return;
+    if (!a || !b) return 0;
     from = (b <= a) ? q : p;
-    if ((from == q ? b : a) > 3) return;
+    if ((from == q ? b : a) > 3) return 0;
     for (i = 0; i < MAX_ENTITIES; ++i)
         if (entities[i].type == ENT_ENEMY && (entities[i].flags & EF_ACTIVE)
             && entities[i].ai_data[0] == from && !may_convert(i))
-            return;
+            return 0;
     for (i = 0; i < MAX_ENTITIES; ++i)
         if (entities[i].type == ENT_ENEMY && (entities[i].flags & EF_ACTIVE)
             && entities[i].ai_data[0] == from)
             convert(i, to);
     if (from == q) room_roster_secondary = to;
     else room_roster_primary = to;
+    return 1;
 }
 
 void mid_litter_post_spawn(void) BANKED {
     u8 stage = (u8)(run_state.bosses_beaten % N_STAGES);
     u8 quota = mid_litter_quota[stage];
-    u8 have = 0, made, i, n = 0;
+    u8 have = 0, made, i, n = 0, themed;
     u8 cand[MAX_ENTITIES];
     i16 last_y = 0x7FFF;
     if (!quota || !ordinary_room()) return;
-    // Themed rooms keep their species contract (test_procgen_variety): a
-    // brood stays one species and is left alone; a pair's smaller half or a
-    // command pack's single captain becomes the stage's bruiser, and the
-    // roster follows it.
-    if (room_roster_kind == ROOM_ROSTER_BROOD) return;
-    if (room_roster_kind == ROOM_ROSTER_PAIR) {
-        promote_pair_half(litter_species[stage][0]);
+    // Themed rooms first try to keep their two-species shape: a pair's
+    // smaller half or a command pack's single captain becomes the stage's
+    // bruiser, and the roster follows it. A brood, and a pair or pack that
+    // could not promote, takes its bruisers as extra bodies below, up to
+    // the quota and always leaving two of its own species (the user's call
+    // on Dec 22, 2026: single-species rooms get a bruiser or two too; see
+    // the spec's "Broods" section and test_procgen_variety's allowance).
+    if (room_roster_kind == ROOM_ROSTER_PAIR
+        && promote_pair_half(litter_species[stage][0]))
         return;
-    }
-    if (room_roster_kind == ROOM_ROSTER_COMMAND) {
-        promote_captain(litter_species[stage][0]);
+    if (room_roster_kind == ROOM_ROSTER_COMMAND
+        && promote_captain(litter_species[stage][0]))
         return;
-    }
+    themed = room_roster_kind != ROOM_ROSTER_MIXED;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
@@ -221,6 +225,8 @@ void mid_litter_post_spawn(void) BANKED {
     }
     // A thin room (a two-body trap or puzzle pocket) keeps its smalls.
     if (have >= quota || n < 3) return;
+    // A themed room keeps at least two bodies of its own species.
+    if (themed && quota > have + n - 2) quota = (u8)(have + n - 2);
     for (made = have; made < quota && n; ++made) {
         // First pick: the middle candidate in slot order (spread across
         // the room's formation). Later picks: the candidate farthest in y
