@@ -26,6 +26,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/enemy_curve.h"
+#include "game/mid_litter.h"
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_def.h"
@@ -1014,5 +1015,8 @@ void odd_monsters_post_spawn(void) BANKED {
             }
         }
     }
+    // Mid-sized litter runs after the caps, so it counts the room as it
+    // will play. Chained here to keep bank 18 (riftwild_den.c) clear.
+    mid_litter_post_spawn();
     hue_mimic_room_enter();
 }
