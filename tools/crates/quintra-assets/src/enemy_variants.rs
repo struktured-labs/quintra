@@ -137,44 +137,44 @@ const CANTOR_VOID_B: [&str; 8] = [
 // lights the eyes' top row, as the original's blink does. Ember Depths
 // keeps the sprite-eval winner.
 
-const STAR_SHADOW: [&str; 8] = [ // iron spikes at the four corners
-    "2..22..2",
-    ".221112.",
+const STAR_SHADOW: [&str; 8] = [ // bright iron spikes at the four corners
+    "1..222.1",
+    ".121112.",
     ".2333332",
     "21323231",
     "21323231",
     ".2133312",
-    ".221112.",
-    "2..22..2",
+    ".121112.",
+    "1..222.1",
 ];
 const STAR_SHADOW_B: [&str; 8] = [
-    "2..22..2",
-    ".221112.",
+    "1..222.1",
+    ".121112.",
     ".2333332",
     "21333331",
     "21323231",
     ".2133312",
-    ".221112.",
-    "2..22..2",
+    ".121112.",
+    "1..222.1",
 ];
-const STAR_BLOODMOON: [&str; 8] = [ // eclipsed: a dark crescent on the right
+const STAR_BLOODMOON: [&str; 8] = [ // eclipsed: the rim colour shades the right side
     "...222..",
-    "..21111.",
-    ".2333311",
-    "21323211",
-    "21323211",
-    ".2133311",
-    "..21111.",
+    "..21122.",
+    ".2333222",
+    "21323222",
+    "21323222",
+    ".2133222",
+    "..21122.",
     "...222..",
 ];
 const STAR_BLOODMOON_B: [&str; 8] = [
     "...222..",
-    "..21111.",
-    ".2333311",
-    "21333311",
-    "21323211",
-    ".2133311",
-    "..21111.",
+    "..21122.",
+    ".2333222",
+    "21333322",
+    "21323222",
+    ".2133222",
+    "..21122.",
     "...222..",
 ];
 const STAR_VOID: [&str; 8] = [ // hollow brow, four motes around it
@@ -384,7 +384,7 @@ mod tests {
             };
             for r in face.clone() {
                 if v.eid == FOLD_STAR {
-                    // The eclipse darkens the right two columns only.
+                    // The eclipse shades the right columns only.
                     assert_eq!(&v.a[r][..6], &a[r][..6], "{} {} face row {r}", v.eid, v.name);
                 } else if v.eid == RIFT_CANTOR {
                     assert_eq!(v.a[r], a[r], "{} {} face row {r}", v.eid, v.name);
