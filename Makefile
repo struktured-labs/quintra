@@ -422,6 +422,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_bog_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
 	$(PYBOY_RUN) scripts/test_bogheart.py
+	$(PYBOY_RUN) scripts/test_bog_swallow.py
 	uv run --quiet python scripts/gen_dusk_tiles.py --check
 	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
