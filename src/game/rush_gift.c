@@ -334,6 +334,18 @@ static void small_icon(u8 oam, u8 tile, u8 pal, u8 id, u8 ox, u8 y) {
     move_sprite(oam, ox, (u8)(y * 8u + 16u));
 }
 
+void rush_gift_reveal_mode(u8 first) BANKED {
+    label(5, 0, first ? " PRACTICE " : "BOSS  RUSH");
+    label(RUSH_REVEAL_FOE_X, RUSH_REVEAL_FOE_Y, "            ");
+    label(RUSH_REVEAL_FOE_X, (u8)(RUSH_REVEAL_FOE_Y + 1u),
+        first ? "   OF 10   GIFTS" : "                ");
+    label(1, 16, first ? "A FIGHT  B RESET  " : "A FIGHT  10 BOSSES");
+    if (first) {
+        number(RUSH_REVEAL_FOE_X, (u8)(RUSH_REVEAL_FOE_Y + 1u), (u8)(first + 1u));
+        number((u8)(RUSH_REVEAL_FOE_X + 8u), (u8)(RUSH_REVEAL_FOE_Y + 1u), first);
+    }
+}
+
 void rush_gift_dress_reveal(const u8 *kit) BANKED {
     // OBJ palette 1 is the portrait's.
     static const u8 kit_pal[RUSH_KIT_ROWS] = { 0, 2, 3, 4 };
@@ -344,7 +356,6 @@ void rush_gift_dress_reveal(const u8 *kit) BANKED {
     dress_page(reveal_bg_pal, 7);
     title_rule(0, PR_GOLD);
     paint(3, 0, 14, PR_GOLD);
-    label(5, 0, "BOSS  RUSH");
 
     panel(0, 1, 9, 5, PR_HERO, "VESSEL");
     paint(1, RUSH_REVEAL_NAME_Y, 8, PR_NAME);
@@ -361,13 +372,13 @@ void rush_gift_dress_reveal(const u8 *kit) BANKED {
     panel(0, 6, 19, 11, PR_KIT, "STARTING KIT");
     paint(2, 6, 12, PR_SLOT);
     panel(0, 12, 19, 15, PR_FOE, "FIRST FOE");
+    label(2, 15, "LEFT RIGHT  BOSS");
     put_tile(1, RUSH_REVEAL_FOE_Y, T_SKULL);
     put_tile(1, (u8)(RUSH_REVEAL_FOE_Y + 1u), T_GEM);
     paint(0, 16, 20, P_TEXT);
     paint(0, 17, 20, P_TEXT);
     paint(1, 16, 1, PR_GOLD);
     paint(1, 17, 6, PR_GOLD);
-    label(1, 16, "A FIGHT  10 BOSSES");
     label(1, 17, "SELECT  PICK HERO");
 
     // The page follows the title or class select, and both leave the class
@@ -375,6 +386,9 @@ void rush_gift_dress_reveal(const u8 *kit) BANKED {
     // icons take the seven tiles after the portrait's: class select and
     // room_enter reload the atlas.
     if (PLAYER_IS_SOLMAR) solmar_preview_load(base);
+    // A kit's relics can start the run at the marked tier. A re-picked hero
+    // of the same tier comes from class select in plain art.
+    if (room_appearance_tier >= 2) gear_art_load(room_appearance_tier, 1);
     class_palette_load_hero(player.class_id, room_appearance_tier, 0);
     for (i = 0; i < 4; ++i) {
         set_sprite_tile(i, (u8)(base + i));
@@ -405,7 +419,7 @@ void rush_gift_dress_reveal(const u8 *kit) BANKED {
 
 // ---- results ---------------------------------------------------------------
 
-void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
+void rush_gift_dress_results(u8 beaten, u8 failed, u8 first) BANKED {
     u8 k, y, edge = failed ? P_RED : P_GOLD;
     u8 base = (u8)(SPR_CLASS_BASE + (u8)((player.class_id < 5u ? player.class_id : 0u)
         * SPR_CLASS_STRIDE));
@@ -418,7 +432,7 @@ void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
         y = (u8)(2u + k);
         paint(0, y, 1, edge);
         paint(19, y, 1, edge);
-        if (k < beaten) {
+        if (k >= first && k < beaten) {
             put_tile(1, y, T_GEM);
             paint(1, y, 1, P_GOLD);
             paint(14, y, 5, P_GOLD);
@@ -437,6 +451,7 @@ void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
     // The hero's portrait beside the totals, greyed down for a fall.
     tiles_load_all_class_sprites();
     solmar_art_load();
+    if (room_appearance_tier >= 2) gear_art_load(room_appearance_tier, 1);
     class_palette_load_hero(player.class_id, room_appearance_tier, 0);
     if (failed) {
         u16 p[4];

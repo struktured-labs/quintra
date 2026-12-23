@@ -15,12 +15,16 @@
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
 #include "game/boss_phase.h"
+#include "game/boss_rush.h"
+
 #include "game/finale_acts.h"
 #include "game/boss_doom.h"
 #include "game/unnamer_bar.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
+
+void rush_stone_fan(i16 cx, i16 cy, u8 damage) BANKED;
 
 static u8 volley_aim(i16 cx, i16 cy) {
     i8 sx = ((i16)player.x > cx) ? 1 : ((i16)player.x < cx) ? -1 : 0;
@@ -166,6 +170,11 @@ void boss_volley_tick(entity_t *e) BANKED {
             }
             break;
         case 0:
+            if (rush_active && !RUN_IS_EASY()) {
+                rush_stone_fan(cx, cy, damage);
+                cadence = 220; // one fan per guard landing
+                break;
+            }
             if (!RUN_IS_EASY()) {
                 if (!(e->ai_data[5] & 1)) {
                     d = volley_aim(cx, cy);

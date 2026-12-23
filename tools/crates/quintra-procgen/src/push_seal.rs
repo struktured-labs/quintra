@@ -12,6 +12,7 @@ use std::collections::{HashSet, VecDeque};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PushRoom {
+    pub vertical_first: bool,
     pub crate_x: i32,
     pub crate_y: i32,
     pub socket_x: i32,
@@ -36,6 +37,7 @@ pub fn push_room(seed: u32) -> PushRoom {
     let cx = sx - dirx * hx;
     let cy = sy - diry * vy;
     PushRoom {
+        vertical_first: seed & 64 != 0,
         crate_x: cx,
         crate_y: cy,
         socket_x: sx,
@@ -94,6 +96,14 @@ impl PushRoom {
                     continue;
                 }
                 let (ncx, ncy) = (cx + dx, cy + dy);
+                // A wrong shove resets the phrase, so a successful
+                // route must follow both legs in the indicated order.
+                let horizontal = if self.vertical_first { cy == self.socket_y } else { cx != self.socket_x };
+                if horizontal && (ncx - self.socket_x).abs() >= (cx - self.socket_x).abs()
+                    || !horizontal && (ncy - self.socket_y).abs() >= (cy - self.socket_y).abs()
+                {
+                    continue;
+                }
                 let fits = (0..2).all(|a| (0..2).all(|b| self.inside(ncx + a, ncy + b)));
                 if !fits || crate_pos_forbidden(ncx, ncy) {
                     continue;
@@ -115,7 +125,7 @@ mod tests {
     #[test]
     fn every_push_seal_is_solvable_from_anywhere_in_its_apron() {
         let mut variants = HashSet::new();
-        for seed in 0..64u32 {
+        for seed in 0..128u32 {
             let r = push_room(seed);
             variants.insert(r);
         }

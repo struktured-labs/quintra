@@ -6,6 +6,9 @@
 
 #include "core/types.h"
 #include "game/curse.h"
+#include "game/puzzle.h"
+
+extern u8 prism_seconds;
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -387,7 +390,7 @@ void hud_show_loot_timer(u8 seconds) BANKED {
     loot_seconds = seconds;
     // A relic silhouette makes the digits unambiguously describe the vault
     // hoard rather than the run clock, room depth, or a status duration.
-    row[0] = HUD_OFFER_RELIC;
+    row[0] = room_puzzle_kind == PUZZLE_PRISM_TOGGLE ? HUD_OFFER_RUNE : HUD_OFFER_RELIC;
     row[1] = HUD_BLANK;
     row[2] = seconds >= 10
         ? (u8)(HUD_DIGIT_0 + seconds / 10) : HUD_BLANK;
@@ -409,6 +412,11 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     u8 segs, i;
     u8 level, full, state, pips, key;
     if (hud_notice_ticks || max == 0) return;
+    // The timed door run owns this lane until timeout or the gold seal.
+    if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE && room_puzzle_locked && prism_seconds) {
+        hud_show_loot_timer(prism_seconds);
+        return;
+    }
     if (powerup_id) { powerup_hud(); return; }
     level = player.will_level;
     full = level >= WILL_LEVEL_CAP ? 1 : 0;

@@ -17,7 +17,8 @@
 // stay readable. Fixed-bank palette data keeps it callable from room code.
 extern const u16 boss_arena_floor_palette[4];
 
-// Load 4-color palette into BG palette slot 0..7
+// Load 4-color palette into BG palette slot 0..7. Never call either loader
+// with interrupts held: slots 5..7 and OBJ leave them on (#1713).
 void palette_bg_load(u8 slot, const u16 *colors);
 
 // Load 4-color palette into OBJ palette slot 0..7

@@ -12,7 +12,7 @@ own rules, restated here:
    and the strike from it crosses the target well's box (box_hit).
 2. hark_goal_well names the well of the next breath landing. The model steps
    the wells in turn and counts hk_beat per landing (HK_BREATH_EVERY_EASY
-   and HK_BREATH_EVERY, read from harkstone.h: 2 and 3 since #1657; the
+   and HK_BREATH_EVERY, read from harkstone.h: 2 and 4; the
    core opens on beat 0), as a quiet stone does.
 3. hark_keys presses A only while hk_window is open, and in the window at
    the pose it strikes on alternate frames toward the stone.

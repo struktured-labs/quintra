@@ -26,8 +26,8 @@
 // The frame counter lives in borrowed scratch (spawn_reach.h, bytes 266..267).
 #define ending_frame (*(u16 *)SCRATCH_ENDING)
 
-// Call with the LCD off and the console font loaded: draws the scene, loads
-// its tiles and palettes and shows the champions.
+// Call behind the palette veil, console font loaded: draws the scene, loads
+// its tiles and palettes. The caller lifts the veil and shows the champions.
 void ending_start(u8 kind, u8 flags) BANKED;
 // One frame. Returns 1 when the ending has finished or START skipped it.
 u8 ending_step(u8 pressed) BANKED;

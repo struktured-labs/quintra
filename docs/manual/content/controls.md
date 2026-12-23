@@ -28,6 +28,10 @@ Caption: Hold Aim keeps all eight directions. The boxed mark is the one that sta
 - START opens the Pack. From the Pack, SELECT cycles Aim and B weapon, then Pack Slots (every slot as an icon: move the cursor to read it, tap A to use a tool, hold A to drop it), then Waygear, then Status, then Combat, then back to the Pack. START or B puts you back in the room. Up and Down on the Pack change the selected Oath, once any Oath is unlocked.
 - SELECT in the world opens the Compass. If a Road Echo travels with you, A on that map asks it for aid. SELECT and B together, once you own Worldglass, shears Riftwild between Waking and Hollow.
 
+- START, SELECT, A, and B held together return you to the title from anywhere.
+
+On the Boss Rush build screen, Left and Right choose a later boss to practice against. The gifts you would have earned are granted for you, B goes back to the full rush, and practice never touches your records.
+
 The title’s help compresses that cycle. It prints Pack, Gear, and Status, and leaves Aim and Combat to the longer path above.
 
 Oaths begin locked. Each colossus you defeat unlocks one more, in campaign order, up to nine. Their names, as printed: Shard Wake, Root Call, Cinderstep, Still Wave, Miasma, Gloam Shift, Sun Turn, Red Harvest, Rift Exchange.

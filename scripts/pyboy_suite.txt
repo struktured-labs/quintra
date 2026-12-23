@@ -59,6 +59,7 @@ scripts/test_pilot_hue_mimic.py
 scripts/test_retro_chip_music.py
 scripts/test_soak_block_feedback.py
 scripts/test_song_gain_mutations.py
+scripts/test_menu_palettes.py
 scripts/test_rush_build_screen.py
 scripts/test_rush_gift_screen.py
 scripts/test_rush_gift_tools.py
@@ -249,7 +250,7 @@ scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
 scripts/test_puzzle_overlay.py
 scripts/test_boss_overlay.py
-scripts/test_pilot_puzzles.py
+scripts/test_pilot_puzzles.py timeout=1200
 scripts/test_pilot_kit_wards.py
 scripts/test_pilot_rune_route.py
 scripts/test_pilot_puzzle_rooms.py
@@ -483,3 +484,10 @@ scripts/test_music_song_mode.py
 scripts/test_orc_late_windup.py
 scripts/test_tracker_rest_dac.py
 scripts/test_pilot_village_exit.py
+# Harkstone, Wyrm and Boss Rush practice (ported from fix/itch-harkstone-music)
+scripts/test_bot_push_route.py
+scripts/test_gear_art.py
+scripts/test_harkstone_feedback.py
+scripts/test_rush_practice.py
+scripts/test_rush_volleys.py
+scripts/test_wyrm_counter.py

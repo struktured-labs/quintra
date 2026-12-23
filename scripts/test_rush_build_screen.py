@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_boss_rush as tb  # noqa: E402
 from test_boss_rush import BOSS, NOI, PL, ROOT, TITLE, Emu, check, sym  # noqa: E402
+import gen_gear_art  # noqa: E402
 from cgb_palette_model import PaletteModel  # noqa: E402
 from test_title_version import font_tiles  # noqa: E402
 
@@ -47,6 +48,20 @@ STARTERS = re.findall(r'"([^"]+)"', re.search(
 ART = [[int(b, 16) for b in re.findall(r"0x([0-9A-F]{2})", re.search(
     rf"sprite_class_{h.lower()}\[64\] = \{{(.*?)\}}",
     (ROOT / "src/render/sprites_gen.c").read_text(), re.S).group(1))] for h in HEROES]
+# Two top tiles per pose: hero, then tiers base / marked / crested, 18 a tier.
+GEAR = [int(b, 16) for b in re.findall(r"0x([0-9A-F]{2})", gen_gear_art.build())]
+GEAR_TIER = sym("_room_appearance_tier")
+
+
+def portrait(e, cls):
+    """The hero's idle art, its top half marked or crested from gear tier 2."""
+    tier = e.m[GEAR_TIER]
+    if tier < 2:
+        return ART[cls]
+    at = (cls * 3 + tier - 1) * 288
+    return GEAR[at:at + 32] + ART[cls][32:]
+
+
 BG_PAL = sym("_palette_bg_shadow")
 OBJ_PAL = sym("_palette_obj_shadow")
 VEIL = sym("_palette_veil")
@@ -71,7 +86,10 @@ def frames(e, tag):
         a, b = 2, 2 + len(label)
         ok = (top[0] == TL and top[-1] == TR and top[a:b] == font_tiles(label)
               and set(top[1:a] + top[b:-1]) == {HT}
-              and e.row(y1, x0, x1 - x0 + 1) == [BL] + [HB] * (x1 - x0 - 1) + [BR]
+              # The foe panel's bottom edge carries the practice hint.
+              and e.row(y1, x0, x1 - x0 + 1) == [BL] + ([HB] * (x1 - x0 - 1)
+                  if label != "FIRST FOE" else
+                  [HB] + font_tiles("LEFT RIGHT  BOSS") + [HB]) + [BR]
               and all(e.row(y, x0, 1) == [VL] and e.row(y, x1, 1) == [VR]
                       for y in range(y0 + 1, y1)))
         check(ok, f"{tag}: {label} frame is whole")
@@ -111,8 +129,8 @@ def sprites(e, cls, tag):
     want = [(32 + (i >> 1) * 8, 40 + (i & 1) * 8, cls * 4 + i, 1) for i in range(4)]
     check(got[:4] == want, f"{tag}: portrait {got[:4]}")
     # The page trusts the atlas the title or class select left behind.
-    check([e.m[0, 0x8000 + cls * 64 + k] for k in range(64)] == ART[cls],
-          f"{tag}: the portrait is {HEROES[cls]}'s idle art")
+    check([e.m[0, 0x8000 + cls * 64 + k] for k in range(64)] == portrait(e, cls),
+          f"{tag}: the portrait is {HEROES[cls]}'s idle art at gear tier {e.m[GEAR_TIER]}")
     spots = [((KIT_Y + i) * 8 + 16, 32) for i in range(4)] + \
             [((2 + i) * 8 + 16, 93) for i in range(3)]
     check([o[:2] for o in got[4:]] == spots, f"{tag}: icons sit on their rows")

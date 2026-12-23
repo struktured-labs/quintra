@@ -26,12 +26,17 @@
 // draws the frames, labels, stats, icons and controls. kit[0] is the A weapon
 // (class id for the starter, else rush card id), then the B tool and relics.
 void rush_gift_dress_reveal(const u8 *kit) BANKED;
+// The lines that differ between a ranked run (first = 0) and practice from
+// arena `first`: the title, the foe panel's text rows and the A line. Safe
+// with the LCD on; the caller then writes the foe's name.
+void rush_gift_reveal_mode(u8 first) BANKED;
 // Behind the veil, after the text and palette_bg_fill_attrs(0).
 void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED;
 // LCD on: recolour the cards and icons for a new cursor (attrs + OAM only).
 void rush_gift_select(u8 cursor) BANKED;
-// Behind the veil. beaten = fights won; failed = died at fight `beaten`.
-void rush_gift_dress_results(u8 beaten, u8 failed) BANKED;
+// Behind the veil. beaten = fights won; failed = died at fight `beaten`;
+// first = arenas a practice run skipped (0 for a ranked run).
+void rush_gift_dress_results(u8 beaten, u8 failed, u8 first) BANKED;
 // Park the OAM slots these pages use.
 void rush_gift_hide(void) BANKED;
 

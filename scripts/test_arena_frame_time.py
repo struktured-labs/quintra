@@ -53,13 +53,14 @@ from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_boss_identity as tbi  # noqa: E402
 from test_boss_identity import ROM, PL, addr  # noqa: E402
-from quintra_pass_input import PassInput  # noqa: E402
+from quintra_pass_input import PassInput, default_keys, J_LEFT, J_RIGHT, J_UP, J_A  # noqa: E402
 
 LBI = addr("_large_boss_index")
 # #1505: the stage-4 Colossus is the Frost Wyrm, whose head is shut but for
 # its punish windows; from KILL_PASS on it is held open so the 1-HP kill
 # lands for every hero (the fight phase is measured as played).
 WY_OPEN = addr("_wy_open")
+WY_TX = addr("_wy_tx")
 CURSOR = addr("_class_select_cursor")
 FIGHT_PASSES = 600
 KILL_PASS = 700
@@ -171,7 +172,17 @@ def measure(cid, phase=0):
             mem[WY_OPEN] = 60                  # the wyrm's head held open
         st["frame_at"][n] = st["frame"]
 
-    drive = PassInput(pb, ROM, on_pass)
+    def keys(n):
+        # Holding the head open freezes its position. A square walk can
+        # now miss forever. Aim only during the unmeasured kill setup.
+        if n < KILL_PASS or mem[LBI] == 255:
+            return default_keys(n)
+        dx = mem[PL + 9] - (mem[WY_TX] * 8 + 32)
+        if abs(dx) > 3:
+            return J_LEFT if dx > 0 else J_RIGHT
+        return J_UP | J_A
+
+    drive = PassInput(pb, ROM, on_pass, keys)
     limit = (KILL_PASS + 900 + POST_PASSES) * 4
     while st["frame"] < limit:
         if st["down"] is not None and drive.n > st["down"] + POST_PASSES:

@@ -170,10 +170,10 @@ def main():
     # Minimum simultaneous hitbox counts distinguish the five authored MAX
     # geometries without pinning harmless animation/velocity tuning.
     # Picsean's MAX is the Tide Vortex: one inert damage carrier drives the
-    # spiral (2026-11-15 spec), so it owns exactly one player projectile.
+    # spiral alongside the normal aimed weapon shot.
     # Sauran, Corvin and Vespine use the same carrier model since max-Will v2
     # (2026-11-17 spec); their art is palette washes and direct OAM.
-    expected = (3, 1, 1, 1, 1)
+    expected = (3, 1, 1, 2, 1)
     for class_id, minimum in enumerate(expected):
         pb = boot(class_id)
         clear_arena(pb)
@@ -222,8 +222,8 @@ def main():
         elif class_id == 3:
             # Tide Vortex: one carrier (PROJ_AUX_VORTEX) and a live spiral
             # that grants no ward; it is offense, Undertow stays the guard.
-            assert len(shots) == 1 and pb.memory[shots[0] + 23] == 0xF0, (
-                "Tide Vortex lost its damage carrier")
+            assert len(shots) == 2 and sum(pb.memory[s + 23] == 0xF0 for s in shots) == 1, (
+                "Tide Vortex needs one carrier and one aimed shot")
             assert pb.memory[addr("_picsean_vortex_ticks")] > 0, (
                 "Tide Vortex did not start")
             assert pb.memory[PLAYER + 15] == 0, (
