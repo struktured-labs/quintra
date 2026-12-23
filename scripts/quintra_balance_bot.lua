@@ -4077,6 +4077,13 @@ function puzzle_controller_step(room, px, py, frame)
                 push_vertical_first = not push_vertical_first
                 push_since = frame
             end
+            -- A pebbled square marks the turn, and a shove off that route
+            -- rewinds the crate: take the leg that leads to it first.
+            if emu:read8(TM + sy * 20 + bx) == 20 then
+                push_vertical_first = true
+            elseif emu:read8(TM + by * 20 + sx) == 20 then
+                push_vertical_first = false
+            end
             local need_h, need_v = bx ~= sx, by ~= sy
             if need_h and (not push_vertical_first or not need_v) then
                 goal_y = by * 8 - 8

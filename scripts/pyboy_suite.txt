@@ -485,6 +485,7 @@ scripts/test_orc_late_windup.py
 scripts/test_tracker_rest_dac.py
 scripts/test_pilot_village_exit.py
 # Harkstone, Wyrm and Boss Rush practice (ported from fix/itch-harkstone-music)
+scripts/test_bot_push_route.py
 scripts/test_gear_art.py
 scripts/test_harkstone_feedback.py
 scripts/test_rush_practice.py
