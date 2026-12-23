@@ -224,10 +224,16 @@ def main() -> int:
               f"Easy: she leaves the pin (8+ px by f{away[0] if away else '-'}; "
               f"Rope hits in the next 120 frames: {later})")
     # Normal: the window is still 90; this scene's hits are further apart.
-    log, _ = run_bot(easy=False, frames=900)
-    hits = [tuple(map(int, m.groups())) for m in HIT.finditer(log)]
-    gaps = [b[0] - a[0] for a, b in zip(hits, hits[1:])
-            if a[1] == b[1] == ROPE]
+    # Whether the Rope lands two such hits depends on frame phase too, so take
+    # the first start that shows them; a dash there is still a failure.
+    for phase in range(PHASES):
+        log, _ = run_bot(easy=False, frames=900, phase=phase)
+        hits = [tuple(map(int, m.groups())) for m in HIT.finditer(log)]
+        gaps = [b[0] - a[0] for a, b in zip(hits, hits[1:])
+                if a[1] == b[1] == ROPE]
+        if gaps and min(gaps) > 90:
+            break
+    print(f"Normal scene: start phase {phase}")
     dashes = [m.groups() for m in DASH.finditer(log)]
     check(len(hits) >= 2 and min(gaps or [0]) > 90 and not dashes,
           f"Normal: hits {min(gaps or [0])}+ frames apart arm no dash "

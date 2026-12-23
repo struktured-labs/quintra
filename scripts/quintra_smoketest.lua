@@ -520,23 +520,28 @@ local function shove_cairn(key)
 end
 
 -- Push Seal: seat the cairn on its 2x2 gold socket with real shoves along
--- the L route (horizontal leg, then vertical), as scripts/test_puzzles.py.
+-- the marked L route, as scripts/test_puzzles.py.
 local function solve_push_seal()
     if TM_ADDR == 0 or PL_ADDR == 0 or PLK_ADDR == 0 then return false end
     if rd8(PLK_ADDR) == 0 then return true end
     if SX_ADDR == 0 or SY_ADDR == 0 then return false end
     local sx, sy = rd8(SX_ADDR), rd8(SY_ADDR)
     if sx == 0xFF then return false end
-    for _ = 1, 8 do
-        local bx = find_cairn()
-        if not bx or bx == sx then break end
-        if not shove_cairn(bx < sx and KEY_RIGHT or KEY_LEFT) then break end
-    end
-    for _ = 1, 8 do
-        if rd8(PLK_ADDR) == 0 then break end
-        local _, by = find_cairn()
-        if not by or by == sy then break end
-        if not shove_cairn(by < sy and KEY_DOWN or KEY_UP) then break end
+    -- A pebbled square (BGT_FLOOR3) marks the turn; the other leg first
+    -- rewinds the cairn.
+    local x0 = find_cairn()
+    if not x0 then return false end
+    local vertical_first = rd8(TM_ADDR + sy * 20 + x0) == 20
+    for leg = 1, 2 do
+        local vertical = (leg == 1) == vertical_first
+        for _ = 1, 8 do
+            if rd8(PLK_ADDR) == 0 then break end
+            local bx, by = find_cairn()
+            if not bx or (vertical and by == sy) or (not vertical and bx == sx) then break end
+            local key = vertical and (by < sy and KEY_DOWN or KEY_UP)
+                or (bx < sx and KEY_RIGHT or KEY_LEFT)
+            if not shove_cairn(key) then break end
+        end
     end
     tick(30)
     return rd8(PLK_ADDR) == 0
@@ -547,8 +552,8 @@ end
 -- the live strike/seal contract in scripts/test_prism_toggle.py).
 -- The seal is solid BGT_FLOOR (tile 1) painted gold, so a 2x2 of the old
 -- pebbled FLOOR3 tile (20) no longer exists. Find PRISM_CLASS_GOAL (4)
--- in prism_class[11][12], whose (0,0) is room tile (PRISM_X0, PRISM_Y0).
-local PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+-- in prism_class[11][12]: each cell is 2x2 room tiles, from (PRISM_X0, PRISM_Y0).
+local PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 12, 11
 local PRISM_CLASS_GOAL = 4
 local function solve_prism_toggle()
     if rd8(PLK_ADDR) == 0 then return true end
@@ -556,7 +561,7 @@ local function solve_prism_toggle()
     for y = 0, PRISM_H - 1 do
         for x = 0, PRISM_W - 1 do
             if rd8(PRISM_CLASS_ADDR + y * PRISM_W + x) == PRISM_CLASS_GOAL then
-                local rx, ry = x + PRISM_X0, y + PRISM_Y0
+                local rx, ry = 2 * x + PRISM_X0, 2 * y + PRISM_Y0
                 for _ = 1, 30 do
                     wr8(PL_ADDR + 9, rx * 8)
                     wr8(PL_ADDR + 10, 0)

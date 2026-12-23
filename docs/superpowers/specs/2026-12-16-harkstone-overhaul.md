@@ -686,3 +686,35 @@ then 80%), Picsean 19, Vespine 14 (3/4).
 Follow-up: the median win (1.8 min) is under the 3.5-6 min bar, and HP is
 at the u8 cap. Length needs phase HP (an act refill, as Duskharrow's 80) or
 shorter windows, never more damage to the hero.
+
+### Contact costs a half-heart, and the numbers that follow
+
+Touching the fully formed, closed stone on any face costs one half-heart
+immediately, with normal knockback and recovery. It leaves the fractional
+damage carry for projectiles unchanged. The shield and other existing
+guards still protect the hero. The hero can approach the open core or a
+staggered stone for melee. Choir echoes do not reveal the real stone
+through contact.
+
+The third well leaves a single row of floor below the stone. A hero can
+move along that row to escape. Pressing up into the closed stone costs
+the same half-heart as walking into any other face.
+
+That rule changes the fight more than the HP does. Stage-1 arena, campaign
+Normal, 12 seeds a hero. The pilot does not know the shut stone bites and
+leans on it (about 80% of its damage), so every ROM here was played with one
+human rule added: stay about 5 px off the shut stone and back out as the
+window closes. Without the rule the arena under-reports this boss.
+
+| build | average wins | median win | Wolfkin, Sauran, Corvin, Picsean, Vespine | skilled wins |
+|---|---|---|---|---|
+| 255 HP, share 19, no front contact (#1666) | 20/60 | 3.2 min | 0, 9, 2, 1, 8 | 25/60 |
+| 102 HP, share 17 (beta126's) | 53/60 | 1.7 min | 11, 12, 9, 12, 9 | 58/60 |
+| 150 HP, share 19 | 31/60 | 2.2 min | 3, 11, 6, 7, 4 | 35/60 |
+| 180 HP, share 19 | 17/60 | 2.3 min | 0, 8, 5, 2, 2 | 26/60 |
+| 170 HP, share 19, one opening in 4, Wolfkin 70% (shipped) | 19/60 | 2.6 min | 3, 4, 5, 5, 2 | 27/60 |
+
+255 HP with the new contact won 1 of 30. One opening in 4 also moves the
+opening round the room: at one in 3 the stone, which steps its three wells in
+turn, opened at the same well every time. The median win is still under 3
+minutes. The first Colossus is deliberately easier than the 0-10% band.

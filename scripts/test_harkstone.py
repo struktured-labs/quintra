@@ -21,6 +21,7 @@ from quintra_vram import vram
 from quintra_harkstone import _header_int, breathe_next, guard_next
 
 BREATH_HOLD = _header_int("HK_BREATH_HOLD")      # #1657
+BREATH_EVERY = _header_int("HK_BREATH_EVERY")
 PUNISH = _header_int("HK_PUNISH_TICKS")          # #1657: 90 (was 34)
 QUIET = _header_int("HK_QUIET_TICKS")            # #1657: 110 (was 50)
 
@@ -131,7 +132,7 @@ def main():
         hold_safe(pb)
         pb.tick()
     gaps, want, settle = [], [], 2
-    for _ in range(3):
+    for _ in range(BREATH_EVERY):
         old = pb.memory[boss + 15]
         want.append(96 + (BREATH_HOLD if pb.memory[HK_WINDOW] else 0))
         gaps.append(wait_jump(pb, boss) + settle)
@@ -145,7 +146,7 @@ def main():
         assert not stone_at(pb, new), f"stone incomplete at well {new}"
         assert not floor_at(pb, old), f"well {old} not floor again: {floor_at(pb, old)[:4]}"
     assert gaps == want, f"jump cycle drifted: {gaps}, want {want}"
-    # One landing in HK_BREATH_EVERY (3) opens: of three, exactly one held.
+    # One landing in HK_BREATH_EVERY opens: of that many, exactly one held.
     assert want.count(96 + BREATH_HOLD) == 1, f"breath landings: {want}"
     pb.screen.image.save(SHOTS / "harkstone-stone.png")
 

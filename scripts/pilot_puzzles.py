@@ -34,7 +34,7 @@ PUZZLE_RUNE, PUZZLE_SUN, PUZZLE_PRISM = 2, 5, 6
 PUZZLE_KINDS = (PUZZLE_RUNE, PUZZLE_SUN, PUZZLE_PRISM)
 
 # prism_toggle.h
-PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 24, 22
 CLASS_NONE, CLASS_AMBER, CLASS_AZURE, CLASS_ORB, CLASS_GOAL = 0, 1, 2, 3, 4
 # render/tiles.h
 BGT_FLOOR2, BGT_PILLAR, BGT_CRYSTAL = 19, 21, 22
@@ -76,8 +76,10 @@ def read_puzzle(mem, addrs: dict) -> dict:
     out: dict = {"kind": kind, "locked": mem[a["_room_puzzle_locked"]]}
     if kind == PUZZLE_PRISM and "_prism_class" in a:
         base = a["_prism_class"]
-        out["prism_class"] = [list(mem[base + y * PRISM_W:base + (y + 1) * PRISM_W])
-                              for y in range(PRISM_H)]
+        # Each logical class in WRAM now covers four physical tiles.
+        out["prism_class"] = [
+            [mem[base + (y // 2) * (PRISM_W // 2) + x // 2] for x in range(PRISM_W)]
+            for y in range(PRISM_H)]
         out["prism_raised"] = mem[a["_prism_raised"]]
         out["prism_inmate"] = mem[a["_prism_inmate_idx"]]
     elif kind == PUZZLE_RUNE and "_room_rune_count" in a:
@@ -229,22 +231,29 @@ def _neighbours(cell):
 # --------------------------------------------------------------------------
 # Prism Toggle
 
+def prism_origin(classes):
+    # Retain the origin of pre-expansion pilot recordings.
+    return (4, 3) if len(classes) == 11 else (PRISM_X0, PRISM_Y0)
+
+
 def prism_tiles(tiles: list[int], room_w: int, classes, raised: int) -> list[int]:
     """The collision field with the barrier colour ``raised`` up."""
     out = list(tiles)
-    for y in range(PRISM_H):
-        for x in range(PRISM_W):
+    ox, oy = prism_origin(classes)
+    for y in range(len(classes)):
+        for x in range(len(classes[0])):
             c = classes[y][x]
             if c in (CLASS_AMBER, CLASS_AZURE):
                 colour = 0 if c == CLASS_AMBER else 1
-                out[(PRISM_Y0 + y) * room_w + PRISM_X0 + x] = (
+                out[(oy + y) * room_w + ox + x] = (
                     BGT_PILLAR if colour == raised else BGT_FLOOR2)
     return out
 
 
 def prism_class_at(classes, x: int, y: int) -> int:
-    if 0 <= x - PRISM_X0 < PRISM_W and 0 <= y - PRISM_Y0 < PRISM_H:
-        return classes[y - PRISM_Y0][x - PRISM_X0]
+    ox, oy = prism_origin(classes)
+    if 0 <= x - ox < len(classes[0]) and 0 <= y - oy < len(classes):
+        return classes[y - oy][x - ox]
     return CLASS_NONE
 
 
@@ -271,10 +280,11 @@ def prism_plan(tiles: list[int], room_w: int, room_h: int, classes,
     fields = [None, None]
     fields[raised] = list(tiles)
     fields[raised ^ 1] = prism_tiles(tiles, room_w, classes, raised ^ 1)
-    orbs = [(PRISM_X0 + x, PRISM_Y0 + y) for y in range(PRISM_H)
-            for x in range(PRISM_W) if classes[y][x] == CLASS_ORB]
-    goals = {(PRISM_X0 + x, PRISM_Y0 + y) for y in range(PRISM_H)
-             for x in range(PRISM_W) if classes[y][x] == CLASS_GOAL}
+    ox, oy = prism_origin(classes)
+    orbs = [(ox + x, oy + y) for y in range(len(classes))
+            for x in range(len(classes[0])) if classes[y][x] == CLASS_ORB]
+    goals = {(ox + x, oy + y) for y in range(len(classes))
+             for x in range(len(classes[0])) if classes[y][x] == CLASS_GOAL}
     open_cache: dict = {}
 
     def open_in(r, cell):

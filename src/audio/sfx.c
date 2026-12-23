@@ -27,6 +27,8 @@
 #define PEND_PUZZLE_DELAY 18
 #define PEND_PUZZLE_BREATH 19
 #define PEND_TONE_MISS_NOTE2 20
+#define PEND_GEAR_NOTE2 21
+#define PEND_GEAR_NOTE3 22
 
 static u8 pend_kind;
 static u8 pend_timer;
@@ -90,6 +92,18 @@ static void ch4(u8 nr43, u8 nr42) {
     NR42_REG = nr42;
     NR43_REG = nr43;
     NR44_REG = 0x80;
+}
+
+// A short C5, G5, C6 lift for a permanent gear milestone. Leave
+// major story fanfares alone and let the music keep its noise channel.
+void sfx_play_gear(void) {
+    if (melody_lock_frames && melody_lock_priority == MELODY_PRIORITY_MAJOR) return;
+    sfx_will_active = 0;
+    ch1(0, 0x80, 0x92, 1798);
+    pend_kind = PEND_GEAR_NOTE2;
+    pend_timer = 6;
+    sfx_claim_channels(28, 0);
+    melody_lock(MELODY_PRIORITY_SECRET, 28);
 }
 
 void sfx_play(u8 id) {
@@ -368,6 +382,14 @@ static void advance_pending_sfx(void) {
             break;
         case PEND_DEATH_BUMP:
             NR43_REG = 0x69;   // s=6, 7-bit — buzz falls apart as it fades
+            break;
+        case PEND_GEAR_NOTE2:
+            ch1(0, 0x80, 0xA2, 1881);
+            pend_kind = PEND_GEAR_NOTE3;
+            pend_timer = 6;
+            return;
+        case PEND_GEAR_NOTE3:
+            ch1(0, 0x40, 0xB2, 1923);
             break;
         case PEND_CLEAR_NOTE2:
             NR13_REG = (u8)(1915 & 0xFF);              // B5

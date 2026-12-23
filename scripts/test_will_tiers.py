@@ -87,12 +87,22 @@ def main():
     for hero in range(5):
         pb = boot(hero, clock=BOOT_CLOCK)
         previous = 0
-        # Picsean's Tide Vortex is one carrier at every tier; its tier
-        # scaling is damage (2026-11-15 Tide Vortex spec).
+        if hero == 3:
+            # Capture a regular A shot to compare velocity, pierce,
+            # kind, hitbox and damage at each Tide Vortex tier.
+            clear_arena(pb)
+            pb.memory[PLAYER + LEVEL_OFFSET] = 0
+            pb.memory[PLAYER + WILL_OFFSET] = 20
+            fire_right(pb)
+            normal, = player_shots(pb)
+            fields = (10, 11, 14, 21, 25, 26)
+            baseline = tuple(pb.memory[normal + i] for i in fields)
+            assert 0 < baseline[0] < 128 and baseline[1] == 0
+        # Tide Vortex adds a carrier to the regular A shot.
         # Max-Will v2 (2026-11-17): Sauran, Corvin and Vespine are one
         # carrier at every tier too; tiers add damage and reach.
         expected_shots = ((6, 8, 10, 11), (1, 1, 1, 1), (1, 1, 1, 1),
-                          (1, 1, 1, 1), (1, 1, 1, 1))[hero]
+                          (2, 2, 2, 2), (1, 1, 1, 1))[hero]
         for level in range(1, 5):
             clear_arena(pb)
             pb.memory[PLAYER + 44] = 7
@@ -110,6 +120,10 @@ def main():
             assert hero != 0 or len(shots) > previous, (
                 hero, level, len(shots), previous)
             assert len(shots) == expected_shots[level - 1], (hero, level, len(shots))
+            if hero == 3:
+                aimed, = [s for s in shots if pb.memory[s + 23] != 0xF0]
+                actual = tuple(pb.memory[aimed + i] for i in fields)
+                assert actual == baseline, (level, actual, baseline)
             previous = len(shots)
             assert pb.memory[PLAYER + LEVEL_OFFSET] == 0, (hero, level)
             assert pb.memory[PLAYER + 4] == mp, "Will spent MP"

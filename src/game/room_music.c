@@ -9,6 +9,7 @@
 #include "game/procgen.h"
 #include "game/dungeon_director.h"
 #include "game/room.h"
+#include "render/class_palettes.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
 #include "game/late_miniboss.h"
@@ -127,7 +128,13 @@ void room_load_dynamic_fx_identity(void) BANKED {
         boss_arena_cue_tiles_load();     // #1301: OBJ 255 in both banks
     }
     if (serpent_tail_active) serpent_body_reset();
-    room_refresh_player_appearance(0);
+    {
+        // A room load replaced the walk atlas, even if the tier stayed put.
+        u8 previous = room_appearance_tier;
+        room_refresh_player_appearance(0);
+        if (previous >= 2 && previous == room_appearance_tier)
+            gear_art_load(previous, 0);
+    }
     // A civic atlas load since the room's spawns (this field load, or the
     // Pack screens before a resume) covered live specialists at 208..223.
     if (actor_window_stale) actor_window_reprime();

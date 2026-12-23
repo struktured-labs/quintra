@@ -76,7 +76,7 @@ def harness():
     grid = lua.table()
     for y, row in enumerate(CHAMBER.splitlines()):
         for x, ch in enumerate(row):
-            grid[y * 20 + x] = int(ch) if ch in "01" else ch
+            grid[y * 31 + x] = int(ch) if ch in "01" else ch
     g.prism_grid_room, g.prism_grid = 3, grid
     g.prism_raised_seen = 1        # azure blocks: the inner strike is next
     # The inner strike is committed from body cell (13,10): the orb (15,11)
@@ -134,12 +134,34 @@ def test_strike_fires_when_sample_is_on_the_orb_tile():
     assert k == GOAL_TAG, f"swung off the orb row (keys {k})"
 
 
+def test_grid_waits_for_the_finished_chamber():
+    """The cart publishes the kind a frame or more before the chamber."""
+    lua = harness()
+    g = lua.globals()
+    lua.execute("""
+        PRISM_CLASS_ADDR, ROWS = 0xD800, 0
+        function walkable(t) return t ~= 2 end
+        -- ROWS physical rows of the chamber are down; the rest is floor.
+        function tile_at_px_read(x, y)
+            local cx, cy = x / 8 - PRISM_X0, y / 8 - PRISM_Y0
+            local wall = cx >= 0 and cx < 24 and (cy == 0 or cy == 21)
+            return wall and cy < ROWS and 2 or 1
+        end
+    """)
+    for rows in (0, 1, 12, 21):
+        g.ROWS, g.prism_grid_room, g.prism_grid = rows, None, None
+        assert g.prism_build_grid(3) is None, f"cached a chamber of {rows} rows"
+    g.ROWS = 22
+    assert g.prism_build_grid(3) is not None, "never read the finished chamber"
+
+
 def main():
     for fn in (test_hostile_shot_does_not_teach_offset,
-               test_strike_fires_when_sample_is_on_the_orb_tile):
+               test_strike_fires_when_sample_is_on_the_orb_tile,
+               test_grid_waits_for_the_finished_chamber):
         fn()
         print(f"  ok {fn.__name__}")
-    print("[bot-prism-strike] PASS own-shot offset learning; tile-wide strike stance")
+    print("[bot-prism-strike] PASS own-shot offset learning; tile-wide strike stance; waits for the chamber")
     return 0
 
 

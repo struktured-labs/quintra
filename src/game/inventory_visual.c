@@ -43,6 +43,7 @@ void inventory_prepare_sprites(void) BANKED {
     palette_obj_load(3, magic);
     tiles_load_all_class_sprites();
     solmar_art_load();
+    if (room_appearance_tier >= 2) gear_art_load(room_appearance_tier, 1);
     tiles_load_pickup_sprites();
     for (i = 0; i < 40; ++i) move_sprite(i, 0, 0);
     for (i = 0; i < 4; ++i) {

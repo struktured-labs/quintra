@@ -121,57 +121,57 @@
  "tiers": [
   {
    "body": [
-    8,
-    18,
-    31
+    31,
+    19,
+    5
    ],
    "outline": [
-    2,
-    5,
-    12
-   ],
-   "accent": [
-    30,
     11,
-    25
-   ],
-   "source": "tiers_1:I"
-  },
-  {
-   "body": [
-    29,
-    7,
-    7
-   ],
-   "outline": [
-    12,
-    2,
-    4
+    4,
+    2
    ],
    "accent": [
     31,
-    11,
-    27
+    13,
+    26
    ],
-   "source": "tiers_0:II"
+   "source": "amber and rose progression"
   },
   {
    "body": [
     31,
-    30,
-    28
+    22,
+    4
    ],
    "outline": [
-    16,
-    12,
+    10,
+    3,
+    3
+   ],
+   "accent": [
+    31,
+    9,
+    24
+   ],
+   "source": "amber and rose progression"
+  },
+  {
+   "body": [
+    31,
+    25,
+    8
+   ],
+   "outline": [
+    9,
+    3,
     4
    ],
    "accent": [
     31,
-    24,
-    6
+    13,
+    30
    ],
-   "source": "tiers_0:III"
+   "source": "amber and rose progression"
   }
  ]
 }

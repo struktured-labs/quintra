@@ -17,6 +17,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "input/input.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
@@ -56,7 +57,7 @@ u8 hk_dead;
 static u8 hk_from;         // the well a jump leaves (0xFF none)
 static u8 hk_rows;         // rows of the new body drawn (0..HK_H)
 static u8 hk_clock;        // palette beat
-static u8 hk_lit;          // palette state loaded: bit 0 glow, bit 1 flash
+static u8 hk_lit;          // palette state loaded: 0 shut, 1 open, 2 hit, 3 closing pulse
 static u8 hk_loaded;       // the body's tiles are in VRAM
 // Milestone 2 (spec §4): where the next jump lands, and the hearing.
 static u8 hk_dest;         // the well the next jump lands in (0xFF unchosen)
@@ -114,27 +115,28 @@ static u8 choir_role(u8 k, u8 w);
 // ------------------------------------------------------------ palettes
 
 // Colour 0 is the arena floor's main shade, so the stone's open pixels read
-// as floor (as the Golem's). Tile colours: 1 the cyan body, 2 the navy
-// outline, 3 the cream highlight; the stage's boss ramp is navy, cyan,
-// cream at 1, 2, 3.
+// as floor (as the Golem's). The whole silhouette changes value and hue
+// on opening, so the player can watch incoming attacks and still see it.
 static void load_palettes(u8 lit) {
     u16 body[4], glow[4];
     const u16 *pal = boss_stage_pal[HARK_SKIN];
     body[0] = glow[0] = boss_arena_floor_palette[2];
-    if (lit & 2) {
+    if (lit == 2) {
         // The hit flash: the whole stone goes pale for a beat.
         body[1] = glow[1] = 0x7FFF;
         body[2] = glow[2] = pal[2];
         body[3] = glow[3] = 0x7FFF;
+    } else if (lit) {
+        // Gold armour, bright visor. Pulse to lighter gold near the end,
+        // keeping the warm cue for every remaining damageable tick.
+        body[1] = lit == 3 ? 0x37BF : 0x069F;
+        glow[1] = lit == 3 ? 0x7FFF : 0x17DF;
+        body[2] = glow[2] = 0x2007;
+        body[3] = glow[3] = 0x7FFF;
     } else {
-        body[1] = glow[1] = pal[2];
+        body[1] = glow[1] = 0x51C9;  // steel blue
         body[2] = glow[2] = pal[1];
-        body[3] = glow[3] = pal[3];
-        if (lit & 1) {
-            // The core is open: the visor and the prism burn near white.
-            glow[1] = 0x7FF4;
-            glow[3] = 0x7FFF;
-        }
+        body[3] = glow[3] = 0x7F34;
     }
     palette_bg_load(5, body);
     palette_bg_load(6, glow);
@@ -491,7 +493,7 @@ static void echo(entity_t *core) {
     boss_projectile_batch(1);
     for (k = 0; k < 3; ++k) {
         u8 dk = (u8)((d + k + 7) & 7);
-        slot = boss_projectile_spawn(cx, cy, (u8)(dk << 2), BOSS_SHOT_ARC, 0, damage);
+        slot = boss_projectile_spawn(cx, cy, (u8)(dk << 2), rush_active && !RUN_IS_EASY() ? BOSS_SHOT_LANE : BOSS_SHOT_ARC, 0, damage);
         if (slot != 0xFF) entities[slot].state = k == 1 ? 3 : 2;
     }
     boss_projectile_batch(0);
@@ -771,7 +773,7 @@ static void echo_fan(entity_t *core) {
     d &= 7;
     boss_projectile_batch(1);
     for (k = 0; k < 3; ++k) {
-        slot = boss_projectile_spawn(cx, cy, (u8)(((d + k + 7) & 7) << 2), BOSS_SHOT_ARC, 0, damage);
+        slot = boss_projectile_spawn(cx, cy, (u8)(((d + k + 7) & 7) << 2), rush_active && !RUN_IS_EASY() ? BOSS_SHOT_LANE : BOSS_SHOT_ARC, 0, damage);
         if (slot != 0xFF) entities[slot].state = 2;
     }
     boss_projectile_batch(0);
@@ -1048,7 +1050,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     hk_stagger = busy && hk_refract;
     // The old Crystal volley still fires under Harkstone, later: when its
     // timer was just re-armed, it waits HK_VOLLEY_SLOW more (#1445 §10).
-    if (core->ai_data[1] > hk_vol_last && core->ai_data[1] < 200)
+    if ((!rush_active || RUN_IS_EASY()) && core->ai_data[1] > hk_vol_last && core->ai_data[1] < 200)
         core->ai_data[1] = (u8)(core->ai_data[1] + HK_VOLLEY_SLOW);
     hk_vol_last = core->ai_data[1];
     if (boss_act != hk_act) act_begin(boss_act);
@@ -1125,6 +1127,8 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         // The old volley (fired 34 ticks after each landing by the motion)
         // keeps to guard landings: a breath landing is the punish beat.
         if (!hk_guard) core->ai_data[1] = 220;
+        else if (rush_active && !RUN_IS_EASY())
+            core->ai_data[1] = 24 + rng_range(20); // keep the eight-tick tell
         if (hk_choir) {
             // The Choir reshuffles: every body sinks and rises in place
             // (one row of each a tick); the real one is wherever the core
@@ -1242,7 +1246,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     lit = (hk_window || hk_stagger) ? 1 : 0;
     // #1657: the window's last ticks blink: it is about to shut.
     if (hk_window && hk_window < HK_CLOSE_WARN && !hk_stagger && (hk_window & 4))
-        lit = 0;
+        lit = 3;
     if (core->ai_data[7] & 1) lit = 2;
     if (lit != hk_lit || !(++hk_clock & 7)) {
         load_palettes(lit);
@@ -1295,28 +1299,25 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
 }
 
 u8 harkstone_contact(void) BANKED {
-    // The stone is a wall (the statue box); a landing's crush is dealt in
-    // harkstone_tick. #1657: the shut stone also bites a hero pressed to it
-    // (Carmelo: walking up to it cost nothing). The stone's tiles stop the
-    // hero at x - 14 / x + 46 and y - 16 / y + 40 of its box (measured,
-    // test_harkstone_feedback). This box, x - 1..x + 17 and y + 9..y + 17,
-    // overlaps the stone by 1 px pressed to its left, right and back faces
-    // (box_hit's sides are inset 2 px) and misses a hero 2 px off. Its top,
-    // y + 9, is every Colossus's hurtbox (large_boss.c): the hero's lower
-    // body. So the front does not bite: a hero there fights the stone from
-    // its base, and below the third well, by the room's bottom wall, the
-    // only floor is that pressed row (the oracle took an unavoidable hit
-    // there in Act IV with y + 7). Half a hit and a
-    // shove, as any Colossus body (combat.c). The open stone does not bite:
-    // that is the moment to close in and punish it.
+    // A one-pixel overlap at the four movement stops. Keep the melee
+    // opening safe and don't identify the real stone among Choir echoes.
     if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
-    return box_hit((i16)player.x - 1, (i16)player.y + 9,
+    // The last well leaves only one walkable row underneath it. Allow
+    // escape along that row, but pushing up into the armour still hurts.
+    if (hk_well == HK_WELLS - 1 && !(input_keys & J_UP)
+        && player.y >= (u8)(well_ty[HK_WELLS - 1] * 8 + HK_BODY_PX - 8)) return 0;
+    return box_hit((i16)player.x - 1, (i16)player.y + 7,
                    (i16)player.x + 17, (i16)player.y + 17);
 }
+
+extern u8 boss_bar_prop;  // boss_bar.c, reset by boss_bar_track each frame
 
 u8 harkstone_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
     large_boss_oam_base = 255;
+    // The third well can be off camera. Mirror the open state on the
+    // health bar in coin gold (OBJ 5, tile bank 1), even during a flash.
+    if (hk_window || hk_stagger) boss_bar_prop = 0x0D;
     // The hit flash / volley tell counts down in the boss draw (enemy_ai.c
     // re-arms the tell only at 0); the stone shows it through its palette.
     if (e->ai_data[7]) --e->ai_data[7];

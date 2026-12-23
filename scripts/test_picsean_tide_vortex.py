@@ -140,14 +140,15 @@ def vortex_oam(pb):
 def contract(pb):
     arm(pb)
     # Bodies on every side, near to far. Corners of the 160x136 room.
+    # Keep the aimed bubble out of the vortex-only hit counts.
     spots = {
-        "east-near": (96, 64), "west-near": (52, 64), "north": (76, 28),
+        "east-near": (96, 48), "west-near": (52, 64), "north": (76, 28),
         "south": (76, 104), "nw-corner": (10, 10), "ne-corner": (140, 10),
         "sw-corner": (10, 116), "se-corner": (140, 116),
     }
     bodies = {name: make_crawler(pb, 10 + i, x, y)
               for i, (name, (x, y)) in enumerate(spots.items())}
-    elite = make_crawler(pb, 20, 120, 64, flags=0x07 | EF_ELITE)
+    elite = make_crawler(pb, 20, 120, 80, flags=0x07 | EF_ELITE)
     shots = [make_shot(pb, 22, 30, 40), make_shot(pb, 23, 130, 96)]
     pb.memory[COUNT] = len(bodies) + 1
     hp0 = {n: pb.memory[e + 14] for n, e in bodies.items()}

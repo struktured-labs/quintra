@@ -75,21 +75,24 @@
 // minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
 // volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
 #define HK_HIT 1
-// #1657: the campaign stone's HP (was 255/220 of the content's 88: 102).
+// The campaign stone's HP (#1657: 255). The shut stone now costs a whole
+// half-heart on every face (harkstone_contact), and 255 on top of that left
+// the average tier 1 win in 30 (spec, "Contact costs a half-heart").
 #ifndef HK_HP_NORMAL
-#define HK_HP_NORMAL 255
+#define HK_HP_NORMAL 170
 #endif
-// Easy keeps 15% (38 HP; was 30% of 102: 30). #1657 gives Easy about four
+// Easy keeps 22% (37 HP; #1657 had 38). #1657 gives Easy about four
 // times the open time (one landing in 2, windows half again as long), and
 // test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
 // stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
-#define HK_EASY_HP_PCT 15u
+#define HK_EASY_HP_PCT 22u
 #define HK_VOLLEY_SLOW 120
 // Neither is a multiple of the three wells, so the open well and the Lance's
 // well move round.
 #define HK_LANCE_EVERY 4
-// #1657: one landing in 3 on Normal (was 7), as Boss Rush (#1642).
-#define HK_BREATH_EVERY 3
+// One landing in 4 on Normal (#1657: 3; first 7). At 3 the stone, which
+// steps its three wells in turn, opened at the same well every time.
+#define HK_BREATH_EVERY 4
 // Easy opens one landing in two (was 5), and its windows last half again as long:
 // at one in seven the mGBA Wolfkin pilot (test_wolfkin_boss_policy) spent
 // 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change
@@ -140,8 +143,8 @@ void harkstone_stamp(void) BANKED;
 // boss_phase_tick, every update: pin the core, stream a jump's rows, open and
 // close the core, pulse the palettes.
 void harkstone_tick(entity_t *core, u8 busy) BANKED;
-// large_boss.c: a player shot's answer (above), the hero's contact (the
-// stone is a wall, so 0: a landing's crush is dealt here), the OBJ parts.
+// large_boss.c: a player shot's answer (above), the hero's contact with
+// the closed stone, and the OBJ parts. The landing crush is separate.
 u8 harkstone_shot(const entity_t *shot) BANKED;
 u8 harkstone_contact(void) BANKED;
 u8 harkstone_draw(u8 oam) BANKED;

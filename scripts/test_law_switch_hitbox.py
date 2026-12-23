@@ -2,13 +2,8 @@
 """ROM regression (#1092): the law switch is easy to press and easy to see.
 
 * Hitbox: A flips the Dungeon Law when the hero's feet point (x + 8, y + 12)
-  is anywhere in the 16x16 px square centred on the switch tile, which is four
-  times the old 8x8 tile with the same shape. The test sweeps feet offsets
-  -9/-8/0/7/8 px on each axis around the switch centre in the new-run Wolfkin
-  foyer (switch at tile (3, 8)). A press flips the law exactly when both
-  offsets are in [-8, 8), so the -9 and 8 rows and columns pin the edges. Of
-  these 25 points the old single-tile rule took only (0, 0); the new one takes
-  9.
+  is inside the 24x24 pad. Sweep both sides of the exact boundary and
+  include the former 16x16 activation area.
 * Pulse: the switch tile's own BG attribute alternates every 16 frames between
   gold (BGPAL_DOOR) and the stage's crystal colours (BGPAL_CRYSTAL), and the
   screen pixels on the switch change with it. No palette or tile changes.
@@ -36,7 +31,7 @@ BGPAL_DOOR, BGPAL_CRYSTAL = 3, 2
 ROOM_W, ROOM_WIDE_EXT_W = 20, 11
 SW_X, SW_Y = 3, 8                      # LAW_SWITCH_X / LAW_SWITCH_Y
 CX, CY = SW_X * 8 + 4, SW_Y * 8 + 4    # switch tile centre, px
-OFFSETS = (-9, -8, 0, 7, 8)
+OFFSETS = (-13, -12, -8, 0, 7, 11, 12)
 failures: list[str] = []
 
 
@@ -105,13 +100,13 @@ def main() -> int:
             pb.button("a")
             pb.tick(48)
             flipped = law_state(pb, ext) != before
-            want = -8 <= dx < 8 and -8 <= dy < 8
+            want = -12 <= dx < 12 and -12 <= dy < 12
             row.append("F" if flipped else ".")
             if flipped != want:
                 check(False, f"feet offset ({dx}, {dy}): flipped={flipped}, want {want}")
         print(f"    dy {dy:+3d}: {' '.join(row)}   (dx {OFFSETS})")
     check(not any(f.startswith("feet offset") for f in failures),
-          "A flips the law exactly inside the 16x16 square centred on the switch")
+          "A flips the law exactly inside the 24x24 square centred on the switch")
 
     print("[law-switch] pulse: the switch tile's attribute over 96 frames")
     clear_entities(pb, entities)
@@ -125,8 +120,14 @@ def main() -> int:
         if last is not None and a != last:
             changes += 1
         # A write lands mid-frame, so judge the picture from the next frame on.
-        if a == last and a not in shots:
+        if a == last and changes and a not in shots:
             shots[a] = pb.screen.image.copy()
+            base = 0x9C00 if pb.memory[0xFF40] & 8 else 0x9800
+            for y in range(SW_Y - 1, SW_Y + 2):
+                for x in range(SW_X - 1, SW_X + 2):
+                    if pb.memory[tilemap + y * ROOM_W + x] in (1, 19, 20):
+                        v = base + ((pb.memory[oy] + y) & 31)*32 + ((pb.memory[ox] + x) & 31)
+                        check(pb.memory[1, v] & 7 == a, f"pad floor {x},{y} follows phase {a}")
             sx, sy = SW_X * 8 - pb.memory[0xFF43], SW_Y * 8 - pb.memory[0xFF42]
             patch = pb.screen.ndarray[sy:sy + 8, sx:sx + 8, :3]
             colours[a] = {tuple(int(c) for c in px) for row in patch for px in row}

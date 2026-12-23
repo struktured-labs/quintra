@@ -1,6 +1,6 @@
 //! Print the Rust reference Prism Toggle chamber for one room seed.
 //! Usage: prism-dump <room-seed> <bosses-beaten>
-//! Output: "tpl mirror swap flips" then 17 rows of the 20x17 court using the
+//! Output: "tpl mirror swap flips" then 31 rows of the 31x31 court using the
 //! template legend ('#', '.', 'a', 'b', 'o', 'G'); 'a' is colour 0 (amber).
 use quintra_procgen::prism_toggle::{prism_variant, templates, Cell, Model, H, W};
 
