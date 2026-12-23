@@ -4389,9 +4389,24 @@ function prism_wram_readable()
     return emu:read8(0xFF70) % 8 ~= 2
 end
 
+-- The cart publishes the puzzle kind before prism_prepare has cleared the
+-- 31x31 court and laid the chamber, which takes more than a frame. A grid
+-- cached in between is the old terrain, and every plan on it was nil for the
+-- whole visit. The chamber's solid top row goes down first and its solid
+-- bottom row last.
+function prism_chamber_ready()
+    for x = PRISM_X0, PRISM_X0 + 2 * PRISM_W - 1 do
+        for _, y in ipairs({PRISM_Y0, PRISM_Y0 + 2 * PRISM_H - 1}) do
+            if walkable(tile_at_px_read(x * 8, y * 8)) then return false end
+        end
+    end
+    return true
+end
+
 function prism_build_grid(room)
     if prism_grid_room == room and prism_grid then return prism_grid end
-    if PRISM_CLASS_ADDR == 0 or TM == 0 or not prism_wram_readable() then
+    if PRISM_CLASS_ADDR == 0 or TM == 0 or not prism_wram_readable()
+        or not prism_chamber_ready() then
         return nil
     end
     local grid = {}
