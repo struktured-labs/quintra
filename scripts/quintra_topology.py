@@ -432,8 +432,8 @@ def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
     """The cells that host an authored chamber: the first candidate of the
     Rime chamber (Verdant Hollow), the Crucible (Ember Depths), the Mire
     Ferry (Toxic Mire), the Frost Ford and the Kite Kennel (Frost Vault),
-    the Turret Churn (Shadow Keep), the Tone Path (Golden Temple) or the
-    Tidewell (Bloodmoon)."""
+    the Turret Churn (Shadow Keep), the Tone Path (Golden Temple), the
+    Tidewell (Bloodmoon) or Keywright Hall (Void Sanctum)."""
     return (set(rime_cell_candidates(run_seed, stage)[:1])
             | set(crux_cell_candidates(run_seed, stage)[:1])
             | set(ferry_cell_candidates(run_seed, stage)[:1])

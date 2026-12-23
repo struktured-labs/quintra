@@ -1,4 +1,4 @@
-#pragma bank 50
+#pragma bank 56   /* pinned: banks 1-31 are full, and main filled 50 */
 // Keywright Hall. See keyhall_room.h for the room's contract.
 #include <gb/gb.h>
 #include "audio/sfx.h"

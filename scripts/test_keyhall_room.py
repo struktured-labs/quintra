@@ -258,11 +258,25 @@ class Cart:
             self.safe()
             self.pb.tick()
 
-    def press(self, button, frames):
+    def push(self, button, done, what):
+        """Hold a direction until done(). PUSH_HOLD and DOOR_HOLD count game
+        ticks, and a push can run at two frames a tick, so a fixed frame
+        count is not enough on every build."""
         self.pb.button_press(button)
-        self.tick(frames)
+        for _ in range(60):
+            self.tick()
+            if done():
+                break
         self.pb.button_release(button)
         self.tick(4)
+        assert done(), what
+
+    def open_door(self, button, bit, name):
+        self.push(button, lambda: self.f("opened") & bit, f"the {name} door did not open")
+
+    def shove(self, button, cell):
+        self.push(button, lambda: (self.f("ccx"), self.f("ccy")) == cell,
+                  f"the crate did not reach {cell}")
 
     def until(self, pred, frames, what):
         for _ in range(frames):
@@ -380,12 +394,10 @@ def rom_contract():
     # The mirror crate: two shoves into the window's row.
     c.put(3, 1)
     c.tick(2)
-    c.press("left", 30)
-    assert (c.f("ccx"), c.f("ccy")) == (1, 1), (c.f("ccx"), c.f("ccy"))
+    c.shove("left", (1, 1))
     c.put(1, 0)
     c.tick(2)
-    c.press("down", 30)
-    assert (c.f("ccx"), c.f("ccy")) == (1, 2), (c.f("ccx"), c.f("ccy"))
+    c.shove("down", (1, 2))
     c.tick(8)
     assert c.cell_tile(1, 3) == PATH, "the mirror did not turn the beam south"
     assert c.cell_tile(1, 4) == PATH and not c.f("flags") & KF_LIT
@@ -393,8 +405,8 @@ def rom_contract():
     # The Heart door, then the court's seal.
     c.put(3, 4)
     c.tick(2)
-    c.press("right", 20)
-    assert c.f("opened") & 1 and not c.f("held") & 1, "the Heart door did not open"
+    c.open_door("right", 1, "Heart")
+    assert not c.f("held") & 1, "the Heart door did not take its key"
     c.put(5, 4)
     c.tick(6)
     assert c.f("flags") & KF_SEALED, "the court did not seal"
@@ -425,8 +437,7 @@ def rom_contract():
     # The Star door; the beam reaches the obelisk; a second of light.
     c.put(1, 4)
     c.tick(2)
-    c.press("down", 20)
-    assert c.f("opened") & 2, "the Star door did not open"
+    c.open_door("down", 2, "Star")
     c.put(0, 4)
     c.until(lambda: c.f("flags") & KF_LIT, 60, "the obelisk lighting")
     c.until(lambda: c.f("peds") & 4, 200, "the Moon key")
@@ -437,8 +448,7 @@ def rom_contract():
     # The vault, back in the court.
     c.put(7, 8)
     c.tick(2)
-    c.press("left", 20)
-    assert c.f("opened") & 16, "the Moon door did not open"
+    c.open_door("left", 16, "Moon")
     c.put(*hall.find['V'][0])
     c.tick(10)
     assert c.m(tsa.RS + 27) & SOLVED_BIT, "the solved bit was not set"

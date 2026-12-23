@@ -1,4 +1,4 @@
-#pragma bank 56
+#pragma bank 61   /* pinned: made room in 56 for keyhall_room.c */
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"

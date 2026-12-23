@@ -29,10 +29,9 @@ WHEEL_MARK = 0x80
 FROST = (3, 0xCAFE1234, 11)       # Frost Vault, one arm, counter-clockwise
 # Void Sanctum, two arms, counter-clockwise. Toxic Mire rolls thorn blooms
 # first (#1383), and pit fields (#1379) took Golden Temple cell 3's open
-# square. Cell 23 of this seed swept its arms across a pendulum's swing
-# until #1439 (it holds a thorn bloom now), and no Void Sanctum cell of six
-# seeds gives a clockwise pair, which TWO covers.
-VOID = (8, 0x0BADF00D, 25)
+# square. Keywright Hall takes the deepest free cell of every Void Sanctum
+# floor, which was this fixture's old room (0x0BADF00D, cell 25).
+VOID = (8, 0xDEADBEEF, 5)
 TWO = (7, 0xCAFE1234, 17)         # Bloodmoon, two opposite arms (Shadow Keep cell 8 now holds a pivot floor, #1378)
 EMBER = (2, 0xCAFE1234, 3)        # Ember Depths: never a wheel
 
