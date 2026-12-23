@@ -17,6 +17,8 @@
 #include "game/rime_room.h"
 #include "game/churn_room.h"
 #include "game/crux_room.h"
+#include "game/keyhall_room.h"
+#include "game/tide_room.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
 #include "game/kite_room.h"
@@ -244,6 +246,46 @@ static void ferry_draw(void) {
         xo_put(player.x + 11, player.y - 9, SPR_FX_MUZZLE, 5);
 }
 
+/* Keywright Hall (rime_live 9), existing art only: Heart = the HUD heart
+   (red), Star = the muzzle burst (gold), Moon = the coin in ice blue. A key
+   on its stand is the M1 key under its shape's icon; a locked door wears
+   the icon; keys in hand ride above the hero. Orbs are the item orb in the
+   raised colour: gold for amber, blue for azure. */
+#define KH_PX(cx) ((i16)((u8)KEYHALL_TX(cx) << 3))
+#define KH_PY(cy) ((i16)((u8)KEYHALL_TY(cy) << 3))
+static void kh_icon(i16 x, i16 y, u8 shape) {
+    if (shape == KH_HEART) xo_put(x, y, SPR_HEART, 4);
+    else if (shape == KH_STAR) xo_put(x, y, SPR_FX_MUZZLE, 5);
+    else xo_put(x, y, SPR_COIN, 3);
+}
+static void kh_stand(u8 cx, u8 cy, u8 shape) {
+    if (!(keyhall.peds & shape)) return;
+    kh_icon(KH_PX(cx) + 4, KH_PY(cy), shape);
+    xo_put(KH_PX(cx) + 4, KH_PY(cy) + 8, RIME_TILE_KEY, (u8)((shape == KH_HEART ? 4
+        : shape == KH_STAR ? 5 : 3) | 0x08));
+}
+static void kh_door(u8 cx, u8 cy, u8 bit, u8 shape) {
+    if ((keyhall.opened & bit)
+        && !(bit == KH_DOOR_H && (keyhall.flags & KF_SEALED))) return;
+    kh_icon(KH_PX(cx) + 4, KH_PY(cy) + 4, shape);
+}
+static void keyhall_draw(void) {
+    u8 orb = keyhall.col ? 3 : 5;
+    kh_stand(KH_P_CX, KH_P_CY, KH_HEART);
+    kh_stand(KH_S_CX, KH_S_CY, KH_STAR);
+    kh_stand(KH_K_CX, KH_K_CY, KH_MOON);
+    kh_door(KH_H_CX, KH_H_CY, KH_DOOR_H, KH_HEART);
+    kh_door(KH_HC_CX, KH_HC_CY, KH_DOOR_HC, KH_HEART);
+    kh_door(KH_S_DOOR_CX, KH_S_DOOR_CY, KH_DOOR_S, KH_STAR);
+    kh_door(KH_M_CX, KH_M_CY, KH_DOOR_M, KH_MOON);
+    kh_door(KH_MC_CX, KH_MC_CY, KH_DOOR_MC, KH_MOON);
+    xo_put(KH_PX(KH_ORB0_CX) + 4, KH_PY(KH_ORB0_CY) + 4, SPR_ITEM_ORB, orb);
+    xo_put(KH_PX(KH_ORB1_CX) + 4, KH_PY(KH_ORB1_CY) + 4, SPR_ITEM_ORB, orb);
+    if (keyhall.held & KH_HEART) kh_icon(player.x - 5, player.y - 9, KH_HEART);
+    if (keyhall.held & KH_STAR) kh_icon(player.x + 4, player.y - 11, KH_STAR);
+    if (keyhall.held & KH_MOON) kh_icon(player.x + 13, player.y - 9, KH_MOON);
+}
+
 static void rime_draw(void) {
     u8 t = RIME_TILE_JAGGER;
     u8 full = (!rime_charge && !room_freeze_beats) ? 1 : 0;
@@ -251,6 +293,7 @@ static void rime_draw(void) {
     u8 pal = room_freeze_beats ? 3 : 0;
     /* Frost Ford (#994) and Tone Path (#1013): BG tiles only, no actors. */
     if (rime_live == 5 || rime_live == 7) return;
+    if (rime_live == 9) { keyhall_draw(); return; }
     if (rime_live == 6) {
         /* Kite Kennel (#995): BG plates; the Kite flies on the Jagger's
            tile (kite_tick copies the Cinder Kite there). It glows ice blue
@@ -277,8 +320,34 @@ static void rime_draw(void) {
         return;
     }
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
-    /* Tidewell: the Jagger guards its crossing; the rest is BG tiles. */
-    if (rime_live == 8) return;
+    /* Tidewell: the Jagger guards its crossing; the rest is BG tiles but
+       the current, which shows itself while the basin is flooded as three
+       motes of foam riding it the way it carries a raft. */
+    if (rime_live == 8) {
+        u8 k, t;
+        if (!tide_level) return;
+        t = (u8)(entity_anim_counter >> 1);
+        for (k = 0; k < 3; ++k) {
+            u8 d = (u8)((u8)(t + k * 43) % TIDE_CUR_LEN);
+            i16 x, y;
+            if (d < (u8)((TIDE_CUR_X1 - TIDE_CUR_X0) << 4)) {
+                x = (i16)((u8)TIDE_TX(TIDE_CUR_X0) << 3) + d;
+                y = (i16)((u8)TIDE_TY(TIDE_CUR_Y0) << 3);
+            } else if (d < (u8)(((TIDE_CUR_X1 - TIDE_CUR_X0)
+                    + (TIDE_CUR_Y1 - TIDE_CUR_Y0)) << 4)) {
+                x = (i16)((u8)TIDE_TX(TIDE_CUR_X1) << 3);
+                y = (i16)((u8)TIDE_TY(TIDE_CUR_Y0) << 3)
+                    + (u8)(d - ((TIDE_CUR_X1 - TIDE_CUR_X0) << 4));
+            } else {
+                x = (i16)((u8)TIDE_TX(TIDE_CUR_X1) << 3)
+                    - (u8)(d - (((TIDE_CUR_X1 - TIDE_CUR_X0)
+                        + (TIDE_CUR_Y1 - TIDE_CUR_Y0)) << 4));
+                y = (i16)((u8)TIDE_TY(TIDE_CUR_Y1) << 3);
+            }
+            xo_put(x + 4, y + 4, RIME_TILE_PIP, 3 | 0x08);
+        }
+        return;
+    }
     if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
         /* Ember Crucible (#325): one pedestal, the key (on its stand,

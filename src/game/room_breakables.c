@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/pickup.h"
 #include "game/crux_room.h"
+#include "game/keyhall_room.h"
 #include "game/rime_room.h"
 #include "game/room.h"
 #include "game/puzzle.h"
@@ -36,6 +37,8 @@ void room_break_crystal(u8 tx, u8 ty) BANKED {
     // The Crucible's crystals are its raised blocks (#325): a pen wall or
     // a gate that could be shot out would undo the puzzle.
     if (rime_live == 2 && tx >= CRUX_X0 && ty >= CRUX_Y0) return;
+    // Keywright Hall's azure barriers are crystals; nothing shatters them.
+    if (rime_live == 9 && tx >= KEYHALL_X0 && ty >= KEYHALL_Y0) return;
     breakable_set_tile(tx, ty, BGT_FLOOR, BGPAL_FLOOR);
     sfx_play(SFX_HIT);
     if (rng_next_u8() < 64)
