@@ -59,6 +59,31 @@ ROOM_FILL_SPECIALISTS = {19, 20, 21, 27, 30, 32}
 # (open question in the PR, not a ruling): Veil Magus, Hex Walker, Vault
 # Hand, Bane Brute, Zag Dart, Fuse Hurler.
 NEW_SPECIES_CAP = {35: 2, 36: 3, 37: 1, 38: 1, 39: 2, 41: 2}
+# Mid-sized litter (src/game/mid_litter.c, docs/superpowers/specs/
+# 2026-12-14-mid-sized-litter.md). The user chose on Dec 22, 2026 that
+# single-species rooms also get a bruiser or two, so from Frost Vault on a
+# brood, or a pair or command pack that could not promote, may carry up to
+# MID_LITTER_QUOTA extra bodies of the stage's bruiser species. Everything
+# else about the themed contract below still holds for the rest of the room.
+ORC, BOMBER, WARLOCK = 4, 6, 8
+MID_LITTER_QUOTA = (0, 0, 0, 1, 1, 2, 1, 2, 2)
+MID_LITTER_SPECIES = (
+    set(), set(), set(),
+    {WARLOCK, ORC}, {ORC, WARLOCK}, {WARLOCK, ORC},
+    {WARLOCK, BOMBER}, {ORC, BOMBER}, {WARLOCK, BOMBER},
+)
+
+
+def strip_litter(stage, roster, family):
+    """The themed roster without its mid-sized litter bodies."""
+    extra = [body for body in roster if body not in family]
+    assert set(extra) <= MID_LITTER_SPECIES[stage], (
+        f"stage {stage + 1} themed room {roster} holds {extra} outside "
+        f"family {sorted(family)} and the stage's bruisers")
+    assert len(extra) <= MID_LITTER_QUOTA[stage], (
+        f"stage {stage + 1} themed room {roster} carries {len(extra)} "
+        f"bruisers, quota {MID_LITTER_QUOTA[stage]}")
+    return tuple(body for body in roster if body in family)
 
 
 def boot():
@@ -286,6 +311,7 @@ def main():
             f"stage {stage + 1} repeated specialist {primary} as a brood")
         if not roster:  # trap hush; its later spawn inherits this grammar
             continue
+        roster = strip_litter(stage, roster, {primary})
         assert set(roster) == {primary}, (
             f"stage {stage + 1} brood dissolved into {roster}; primary={primary}"
         )
@@ -296,6 +322,7 @@ def main():
             assert primary != secondary
             if not roster:  # trap hush; covered live by director wave tests
                 continue
+            roster = strip_litter(stage, roster, {primary, secondary})
             assert set(roster) <= {primary, secondary}, (
                 f"stage {stage + 1} grammar {grammar} became hodgepodge "
                 f"{roster}; family=({primary},{secondary})"
