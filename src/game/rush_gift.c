@@ -386,6 +386,9 @@ void rush_gift_dress_reveal(const u8 *kit) BANKED {
     // icons take the seven tiles after the portrait's: class select and
     // room_enter reload the atlas.
     if (PLAYER_IS_SOLMAR) solmar_preview_load(base);
+    // A kit's relics can start the run at the marked tier. A re-picked hero
+    // of the same tier comes from class select in plain art.
+    if (room_appearance_tier >= 2) gear_art_load(room_appearance_tier, 1);
     class_palette_load_hero(player.class_id, room_appearance_tier, 0);
     for (i = 0; i < 4; ++i) {
         set_sprite_tile(i, (u8)(base + i));

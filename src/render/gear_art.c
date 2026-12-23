@@ -1,4 +1,4 @@
-#pragma bank 55
+#pragma bank 56
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"

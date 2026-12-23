@@ -1,4 +1,4 @@
-#pragma bank 54
+#pragma bank 56
 
 #include "core/rng.h"
 #include "game/boss_projectile.h"

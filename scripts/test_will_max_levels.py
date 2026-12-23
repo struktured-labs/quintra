@@ -396,9 +396,10 @@ def loss(hits, lo=0, hi=99):
 
 
 def vespine_levels():
-    # In the short dart's reach; beside it (pincers' 14px nip only); at the
+    # In the short dart's reach; beside it (the pincers' 14px nip only, with
+    # room for the pixel a crawler can step between pins); at the
     # far end of the full flight; on a droplet; and past the whole ring.
-    near, nip = (26, 0), (26, 13)
+    near, nip = (26, 0), (26, 11)
     far = (60, 0)
     first = []
     for level, life in enumerate((18, 28, 54, 54), 1):
