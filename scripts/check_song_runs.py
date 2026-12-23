@@ -1,7 +1,7 @@
 """Protect reviewed rapid passages and flag new sustained substitutions.
 
 Runs after song generation and on every ROM link without external audio files.
-Only the pulse pitch and onset matter here. Validate the mix separately with
+Check pulse onsets and the rests or holds between them. Validate the mix separately with
 the Suno skill's scan_runs.py against same-tempo current and previous audio.
 """
 import json
@@ -20,7 +20,7 @@ def pitch(code):
     return value + 22 if value > 1 else None
 
 
-def read_pulses(path):
+def read_rows(path):
     body = path.read_text().split('_rows[', 1)[1].split('};', 1)[0]
     data = bytes(int(x, 16) for x in re.findall(r'0x([0-9a-fA-F]{2})', body))
     if path.stem == 'song_hexa_dragmar':
@@ -29,6 +29,11 @@ def read_pulses(path):
         data += bytes(int(x, 16) for x in re.findall(r'0x([0-9a-fA-F]{2})', tail))
     if not data or len(data) % 4:
         raise ValueError(f'Invalid song rows in {path}')
+    return data
+
+
+def read_pulses(path):
+    data = read_rows(path)
     return list(map(pitch, data[::4])), list(map(pitch, data[1::4]))
 
 
@@ -40,6 +45,15 @@ def check_counter(counter, ref):
     for row, note in ref.get('counter', []):
         if row >= len(counter) or counter[row] != note:
             yield f'row {row} lost the second pulse onset at MIDI {note}'
+
+
+def check_counter_gaps(commands, ref):
+    # A rest must cut the previous note. A hold keeps the underlying harmony
+    # sounding without triggering a second melody in the lead's short gaps.
+    for row, command in ref.get('counter_gaps', []):
+        if row >= len(commands) or commands[row] != command:
+            expected = 'hold' if command else 'rest'
+            yield f'row {row} expected a second pulse {expected}'
 
 
 def check(lead, ref):
@@ -60,7 +74,10 @@ def main():
     refs = json.loads(REFERENCE.read_text())
     failures = []
     for slug, ref in refs.items():
-        lead, counter = read_pulses(SONGS / f'song_{slug}.c')
+        path = SONGS / f'song_{slug}.c'
+        lead, counter = read_pulses(path)
+        if ref.get('counter_gaps'):
+            failures.extend(f'{slug} {issue}' for issue in check_counter_gaps(read_rows(path)[1::4], ref))
         failures.extend(f'{slug} {issue}' for issue in check_counter(counter, ref))
         failures.extend(f'{slug} {issue}' for issue in check(lead, ref))
     if failures:
@@ -68,7 +85,8 @@ def main():
     print(f'[song-runs] OK {len(refs)} songs, '
           f'{sum(len(r["phrases"]) for r in refs.values())} reviewed phrases, '
           f'{sum(len(r["moving"]) for r in refs.values())} rapid windows, '
-          f'{sum(len(r.get("counter", [])) for r in refs.values())} second pulse notes')
+          f'{sum(len(r.get("counter", [])) for r in refs.values())} second pulse notes, '
+          f'{sum(len(r.get("counter_gaps", [])) for r in refs.values())} reviewed rests/holds')
 
 
 if __name__ == '__main__':
