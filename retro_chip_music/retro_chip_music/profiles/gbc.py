@@ -35,10 +35,12 @@ CLASS_PIECE = {
     "closed_hat": "hat", "open_hat": "hat_open", "crash": "crash",
     "ride": "hat_open", "tom_hi": "tom_hi", "tom_mid": "tom_mid",
     "tom_lo": "tom_lo",
+    "snare_ghost": "snare_ghost",
+    "hat_ghost": "hat_ghost",
 }
 # When two classes fall on one row, CH4 plays one: drums over cymbals.
 PRIORITY = ("kick", "snare", "clap", "tom_lo", "tom_mid", "tom_hi",
-            "crash", "open_hat", "ride", "closed_hat")
+            "crash", "snare_ghost", "open_hat", "ride", "closed_hat", "hat_ghost")
 SOFT_BELOW = 0.2
 GAIN_FULL = 15        # a hit this much weaker than the stem's loudest
 
@@ -158,4 +160,6 @@ def piece_of(code: int) -> str | None:
 
 def midi_of(code: int) -> int | None:
     c = code & 0x7F
+    if 70 <= c <= 125:  # soft pulse attack
+        c -= 56
     return c + NOTE_OFFSET if c > HOLD else None

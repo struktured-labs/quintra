@@ -1,6 +1,6 @@
 // The stage BG palettes (#1465): [floor, wall, crystal, door] x 4 colours,
 // BGR555, per stage. They lived in bank 0 (288 B) with one reader, room.c;
-// src/game/stage_pal.c now holds them in bank 48 and copies a stage's set out.
+// src/game/stage_pal.c now holds them in bank 15 and copies a stage's set out.
 #ifndef QUINTRA_GAME_STAGE_PAL_H
 #define QUINTRA_GAME_STAGE_PAL_H
 
