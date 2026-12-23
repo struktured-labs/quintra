@@ -32,7 +32,7 @@ rosters, so a stage either floods a room with one bruiser species or has none.
 
 ## Rule
 
-`mid_litter_post_spawn()` (bank 56; bank 50 filled up on Dec 22) runs once per generated dungeon room,
+`mid_litter_post_spawn()` (bank 61; banks 50 and 56 filled up on Dec 22-23) runs once per generated dungeon room,
 after `odd_monsters_post_spawn()` has applied the specialist caps.
 
 - Quota per stage: 0 0 0 1 1 2 1 2 2 (stages 1-3 untouched; 2 and 3 are full).
