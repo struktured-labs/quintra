@@ -3,7 +3,7 @@
 //! The chamber templates live in exactly one place, the cart source
 //! `src/game/prism_toggle.c`, between the `PRISM-TEMPLATES-BEGIN/END`
 //! markers. This module parses them, applies the same seed transform as the
-//! cart (`prism_variant`), lays the chamber into the 20x17 compact court and
+//! cart (`prism_variant`), lays the chamber into the 31x31 wide court and
 //! proves every variant with a breadth-first search over
 //! (2x2 body position, raised colour):
 //!
@@ -20,12 +20,12 @@
 use std::collections::VecDeque;
 
 pub const SRC: &str = include_str!("../../../../src/game/prism_toggle.c");
-pub const W: usize = 20;
-pub const H: usize = 17;
+pub const W: usize = 31;
+pub const H: usize = 31;
 pub const TW: usize = 12;
 pub const TH: usize = 11;
-pub const OX: usize = 4;
-pub const OY: usize = 3;
+pub const OX: usize = 3;
+pub const OY: usize = 4;
 pub const MIN_FLIPS: u32 = 2;
 /// Bomb / Morningstar / splash reach used for the conservative range model.
 pub const RANGE: i32 = 3;
@@ -96,7 +96,7 @@ pub fn tier_for_stage(bosses_beaten: u8) -> u8 {
     }
 }
 
-/// Lay one variant into a 20x17 compact court. Border = wall, ring = floor.
+/// Lay one variant into a 31x31 wide court. Border = wall, ring = floor.
 pub fn layout(t: &Template, mirror: bool, swap: bool) -> Vec<Cell> {
     let mut g = vec![Cell::Floor; W * H];
     for y in 0..H {
@@ -118,7 +118,11 @@ pub fn layout(t: &Template, mirror: bool, swap: bool) -> Vec<Cell> {
                 b'G' => Cell::Goal,
                 other => panic!("bad template byte {}", other as char),
             };
-            g[(OY + ty) * W + OX + sx] = c;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    g[(OY + ty * 2 + dy) * W + OX + sx * 2 + dx] = c;
+                }
+            }
         }
     }
     g
@@ -282,8 +286,8 @@ impl Model {
         (1, 1)
     }
     fn is_ring(x: i32, y: i32) -> bool {
-        let inside = x + 1 >= OX as i32 && x < (OX + TW) as i32
-            && y + 1 >= OY as i32 && y < (OY + TH) as i32;
+        let inside = x + 1 >= OX as i32 && x < (OX + 2 * TW) as i32
+            && y + 1 >= OY as i32 && y < (OY + 2 * TH) as i32;
         !inside
     }
     /// Fewest melee strikes from the ring to the goal, if solvable.
@@ -372,6 +376,33 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn switch_faces_have_room_for_a_whole_hero() {
+        for t in templates() {
+            for mirror in [false, true] {
+                let m = Model::new(&t, mirror, false);
+                for y in (OY..OY + TH * 2).step_by(2) {
+                    for x in (OX..OX + TW * 2).step_by(2) {
+                        let (x, y) = (x as i32, y as i32);
+                        if m.at(x, y) != Cell::Orb {
+                            continue;
+                        }
+                        let outer = x == OX as i32 || x == (OX + 2 * TW - 2) as i32;
+                        for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)] {
+                            if outer && dy != 0 {
+                                continue;
+                            }
+                            for c in 0..2 {
+                                assert!(m.body_ok(x + dx, y + dy, c), "blocked face at {x},{y}");
+                                assert!(m.melee_flip(x + dx, y + dy));
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

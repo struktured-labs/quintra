@@ -42,6 +42,8 @@ ENTITY_SIZE = 28
 ENT_ENEMY, ENT_PICKUP = 2, 3
 PICKUP_COMPANION = 23
 BGT_DOOR = 3
+WORLD_W = addr("_room_world_width")
+WORLD_H = addr("_room_world_height")
 KIND = addr("_room_hidden_secret_kind")
 RESTORED = addr("_room_hidden_secret_restored")
 SDX = addr("_secret_door_x")
@@ -146,6 +148,12 @@ def pickup_kinds(pb):
 def cross(pb, direction, target_counter, label):
     kill_enemies(pb)
     cross_graph_edge(pb, PL, TM, direction)
+    # The helper stands the hero at the compact 20-tile edge, which is inside
+    # the chamber of a timed-door court. Use a wide room's own threshold.
+    if direction == "right" and pb.memory[WORLD_W] > 160:
+        put16(pb, PL + 9, pb.memory[WORLD_W] - 16)
+    elif direction == "down" and pb.memory[WORLD_H] > 144:
+        put16(pb, PL + 11, pb.memory[WORLD_H] - 16)
     for _ in range(180):
         pb.tick()
         if pb.memory[RS + 1] == target_counter:

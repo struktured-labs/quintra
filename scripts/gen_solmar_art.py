@@ -176,7 +176,7 @@ void solmar_preview_load(u8 tile) BANKED {{
 // Solmar's OBJ colours (0 transparent, body, outline, accent), as an
 // initializer: class_palettes.c keeps its copy in its own bank.
 #define SOLMAR_OBJ_PALETTE { BGR555( 0,  0,  0), %s }
-// His gear tiers 1-3 (blue, red, pearl-gold), the same order and colour slots.
+// His gear tiers 1-3 (amber and rose), the same order and colour slots.
 #define SOLMAR_OBJ_TIER_PALETTES { \\
     %s }
 

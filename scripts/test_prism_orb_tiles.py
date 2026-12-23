@@ -16,7 +16,7 @@ from quintra_topology import (
 )
 
 CRYSTAL = 22
-PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 12, 11
 PRISM_CLASS_ORB = 3
 ROOM_W = 20
 
@@ -30,15 +30,17 @@ STALE_ALTARS = [16, 20]
 
 
 def prism_orbs(pb, tiles):
+    from test_prism_toggle import tile
     cls = addr("_prism_class")
     found = []
     for y in range(PRISM_H):
         for x in range(PRISM_W):
             if pb.memory[cls + y * PRISM_W + x] != PRISM_CLASS_ORB:
                 continue
-            tx, ty = PRISM_X0 + x, PRISM_Y0 + y
-            tile = tiles[ty * ROOM_W + tx]
-            found.append((tx, ty, tile))
+            for i in range(2):
+                for j in range(2):
+                    tx, ty = PRISM_X0 + 2*x + i, PRISM_Y0 + 2*y + j
+                    found.append((tx, ty, tile(pb, tx, ty)))
     return found
 
 

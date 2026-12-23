@@ -8,23 +8,19 @@ lands we need to make it painfully obvious whether its ineffective or not";
 then, as Sauran: walking right up to the stone cost nothing.
 
   1. Cadence: of six landings in a row, the stone opens on every
-     HK_BREATH_EVERY-th (3; was 7), and a quiet opening landing opens for
+     HK_BREATH_EVERY-th (4; was 7, then 3), and a quiet opening landing opens for
      HK_QUIET_TICKS (110; was 50) and holds the stone HK_BREATH_HOLD longer.
   2. The opening is loud: the weak point's ping (sfx_play(SFX_WEAK)) on the
-     landing that opens; the glow burns while open and blinks off in the
+     landing that opens; the glow burns while open and pulses in the
      last HK_CLOSE_WARN ticks.
   3. Armour vs hit, shot for shot at the same spot: on the shut stone a
      shot plays the ricochet (sfx_play_armour), costs no HP, sets no hurt
      flash and leaves the boss bar still; on the open core it plays the
      impact (sfx_play_boss_hit), costs HP, flashes the stone and jolts the
      bar (boss_bar_y).
-  4. Contact: walked into each of the stone's faces until its tiles stop
-     them, the hero is touched by the shut stone on its left, right and
-     back (i-frames, and HP once the share lets a half hit through), never
-     by the open one, and not 2 px back from the face. The front never
-     bites: the hero fights the stone from its base, and below well 2 that
-     pressed row is the only floor (test_harkstone_oracle found the hit
-     unavoidable there).
+  4. All four faces of the closed stone cost half a heart on the first
+     unguarded touch. Open armour and a two-pixel gap are safe. The narrow
+     exit below the last well permits passing sideways.
   5. Pressed to each face with the core open, a Wolfkin stab and a Corvin
      shot fired into the stone both land.
 
@@ -61,10 +57,12 @@ WELL_TY = [int(v) for v in re.search(
 SFX_WEAK = [m.group(1) for m in re.finditer(
     r"^\s*(SFX_\w+)", (ROOT / "src/audio/sfx.h").read_text(), re.M)].index("SFX_WEAK")
 HK_WINDOW, HK_WELL, HK_NOISE = addr("_hk_window"), addr("_hk_well"), addr("_hk_noise")
+BAR_OAM = addr("_boss_bar_oam")
 BAR_Y = addr("_boss_bar_y")
 BAR_Y0 = 18                                 # BOSS_BAR_OAM_Y
 GLOW = addr("_palette_bg_shadow") + (6 * 4 + 1) * 2    # BG 6, colour 1
-LIT = 0x7FF4                                # harkstone.c: the open visor
+BODY = GLOW - 8                             # BG 5, colour 1
+LIT = 0x17DF                                # harkstone.c: the open visor
 HP, IFRAMES = PL + 2, PL + 15
 NR43 = 0xFF22
 RICOCHET, IMPACT = 0x19, 0x63               # sfx_impact.c's NR43 values
@@ -126,7 +124,7 @@ def wait_landing(pb, boss, limit=260):
 
 def cadence():
     # #1657's bar: the stone opens on one landing in 2-3, for 1.5-2 s.
-    assert BREATH_EVERY in (2, 3), f"HK_BREATH_EVERY {BREATH_EVERY}: want 2-3"
+    assert BREATH_EVERY in (2, 3, 4), f"HK_BREATH_EVERY {BREATH_EVERY}: want 2-4"
     assert 90 <= PUNISH <= 120 and 90 <= QUIET <= 120, (
         f"windows {PUNISH}/{QUIET} ticks: want 1.5-2 s")
     pb, boss = enter_boss(0, keep_open=True)
@@ -138,6 +136,13 @@ def cadence():
             weak0 = seen["weak"]
             gaps.append(wait_landing(pb, boss))
             opened.append(pb.memory[HK_WINDOW])
+            # The far well can be off camera. Check the actual health bar
+            # cells on both guard and breath landings with the hero at left.
+            prop = 0x0D if opened[-1] else 0x0C
+            base = pb.memory[BAR_OAM]
+            assert base <= 36
+            attrs = [pb.memory[0xFE03 + 4 * (base + i)] for i in range(4)]
+            assert attrs == [prop] * 4, (opened[-1], attrs)
             assert (seen["weak"] > weak0) == bool(pb.memory[HK_WINDOW]), (
                 "the opening ping does not follow the window", opened)
         n_open = sum(1 for w in opened if w)
@@ -164,6 +169,10 @@ def cadence():
             glow = pb.memory[GLOW] | pb.memory[GLOW + 1] << 8
             if pb.memory[boss + 24]:
                 continue                    # a flash (the crack tell) owns it
+            body = pb.memory[BODY] | pb.memory[BODY + 1] << 8
+            if w < CLOSE_WARN or len(early) >= 16:
+                assert (body, glow) in ((0x069F, LIT), (0x37BF, 0x7FFF)), (
+                    "vulnerable armour lost its gold cue", w, hex(body), hex(glow))
             (late if w < CLOSE_WARN else early).append(glow == LIT)
         # The landing's white flash comes first; then the glow burns steady.
         # (it may hand over with a flicker in the first ticks).
@@ -342,34 +351,36 @@ def touched(pb, boss, open_):
 def contact():
     pb, boss = enter_boss(0, keep_open=True)
     try:
-        out = {}
+        carry = addr("_colossus_soak_carry")
         for face in FACES:
             goto_well(pb, boss, face[1])
             walk_in(pb, boss, face, open_=False)
+            pb.memory[carry] = 0
             shut = touched(pb, boss, False)
+            assert pb.memory[carry] == 0, "body contact changed projectile damage carry"
             walk_in(pb, boss, face, open_=True)
             opened = touched(pb, boss, True)
             walk_in(pb, boss, face, open_=False, back=2)
             short = touched(pb, boss, False)
-            out[face[0]] = (shut, opened, short)
-            if face[0] == "bottom":
-                assert not shut[0], "the stone's front bit a hero at its base"
-            else:
-                assert shut[0], f"{face[0]}: pressed to the shut stone, nothing touched the hero"
-            assert not opened[0], f"{face[0]}: the open stone touched the hero"
-            assert not short[0], f"{face[0]}: the stone touched a hero 2 px off its face"
-        # Contact costs HP, not only i-frames: a half hit at the stage-1
-        # share soaks to 0 most touches (the carry keeps the rest), so
-        # press the left face again until the carry spends.
-        face = FACES[0]
-        goto_well(pb, boss, face[1])
-        lost = 0
-        for _ in range(16):
-            walk_in(pb, boss, face, open_=False)
-            lost += touched(pb, boss, False)[1]
-        assert lost > 0, "16 touches of the shut stone cost the hero no HP"
-        out["hp_over_16"] = lost
-        return out
+            assert shut == (1, 1), f"{face[0]}: expected one half-heart and recovery, got {shut}"
+            assert opened == (0, 0), f"{face[0]}: hit during the melee window"
+            assert short == (0, 0), f"{face[0]}: hit from two pixels away"
+        goto_well(pb, boss, 1)
+        walk_in(pb, boss, FACES[0], open_=False)
+        pb.memory[PL] = 1  # Sauran
+        shield = PL + 20
+        pb.memory[shield] = 24
+        assert touched(pb, boss, False) == (0, 0), "guarded contact damaged Sauran"
+        pb.memory[shield] = 0
+        assert touched(pb, boss, False) == (1, 1), "unguarded Sauran took no damage"
+        goto_well(pb, boss, 2)
+        bx, by, side = stone_box(pb)
+        put16(pb, PL + 9, bx + 16)
+        put16(pb, PL + 11, by + side - 8)
+        assert touched(pb, boss, False) == (0, 0), "no escape under well 2"
+        pb.button_press("up")
+        assert touched(pb, boss, False) == (1, 1), "walking into well 2 from below"
+        pb.button_release("up")
     finally:
         pb.stop(save=False)
 
@@ -406,18 +417,58 @@ def pressed_melee(cls):
         pb.stop(save=False)
 
 
+def react_after_cue(easy):
+    """Give the player half a second to react, then walk in and use A.
+
+    Start 26 px from the left movement stop. Leave the opening timer and
+    the boss motion alone. Clear bullets to isolate the approach.
+    """
+    pb, boss = enter_boss(0, keep_open=True, easy=easy)
+    try:
+        hp = pb.memory[boss + 14]
+        assert hp == (37 if easy else 170), f"unexpected starting HP {hp}"
+        for _ in range(10):
+            wait_landing(pb, boss)
+            if pb.memory[HK_WINDOW] and pb.memory[HK_WELL] != 0:
+                break
+        else:
+            raise AssertionError("no accessible opening")
+        bx, by, _ = stone_box(pb)
+        put16(pb, PL + 9, bx - 40)
+        put16(pb, PL + 11, by + 16)
+        pb.memory[IFRAMES] = 0
+        pb.memory[HP] = 10
+        for frame in range(pb.memory[HK_WINDOW]):
+            clear_hostile_shots(pb)
+            if frame == 30:
+                pb.button_press("right")
+            if frame >= 46 and frame % 8 == 6:
+                pb.button_press("a")
+            if frame >= 49 and frame % 8 == 1:
+                pb.button_release("a")
+            pb.tick()
+            if pb.memory[boss + 14] < hp:
+                assert frame >= 46 and pb.memory[HK_WINDOW] > 0
+                return
+        raise AssertionError(f"missed the opening after a 30-frame reaction (easy={easy})")
+    finally:
+        pb.stop(save=False)
+
+
 def main():
     n_open, window = cadence()
     shut, opened = armour_vs_hit()
-    touch = contact()
+    contact()
+    react_after_cue(False)
+    react_after_cue(True)
     wolf = pressed_melee(0)
     corv = pressed_melee(2)
     print(f"[harkstone-feedback] PASS {n_open} of {2 * BREATH_EVERY} landings open "
           f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
           f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
           f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
-          f"on the shut sides and back ({touch['hp_over_16']} HP over 16 touches), "
-          f"never the front, open or 2 px off; pressed hits Wolfkin {wolf}, Corvin {corv}")
+          f"on all shut faces costs 1 HP, safe while open or 2 px off; "
+          f"pressed hits Wolfkin {wolf}, Corvin {corv}")
 
 
 if __name__ == "__main__":

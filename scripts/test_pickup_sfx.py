@@ -219,8 +219,8 @@ def main():
         tier = addr("_room_appearance_tier")
 
         def no_tier_rise(then=None):
-            # A gear-tier rise (1/3/6 relics) correctly plays its own Sigil
-            # fanfare through a melody lock, muting any pickup voice that
+            # A gear-tier rise (1/3/6 relics) plays its own three-note
+            # fanfare with a melody lock, muting any pickup voice that
             # frame. Pin the shown tier at the top so these pickups are
             # heard as themselves (the equip ping that plays instead is
             # overwritten by the pickup voice later in the same frame).
@@ -231,7 +231,7 @@ def main():
             return prep
 
         # The last column is the voice's own CH1 envelope (NR12), read back
-        # the frame it plays: proof the voice was heard, not just called.
+        # the frame it plays (or the next): proof the voice was heard, not just called.
         for label, kind, item, prep, want, nr12 in (
             ("coin", 1, 0, coins, coin, None),
             ("heart", 0, 0, hurt, ("play", SFX["SFX_HEART"]), 0x93),
@@ -248,9 +248,14 @@ def main():
             if label != "coin":
                 assert coin not in fired, f"{label} played the coin sound: {fired}"
             if nr12 is not None:
-                assert regs[0][2] == nr12, (
-                    f"{label}: CH1 envelope {regs[0][2]:#04x}, not its own "
-                    f"{nr12:#04x}: another voice took the pulse", fired)
+                # The pinned tier makes the first relic a tier drop, whose
+                # art reload can push the voice into the next frame.
+                heard = next((r for r in regs[:2] if r[2] == nr12), None)
+                assert heard, (
+                    f"{label}: CH1 envelopes {[hex(r[2]) for r in regs[:2]]}, "
+                    f"never its own {nr12:#04x}: another voice took the pulse",
+                    fired)
+                regs = [heard]
             cases.append((label, want, regs[0][:3]))
             if DEBUG:
                 print(label, fired, regs)
