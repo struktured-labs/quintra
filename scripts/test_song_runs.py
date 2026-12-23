@@ -3,7 +3,8 @@ import json
 import unittest
 
 from song_expression import pack_expression
-from check_song_runs import REFERENCE, SONGS, check, check_counter, read_pulses
+from check_song_runs import (REFERENCE, SONGS, check, check_counter,
+                             check_counter_gaps, read_pulses, read_rows)
 
 
 class TestExpression(unittest.TestCase):
@@ -34,6 +35,17 @@ class TestExpression(unittest.TestCase):
 
 
 class TestRuns(unittest.TestCase):
+    def test_frost_wyrm_counter_gaps(self):
+        ref = json.loads(REFERENCE.read_text())['frost_wyrm']
+        commands = bytearray(read_rows(SONGS / 'song_frost_wyrm.c')[1::4])
+        self.assertFalse(list(check_counter_gaps(commands, ref)))
+        self.assertEqual({v for _, v in ref['counter_gaps']}, {0, 1})
+        for row, expected in ref['counter_gaps']:
+            for stray in (75 - 22, 1 - expected):
+                changed = commands.copy()
+                changed[row] = stray
+                self.assertTrue(list(check_counter_gaps(changed, ref)), row)
+
     def test_collapse_and_transpose(self):
         for slug, ref in json.loads(REFERENCE.read_text()).items():
             lead, counter = read_pulses(SONGS / f'song_{slug}.c')
