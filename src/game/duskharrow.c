@@ -216,10 +216,10 @@ static void light_back(void) {
     }
     dk_dark = 0;
     palette_bg_defer = 1;
-    palette_bg_load(BGPAL_FLOOR, dk_pal[0]);
-    palette_bg_load(BGPAL_WALL, dk_pal[1]);
+    // The room's own palettes, the crystal slot included: dk_pal may hold a
+    // Will wash (#1720).
+    room_status_blind_visual(0);
     palette_bg_defer = 0;
-    room_reload_crystal_palette();
 }
 
 // ------------------------------------------------------------ soul wisps
