@@ -207,16 +207,16 @@ def main():
             pb.memory[WY["open"]] = 0
     fire(pb, 40, inhale)
     assert choked[0], f"a throat shot did not choke it (mode {pb.memory[WY['mode']]})"
-    # Judge the choke itself: the open window (WY_CHOKE_TICKS) can close
-    # inside the 40 fire frames once later shots have landed in it.
+    # The interrupt opens the head. Follow-up shots should now connect.
     assert at_choke[0][0] == hp1, f"the choking shot did damage: {hp1} -> {at_choke[0][0]}"
-    assert at_choke[0][1], "choke without an opening"
+    assert at_choke[0][1] >= 90, "choke without time for a follow-up"
+    assert pb.memory[boss + 14] < hp1, "follow-up missed the choked head"
     shown = [bg(pb, 0, tx + c % W, ty + c // W) for c in THROAT_CELLS]
     assert shown == [BODY_MAP[c] for c in THROAT_CELLS], "the throat stayed open after the choke"
 
     # 5b. The south wall is no refuge (review): a hero against it, under the
     # jaws, is bitten (hurt() sets i-frames even when the soak rounds the
-    # bite to 0) and the head retracts rather than sticking open.
+    # bite to 0). The jaws must pull back before the counter window.
     IC_T = addr("_wy_ic_t")
     tx = pb.memory[WY["tx"]]
     pb.memory[WY["open"]] = 0
@@ -240,7 +240,7 @@ def main():
             break
     assert bitten, "a hero against the south wall, under the jaws, was never bitten"
     assert not stuck, "the fangs stuck in the ice above a hero against the south wall"
-    for _ in range(90):                          # let it climb back
+    for _ in range(90):                          # allow the recovery
         hold_safe(pb)
         clear_hostile_shots(pb)
         pb.tick()
@@ -255,7 +255,7 @@ def main():
         pb.tick()
     assert pb.memory[BOSS_ACT] == 1, f"no Act II at 75% (act {pb.memory[BOSS_ACT]})"
     # Phase HP: the vault refreezes it at each new act (Normal only).
-    want = max_hp * 3 // 4 - 1 + const("WY_PHASE_HP")
+    want = min(255, max_hp * 3 // 4 - 1 + const("WY_PHASE_HP"))   # a u8
     assert pb.memory[boss + 14] == want, (
         f"no refreeze at Act II: HP {pb.memory[boss + 14]}, want {want}")
     pb.memory[boss + 14] = max_hp // 2 - 1

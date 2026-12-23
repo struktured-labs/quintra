@@ -5,10 +5,10 @@
     Thread) do not count toward the colour: seven of them in the Pack and a
     Pack round trip leave the hero at tier 0. Using one used to drop the
     hero a colour at the next door with no word or sound.
-  * The first relic turns the hero blue and the HUD says GEAR 1 after the
+  * The first relic deepens the hero’s colours and the HUD says GEAR 1 after the
     relic's own word. The OBJ 1 palette changes.
   * A second relic at the same tier shows no GEAR word.
-  * The third relic turns the hero red and says GEAR 2.
+  * The third relic adds markings and says GEAR 2.
   * The Pack portrait wears the earned colour, not the base class palette.
   * Cause, then effect: RELIC1 / RELIC3 before GEAR 1 / GEAR 2, and BOSS 6
     before GEAR 3 when Colossi raised it. The hero blinks white on a rise
@@ -65,10 +65,14 @@ def pickup(pb, idx, **state):
     spawn_on_player(pb, PICKUP_ITEM, idx)
     # Queued notices chain without an idle frame, so this sees them all.
     seen, pals, last = [], [], 0
+    envelopes = []
     for f in range(1500):
         pb.tick()
         if f < 60:
             pals.append(obj_palette(pb, 1))
+            env = pb.memory[0xFF12]
+            if not envelopes or env != envelopes[-1]:
+                envelopes.append(env)
         t = pb.memory[TICKS]
         if t > last:
             seen.append(hud_text(pb))
@@ -77,6 +81,7 @@ def pickup(pb, idx, **state):
             break
     clear_entities(pb)
     wait_quiet(pb)
+    pickup.envelopes = envelopes
     pickup.palettes = pals
     return seen
 
@@ -99,16 +104,18 @@ def main():
         assert m[TIER] == 0, f"seven spendables gave tier {m[TIER]}"
         assert obj_palette(pb, 1) == base, "spendables recoloured the hero"
 
-        # 2. First relic: blue, named.
+        # 2. First relic: richer colours, named.
         seen = pickup(pb, POWER_STONE_IDX)
         assert m[TIER] == 1, f"first relic gave tier {m[TIER]}"
         assert text("GEAR 1") in seen, f"no GEAR 1 word: {seen}"
         assert seen.index(text("GEAR 1")) > seen.index(text("ATK+1")), seen
         assert before(seen, "RELIC1", "GEAR 1"), f"no RELIC1 cause: {seen}"
-        blue = obj_palette(pb, 1)
-        assert blue != base, "tier 1 did not change OBJ palette 1"
+        first = obj_palette(pb, 1)
+        assert first != base, "tier 1 did not change OBJ palette 1"
+        assert any(pickup.envelopes[i:i+3] == [0x92, 0xA2, 0xB2]
+                   for i in range(len(pickup.envelopes))), pickup.envelopes
         assert WHITE in pickup.palettes, "no white blink on the tier rise"
-        assert pickup.palettes[-1] == blue, "blink did not settle on blue"
+        assert pickup.palettes[-1] == first, "blink did not settle on first"
 
         # 3. Another relic at the same tier: no GEAR word.
         seen = pickup(pb, TOUGH_SKIN_IDX, inv=[IRON_HEART_ID])
@@ -117,19 +124,19 @@ def main():
                        for s in seen), seen
         assert WHITE not in pickup.palettes, "blink without a tier rise"
 
-        # 4. Third relic: red, named.
+        # 4. Third relic: markings, named.
         seen = pickup(pb, POWER_STONE_IDX, inv=[IRON_HEART_ID, SWIFT_FANG_ID])
         assert m[TIER] == 2, f"three relics gave tier {m[TIER]}"
         assert text("GEAR 2") in seen, f"no GEAR 2 word: {seen}"
         assert before(seen, "RELIC3", "GEAR 2"), f"no RELIC3 cause: {seen}"
-        red = obj_palette(pb, 1)
-        assert red not in (base, blue), "tier 2 palette not distinct"
+        second = obj_palette(pb, 1)
+        assert second not in (base, first), "tier 2 palette not distinct"
 
         # 5. The Pack portrait wears the earned colour.
         prep(pb, inv=[IRON_HEART_ID, SWIFT_FANG_ID, 22])
         portrait = pack_round_trip(pb, lambda p: obj_palette(p, 1))
-        assert portrait == red, (
-            f"Pack portrait palette {portrait.hex()} != tier 2 {red.hex()}")
+        assert portrait == second, (
+            f"Pack portrait palette {portrait.hex()} != tier 2 {second.hex()}")
 
         # 6. Six Colossi down: the next refresh names BOSS 6, then GEAR 3.
         m[BOSSES] = 6

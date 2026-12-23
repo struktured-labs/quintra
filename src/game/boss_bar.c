@@ -17,6 +17,7 @@ u8 boss_bar_hp;
 u8 boss_bar_oam = 0xFF;
 u8 boss_bar_y = BOSS_BAR_OAM_Y;
 static u8 bar_max;
+u8 boss_bar_prop = BOSS_BAR_PROP;
 static u8 jolt;
 
 // #1657: a hit that lands jolts the bar down 2 px and back, twice.
@@ -66,6 +67,8 @@ void boss_bar_track(u8 idx, u8 max) BANKED {
         --jolt;
         boss_bar_y = (jolt & 2) ? (u8)(BOSS_BAR_OAM_Y + 2) : BOSS_BAR_OAM_Y;
     }
+    // Harkstone can override this frame's colour in large_boss_draw.
+    boss_bar_prop = BOSS_BAR_PROP;
     show(entities[idx].hp, max);
 }
 
@@ -106,7 +109,8 @@ u8 boss_bar_draw(u8 oam) BANKED __naked {
     inc l
     ld  (hl), #BOSS_BAR_TILE
     inc l
-    ld  (hl), #BOSS_BAR_PROP
+    ld  a, (_boss_bar_prop)
+    ld  (hl), a
     inc l
     ld  d, #(BOSS_BAR_OAM_X + 8)
     ld  e, #3
@@ -129,7 +133,8 @@ u8 boss_bar_draw(u8 oam) BANKED __naked {
     sub a, c
     ld  (hl), a
     inc l
-    ld  (hl), #BOSS_BAR_PROP
+    ld  a, (_boss_bar_prop)
+    ld  (hl), a
     inc l
     ld  a, d
     add a, #8

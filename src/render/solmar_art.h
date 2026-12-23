@@ -8,11 +8,11 @@
 // Solmar's OBJ colours (0 transparent, body, outline, accent), as an
 // initializer: class_palettes.c keeps its copy in its own bank.
 #define SOLMAR_OBJ_PALETTE { BGR555( 0,  0,  0), BGR555(30, 21,  6), BGR555(11,  5,  2), BGR555(30, 10, 24) }
-// His gear tiers 1-3 (blue, red, pearl-gold), the same order and colour slots.
+// His gear tiers 1-3 (amber and rose), the same order and colour slots.
 #define SOLMAR_OBJ_TIER_PALETTES { \
-    { BGR555( 0,  0,  0), BGR555( 8, 18, 31), BGR555( 2,  5, 12), BGR555(30, 11, 25) }, \
-    { BGR555( 0,  0,  0), BGR555(29,  7,  7), BGR555(12,  2,  4), BGR555(31, 11, 27) }, \
-    { BGR555( 0,  0,  0), BGR555(31, 30, 28), BGR555(16, 12,  4), BGR555(31, 24,  6) } }
+    { BGR555( 0,  0,  0), BGR555(31, 19,  5), BGR555(11,  4,  2), BGR555(31, 13, 26) }, \
+    { BGR555( 0,  0,  0), BGR555(31, 22,  4), BGR555(10,  3,  3), BGR555(31,  9, 24) }, \
+    { BGR555( 0,  0,  0), BGR555(31, 25,  8), BGR555( 9,  3,  4), BGR555(31, 13, 30) } }
 
 // Writes Solmar's poses over the native slot of the hero whose attack he
 // carries (player.class_id), in the idle, stride, hurt, Convergence and

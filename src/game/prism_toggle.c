@@ -1,7 +1,4 @@
-#pragma bank 21
-// Bank 21 since the Riftwild tile-life pass (bank 19 filled up).
-// Pinned with law_lock_gen: after merging hidden dens, autobank first-fit
-// placed this in bank 17 and left only 198 bytes, under the 256-byte floor.
+#pragma bank 60
 // Prism Toggle: Oracle / Link's Awakening style crystal-switch chamber.
 // Spec: docs/superpowers/specs/2026-11-15-puzzle-variety-and-dungeon-wide-puzzles.md
 // (Section 3.2 and the "Batch 1 implementation" addendum).
@@ -13,7 +10,7 @@
 // shots or bombs flip the orbs from range.
 //
 // Legend: '#' wall, '.' floor, 'a' amber barrier, 'b' azure barrier,
-// 'o' prism orb, 'G' goal seal. The compact court around the chamber is
+// 'o' prism orb, 'G' goal seal. The wide court around the chamber is
 // cleared to an open ring that touches every doorway. Amber starts raised.
 
 #include <gb/gb.h>
@@ -28,10 +25,12 @@
 #include "game/room.h"
 #include "game/sun_lattice.h"
 #include "render/tiles.h"
+#include "render/hud.h"
+#include "game/run_state.h"
 
 #define PRISM_TEMPLATE_COUNT 5
-#define PRISM_PENDING 6
-#define PRISM_STRIKE_COOLDOWN 20
+#define PRISM_PENDING 4
+#define PRISM_STRIKE_COOLDOWN 24
 
 // PRISM-TEMPLATES-BEGIN
 static const char prism_templates[PRISM_TEMPLATE_COUNT][PRISM_H][PRISM_W + 1] = {
@@ -42,24 +41,24 @@ static const char prism_templates[PRISM_TEMPLATE_COUNT][PRISM_H][PRISM_W + 1] = 
         "a....#.....#",
         "#....#.....#",
         "#....b..GG.#",
-        "#....b..GG.#",
+        "o....b..GG.#",
         "#....#.....#",
         "#....#.....#",
-        "o....#.....#",
+        "#....#.....#",
         "#....#.....#",
         "############",
     },
     /* tier 1 : left spine, two chambers on the right */
     {
         "############",
-        "a...#.o....#",
         "a...#......#",
+        "a...#...o..#",
         "#...b......#",
         "#...b......#",
-        "#...#####aa#",
+        "o...#####aa#",
         "#...#......#",
         "#...#..GG..#",
-        "o...#..GG..#",
+        "#...#..GG..#",
         "#...#......#",
         "############",
     },
@@ -67,14 +66,14 @@ static const char prism_templates[PRISM_TEMPLATE_COUNT][PRISM_H][PRISM_W + 1] = 
     {
         "############",
         "#......#...#",
-        "#..GG..#...o",
+        "#..GG..#...#",
         "#..GG..#...#",
         "#......#...#",
-        "###aa###...#",
+        "###aa###...o",
         "#......b...#",
         "#......b...#",
+        "#..o...#...a",
         "#......#...a",
-        "#o.....#...a",
         "############",
     },
     /* tier 2 : four chambers, four strikes */
@@ -82,8 +81,8 @@ static const char prism_templates[PRISM_TEMPLATE_COUNT][PRISM_H][PRISM_W + 1] = 
         "############",
         "a....#.....#",
         "a....#..o..#",
-        "#....b.....#",
         "o....b.....#",
+        "#....b.....#",
         "#######aa###",
         "#....#.....#",
         "#.GG.#.....#",
@@ -99,8 +98,8 @@ static const char prism_templates[PRISM_TEMPLATE_COUNT][PRISM_H][PRISM_W + 1] = 
         "#.GG.#.....#",
         "#....#.....#",
         "#######aa###",
-        "o....#.....#",
-        "#....b.....#",
+        "#....#.....#",
+        "o....b.....#",
         "a....b..o..#",
         "a....#.....#",
         "############",
@@ -113,8 +112,8 @@ u8 prism_class[PRISM_H][PRISM_W];
 u8 prism_raised;
 u8 prism_inmate_idx;
 u8 prism_inmate_tx, prism_inmate_ty;
-u8 prism_pocket_x0, prism_pocket_x1;
-u8 prism_pocket_y0, prism_pocket_y1;
+u8 prism_seconds;
+static u8 prism_subtick, prism_initial, prism_entry_y, prism_entry_x;
 static u8 prism_cooldown;
 static u8 prism_pending_n;
 static u8 prism_pending_x[PRISM_PENDING];
@@ -126,13 +125,33 @@ static u8 prism_tier(u8 bosses_beaten) {
     return (bosses_beaten <= 2) ? 1 : 2;
 }
 
+// One logical cell occupies four physical tiles. Keep the 132-byte
+// class map shared with the lattice, including at both scrolling seams.
+static void put_tile(u8 x, u8 y, u8 tile) {
+    if (y >= ROOM_H) room_world_bottom[y - ROOM_H][x] = tile;
+    else if (x >= ROOM_W) room_world_extension[y][x - ROOM_W] = tile;
+    else room_tilemap[y][x] = tile;
+}
+
+static void cell(u8 x, u8 y, u8 tile) {
+    put_tile(x, y, tile);
+    put_tile(x + 1, y, tile);
+    put_tile(x, y + 1, tile);
+    put_tile(x + 1, y + 1, tile);
+}
+
 static void prism_put(u8 x, u8 y, u8 tile, u8 attr) {
-    room_tilemap[y][x] = tile;
-    wait_vbl_done();
-    VBK_REG = 0;
-    set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &tile);
-    VBK_REG = 1;
-    set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &attr);
+    u8 i;
+    cell(x, y, tile);
+    // Map origins wrap at 32 during slides. Address each quadrant
+    // independently and let GBDK wait for safe VRAM access.
+    for (i = 0; i < 4; ++i) {
+        u8 mx = ROOM_BG_MAP_X(x + (i & 1)), my = ROOM_BG_MAP_Y(y + (i >> 1));
+        VBK_REG = 0;
+        set_bkg_tiles(mx, my, 1, 1, &tile);
+        VBK_REG = 1;
+        set_bkg_tiles(mx, my, 1, 1, &attr);
+    }
     VBK_REG = 0;
 }
 
@@ -140,8 +159,8 @@ static void prism_put(u8 x, u8 y, u8 tile, u8 attr) {
 // the champion. The tile stays lowered until the hero has stepped clear.
 static u8 prism_under_player(u8 x, u8 y) {
     i16 l = (i16)((i16)x << 3), t = (i16)((i16)y << 3);
-    return ((i16)(player.x + 14) > l && (i16)(player.x + 1) < (i16)(l + 8)
-        && (i16)(player.y + 16) > t && (i16)player.y < (i16)(t + 8)) ? 1 : 0;
+    return ((i16)(player.x + 14) > l && (i16)(player.x + 1) < (i16)(l + 16)
+        && (i16)(player.y + 16) > t && (i16)player.y < (i16)(t + 16)) ? 1 : 0;
 }
 
 static u8 prism_barrier_colour(u8 cls) {
@@ -173,14 +192,15 @@ void prism_prepare(u32 seed, u8 bosses_beaten, u8 solved) BANKED {
     pick = ids[(u8)(seed >> 8) % count];
     mirror = (seed & 0x10) ? 1 : 0;
     swap = (seed & 0x20) ? 1 : 0;
-    prism_raised = swap;
+    prism_initial = prism_raised = swap;
+    prism_seconds = 0;
     prism_cooldown = 0;
     prism_pending_n = 0;
-    // An open ring touches every compact doorway; in wide courts the ring's
-    // east column and south row meet the streamed terrain beyond x=19/y=16.
-    for (y = 1; y < ROOM_H - 1; ++y)
-        for (x = 1; x < ROOM_W - 1; ++x)
-            room_tilemap[y][x] = BGT_FLOOR;
+    // Preserve the perimeter and all four doors. A three-tile apron
+    // lets a full-size hero circle the chamber and face the outer switch.
+    for (y = 1; y < ROOM_WIDE_H_TILES - 1; ++y)
+        for (x = 1; x < ROOM_WIDE_W_TILES - 1; ++x)
+            put_tile(x, y, BGT_FLOOR);
     for (y = 0; y < PRISM_H; ++y) {
         for (x = 0; x < PRISM_W; ++x) {
             char ch = prism_templates[pick][y][mirror ? (PRISM_W - 1 - x) : x];
@@ -197,7 +217,11 @@ void prism_prepare(u32 seed, u8 bosses_beaten, u8 solved) BANKED {
                     ? BGT_PILLAR : BGT_FLOOR2;
             }
             prism_class[y][x] = cls;
-            room_tilemap[(u8)(PRISM_Y0 + y)][(u8)(PRISM_X0 + x)] = tile;
+            cell(PRISM_X0 + 2*x, PRISM_Y0 + 2*y, tile);
+            if (ch == 'o' && (!x || x == PRISM_W - 1)) {
+                prism_entry_x = x ? PRISM_X0 + 2*PRISM_W : PRISM_X0 - 2;
+                prism_entry_y = PRISM_Y0 + 2*y;
+            }
         }
     }
     // Ring guards stay in the open apron. One staged inmate occupies the
@@ -211,7 +235,7 @@ static void prism_paint_barriers(u8 open_all) {
     for (y = 0; y < PRISM_H; ++y) {
         for (x = 0; x < PRISM_W; ++x) {
             u8 cls = prism_class[y][x];
-            u8 tx = (u8)(PRISM_X0 + x), ty = (u8)(PRISM_Y0 + y);
+            u8 tx = (u8)(PRISM_X0 + 2*x), ty = (u8)(PRISM_Y0 + 2*y);
             u8 want;
             if (cls == PRISM_CLASS_ORB) {
                 prism_put(tx, ty, BGT_CRYSTAL,
@@ -229,7 +253,7 @@ static void prism_paint_barriers(u8 open_all) {
                 }
                 want = BGT_FLOOR2;
             }
-            if (room_tilemap[ty][tx] != want)
+            if (room_tile_at_px((i16)tx * 8, (i16)ty * 8) != want)
                 prism_put(tx, ty, want,
                     (cls == PRISM_CLASS_AMBER) ? BGPAL_CRACK : BGPAL_CRYSTAL);
         }
@@ -241,6 +265,8 @@ u8 prism_strike(u8 tx, u8 ty) BANKED {
     if (!room_puzzle_locked || prism_cooldown) return 1;
     prism_cooldown = PRISM_STRIKE_COOLDOWN;
     prism_raised ^= 1;
+    prism_seconds = RUN_IS_EASY() ? 12 : run_state.bosses_beaten < 3 ? 9 : 7;
+    prism_subtick = 60;
     prism_paint_barriers(0);
     sfx_play_rune(prism_raised ? 4 : 0);
     room_shake(1, 4);
@@ -271,7 +297,29 @@ u8 prism_tick(void) BANKED {
     if (!room_puzzle_locked) return 0;
     fx = (u8)((player.x + 8) >> 3);
     fy = (u8)((player.y + 12) >> 3);
-    if (PRISM_CLASS(fx, fy) != PRISM_CLASS_GOAL) return 0;
+    if (PRISM_CLASS(fx, fy) != PRISM_CLASS_GOAL) {
+        if (!prism_seconds) return 0;
+        if (!--prism_subtick) {
+            prism_subtick = 60;
+            if (!--prism_seconds) {
+                // Return to the clear apron before closing a gate. A brief
+                // grace period covers a roaming guard near the switch.
+                player.x = (i16)prism_entry_x * 8;
+                player.y = (i16)prism_entry_y * 8;
+                if (player.iframes < 90) player.iframes = 90;
+                prism_raised = prism_initial;
+                prism_cooldown = PRISM_STRIKE_COOLDOWN;
+                prism_paint_barriers(0);
+                hud_clear_loot_timer();
+                sfx_play_tone_miss();
+                return 0;
+            }
+            if (prism_seconds <= 3) sfx_play(SFX_TICK);
+        }
+        return 0;
+    }
+    prism_seconds = 0;
+    hud_clear_loot_timer();
     // The seal opens the whole chamber so the way back is never in doubt.
     prism_paint_barriers(1);
     prism_pending_n = 0;

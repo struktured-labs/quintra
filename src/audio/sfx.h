@@ -55,6 +55,7 @@ enum {
 };
 
 void sfx_play(u8 id);
+void sfx_play_gear(void);
 void sfx_play_cue(u8 kind) BANKED;
 // An item pickup: SFX_CUE_HEART_UP, SFX_CUE_KEY, else the relic voice.
 void sfx_play_item(u8 item_index) BANKED;

@@ -27,13 +27,13 @@
 
 #define SPLASH_FADE   16u        // frames per fade, four 4-frame steps
 
-// Near-black ground, mint art: the struktured labs monogram's colours.
+// Midnight ground, blue shadows, cyan accents and ice lettering.
 // The wordmark (splash_wordmark_gen.c) draws with indices 1..3 of this.
 static const u16 splash_full[4] = {
-    BGR555( 1,  2,  2),
-    BGR555( 6, 10,  8),
-    BGR555(14, 22, 18),
-    BGR555(22, 31, 26),
+    BGR555( 1,  2,  5),
+    BGR555( 5, 11, 23),
+    BGR555(6, 26, 31),
+    BGR555(29, 30, 31),
 };
 
 // Palette at brightness k/4 of the full one (k = 0..4).
@@ -57,7 +57,7 @@ void splash_begin(void) BANKED {
     OBJ_HIDE();
     SCX_REG = 0;
     SCY_REG = 0;
-    // The wordmark (#1286): sprite-eval art, tile 0 is the blank ground.
+    // The wordmark (#1286): tile 0 is the blank ground.
     // splash_t and the timing do not depend on what is drawn here.
     VBK_REG = 0;
     set_bkg_data(0, SPLASH_WM_TILES, splash_wm_tiles);

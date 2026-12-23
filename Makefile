@@ -114,6 +114,8 @@ gen:
 HDRS = $(filter-out $(SRCDIR)/game/version.h,$(shell find $(SRCDIR) -name '*.h' 2>/dev/null))
 
 # Compile each .c under any subdir of src/
+$(OBJDIR)/src/render/gear_art.o: src/render/gear_tiles.inc
+
 $(OBJDIR)/%.o: %.c $(HDRS)
 	@mkdir -p $(dir $@)
 	$(LCC) $(LCCFLAGS) -c -o $@ $<
@@ -253,6 +255,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py
+	$(PYBOY_RUN) scripts/test_gear_art.py
 	$(PYBOY_RUN) scripts/test_law_lock_readable.py
 	$(PYBOY_RUN) scripts/test_speed_cap.py
 	$(PYBOY_RUN) scripts/test_will_max.py
@@ -420,6 +423,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pillow python scripts/gen_hexa_ko_art.py --check
 	uv run --quiet --with pillow python scripts/gen_rift_sink_art.py --check
 	python3 scripts/gen_solmar_art.py --check
+	python3 scripts/gen_gear_art.py --check
 	python3 scripts/gen_sentry_art.py --check
 	$(PYBOY_RUN) scripts/test_trap_sentry.py
 	python3 scripts/gen_hole_art.py --check
