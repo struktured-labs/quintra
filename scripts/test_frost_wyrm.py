@@ -255,7 +255,7 @@ def main():
         pb.tick()
     assert pb.memory[BOSS_ACT] == 1, f"no Act II at 75% (act {pb.memory[BOSS_ACT]})"
     # Phase HP: the vault refreezes it at each new act (Normal only).
-    want = max_hp * 3 // 4 - 1 + const("WY_PHASE_HP")
+    want = min(255, max_hp * 3 // 4 - 1 + const("WY_PHASE_HP"))   # a u8
     assert pb.memory[boss + 14] == want, (
         f"no refreeze at Act II: HP {pb.memory[boss + 14]}, want {want}")
     pb.memory[boss + 14] = max_hp // 2 - 1
