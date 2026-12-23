@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Counter a full-depth bite by input alone after the initial positioning."""
+"""Counter a full-depth bite by input alone after the initial positioning.
+
+Every hero starts at the south wall and answers the opening REACT ticks after
+it shows, so each window must be long enough for the slowest of them."""
 from test_arena_frame_time import enter_as
 from test_frost_wyrm import (PL, PLAYER_HP, WM, WY, addr, clear_hostile_shots,
                              const, freeze, hold_safe, palette_word, put16)
+
+
+REACT = 20
 
 
 def counter(hero, dodge):
@@ -41,7 +47,7 @@ def counter(hero, dodge):
                 assert all(pb.memory[0xFE03 + 4 * (base + i)] == 0x0D for i in range(4))
                 colours.add(palette_word(pb, 6, 1))
             # Give the player time to see the cue, then move to the jaws.
-            if frame - start >= 8:
+            if frame - start >= REACT:
                 x = pb.memory[PL + 9]
                 if abs(x - target) > 3:
                     pb.button_press("left" if x > target else "right")

@@ -75,15 +75,24 @@
 // minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
 // volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
 #define HK_HIT 1
-// Keep the beta126 campaign health while making the openings easier to use.
-#define HK_HP_NORMAL 102
-#define HK_EASY_HP_PCT 30u
+// The campaign stone's HP (#1657: 255). The shut stone now costs a whole
+// half-heart on every face (harkstone_contact), and 255 on top of that left
+// the average tier 1 win in 30 (spec, "Contact costs a half-heart").
+#ifndef HK_HP_NORMAL
+#define HK_HP_NORMAL 170
+#endif
+// Easy keeps 22% (37 HP; #1657 had 38). #1657 gives Easy about four
+// times the open time (one landing in 2, windows half again as long), and
+// test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
+// stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
+#define HK_EASY_HP_PCT 22u
 #define HK_VOLLEY_SLOW 120
 // Neither is a multiple of the three wells, so the open well and the Lance's
 // well move round.
 #define HK_LANCE_EVERY 4
-// #1657: one landing in 3 on Normal (was 7), as Boss Rush (#1642).
-#define HK_BREATH_EVERY 3
+// One landing in 4 on Normal (#1657: 3; first 7). At 3 the stone, which
+// steps its three wells in turn, opened at the same well every time.
+#define HK_BREATH_EVERY 4
 // Easy opens one landing in two (was 5), and its windows last half again as long:
 // at one in seven the mGBA Wolfkin pilot (test_wolfkin_boss_policy) spent
 // 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change

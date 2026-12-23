@@ -190,6 +190,18 @@ review fix).
   takes; 19 before the phase HP). Corvin keeps 70% of it at Frost (was 95), Picsean and Vespine
   their 85%. The share is a cliff: 10 gave 98% average-tier wins, 22 gave
   6%, 45 gave none.
+- **A window after every bite** (update): the jaws pull clear of the south
+  wall and the head stands open, gold: 120 ticks after a miss, 105 after a
+  hit, 105 after a choke, 96 on surfacing. From the south wall, reacting 20
+  ticks after the cue, the first hit lands after 63 (Wolfkin) to 97 (Corvin)
+  ticks when bitten and 65 to 101 after a dodge, so 48/64-tick windows, which
+  the arena liked, showed a head most heroes could not reach.
+- **Its numbers:** the wyrm attacks less for that, and at the 15 share the
+  average tier won 60 of 60 at every window length tried. Phase HP is now 80
+  and the share 32 (Corvin 62% of his, Picsean and Vespine 85% of theirs).
+  12 seeds a hero: average tier 27/60 (Wolfkin 4, Sauran 8, Corvin 5, Picsean
+  7, Vespine 3), median win 3.1 min; skilled 49/60. Before: 22/60, 5.0 min,
+  Corvin and Vespine 0; skilled 38/60.
 - **Easy:** 30% of the HP, applied at spawn (the Harkstone and Kiln
   precedent: the mGBA pilot crosses this fight). All tells 1.5× longer,
   no Act IV breath.

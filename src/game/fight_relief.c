@@ -88,15 +88,15 @@ void fight_stop_thaw(void) BANKED {
 #define RUSH_HARKSTONE_PCT 25
 #endif
 #define COLOSSUS_HIT_STAGES 9
-#define PICSEAN_FROST_PCT 60
+#define PICSEAN_FROST_PCT 85
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 #ifndef HARKSTONE_PCT
-#define HARKSTONE_PCT 17   // beta126 projectile share
+#define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    HARKSTONE_PCT, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
+    HARKSTONE_PCT, 27, 50,  32, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; Wyrm 32 (15 before it opened after every bite); #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
@@ -105,7 +105,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // (Corvin 15, Picsean 14); she keeps 75% of her 3/4 share there.
 #define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
-#define CORVIN_FROST_PCT 70
+#define CORVIN_FROST_PCT 62
 #define VESPINE_FROST_PCT 85
 // #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a
 // hero and tier, with the drain cap and the pilots' pool/spore dodges).
@@ -125,12 +125,16 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
 // 10 seeds); it pays 130% of the share there (115: 5 of 12; 130: 0 of 10).
 #define SAURAN_HARK_PCT 130
-#define HERO_STAGE_CUTS 14
+// Wolfkin has to stand at the stone: 0 of 24 average-tier wins on main, and
+// still 0 at 180 HP. At 70% it wins like the rest (spec, same section).
+#define WOLFKIN_HARK_PCT 70
+#define HERO_STAGE_CUTS 15
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
     { 0, 2, CORVIN_CRYSTAL_PCT },   // #1095
     { 0, 1, SAURAN_HARK_PCT },      // #1445
+    { 0, 0, WOLFKIN_HARK_PCT },
     { 3, 3, PICSEAN_FROST_PCT },    // #1030
     { 3, 2, CORVIN_FROST_PCT },     // #1095
     { 3, 4, VESPINE_FROST_PCT },    // #1095

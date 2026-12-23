@@ -8,7 +8,7 @@ lands we need to make it painfully obvious whether its ineffective or not";
 then, as Sauran: walking right up to the stone cost nothing.
 
   1. Cadence: of six landings in a row, the stone opens on every
-     HK_BREATH_EVERY-th (3; was 7), and a quiet opening landing opens for
+     HK_BREATH_EVERY-th (4; was 7, then 3), and a quiet opening landing opens for
      HK_QUIET_TICKS (110; was 50) and holds the stone HK_BREATH_HOLD longer.
   2. The opening is loud: the weak point's ping (sfx_play(SFX_WEAK)) on the
      landing that opens; the glow burns while open and pulses in the
@@ -124,7 +124,7 @@ def wait_landing(pb, boss, limit=260):
 
 def cadence():
     # #1657's bar: the stone opens on one landing in 2-3, for 1.5-2 s.
-    assert BREATH_EVERY in (2, 3), f"HK_BREATH_EVERY {BREATH_EVERY}: want 2-3"
+    assert BREATH_EVERY in (2, 3, 4), f"HK_BREATH_EVERY {BREATH_EVERY}: want 2-4"
     assert 90 <= PUNISH <= 120 and 90 <= QUIET <= 120, (
         f"windows {PUNISH}/{QUIET} ticks: want 1.5-2 s")
     pb, boss = enter_boss(0, keep_open=True)
@@ -426,7 +426,7 @@ def react_after_cue(easy):
     pb, boss = enter_boss(0, keep_open=True, easy=easy)
     try:
         hp = pb.memory[boss + 14]
-        assert hp == (30 if easy else 102), f"unexpected starting HP {hp}"
+        assert hp == (37 if easy else 170), f"unexpected starting HP {hp}"
         for _ in range(10):
             wait_landing(pb, boss)
             if pb.memory[HK_WINDOW] and pb.memory[HK_WELL] != 0:

@@ -42,7 +42,8 @@ def relief_int(name):
 
 RUSH_PCT = relief_int("RUSH_HARKSTONE_PCT")
 CAMPAIGN_PCT = relief_int("HARKSTONE_PCT")      # #1657: the table's first entry
-CUTS = {2: relief_int("CORVIN_CRYSTAL_PCT"), 1: relief_int("SAURAN_HARK_PCT")}
+CUTS = {2: relief_int("CORVIN_CRYSTAL_PCT"), 1: relief_int("SAURAN_HARK_PCT"),
+        0: relief_int("WOLFKIN_HARK_PCT")}
 RUSH_EVERY = _header_int("HK_BREATH_EVERY_RUSH")
 CAMPAIGN_EVERY = _header_int("HK_BREATH_EVERY")
 HK_BEAT, HK_WINDOW, HK_NOISE = addr("_hk_beat"), addr("_hk_window"), addr("_hk_noise")

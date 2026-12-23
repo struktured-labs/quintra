@@ -239,7 +239,10 @@ void harkstone_spawn(entity_t *core) BANKED {
     // with the pylons): the generic signature's two casts are marked spent
     // (colossus_signature.c, bits 7 and 5).
     core->ai_data[3] |= 0xA0;
-    // Keep the campaign's pre-overhaul HP. Rush has its own tuning.
+    // The design doc's HP cap, 255 for the authored 220 (Normal's 40%
+    // share: 88 -> 102): the armour sets the pace (§5). Campaign only.
+    // #1657: the wider windows land about twice the hits a minute, so the
+    // campaign stone keeps HK_HP_NORMAL outright (spec §13).
     if (!run_state.bosses_beaten && !rush_active)
         core->hp = HK_HP_NORMAL;
     // Easy keeps HK_EASY_HP_PCT of that: at 102 HP an Easy average-tier win

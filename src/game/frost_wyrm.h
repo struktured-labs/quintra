@@ -36,8 +36,8 @@
 #define WYRM_HP 255
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).
-// Keep the refreeze below a half-pip (255 HP over 12 bar steps).
-#define WY_PHASE_HP 18
+// The 255 cap is a u8's; this is how its fight reaches 3-8 minutes.
+#define WY_PHASE_HP 80
 #define WYRM_EASY_HP_PCT 30u
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
@@ -79,8 +79,11 @@
 #define WY_DOOM_OPEN 90          // the head stands open after the strike
 
 // The windows (ticks; Easy x1.5).
+// From the south wall, with a 20-tick reaction, the first hit lands after
+// 63 ticks (Wolfkin, bitten) to 97 (Corvin, bitten) or 101 (dodged): a
+// shorter window shows a target the hero cannot reach (test_wyrm_counter).
 #define WY_STUCK_TICKS  120
-#define WY_BITTEN_TICKS  90
+#define WY_BITTEN_TICKS 105
 #define WY_RECOVER_TY    6    // leave four rows for the counterattack
 #define WY_CLOSE_WARN    24
 #define WY_CHOKE_TICKS  105

@@ -6015,14 +6015,14 @@ end
 -- counts landings and the core opens on 0), and a quiet stone steps the
 -- wells in turn, so the next breath lands (period - beat) % period wells on.
 -- A full noise meter sends a jump at the hero instead; the next landing
--- re-reads. #1657: one landing in 2 on Easy, 3 on Normal (was 5 and 7);
--- Boss Rush is 3 too (HK_BREATH_EVERY_RUSH).
+-- re-reads. One landing in 2 on Easy, 4 on Normal (#1657: 3); Boss Rush is
+-- 3 (HK_BREATH_EVERY_RUSH), but this bot plays the campaign only.
 function hark_goal_well(w, open)
     if hark_seen_well ~= w then
         hark_seen_well, hark_land_beat = w, emu:read8(HK_BEAT_ADDR)
     end
     if open then return w end
-    local period = EASY and 2 or 3
+    local period = EASY and 2 or 4
     local n = (period - hark_land_beat) % period
     if n == 0 then n = period end
     return (w + n) % 3
