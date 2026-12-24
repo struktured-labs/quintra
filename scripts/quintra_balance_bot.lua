@@ -334,6 +334,7 @@ SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
+PRISM_FLIPS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_FLIPS_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
 -- #1505: the Frost Wyrm's state (frost_wyrm.h), 0 when the build lacks it.
 WY_MODE = tonumber(os.getenv("QUINTRA_WY_MODE_ADDR") or "") or 0
@@ -4365,14 +4366,14 @@ function sun_lattice_step(room, px, py, frame)
     return step or 0
 end
 
--- Prism Toggle (kind 6, #203). Two barrier colours; any player strike on an
--- orb flips which colour is raised, and standing on the gold seal opens the
--- chamber. Before this the pilot had no controller for it: in a trial room
+-- Prism Toggle (kind 6, #203, #1728). Every switch flips its own set of
+-- gates, and standing on the gold seal opens the chamber. Before this the pilot had no controller for it: in a trial room
 -- it chased the penned inmate (a Rope held on its stand inside the goal
 -- pocket) for the whole run. This is a port of the cart-side proof in
 -- tools/crates/quintra-procgen/src/prism_toggle.rs: a 2x2-tile body, a 0-1
--- BFS over (body tile, raised colour), and a flip from any cell whose
--- orthogonal neighbour is an orb. The class grid is read from WRAM like the
+-- BFS over (body tile, gates raised), and a flip from any cell whose
+-- orthogonal neighbour is a switch, unless it would raise a gate under the
+-- hero (the cart refuses that strike). The class grid is read from WRAM like the
 -- tilemap; the strike itself is an ordinary facing + A input.
 PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 12, 11
 prism_grid_room, prism_grid, prism_raised_seen = nil, nil, 0
@@ -4382,6 +4383,16 @@ prism_shot_offset = {h = 2, v = 2}
 prism_strike_cell, prism_strike_since = nil, 0
 prism_route_active = false
 prism_commit = nil
+prism_flips = {0, 0, 0}    -- gates (bitmask) each switch flips
+
+function prism_xor(a, b)
+    local out, bit = 0, 1
+    while a > 0 or b > 0 do
+        if a % 2 ~= b % 2 then out = out + bit end
+        a, b, bit = math.floor(a / 2), math.floor(b / 2), bit * 2
+    end
+    return out
+end
 
 -- prism_class sits in switchable WRAM (0xD000+); #512's OAM guard can leave
 -- SVBK on bank 2 at a frame boundary, where these bytes read as bank 2.
@@ -4418,15 +4429,19 @@ function prism_build_grid(room)
             if cx >= 0 and cx < PRISM_W and cy >= 0 and cy < PRISM_H then
                 cls = emu:read8(PRISM_CLASS_ADDR + cy * PRISM_W + cx)
             end
-            if cls == 1 then cell = 0          -- amber barrier
-            elseif cls == 2 then cell = 1      -- azure barrier
-            elseif cls == 3 then cell = "o"
-            elseif cls == 4 then cell = "g"
+            -- PRISM_KIND in bits 0-1, the gate or switch number in 2-4.
+            local kind, index = cls % 4, math.floor(cls / 4) % 8
+            if kind == 1 then cell = index     -- a gate, by number
+            elseif kind == 2 then cell = "o" .. index
+            elseif kind == 3 then cell = "g"
             else
                 cell = walkable(tile_at_px_read(x * 8, y * 8)) and "f" or "w"
             end
             grid[y * 31 + x] = cell
         end
+    end
+    if PRISM_FLIPS_ADDR ~= 0 then
+        for i = 1, 3 do prism_flips[i] = emu:read8(PRISM_FLIPS_ADDR + i - 1) end
     end
     prism_grid_room, prism_grid = room, grid
     prism_plan_cache = {}
@@ -4438,7 +4453,7 @@ function prism_walk(grid, x, y, c)
     if x < 0 or y < 0 or x > 30 or y > 30 then return false end
     local cell = grid[y * 31 + x]
     if cell == "f" or cell == "g" then return true end
-    if cell == 0 or cell == 1 then return cell ~= c end
+    if type(cell) == "number" then return math.floor(c / 2 ^ cell) % 2 == 0 end
     return false
 end
 
@@ -4447,15 +4462,15 @@ function prism_body_ok(grid, x, y, c)
         and prism_walk(grid, x, y + 1, c) and prism_walk(grid, x + 1, y + 1, c)
 end
 
--- The orb beside a body cell: the key that faces it and the orb tile, or
--- nil. These are the Rust proof's eight probes (either row/column beside
--- the 2x2 body). A strike only tests one sample point, and each kit spawns
+-- The switch beside a body cell (switch sw, or any): the key that faces it,
+-- the orb tile and the switch number, or nil. These are the Rust proof's
+-- eight probes (either row/column beside the 2x2 body). A strike only tests one sample point, and each kit spawns
 -- its shot at a different offset (Picsean's bubble at +2/+2, Wolfkin's
 -- claw at -8/+4 facing left), so prism_toggle_step learns that offset and
 -- lines the sample up with the orb. A face that has produced no flip for
 -- five seconds is dropped from planning for the rest of the visit.
 prism_failed = {}
-function prism_adjacent_orb(grid, x, y, c)
+function prism_adjacent_orb(grid, x, y, c, sw)
     local probes = {
         {x - 1, y, KEY_LEFT}, {x - 1, y + 1, KEY_LEFT},
         {x + 2, y, KEY_RIGHT}, {x + 2, y + 1, KEY_RIGHT},
@@ -4463,11 +4478,13 @@ function prism_adjacent_orb(grid, x, y, c)
         {x, y + 2, KEY_DOWN}, {x + 1, y + 2, KEY_DOWN},
     }
     for _, p in ipairs(probes) do
-        if p[1] >= 0 and p[2] >= 0 and p[1] <= 30 and p[2] <= 30
-            and grid[p[2] * 31 + p[1]] == "o"
+        local cell = p[1] >= 0 and p[2] >= 0 and p[1] <= 30 and p[2] <= 30
+            and grid[p[2] * 31 + p[1]]
+        local n = type(cell) == "string" and string.match(cell, "^o(%d)$")
+        if n and (sw == nil or tonumber(n) == sw)
             and not prism_failed[string.format("%d,%d,%d,%d,%d",
                 x, y, c or 0, p[1], p[2])] then
-            return p[3], p[1], p[2]
+            return p[3], p[1], p[2], tonumber(n)
         end
     end
     return nil
@@ -4477,12 +4494,14 @@ end
 -- plan uses the fewest flips and then the shortest walk. (Zero-cost steps
 -- made equal-flip routes tie, and neighbouring cells pointed at each other.)
 -- Returns the first action toward the nearest goal state: "move" to a
--- neighbouring body cell or "strike" from the current one; nil if unsolvable.
+-- neighbouring body cell or "strike" from the current one (and which switch);
+-- nil if unsolvable. Every state on the way is cached with its own first
+-- action, so a walk is searched once and not at every cell of it.
 function prism_plan(grid, sx, sy, c0)
-    local ck = (sy * 31 + sx) * 2 + c0
+    local function key(x, y, c) return (y * 31 + x) * 32 + c end
+    local ck = key(sx, sy, c0)
     local hit = prism_plan_cache[ck]
-    if hit then return hit[1], hit[2], hit[3] end
-    local function key(x, y, c) return (y * 31 + x) * 2 + c end
+    if hit then return hit[1], hit[2], hit[3], hit[4] end
     local dist, parent = {}, {}
     local heap = {}
     local function push(d, x, y, c)
@@ -4534,28 +4553,28 @@ function prism_plan(grid, sx, sy, c0)
                     end
                 end
             end
-            if prism_adjacent_orb(grid, x, y, c) then
-                -- The cart defers raising a barrier under the body, so a
-                -- flip never traps the hero; it walks off afterwards.
-                local nk = key(x, y, 1 - c)
-                if dist[nk] == nil or dist[nk] > d + 1000 then
-                    dist[nk], parent[nk] = d + 1000, {k, "strike", x, y}
-                    push(d + 1000, x, y, 1 - c)
+            for sw = 0, prism_adjacent_orb(grid, x, y, c) and 2 or -1 do
+                if prism_adjacent_orb(grid, x, y, c, sw) then
+                    local n = prism_xor(c, prism_flips[sw + 1])
+                    local nk = key(x, y, n)
+                    if n ~= c and prism_body_ok(grid, x, y, n)
+                        and (dist[nk] == nil or dist[nk] > d + 1000) then
+                        dist[nk], parent[nk] = d + 1000, {k, "strike", x, y, sw}
+                        push(d + 1000, x, y, n)
+                    end
                 end
             end
         end
     end
-    local result = {nil, nil, nil}
-    if goal then
-        local node = goal
-        while parent[node] and parent[node][1] ~= start do
-            node = parent[node][1]
-        end
-        local first = parent[node]
-        if first then result = {first[2], first[3], first[4]} end
+    local node = goal
+    while node and parent[node] do
+        local step = parent[node]
+        prism_plan_cache[step[1]] = {step[2], step[3], step[4], step[5]}
+        node = step[1]
     end
-    prism_plan_cache[ck] = result
-    return result[1], result[2], result[3]
+    if not prism_plan_cache[ck] then prism_plan_cache[ck] = {} end
+    local result = prism_plan_cache[ck]
+    return result[1], result[2], result[3], result[4]
 end
 
 function prism_toggle_step(room, px, py, frame)
@@ -4563,7 +4582,7 @@ function prism_toggle_step(room, px, py, frame)
     local grid = prism_build_grid(room)
     if not grid then return nil end
     if PRISM_RAISED_ADDR ~= 0 and prism_wram_readable() then
-        prism_raised_seen = emu:read8(PRISM_RAISED_ADDR) % 2
+        prism_raised_seen = emu:read8(PRISM_RAISED_ADDR) % 32
     end
     local c = prism_raised_seen
     -- Snap to the body cell the hero occupies (pixel (8x, 8y) is cell x,y).
@@ -4620,12 +4639,13 @@ function prism_toggle_step(room, px, py, frame)
         end
         sx, sy = best[1], best[2]
     end
-    local action, tx, ty = prism_plan(grid, sx, sy, c)
+    local action, tx, ty, sw = prism_plan(grid, sx, sy, c)
     -- A strike's sample alignment can put the hero a few pixels into the
     -- neighbouring snapped cell, whose plan then walks back. Hold the chosen
-    -- strike until the colour flips or the face is given up.
+    -- strike until the gates flip or the face is given up.
     if prism_commit and prism_commit.room == room and prism_commit.c == c then
         action, tx, ty = "strike", prism_commit.x, prism_commit.y
+        sw = prism_commit.sw
     else
         prism_commit = nil
     end
@@ -4649,9 +4669,9 @@ function prism_toggle_step(room, px, py, frame)
     end
     -- Strike: settle exactly on the cell, face the orb, then fire. Hold A
     -- for a few frames and release so every kit registers a fresh press.
-    local face, ox, oy = prism_adjacent_orb(grid, tx, ty, c)
+    local face, ox, oy = prism_adjacent_orb(grid, tx, ty, c, sw)
     if not face then prism_commit = nil; return nil end
-    prism_commit = {room = room, c = c, x = tx, y = ty}
+    prism_commit = {room = room, c = c, x = tx, y = ty, sw = sw}
     local horiz = face == KEY_LEFT or face == KEY_RIGHT
     -- Learn this kit's shot origin: the perpendicular offset of a fresh
     -- player projectile from the hero, as the cart reports it.

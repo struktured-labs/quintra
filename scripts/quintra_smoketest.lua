@@ -551,10 +551,10 @@ end
 -- melee-only solvability proof lives in quintra-procgen::prism_toggle and
 -- the live strike/seal contract in scripts/test_prism_toggle.py).
 -- The seal is solid BGT_FLOOR (tile 1) painted gold, so a 2x2 of the old
--- pebbled FLOOR3 tile (20) no longer exists. Find PRISM_CLASS_GOAL (4)
+-- pebbled FLOOR3 tile (20) no longer exists. Find PRISM_CLASS_GOAL (99)
 -- in prism_class[11][12]: each cell is 2x2 room tiles, from (PRISM_X0, PRISM_Y0).
 local PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 12, 11
-local PRISM_CLASS_GOAL = 4
+local PRISM_CLASS_GOAL = 99    -- PRISM_CLASS_OF(PRISM_KIND_GOAL, 0, BGPAL_DOOR)
 local function solve_prism_toggle()
     if rd8(PLK_ADDR) == 0 then return true end
     if PRISM_CLASS_ADDR == 0 or PL_ADDR == 0 then return false end

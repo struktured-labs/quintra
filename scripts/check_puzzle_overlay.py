@@ -37,7 +37,8 @@ import re
 import sys
 
 GROUPS = {
-    "PUZZLE_PRISM_TOGGLE": ("game/prism_toggle", "game/prism_flavor"),
+    "PUZZLE_PRISM_TOGGLE": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor",
+                            "game/prism_spawner"),
     "PUZZLE_SUN_LATTICE": ("game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art"),
 }
 SUN = "PUZZLE_SUN_LATTICE"

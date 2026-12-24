@@ -1,42 +1,50 @@
-//! Prism Toggle (crystal-switch barrier room) reference model and solver.
+//! Prism Toggle (coupled switch-and-gate room) reference model and solver.
 //!
-//! The chamber templates live in exactly one place, the cart source
-//! `src/game/prism_toggle.c`, between the `PRISM-TEMPLATES-BEGIN/END`
-//! markers. This module parses them, applies the same seed transform as the
-//! cart (`prism_variant`), lays the chamber into the 31x31 wide court and
-//! proves every variant with a breadth-first search over
-//! (2x2 body position, raised colour):
+//! The chamber templates and their gate wiring live in exactly one place,
+//! the cart source `src/game/prism_layout.c`, between the
+//! `PRISM-TEMPLATES-BEGIN/END` markers. This module parses them, applies the
+//! seed transform of the cart (`prism_variant`), lays the chamber into the
+//! 31x31 wide court and searches every variant over
+//! (2x2 body position, bitmask of raised gates):
 //!
 //! * solvable from the outer ring with base movement + melee strikes only;
-//! * needs at least `MIN_FLIPS` orb strikes (it is a puzzle, not a corridor);
-//! * no softlock: from every state the hero can reach, even when shots,
-//!   bombs or a boomerang flip the orbs from range, the goal stays reachable
-//!   with melee alone (the seal then lowers every barrier, so the ring is
-//!   reachable too);
-//! * a flip while the body stands in a barrier gap is modelled the way the
-//!   cart defers it: the tile under the champion rises only after they step
-//!   off, on whichever side they choose.
+//! * the shortest solution has the strike count of its stage band, and no
+//!   solution at all does with fewer return trips than the band asks for
+//!   (`Band`): a return trip is a strike on a switch already struck, after
+//!   another switch was struck in between (1 -> 2 -> 1 is one);
+//! * the same holds for a hero whose shots reach every orb in a straight line;
+//! * no softlock: from every state a hero can reach, even when shots, bombs
+//!   or a boomerang flip switches from range, the goal stays reachable with
+//!   melee alone (the seal then lowers every gate, so the ring is too);
+//! * a strike that would raise a gate under the hero does nothing, as on the
+//!   cart (`strike_blocked`);
+//! * the solid spawn burrows (`BURROWS`) are walls in every one of these;
+//! * the longest walk between two strikes of the shortest solution takes the
+//!   slowest hero at most 60% of the strike clock (`walks_fit_the_strike_clock`).
 
 use std::collections::VecDeque;
 
-pub const SRC: &str = include_str!("../../../../src/game/prism_toggle.c");
+pub const SRC: &str = include_str!("../../../../src/game/prism_layout.c");
+pub const HDR: &str = include_str!("../../../../src/game/prism_toggle.h");
 pub const W: usize = 31;
 pub const H: usize = 31;
 pub const TW: usize = 12;
 pub const TH: usize = 11;
 pub const OX: usize = 3;
 pub const OY: usize = 4;
-pub const MIN_FLIPS: u32 = 2;
 /// Bomb / Morningstar / splash reach used for the conservative range model.
 pub const RANGE: i32 = 3;
+pub const MAX_GATES: usize = 5;
+const MASKS: usize = 1 << MAX_GATES;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cell {
     Floor,
     Wall,
-    /// Barrier of colour 0 (amber) or 1 (azure).
-    Barrier(u8),
-    Orb,
+    /// Gate group 0..MAX_GATES.
+    Gate(u8),
+    /// Switch 0..3.
+    Orb(u8),
     Goal,
 }
 
@@ -44,23 +52,84 @@ pub enum Cell {
 pub struct Template {
     pub tier: u8,
     pub rows: Vec<String>,
+    /// Switches (bitmask) that toggle each gate group; 0 = group unused.
+    pub gate_sw: [u8; MAX_GATES],
+    /// Gate groups raised on arrival.
+    pub gate_up: u8,
 }
 
-/// Parse the chamber templates and their tiers out of the cart source.
+/// What a stage band demands of its chambers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Band {
+    pub switches: u8,
+    pub strikes: u32,
+    pub returns: u32,
+}
+
+/// Stage 1; Stages 2-3; Stages 4-6; Stages 7-9.
+pub const BANDS: [Band; 4] = [
+    Band { switches: 2, strikes: 2, returns: 0 },
+    Band { switches: 2, strikes: 3, returns: 1 },
+    Band { switches: 3, strikes: 4, returns: 1 },
+    Band { switches: 3, strikes: 5, returns: 2 },
+];
+
+/// `#define NAME value` out of prism_toggle.h.
+pub fn header(name: &str) -> i32 {
+    HDR.lines()
+        .find_map(|l| l.strip_prefix(&format!("#define {name} ")))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| panic!("{name} missing from prism_toggle.h"))
+}
+
+/// The spawn burrows' tiles: one per room, at the spine crossing, then two
+/// corners of the ring. The cart skips the goal room's.
+pub fn burrows(mirror: bool) -> Vec<(i32, i32)> {
+    let row = |name: &str| -> Vec<i32> {
+        let line = HDR.lines().find(|l| l.contains(name)).expect("burrow table");
+        let body = &line[line.find('{').unwrap() + 1..line.find('}').unwrap()];
+        body.split(',').map(|v| v.trim().parse().unwrap()).collect()
+    };
+    // The room burrows turn with the chamber; the ring's stay put.
+    let turn = |(i, x): (usize, i32)| {
+        if mirror && i < 4 { (2 * OX + 2 * TW) as i32 - 1 - x } else { x }
+    };
+    row("PRISM_BURROW_X").into_iter().enumerate().map(turn).zip(row("PRISM_BURROW_Y")).collect()
+}
+
+fn numbers(line: &str) -> Vec<u8> {
+    let line = line.split("//").next().unwrap();
+    line.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| t.starts_with("0x"))
+        .map(|t| u8::from_str_radix(&t[2..], 16).unwrap())
+        .collect()
+}
+
+/// Parse the chamber templates and their wiring out of the cart source.
 pub fn templates() -> Vec<Template> {
     let begin = SRC.find("PRISM-TEMPLATES-BEGIN").expect("begin marker");
     let end = SRC.find("PRISM-TEMPLATES-END").expect("end marker");
     let body = &SRC[begin..end];
     let mut out: Vec<Template> = Vec::new();
     let mut cur: Vec<String> = Vec::new();
+    let mut wiring: Vec<Vec<u8>> = Vec::new();
+    let mut up: Vec<u8> = Vec::new();
+    let mut mode = 0;
     for line in body.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("/* tier ") {
             let tier: u8 = rest.split_whitespace().next().unwrap().parse().unwrap();
-            out.push(Template { tier, rows: Vec::new() });
-            continue;
-        }
-        if let Some(start) = line.find('"') {
+            out.push(Template { tier, rows: Vec::new(), gate_sw: [0; MAX_GATES], gate_up: 0 });
+        } else if line.contains("prism_gate_sw[") {
+            mode = 1;
+        } else if line.contains("prism_gate_up[") {
+            mode = 2;
+        } else if mode == 1 && line.starts_with('{') {
+            wiring.push(numbers(line));
+        } else if mode == 2 && line.starts_with("0x") {
+            up.extend(numbers(line));
+        } else if let Some(start) = line.find('"') {
             let stop = line[start + 1..].find('"').unwrap() + start + 1;
             cur.push(line[start + 1..stop].to_string());
             if cur.len() == TH {
@@ -69,17 +138,30 @@ pub fn templates() -> Vec<Template> {
             }
         }
     }
-    for t in &out {
+    assert_eq!((wiring.len(), up.len()), (out.len(), out.len()), "one wiring row per template");
+    for (i, t) in out.iter_mut().enumerate() {
         assert_eq!(t.rows.len(), TH);
         for r in &t.rows {
             assert_eq!(r.len(), TW, "template row {r:?}");
         }
+        t.gate_sw.copy_from_slice(&wiring[i]);
+        t.gate_up = up[i];
     }
     out
 }
 
+pub fn tier_for_stage(bosses_beaten: u8) -> u8 {
+    match bosses_beaten {
+        0 => 0,
+        1 | 2 => 1,
+        3..=5 => 2,
+        _ => 3,
+    }
+}
+
 /// Seed transform shared with `prism_prepare` on the cart.
-/// Returns (template index, mirror, colour swap).
+/// Returns (template index, mirror, colour swap). The swap exchanges the
+/// colours of switches 1 and 2 and nothing else.
 pub fn prism_variant(seed: u32, bosses_beaten: u8) -> (usize, bool, bool) {
     let tier = tier_for_stage(bosses_beaten);
     let all = templates();
@@ -88,16 +170,8 @@ pub fn prism_variant(seed: u32, bosses_beaten: u8) -> (usize, bool, bool) {
     (ids[pick], seed & 0x10 != 0, seed & 0x20 != 0)
 }
 
-pub fn tier_for_stage(bosses_beaten: u8) -> u8 {
-    match bosses_beaten {
-        0 => 0,
-        1 | 2 => 1,
-        _ => 2,
-    }
-}
-
 /// Lay one variant into a 31x31 wide court. Border = wall, ring = floor.
-pub fn layout(t: &Template, mirror: bool, swap: bool) -> Vec<Cell> {
+pub fn layout(t: &Template, mirror: bool) -> Vec<Cell> {
     let mut g = vec![Cell::Floor; W * H];
     for y in 0..H {
         for x in 0..W {
@@ -112,9 +186,8 @@ pub fn layout(t: &Template, mirror: bool, swap: bool) -> Vec<Cell> {
             let c = match ch {
                 b'#' => Cell::Wall,
                 b'.' => Cell::Floor,
-                b'a' => Cell::Barrier(if swap { 1 } else { 0 }),
-                b'b' => Cell::Barrier(if swap { 0 } else { 1 }),
-                b'o' => Cell::Orb,
+                b'a'..=b'e' => Cell::Gate(ch - b'a'),
+                b'1'..=b'3' => Cell::Orb(ch - b'1'),
                 b'G' => Cell::Goal,
                 other => panic!("bad template byte {}", other as char),
             };
@@ -128,227 +201,333 @@ pub fn layout(t: &Template, mirror: bool, swap: bool) -> Vec<Cell> {
     g
 }
 
-pub struct Model {
-    pub grid: Vec<Cell>,
-    /// Colour raised on arrival (template colour `a`, after the swap).
-    pub start_raised: u8,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reach {
+    Melee,
+    /// Melee or a straight unobstructed line (shots, boomerang, Hookshot).
+    Sight,
+    /// Sight, or anything within `RANGE` tiles (bombs, Morningstar, splash).
+    Any,
 }
 
+pub struct Model {
+    pub grid: Vec<Cell>,
+    pub start_up: u8,
+    /// Gate groups each switch flips.
+    pub flips: [u8; 3],
+    pub switches: u8,
+}
+
+type Body = (i32, i32);
+
 impl Model {
-    pub fn new(t: &Template, mirror: bool, swap: bool) -> Self {
-        Model { grid: layout(t, mirror, swap), start_raised: if swap { 1 } else { 0 } }
+    pub fn new(t: &Template, mirror: bool) -> Self {
+        let mut grid = layout(t, mirror);
+        let mut flips = [0u8; 3];
+        for (g, sw) in t.gate_sw.iter().enumerate() {
+            for (s, f) in flips.iter_mut().enumerate() {
+                if sw >> s & 1 != 0 {
+                    *f |= 1 << g;
+                }
+            }
+        }
+        // Every burrow is solid while the room is locked; the cart leaves
+        // out only the goal room's, which no walk here needs.
+        for (x, y) in burrows(mirror) {
+            let at = y as usize * W + x as usize;
+            assert_eq!(grid[at], Cell::Floor, "burrow {x},{y} is not on floor");
+            grid[at] = Cell::Wall;
+        }
+        let switches = flips.iter().filter(|&&f| f != 0).count() as u8;
+        Model { grid, start_up: t.gate_up, flips, switches }
     }
-    fn at(&self, x: i32, y: i32) -> Cell {
+    pub fn at(&self, x: i32, y: i32) -> Cell {
         if x < 0 || y < 0 || x >= W as i32 || y >= H as i32 {
             return Cell::Wall;
         }
         self.grid[y as usize * W + x as usize]
     }
-    fn walkable(&self, x: i32, y: i32, raised: u8) -> bool {
+    fn walkable(&self, x: i32, y: i32, up: u8) -> bool {
         match self.at(x, y) {
             Cell::Floor | Cell::Goal => true,
-            Cell::Barrier(c) => c != raised,
+            Cell::Gate(g) => up >> g & 1 == 0,
             _ => false,
         }
     }
-    fn body_ok(&self, x: i32, y: i32, raised: u8) -> bool {
-        (0..2).all(|dy| (0..2).all(|dx| self.walkable(x + dx, y + dy, raised)))
+    pub fn body_ok(&self, x: i32, y: i32, up: u8) -> bool {
+        (0..2).all(|dy| (0..2).all(|dx| self.walkable(x + dx, y + dy, up)))
     }
-    fn body_tiles(x: i32, y: i32) -> [(i32, i32); 4] {
+    fn body_tiles(x: i32, y: i32) -> [Body; 4] {
         [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
     }
     fn on_goal(&self, x: i32, y: i32) -> bool {
         Self::body_tiles(x, y).iter().any(|&(a, b)| self.at(a, b) == Cell::Goal)
     }
-    /// The champion's swing reaches a solid tile orthogonally beside the body.
-    pub fn melee_flip(&self, x: i32, y: i32) -> bool {
-        let n = [
+    /// Switches (bitmask) a hero at (x, y) can strike.
+    pub fn strikes(&self, x: i32, y: i32, up: u8, reach: Reach) -> u8 {
+        let mut out = 0;
+        let mut see = |c: Cell| {
+            if let Cell::Orb(s) = c {
+                out |= 1 << s;
+            }
+        };
+        for (a, b) in [
             (x - 1, y), (x - 1, y + 1), (x + 2, y), (x + 2, y + 1),
             (x, y - 1), (x + 1, y - 1), (x, y + 2), (x + 1, y + 2),
-        ];
-        n.iter().any(|&(a, b)| self.at(a, b) == Cell::Orb)
-    }
-    /// Conservative: any straight line through non-wall tiles, or anything
-    /// within `RANGE` tiles of the body (bombs, Morningstar, splash).
-    pub fn range_flip(&self, x: i32, y: i32) -> bool {
-        if self.melee_flip(x, y) {
-            return true;
+        ] {
+            see(self.at(a, b));
         }
-        for (bx, by) in Self::body_tiles(x, y) {
-            for oy in 0..H as i32 {
-                for ox in 0..W as i32 {
-                    if self.at(ox, oy) == Cell::Orb
-                        && (ox - bx).abs().max((oy - by).abs()) <= RANGE
-                    {
-                        return true;
-                    }
-                }
-            }
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (mut cx, mut cy) = (bx + dx, by + dy);
-                loop {
-                    match self.at(cx, cy) {
-                        Cell::Orb => return true,
-                        Cell::Wall => break,
-                        _ => {}
-                    }
-                    cx += dx;
-                    cy += dy;
-                }
-            }
-        }
-        false
-    }
-    /// Melee or a straight unobstructed line (shots, boomerang, Hookshot).
-    pub fn sight_flip(&self, x: i32, y: i32) -> bool {
-        if self.melee_flip(x, y) {
-            return true;
+        if reach == Reach::Melee {
+            return out;
         }
         for (bx, by) in Self::body_tiles(x, y) {
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 let (mut cx, mut cy) = (bx + dx, by + dy);
                 loop {
                     match self.at(cx, cy) {
-                        Cell::Orb => return true,
+                        Cell::Orb(s) => {
+                            out |= 1 << s;
+                            break;
+                        }
                         Cell::Wall => break,
+                        // The splash model shoots through raised gates too.
+                        Cell::Gate(g) if up >> g & 1 != 0 && reach == Reach::Sight => break,
                         _ => {}
                     }
                     cx += dx;
                     cy += dy;
                 }
             }
-        }
-        false
-    }
-    /// Where the body can stand once a strike at (x, y) has flipped the
-    /// colours. The cart defers raising any barrier tile under the body
-    /// until the champion steps off it, so a flip inside a doorway gap lets
-    /// the hero walk out (on either side) before that tile closes.
-    pub fn land_after_flip(&self, x: i32, y: i32, c: u8) -> Vec<(i32, i32)> {
-        let n = c ^ 1;
-        if self.body_ok(x, y, n) {
-            return vec![(x, y)];
-        }
-        let mut out = Vec::new();
-        let mut seen = vec![(x, y)];
-        let mut q = VecDeque::from([(x, y, 0)]);
-        while let Some((px, py, k)) = q.pop_front() {
-            if self.body_ok(px, py, n) {
-                out.push((px, py));
-                continue;
-            }
-            if k == 3 {
-                continue;
-            }
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (qx, qy) = (px + dx, py + dy);
-                if !seen.contains(&(qx, qy)) && self.body_ok(qx, qy, c) {
-                    seen.push((qx, qy));
-                    q.push_back((qx, qy, k + 1));
+            if reach == Reach::Any {
+                for oy in by - RANGE..=by + RANGE {
+                    for ox in bx - RANGE..=bx + RANGE {
+                        if let Cell::Orb(s) = self.at(ox, oy) {
+                            out |= 1 << s;
+                        }
+                    }
                 }
             }
         }
         out
     }
-    fn idx(x: i32, y: i32, c: u8) -> usize {
-        ((y as usize * W + x as usize) << 1) | c as usize
+    /// Does the cart take a strike that turns the gates into `n` from
+    /// (x, y)? Not when it would raise one under the hero.
+    fn accepts(&self, x: i32, y: i32, n: u8) -> bool {
+        self.body_ok(x, y, n)
     }
-    /// 0-1 BFS: (flips needed to reach state) from `starts`.
-    fn search(&self, starts: &[(i32, i32, u8)], ranged: bool) -> Vec<u32> {
-        let mut dist = vec![u32::MAX; W * H * 2];
-        let mut q = VecDeque::new();
-        for &(x, y, c) in starts {
-            dist[Self::idx(x, y, c)] = 0;
-            q.push_back((x, y, c));
-        }
-        while let Some((x, y, c)) = q.pop_front() {
-            let d = dist[Self::idx(x, y, c)];
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if self.body_ok(nx, ny, c) && dist[Self::idx(nx, ny, c)] > d {
-                    dist[Self::idx(nx, ny, c)] = d;
-                    q.push_front((nx, ny, c));
-                }
-            }
-            let can = if ranged { self.range_flip(x, y) } else { self.melee_flip(x, y) };
-            if can {
-                for (nx, ny) in self.land_after_flip(x, y, c) {
-                    if dist[Self::idx(nx, ny, c ^ 1)] > d + 1 {
-                        dist[Self::idx(nx, ny, c ^ 1)] = d + 1;
-                        q.push_back((nx, ny, c ^ 1));
-                    }
-                }
-            }
-        }
-        dist
+    fn idx(x: i32, y: i32, up: u8) -> usize {
+        (y as usize * W + x as usize) * MASKS + up as usize
     }
-    fn ring_start(&self) -> (i32, i32) {
+    fn ring_start() -> Body {
         (1, 1)
     }
-    fn is_ring(x: i32, y: i32) -> bool {
-        let inside = x + 1 >= OX as i32 && x < (OX + 2 * TW) as i32
-            && y + 1 >= OY as i32 && y < (OY + 2 * TH) as i32;
-        !inside
+    /// Every (body, gates) state reachable from the ring.
+    fn reachable(&self, reach: Reach) -> Vec<(i32, i32, u8)> {
+        let (sx, sy) = Self::ring_start();
+        let mut seen = vec![false; W * H * MASKS];
+        let mut order = vec![(sx, sy, self.start_up)];
+        seen[Self::idx(sx, sy, self.start_up)] = true;
+        let mut head = 0;
+        while head < order.len() {
+            let (x, y, up) = order[head];
+            head += 1;
+            for n in self.successors(x, y, up, reach) {
+                if !seen[Self::idx(n.0, n.1, n.2)] {
+                    seen[Self::idx(n.0, n.1, n.2)] = true;
+                    order.push(n);
+                }
+            }
+        }
+        order
     }
-    /// Fewest melee strikes from the ring to the goal, if solvable.
-    pub fn min_flips(&self) -> Option<u32> {
-        let (sx, sy) = self.ring_start();
-        let d = self.search(&[(sx, sy, self.start_raised)], false);
+    fn successors(&self, x: i32, y: i32, up: u8, reach: Reach) -> Vec<(i32, i32, u8)> {
+        let mut out = Vec::new();
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            if self.body_ok(x + dx, y + dy, up) {
+                out.push((x + dx, y + dy, up));
+            }
+        }
+        let hit = self.strikes(x, y, up, reach);
+        for s in 0..3 {
+            if hit >> s & 1 != 0 {
+                let n = up ^ self.flips[s];
+                if self.accepts(x, y, n) {
+                    out.push((x, y, n));
+                }
+            }
+        }
+        out
+    }
+    /// 0-1 search that minimises `cost(switch, struck, last)` per strike.
+    /// Returns the cheapest total at the goal.
+    fn cheapest(&self, reach: Reach, cost: impl Fn(usize, u8, usize) -> u32) -> Option<u32> {
+        let key = |x: i32, y: i32, up: u8, struck: u8, last: usize| {
+            (Self::idx(x, y, up) * 8 + struck as usize) * 4 + last
+        };
+        let (sx, sy) = Self::ring_start();
+        let mut dist = vec![u32::MAX; W * H * MASKS * 32];
+        let mut q = VecDeque::new();
+        dist[key(sx, sy, self.start_up, 0, 3)] = 0;
+        q.push_back((sx, sy, self.start_up, 0u8, 3usize, 0u32));
         let mut best = None;
-        for y in 0..H as i32 {
-            for x in 0..W as i32 {
-                for c in 0..2u8 {
-                    let v = d[Self::idx(x, y, c)];
-                    if v != u32::MAX && self.on_goal(x, y) {
-                        best = Some(best.map_or(v, |b: u32| b.min(v)));
+        while let Some((x, y, up, struck, last, d)) = q.pop_front() {
+            if d > dist[key(x, y, up, struck, last)] {
+                continue;
+            }
+            if self.on_goal(x, y) {
+                best = Some(best.map_or(d, |b: u32| b.min(d)));
+                continue;
+            }
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if self.body_ok(nx, ny, up) && dist[key(nx, ny, up, struck, last)] > d {
+                    dist[key(nx, ny, up, struck, last)] = d;
+                    q.push_front((nx, ny, up, struck, last, d));
+                }
+            }
+            let hit = self.strikes(x, y, up, reach);
+            for s in 0..3 {
+                if hit >> s & 1 == 0 {
+                    continue;
+                }
+                let n = up ^ self.flips[s];
+                let nd = d + cost(s, struck, last);
+                let ns = struck | 1 << s;
+                if self.accepts(x, y, n) && dist[key(x, y, n, ns, s)] > nd {
+                    dist[key(x, y, n, ns, s)] = nd;
+                    if nd == d {
+                        q.push_front((x, y, n, ns, s, nd));
+                    } else {
+                        q.push_back((x, y, n, ns, s, nd));
                     }
                 }
             }
         }
         best
     }
-    /// Every problem found; empty means the variant is proven.
-    pub fn validate(&self) -> Vec<String> {
-        let mut errs = Vec::new();
-        match self.min_flips() {
-            None => errs.push("unsolvable with melee".into()),
-            Some(f) if f < MIN_FLIPS => errs.push(format!("only {f} flip(s)")),
-            _ => {}
+    /// Fewest strikes from the ring to the goal, if solvable.
+    pub fn min_flips(&self, reach: Reach) -> Option<u32> {
+        self.cheapest(reach, |_, _, _| 1)
+    }
+    /// Fewest return trips any solution can do with, however many strikes
+    /// it spends: strikes on a switch already struck, coming from another.
+    pub fn min_returns(&self, reach: Reach) -> Option<u32> {
+        self.cheapest(reach, |s, struck, last| u32::from(struck >> s & 1 != 0 && last != s))
+    }
+    /// Every shortest melee solution as switch numbers ("12321"), each with
+    /// its longest walk in tiles from one strike to the next (or the goal).
+    pub fn solutions(&self) -> Vec<(String, u32)> {
+        let Some(n) = self.min_flips(Reach::Melee) else { return Vec::new() };
+        let mut out = Vec::new();
+        let (sx, sy) = Self::ring_start();
+        self.extend(&[(sx, sy)], self.start_up, String::new(), 0, n, &mut out);
+        out
+    }
+    fn extend(&self, from: &[Body], up: u8, seq: String, longest: u32, left: u32,
+              out: &mut Vec<(String, u32)>) {
+        let walk = self.walk(from, up);
+        if left == 0 {
+            let best = (0..H as i32)
+                .flat_map(|y| (0..W as i32).map(move |x| (x, y)))
+                .filter(|&(x, y)| self.on_goal(x, y))
+                .filter_map(|(x, y)| walk[y as usize * W + x as usize])
+                .min();
+            if let Some(b) = best {
+                out.push((seq, longest.max(b)));
+            }
+            return;
         }
-        let (sx, sy) = self.ring_start();
-        let reach = self.search(&[(sx, sy, self.start_raised)], true);
-        for y in 0..H as i32 {
-            for x in 0..W as i32 {
-                for c in 0..2u8 {
-                    if reach[Self::idx(x, y, c)] == u32::MAX {
+        for s in 0..3 {
+            let mut near = u32::MAX;
+            let mut to: Vec<Body> = Vec::new();
+            let n = up ^ self.flips[s];
+            for y in 0..H as i32 {
+                for x in 0..W as i32 {
+                    let Some(d) = walk[y as usize * W + x as usize] else { continue };
+                    if self.strikes(x, y, up, Reach::Melee) >> s & 1 == 0 || d > near
+                        || !self.accepts(x, y, n)
+                    {
                         continue;
                     }
-                    let d = self.search(&[(x, y, c)], false);
-                    let mut goal = false;
-                    let mut ring = false;
-                    for yy in 0..H as i32 {
-                        for xx in 0..W as i32 {
-                            for cc in 0..2u8 {
-                                if d[Self::idx(xx, yy, cc)] == u32::MAX {
-                                    continue;
-                                }
-                                goal |= self.on_goal(xx, yy);
-                                ring |= Self::is_ring(xx, yy);
-                            }
-                        }
+                    if d < near {
+                        near = d;
+                        to.clear();
                     }
-                    // Reaching the seal lowers every barrier on the cart, so
-                    // a reachable goal also guarantees the way back out.
-                    if !goal {
-                        errs.push(format!(
-                            "softlock at body {x},{y} raised {c} (goal {goal}, ring {ring})"
-                        ));
-                    }
+                    to.push((x, y));
+                }
+            }
+            if near != u32::MAX {
+                // The first walk has no clock: nothing was struck yet.
+                let l = if seq.is_empty() { 0 } else { longest.max(near) };
+                self.extend(&to, n, format!("{seq}{}", s + 1), l, left - 1, out);
+            }
+        }
+    }
+    fn walk(&self, from: &[Body], up: u8) -> Vec<Option<u32>> {
+        let mut d = vec![None; W * H];
+        let mut q = VecDeque::new();
+        for &(x, y) in from {
+            d[y as usize * W + x as usize] = Some(0);
+            q.push_back((x, y));
+        }
+        while let Some((x, y)) = q.pop_front() {
+            let k = d[y as usize * W + x as usize].unwrap();
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if self.body_ok(nx, ny, up) && d[ny as usize * W + nx as usize].is_none() {
+                    d[ny as usize * W + nx as usize] = Some(k + 1);
+                    q.push_back((nx, ny));
                 }
             }
         }
-        errs.sort();
-        errs.dedup();
+        d
+    }
+    /// Every problem found; empty means the variant is proven for its band.
+    pub fn validate(&self, band: Band) -> Vec<String> {
+        let mut errs = Vec::new();
+        if self.switches != band.switches {
+            errs.push(format!("{} switches, want {}", self.switches, band.switches));
+        }
+        for reach in [Reach::Melee, Reach::Sight] {
+            let f = self.min_flips(reach);
+            if f != Some(band.strikes) {
+                errs.push(format!("{reach:?}: {f:?} strikes, want {}", band.strikes));
+            }
+            let r = self.min_returns(reach);
+            if r != Some(band.returns) {
+                errs.push(format!("{reach:?}: {r:?} return trips, want {}", band.returns));
+            }
+        }
+        // No softlock. Walk the melee moves backwards from the goal over
+        // every state that shots and bombs can bring about.
+        let states = self.reachable(Reach::Any);
+        let mut back: Vec<Vec<u32>> = vec![Vec::new(); W * H * MASKS];
+        let mut safe = vec![false; W * H * MASKS];
+        let mut q = VecDeque::new();
+        for (i, &(x, y, up)) in states.iter().enumerate() {
+            for n in self.successors(x, y, up, Reach::Melee) {
+                back[Self::idx(n.0, n.1, n.2)].push(i as u32);
+            }
+            if self.on_goal(x, y) {
+                safe[Self::idx(x, y, up)] = true;
+                q.push_back(Self::idx(x, y, up));
+            }
+        }
+        while let Some(k) = q.pop_front() {
+            for &i in &back[k] {
+                let (x, y, up) = states[i as usize];
+                if !safe[Self::idx(x, y, up)] {
+                    safe[Self::idx(x, y, up)] = true;
+                    q.push_back(Self::idx(x, y, up));
+                }
+            }
+        }
+        for &(x, y, up) in &states {
+            if !safe[Self::idx(x, y, up)] {
+                errs.push(format!("softlock at body {x},{y} gates {up:#07b}"));
+            }
+        }
+        errs.truncate(12);
         errs
     }
 }
@@ -357,47 +536,75 @@ impl Model {
 mod tests {
     use super::*;
 
+    fn variants() -> Vec<(usize, Template, bool, Model)> {
+        let mut out = Vec::new();
+        for (i, t) in templates().into_iter().enumerate() {
+            for mirror in [false, true] {
+                let m = Model::new(&t, mirror);
+                out.push((i, t.clone(), mirror, m));
+            }
+        }
+        out
+    }
+
     #[test]
-    fn every_template_variant_is_proven() {
+    fn every_chamber_is_solvable_at_its_band_depth_without_softlocks() {
         let all = templates();
-        for tier in 0..3u8 {
-            assert!(all.iter().any(|t| t.tier == tier), "tier {tier} has no template");
+        for tier in 0..BANDS.len() as u8 {
+            assert!(all.iter().filter(|t| t.tier == tier).count() >= 2, "tier {tier} is thin");
         }
         let mut failures = Vec::new();
-        for (i, t) in all.iter().enumerate() {
-            for mirror in [false, true] {
-                for swap in [false, true] {
-                    let m = Model::new(t, mirror, swap);
-                    let errs = m.validate();
-                    if !errs.is_empty() {
-                        failures.push(format!("template {i} mirror {mirror} swap {swap}: {errs:?}"));
-                    }
-                }
+        for (i, t, mirror, m) in variants() {
+            let errs = m.validate(BANDS[t.tier as usize]);
+            if !errs.is_empty() {
+                failures.push(format!("template {i} tier {} mirror {mirror}: {errs:?}", t.tier));
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]
+    fn the_band_sequences_are_the_only_shortest_solutions() {
+        let want = ["12", "121", "1213", "12321"];
+        for (i, t, mirror, m) in variants() {
+            let seqs: Vec<String> = m.solutions().into_iter().map(|s| s.0).collect();
+            assert_eq!(seqs, [want[t.tier as usize]], "template {i} mirror {mirror}");
+        }
+    }
+
+    #[test]
+    fn switches_share_gates() {
+        // Coupled: some gate answers to two switches, and no more than two,
+        // so one post in each switch's colour can show the wiring.
+        for (i, t) in templates().iter().enumerate() {
+            let used = t.gate_sw.iter().filter(|s| **s != 0);
+            assert!(used.clone().all(|s| s.count_ones() <= 2), "template {i}");
+            assert!(used.clone().any(|s| s.count_ones() == 2), "template {i} is not coupled");
+            for (g, sw) in t.gate_sw.iter().enumerate() {
+                let cells: usize = t.rows.iter()
+                    .map(|r| r.bytes().filter(|&c| c == b'a' + g as u8).count()).sum();
+                assert_eq!(cells, if *sw == 0 { 0 } else { 2 }, "template {i} gate {g}");
+                assert!(*sw != 0 || t.gate_up >> g & 1 == 0, "template {i} raises no gate {g}");
+            }
+        }
+    }
+
+    #[test]
     fn switch_faces_have_room_for_a_whole_hero() {
-        for t in templates() {
-            for mirror in [false, true] {
-                let m = Model::new(&t, mirror, false);
-                for y in (OY..OY + TH * 2).step_by(2) {
-                    for x in (OX..OX + TW * 2).step_by(2) {
-                        let (x, y) = (x as i32, y as i32);
-                        if m.at(x, y) != Cell::Orb {
+        for (i, _, _, m) in variants() {
+            for y in (OY as i32..(OY + TH * 2) as i32).step_by(2) {
+                for x in (OX as i32..(OX + TW * 2) as i32).step_by(2) {
+                    let Cell::Orb(s) = m.at(x, y) else { continue };
+                    let left = x == OX as i32;
+                    let outer = left || x == (OX + 2 * TW - 2) as i32;
+                    for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)] {
+                        // A border switch needs its ring face only.
+                        if outer && (dy != 0 || (dx < 0) != left) {
                             continue;
                         }
-                        let outer = x == OX as i32 || x == (OX + 2 * TW - 2) as i32;
-                        for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)] {
-                            if outer && dy != 0 {
-                                continue;
-                            }
-                            for c in 0..2 {
-                                assert!(m.body_ok(x + dx, y + dy, c), "blocked face at {x},{y}");
-                                assert!(m.melee_flip(x + dx, y + dy));
-                            }
+                        for up in [0, 0x1F] {
+                            assert!(m.body_ok(x + dx, y + dy, up), "template {i}: face at {x},{y}");
+                            assert_eq!(m.strikes(x + dx, y + dy, up, Reach::Melee), 1 << s);
                         }
                     }
                 }
@@ -406,11 +613,16 @@ mod tests {
     }
 
     #[test]
-    fn harder_tiers_need_more_strikes() {
-        let all = templates();
-        for t in &all {
-            let f = Model::new(t, false, false).min_flips().unwrap();
-            assert!(f >= MIN_FLIPS + u32::from(t.tier.min(1)), "tier {} template needs {f}", t.tier);
+    fn walks_fit_the_strike_clock() {
+        // The slowest hero moves 0.8 px a frame (SPD 4). The rest of the
+        // clock is for the swing, the turns and whatever stands in the way.
+        let secs = [header("PRISM_SECONDS_EARLY"), header("PRISM_SECONDS_LATE")];
+        for (i, t, mirror, m) in variants() {
+            let longest = m.solutions().iter().map(|s| s.1).max().unwrap();
+            let frames = longest as f32 * 8.0 / 0.8;
+            let clock = secs[usize::from(t.tier >= 2)] as f32 * 60.0;
+            assert!(frames <= clock * 0.6,
+                "template {i} mirror {mirror}: {longest} tiles take {frames} of {clock} frames");
         }
     }
 
@@ -427,14 +639,21 @@ mod tests {
         }
         assert!(seen.iter().all(|&s| s));
     }
-}
-#[cfg(test)]
-mod dbg {
+
     #[test]
-    #[ignore]
-    fn print_flips() {
-        for (i, t) in super::templates().iter().enumerate() {
-            println!("{i} tier {} flips {:?}", t.tier, super::Model::new(t, false, false).min_flips());
+    fn the_proof_catches_a_broken_chamber() {
+        let mut t = templates().into_iter().find(|t| t.tier == 3).unwrap();
+        // Uncoupled: every gate on its own first switch.
+        let whole = t.clone();
+        for sw in t.gate_sw.iter_mut() {
+            *sw &= sw.wrapping_neg();
         }
+        assert!(!Model::new(&t, false).validate(BANDS[3]).is_empty());
+        // A gate no switch opens is a dead end.
+        let mut t = whole;
+        let last = t.gate_sw.iter().rposition(|s| *s != 0).unwrap();
+        t.gate_sw[last] = 0;
+        t.gate_up |= 1 << last;
+        assert!(!Model::new(&t, false).validate(BANDS[3]).is_empty());
     }
 }

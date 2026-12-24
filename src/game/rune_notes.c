@@ -11,6 +11,7 @@
 #include "game/room.h"
 #include "render/palette.h"
 #include "render/tiles.h"
+#include "stages.h"
 
 static const u8 bgt_note_a[16] = { 0x00, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x00, 0x00 };
 static const u8 bgt_note_b[16] = { 0x00, 0x00, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x00 };
@@ -38,9 +39,20 @@ static const u16 rune_pal_high[4] = {
     BGR555(31, 31, 26),
 };
 
+/* The Prism chamber's switch colours (#1728), borrowed the same way: red,
+   blue and gold on every stage. Stage palettes cannot do this job: Golden
+   Temple's crystal, door and crack rows are all gold, Ember Depths' crystal
+   and crack rows both orange. */
+static const u16 prism_pal[3][4] = {
+    { BGR555(4, 0, 1), BGR555(15, 1, 3), BGR555(30, 5, 5), BGR555(31, 21, 17) },
+    { BGR555(0, 1, 6), BGR555(2, 7, 20), BGR555(6, 16, 31), BGR555(21, 29, 31) },
+    { BGR555(3, 2, 0), BGR555(13, 8, 0), BGR555(27, 20, 1), BGR555(31, 31, 15) },
+};
+
 static u8 rune_flash_index = 0xFF;
 static u8 rune_flash_frames;
-// Set while the crystal and door slots hold the packed note colours.
+// Set while the crystal and door slots hold the packed note colours (1) or
+// those and the crack slot a prism chamber's switch colours (2).
 static u8 note_palettes_live;
 
 static void set_tile_live(u8 x, u8 y, u8 tile, u8 attr) {
@@ -93,6 +105,13 @@ static u16 brighten_colour(u16 c) {
 void puzzle_apply_note_palettes(u8 dim) BANKED {
     u16 low[4], high[4];
     u8 i;
+    if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) {
+        note_palettes_live = 2;
+        load_note_slot(BGPAL_CRACK, prism_pal[0], dim);
+        load_note_slot(BGPAL_CRYSTAL, prism_pal[1], dim);
+        load_note_slot(BGPAL_DOOR, prism_pal[2], dim);
+        return;
+    }
     if (!PUZZLE_KIND_HAS_NOTES(room_puzzle_kind) || !room_rune_count) {
         // The caller has just reloaded the stage palettes over the slots.
         note_palettes_live = 0;
@@ -131,6 +150,9 @@ void puzzle_load_note_palettes(void) BANKED {
 u8 puzzle_note_slide_handoff(void) BANKED {
     u8 live = note_palettes_live;
     note_palettes_live = 0;
+    // The caller puts the crystal and door slots back; a prism chamber
+    // borrowed the crack slot as well.
+    if (live == 2) palette_bg_load(BGPAL_CRACK, stage_pal_crack);
     if (PUZZLE_KIND_HAS_NOTES(room_puzzle_kind) && room_rune_count)
         tiles_load_note_plates();
     return live;

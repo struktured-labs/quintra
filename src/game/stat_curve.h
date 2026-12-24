@@ -91,4 +91,13 @@
 #define SPAWNER_CAP      { 0, 2, 2, 3, 3, 3, 3, 4, 4 }
 #define SPAWNER_SOURCES  { 0, 1, 1, 1, 1, 1, 2, 2, 2 }
 
+// Prism chamber burrows (#1728, prism_spawner.c), by stage index. Every
+// unsolved chamber has them. PRISM_SPAWN_PERIOD frames after the last body,
+// the next one comes up beside the hero's own path while fewer than
+// PRISM_SPAWN_CAP bodies stand where the hero can walk and the room holds
+// fewer than PRISM_SPAWN_ROOM_CAP. Easy: half again the period, one fewer.
+#define PRISM_SPAWN_PERIOD { 480, 420, 390, 340, 310, 280, 250, 225, 200 }
+#define PRISM_SPAWN_CAP    { 2, 2, 3, 3, 3, 4, 4, 5, 5 }
+#define PRISM_SPAWN_ROOM_CAP 10
+
 #endif

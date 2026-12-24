@@ -139,6 +139,7 @@ for sym in ll_gate_n ll_gate_a ll_gate_b ll_gate_dir ll_gate_open ll_altar_n ll_
 done
 PRISM_CLASS=$(awk '/DEF _prism_class / {print $3}' "$NOI")
 PRISM_RAISED=$(awk '/DEF _prism_raised / {print $3}' "$NOI")
+PRISM_FLIPS=$(awk '/DEF _prism_flips / {print $3}' "$NOI")
 RUNE_LIT=$(awk '/DEF _room_rune_lit_mask / {print $3}' "$NOI")
 RUNE_N=$(awk '/DEF _room_rune_count / {print $3}' "$NOI")
 RUNE_X=$(awk '/DEF _room_rune_x / {print $3}' "$NOI")
@@ -263,6 +264,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_SL_X_ADDR="$SL_X" QUINTRA_SL_Y_ADDR="$SL_Y" QUINTRA_SL_KIND_ADDR="$SL_KIND" \
         QUINTRA_SL_ANG_ADDR="$SL_ANG" QUINTRA_SL_SOLVED_ADDR="$SL_SOLVED" \
         QUINTRA_PRISM_CLASS_ADDR="$PRISM_CLASS" QUINTRA_PRISM_RAISED_ADDR="$PRISM_RAISED" \
+        QUINTRA_PRISM_FLIPS_ADDR="$PRISM_FLIPS" \
         QUINTRA_RUNE_LIT_ADDR="$RUNE_LIT" \
         QUINTRA_RUNE_N_ADDR="$RUNE_N" QUINTRA_RUNE_X_ADDR="$RUNE_X" \
         QUINTRA_RUNE_Y_ADDR="$RUNE_Y" QUINTRA_GLITCH_ADDR="$GLITCH" \

@@ -62,6 +62,9 @@ CASES = (
     ("s1 rune guarded", ("room", 0, 0x54B82DF1, 12, "normal", False), 12, pp.PUZZLE_RUNE,
      3000, RUNE_PHASES),
     ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal", True), 27, pp.PUZZLE_PRISM, 3000, (0,)),
+    # The deeper coupled bands (#1728), burrows sending bodies all the while.
+    ("s4 prism", ("room", 3, 0x7A11C0DE, 19, "normal", True), 83, pp.PUZZLE_PRISM, 5000, (0,)),
+    ("s7 prism", ("room", 6, 0x7A11C0DE, 7, "normal", True), 144, pp.PUZZLE_PRISM, 6000, (0,)),
 )
 
 

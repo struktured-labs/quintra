@@ -3,8 +3,9 @@
 //
 // Puzzle-room spawn sources (#1280). Clearing a puzzle room first used to
 // make its puzzle free: nothing came back while the hero worked it. An
-// unsolved Trial or Waystone puzzle room (push seal, rune sequence, Prism,
-// Sun Lattice) can now hold one or two spawn sources: a burrow tile of its
+// unsolved Trial or Waystone puzzle room (push seal, rune sequence, Sun
+// Lattice; a Prism chamber's burrows are in prism_spawner.c) can now hold
+// one or two spawn sources: a burrow tile of its
 // own (#1337, BGT_SPAWN_LIVE), solid to bodies and unkillable (it is not a
 // BGT_CRYSTAL, so no shot or bomb shatters it; shots pass over it), drawn
 // in the door palette from VRAM bank 1. While the puzzle is unsolved each one sends a
@@ -122,7 +123,7 @@ static u8 puzzle_open(void) {
     u8 k = room_puzzle_kind;
     return room_puzzle_locked
         && (k == PUZZLE_PUSH_SEAL || k == PUZZLE_RUNE_SEQUENCE
-            || k == PUZZLE_PRISM_TOGGLE || k == PUZZLE_SUN_LATTICE);
+            || k == PUZZLE_SUN_LATTICE);
 }
 
 static u8 mix(u8 salt) {
@@ -263,6 +264,11 @@ void puzzle_spawner_resume_art(void) BANKED {
         || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
             && run_state.bosses_beaten == BOSSES_TO_WIN)
         || layout() > 1) return;
+    if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) {
+        load_art();
+        prism_art_load();
+        return;
+    }
     for (c = 0; c < 8; ++c) {
         t = (u8)(tile_get(sx(c), sy(c)) & 0x7F);
         if (t == BGT_SPAWN_LIVE || t == BGT_SPAWN_DORMANT) {
@@ -277,7 +283,13 @@ void puzzle_spawner_prepare(void) BANKED {
     static const u8 sources[9] = SPAWNER_SOURCES;
     u8 s, i, n = 0, want, start, first = 0;
     puzzle_spawner_state = 0;
-    if (!puzzle_open() || run_state.world_mode || layout() > 1) return;
+    if (run_state.world_mode || layout() > 1) return;
+    if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) {
+        puzzle_spawner_resume_art();
+        if (room_puzzle_locked) prism_spawner_prepare();
+        return;
+    }
+    if (!puzzle_open()) return;
     s = stage_index();
     if ((u8)(mix(0x5A) & 15) >= odds[s]) return;
     want = sources[s];
@@ -313,14 +325,17 @@ static void put_tile(u8 x, u8 y, u8 tile, u8 attr) {
     VBK_REG = 0;
 }
 
+void puzzle_spawner_seal(u8 x, u8 y) BANKED {
+    put_tile(x, y, BGT_SPAWN_DORMANT, BGA_SPAWN_DORMANT);
+    (void)fx_spawn(SPR_FX_IMPACT, 2, (i16)x << 3, (i16)y << 3, 14);
+}
+
 // The puzzle solved: the sources seal and the room is quiet.
 static void go_dormant(void) {
     u8 i, n = PUZZLE_SPAWNER_N();
     for (i = 0; i < n; ++i) {
         u8 c = PUZZLE_SPAWNER_SITE(i);
-        u8 x = sx(c), y = sy(c);
-        put_tile(x, y, BGT_SPAWN_DORMANT, BGA_SPAWN_DORMANT);
-        (void)fx_spawn(SPR_FX_IMPACT, 2, (i16)x << 3, (i16)y << 3, 14);
+        puzzle_spawner_seal(sx(c), sy(c));
     }
     puzzle_spawner_state = 0;
 }
@@ -373,9 +388,8 @@ static u8 next_source(void) {
         ? 1 : 0;
 }
 
-static u8 send(u8 src) {
+u8 puzzle_spawner_send(u8 x, u8 y, u8 dry) BANKED {
     u8 i, id = 0xFF, idx, turn = rng_next_u8();
-    u8 c = PUZZLE_SPAWNER_SITE(src);
     for (i = 0; i < 4; ++i) {
         u8 pick = dungeon_director_pick_stage_enemy(run_state.bosses_beaten);
         if (spawnable(pick)) { id = pick; break; }
@@ -383,9 +397,10 @@ static u8 send(u8 src) {
     if (id == 0xFF) return 0;
     for (i = 0; i < 8; ++i) {
         u8 k = (u8)((turn + i) & 7);
-        i16 tx = (i16)sx(c) + beside_x[k];
-        i16 ty = (i16)sy(c) + beside_y[k];
+        i16 tx = (i16)x + beside_x[k];
+        i16 ty = (i16)y + beside_y[k];
         if (!cell_clear(tx, ty)) continue;
+        if (dry) return 1;
         idx = enemy_spawn(id, (u8)tx, (u8)ty);
         if (idx == 0xFF) return 0;
         // The stage's own curve, without the room-body depth bonus: an
@@ -401,6 +416,7 @@ static u8 send(u8 src) {
 void puzzle_spawner_tick(void) BANKED {
     u8 i, alive = 0;
     if (!puzzle_spawner_state) return;
+    if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) { prism_spawner_tick(); return; }
     if (!puzzle_open()) { go_dormant(); return; }
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
@@ -428,7 +444,8 @@ void puzzle_spawner_tick(void) BANKED {
     }
     {
         u8 turn = (u8)(puzzle_spawner_clock & CLOCK_TURN);
-        if (send(next_source()))
+        u8 c = PUZZLE_SPAWNER_SITE(next_source());
+        if (puzzle_spawner_send(sx(c), sy(c), 0))
             puzzle_spawner_clock = (u8)((turn ^ CLOCK_TURN) | period_steps());
         else
             puzzle_spawner_clock = (u8)(turn | (SPAWN_RETRY + SPAWN_TELL));
