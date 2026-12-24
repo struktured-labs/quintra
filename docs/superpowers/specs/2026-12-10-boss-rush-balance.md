@@ -142,3 +142,28 @@ Main since added the huge Golem and Hydra (#1306) and Sauran's 3/4 share at the 
 The new Golem dies fast, so its share goes from 80% to 120%. The new Hydra is already the pilot's hardest fight on main (Wolfkin 0/8, Corvin 1/8), so it keeps main's 80%. Dropping the extra touch half-heart at Hydra alone left it at 9 of 40, so the touch change stays on fights 6-9. Hydra itself may want a look once the owner has played the new version.
 
 After the hook moved to `fight_body_share` the same sweep cleared fights 6-10 in 29/32/9/21/19 of 40, the same as the combat.c version within run-to-run noise.
+
+## Build screen options (#1727)
+
+The build screen changes the rush in place. Nothing leaves the page.
+
+| Input | Effect |
+|---|---|
+| Up / Down | move the cursor over HERO, BOSS, MODE |
+| Left / Right | change the lit row |
+| SELECT | reroll: a new seed for the hero on the page |
+| B | back to the dealt hero, the first boss and Normal (shown once something changed) |
+| A / START | fight |
+
+- **The deal is a function of (seed, hero, mode).** The kit is drawn from the
+  top of the seed's stream, after the seed's own hero draw. Going round the HERO
+  row and back gives the dealt run again, byte for byte. `rush_ref.rs` models
+  it; `test_rush_parity.py` pins it.
+- **Tags.** A hero other than the dealt one is PICKED (bit 7 of the record's
+  tag). A reroll sets REROLL (bit 5) and B does not clear it. Both show on the
+  results and records pages. A tagged run still ranks. A later first boss is
+  practice and never touches the record.
+- **MODE** is Easy's place on this page: class select, where it used to be
+  toggled for a rush, is no longer part of the flow.
+- **Adding a row:** an `OPT_*` index and label, and its case in `opt_value()` and
+  `opt_step()` (`boss_rush.c`). The panel shows three rows and scrolls.

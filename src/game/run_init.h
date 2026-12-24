@@ -5,6 +5,7 @@
 #include "game/screen.h"
 
 void        run_init_enter(void);
+void        run_init_difficulty(void) BANKED;
 void        run_init_exit(void);
 screen_id_t run_init_tick(u8 keys, u8 pressed);
 void        run_init_draw(void);

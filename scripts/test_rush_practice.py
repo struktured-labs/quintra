@@ -2,6 +2,7 @@
 import re
 
 from test_title_version import font_tiles
+import quintra_rush_page as page
 from test_boss_rush import (ROOT, Emu, BOSS, ROOM, TITLE, IS_BOSS, HEXA_ON, RS,
                             RS_ROOM, BOSS_ROOMS, PL, PL_HP, RS_BB, RUSH_STATE)
 
@@ -12,14 +13,17 @@ FOES = re.findall(r'"([^"]+)"', re.search(
 
 
 def shows_foe(e, k):
-    """The framed build screen names arena k and keeps its frame (#1708)."""
-    wide = FOES[k].ljust(12)
-    assert e.row(13, 3, 12) == font_tiles(wide), (k, e.row(13))
-    line = f"{k + 1:2d} OF 10{k:2d} GIFTS" if k else f"SEED {e.live_seed():08X}".ljust(16)
-    assert e.row(14, 3, 16) == font_tiles(line), (k, line, e.row(14))
-    assert e.shows(16, 1, "A FIGHT  B RESET  " if k else "A FIGHT  10 BOSSES")
-    assert e.shows(15, 2, "LEFT RIGHT  BOSS")
-    assert all(e.row(y, 0, 1) == [102] and e.row(y, 19, 1) == [103] for y in (13, 14))
+    """The BOSS row names arena k; the page keeps its frame (#1708, #1727)."""
+    foe = "DRAGMAR" if k == 9 else FOES[k]
+    assert e.shows(14, 2, "BOSS") and e.row(14, 7, 11) == font_tiles(foe.ljust(11)), (k, e.row(14))
+    line = f"{k} GIFT{'S' if k > 1 else ''} ADDED" if k else f"SEED {e.live_seed():08X}"
+    assert e.row(16, 3, 13) == font_tiles(line.ljust(13)), (k, line, e.row(16))
+    assert e.shows(17, 1, "A FIGHT  B RESET  " if k else "A FIGHT  PAD PICKS")
+    if k:
+        # The slash is a mark, not a font tile.
+        assert e.shows(0, 3, "PRACTICE") and e.row(0, 12, 2) == font_tiles(f"{k + 1:2d}")
+        assert e.shows(0, 15, "10"), e.row(0)
+    assert all(e.row(y, 0, 1) == [102] and e.row(y, 19, 1) == [103] for y in (13, 14, 15))
 
 
 def practice(k):
@@ -33,9 +37,9 @@ def practice(k):
         rec = e.sram_bytes(3, 15, 0xA100)
         kit = bytes(e.m[PL:PL + 50])
         shows_foe(e, 0)
+        page.to_row(e.pb, page.OPT_BOSS)
         e.tap("left")
         e.tick(18)
-        assert e.shows(0, 5, " PRACTICE "), e.row(0)
         shows_foe(e, 9)
         e.tap("b")
         e.tick(18)

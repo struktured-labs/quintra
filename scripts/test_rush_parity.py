@@ -7,8 +7,8 @@ every seed. That is only worth something if the model is the cart. This boots
 the ROM, plays a rush always taking the top card (policy "First", at 1 HP
 after each kill), and diffs, at every boss door, the hero's stats, weapon, key
 tools, relics and the three offers against
-`cargo run --example rush_dump -- door <seed>`. A PICK run (class 1) checks
-the re-rolled kit too.
+`cargo run --example rush_dump -- door <seed>`. A PICK run checks every
+hero of one seed, Easy, and rerolls on the build screen (#1727).
 
 A mismatch means the C changed its RNG call order or a rule without the
 reference: update content/src/rush_ref.rs in the same change.
@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quintra_rush_page as page  # noqa: E402
 from test_boss_rush import (  # noqa: E402
     BOSS, Emu, IS_BOSS, PL, PL_HP, ROOM, ROOT, TITLE, check, kill_boss, sym, FAIL,
 )
@@ -34,11 +35,11 @@ IDX_FLAIL, IDX_SPEAR = 20, 21
 SAV_OFFER = 6
 
 
-def rust_doors(seed, pick=None):
+def rust_doors(seed, pick=None, easy=False):
     args = ["cargo", "run", "-q", "--release", "-p", "quintra-game-content",
             "--example", "rush_dump", "--", "door", f"{seed:08X}"]
     if pick is not None:
-        args.append(str(pick))
+        args += [str(pick), str(int(easy))]
     out = subprocess.run(args, cwd=ROOT, check=True, capture_output=True, text=True).stdout
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
@@ -111,16 +112,20 @@ def pick_run():
     e.tap("b")
     e.until(lambda: e.scr() == BOSS, 600)
     e.tick(20)
-    e.tap("select")
-    e.until(lambda: e.scr() == 2, 300)
-    e.tick(20)
-    e.tap("down")
-    want = e.m[sym("_class_select_cursor")]
-    e.tap("a")
-    e.until(lambda: e.scr() == BOSS, 600)
-    e.tick(20)
-    ref = rust_doors(live_seed(e), pick=want)
-    same(f"PICK class {want} kit", cart_hero(e), ref[0])
+    dealt, kit = e.m[PL], cart_hero(e)
+    for step in range(1, 5):
+        want = (dealt + step) % 5
+        page.pick_hero(e.pb, want)
+        same(f"PICK class {want} kit", cart_hero(e), rust_doors(live_seed(e), pick=want)[0])
+    page.pick_hero(e.pb, dealt)
+    check(cart_hero(e) == kit, "back on the dealt hero: the dealt kit, to the byte")
+    page.pick_hero(e.pb, 1)
+    page.toggle_mode(e.pb)
+    same("PICK class 1 on Easy", cart_hero(e), rust_doors(live_seed(e), pick=1, easy=True)[0])
+    for roll in range(3):
+        e.tap("select")
+        e.tick(15)
+        same(f"REROLL {roll}", cart_hero(e), rust_doors(live_seed(e), pick=1, easy=True)[0])
     e.pb.stop(save=False)
 
 

@@ -9,12 +9,12 @@ controls. Over several seeds this checks that:
 - the hero, weapon, B tool, relics, stats and seed on screen match the
   player struct and the live seed;
 - the hero's 16x16 portrait and one icon per kit row and stat are up, each
-  with its own art and colours;
+  with its own art and colours (the relics' against their source tiles);
 - every kit name fits its panel (from the source tables);
 - every colour survives a real CGB's palette rules (PyBoy keeps writes that
   hardware drops), and the page is up within ten frames;
-- SELECT leaves nothing behind: class select shows only its own sprites, and
-  the picked hero's page is as whole.
+- the option rows (#1727) change hero and mode, and SELECT rerolls, in place:
+  after each the page is as whole, and the dealt hero gets the dealt kit back.
 
   uv run --with pyboy python scripts/test_rush_build_screen.py
 """
@@ -24,22 +24,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quintra_rush_page as page  # noqa: E402
 import test_boss_rush as tb  # noqa: E402
 from test_boss_rush import BOSS, NOI, PL, ROOT, TITLE, Emu, check, sym  # noqa: E402
 import gen_gear_art  # noqa: E402
 from cgb_palette_model import PaletteModel  # noqa: E402
 from test_title_version import font_tiles  # noqa: E402
 
-TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL = range(96, 107)
-P_HERO, P_STATS, P_KIT, P_FOE, P_GOLD, P_SLOT, P_NAME = range(1, 8)
+TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL, ARROW = range(96, 108)
+P_HERO, P_STATS, P_KIT, P_OPT, P_GOLD, P_SLOT, P_NAME = range(1, 8)
 # x0, y0, x1, y1, palettes allowed inside, label
 PANELS = [(0, 1, 9, 5, {P_HERO, P_NAME}, "VESSEL"),
           (10, 1, 19, 5, {P_STATS}, "STATS"),
           (0, 6, 19, 11, {P_KIT, P_SLOT}, "STARTING KIT"),
-          (0, 12, 19, 15, {P_FOE}, "FIRST FOE")]
+          (0, 12, 19, 16, {P_OPT, P_GOLD}, "OPTIONS")]
 KIT_Y, KIT_X = 7, 5
 PL_ATK, PL_DEF, PL_WEAPON, PL_INV, PL_WAYGEAR = 5, 6, 21, 24, 44
-CLASS_SELECT = 2
+NOTES = ("STARTING KIT", "OPTIONS")
 HEROES = ["WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE"]
 SRC = (ROOT / "src/game/boss_rush.c").read_text()
 CARDS = {int(i): n for i, n in re.findall(r'\{ (\d+), "([^"]+)",', SRC)}
@@ -48,6 +49,12 @@ STARTERS = re.findall(r'"([^"]+)"', re.search(
 ART = [[int(b, 16) for b in re.findall(r"0x([0-9A-F]{2})", re.search(
     rf"sprite_class_{h.lower()}\[64\] = \{{(.*?)\}}",
     (ROOT / "src/render/sprites_gen.c").read_text(), re.S).group(1))] for h in HEROES]
+# The relics' 8x8 art, by the name the kit panel gives them (ids 20..29).
+ICONS = dict(zip((CARDS[i] for i in range(20, 30)), (
+    [int(b, 16) for b in re.findall(r"0x([0-9A-F]{2})", row)] for row in re.findall(
+        r"^\s*\{((?:0x[0-9A-F]{2},?){16})\}", re.search(
+            r"sprite_item_icons\[30\]\[16\] = \{(.*?)\n\};",
+            (ROOT / "src/render/tiles_items.c").read_text(), re.S).group(1), re.M))))
 # Two top tiles per pose: hero, then tiers base / marked / crested, 18 a tier.
 GEAR = [int(b, 16) for b in re.findall(r"0x([0-9A-F]{2})", gen_gear_art.build())]
 GEAR_TIER = sym("_room_appearance_tier")
@@ -65,6 +72,9 @@ def portrait(e, cls):
 BG_PAL = sym("_palette_bg_shadow")
 OBJ_PAL = sym("_palette_obj_shadow")
 VEIL = sym("_palette_veil")
+EASY = sym("_class_select_easy_mode")
+FOES = re.findall(r'"([^"]+)"', re.search(
+    r"rush_boss_name\[RUSH_BOSSES\] = \{(.*?)\};", SRC, re.S).group(1))
 
 
 def attr(e, x, y):
@@ -79,17 +89,41 @@ def colours(e, base, slot):
     return tuple(e.m[base + slot * 8 + k] for k in range(8))
 
 
+def easy(e):
+    return e.m[EASY]
+
+
+def options(e, tag):
+    """Each row reads its value; the lit one alone has cursor and arrows."""
+    lit = page.rush(e.m, page.R_CURSOR)
+    hero = (HEROES + ["SOLMAR"])[page.rush(e.m, page.R_HERO)]
+    k = page.rush(e.m, page.R_FIRST)
+    rows = [("HERO", hero), ("BOSS", "DRAGMAR" if k == 9 else FOES[k]),
+            ("MODE", "EASY" if easy(e) else "NORMAL")]
+    for i, (name, value) in enumerate(rows):
+        y, on = 13 + i, i == lit
+        want = ([GEM if on else 0] + font_tiles(name) + [ARROW if on else 0]
+                + font_tiles(value.ljust(11)) + [ARROW if on else 0])
+        check(e.row(y, 1, 18) == want, f"{tag}: option row {name} {value}{' lit' if on else ''}")
+        check(all(attr(e, x, y) == (P_GOLD if on else P_OPT) for x in range(1, 19))
+              and bool(e.m[1, 0x9800 + y * 32 + 6] & 0x20) == on,
+              f"{tag}: {name} colours, left arrow mirrored when lit")
+
+
 def frames(e, tag):
+    note = {"STARTING KIT": "SELECT  REROLL", "OPTIONS": f"SEED {e.live_seed():08X}"}
     for x0, y0, x1, y1, pals, label in PANELS:
         top = e.row(y0, x0, x1 - x0 + 1)
         # The label breaks the top edge; its spaces are blanks.
         a, b = 2, 2 + len(label)
         ok = (top[0] == TL and top[-1] == TR and top[a:b] == font_tiles(label)
               and set(top[1:a] + top[b:-1]) == {HT}
-              # The foe panel's bottom edge carries the practice hint.
+              # The kit's bottom edge carries the reroll hint, the options'
+              # the seed.
               and e.row(y1, x0, x1 - x0 + 1) == [BL] + ([HB] * (x1 - x0 - 1)
-                  if label != "FIRST FOE" else
-                  [HB] + font_tiles("LEFT RIGHT  BOSS") + [HB]) + [BR]
+                  if label not in NOTES else
+                  [HB] * 2 + font_tiles(note[label])
+                  + [HB] * (16 - len(note[label]))) + [BR]
               and all(e.row(y, x0, 1) == [VL] and e.row(y, x1, 1) == [VR]
                       for y in range(y0 + 1, y1)))
         check(ok, f"{tag}: {label} frame is whole")
@@ -97,8 +131,10 @@ def frames(e, tag):
         check(seen <= pals, f"{tag}: {label} palettes {sorted(seen)} in {sorted(pals)}")
     check(e.row(0, 0, 3) == [RULE, RULE, GEM] and e.shows(0, 5, "BOSS  RUSH")
           and attr(e, 5, 0) == P_GOLD, f"{tag}: ruled gold title")
-    check(e.shows(16, 1, "A FIGHT  10 BOSSES") and e.shows(17, 1, "SELECT  PICK HERO")
-          and attr(e, 1, 16) == attr(e, 1, 17) == P_GOLD and attr(e, 3, 16) == 0,
+    changed = page.rush(e.m, page.R_PICKED) or page.rush(e.m, page.R_FIRST) or easy(e)
+    check(e.shows(17, 1, "A FIGHT  B RESET  " if changed else "A FIGHT  PAD PICKS")
+          and attr(e, 1, 17) == P_GOLD and attr(e, 3, 17) == 0
+          and all(attr(e, x, 11) == P_SLOT for x in range(3, 9)),
           f"{tag}: controls, button names gold")
 
 
@@ -114,33 +150,41 @@ def content(e, tag):
     kit = [{20: "RIFT FLAIL", 21: "ASTRAL SPEAR"}.get(weapon, STARTERS[cls])]
     kit += [CARDS[45 + i] for i in range(4) if e.m[PL + PL_WAYGEAR] & (0x10 << i)]
     kit += [CARDS[v] for v in (e.m[PL + PL_INV + i] for i in range(16)) if v != 0xFF]
-    check(len(kit) == 4, f"{tag}: a rush kit is four rows ({kit})")
-    for i, item in enumerate(kit[:4]):
+    # Two of the same relic share one Pack slot, so one row.
+    check(len(kit) in (3, 4), f"{tag}: a rush kit is four rows, three with a doubled relic ({kit})")
+    for i, item in enumerate((kit + [""])[:4]):
         check(e.row(KIT_Y + i, KIT_X, 14) == font_tiles(item.ljust(14))
-              and e.shows(KIT_Y + i, 1, "AB++"[i]) and attr(e, 1, KIT_Y + i) == P_SLOT,
+              and e.shows(KIT_Y + i, 1, "AB++"[i] if item else " ")
+              and attr(e, 1, KIT_Y + i) == P_SLOT,
               f"{tag}: kit row {i} reads {item}")
-    check(e.shows(13, 3, "HARKSTONE") and e.row(13, 1, 1) == [SKULL]
-          and e.shows(14, 3, f"SEED {e.live_seed():08X}"), f"{tag}: first foe and seed")
+    options(e, tag)
     return cls, kit
 
 
-def sprites(e, cls, tag):
+def sprites(e, cls, tag, kit):
     got = [oam(e, i) for i in range(11)]
     want = [(32 + (i >> 1) * 8, 40 + (i & 1) * 8, cls * 4 + i, 1) for i in range(4)]
     check(got[:4] == want, f"{tag}: portrait {got[:4]}")
     # The page trusts the atlas the title or class select left behind.
     check([e.m[0, 0x8000 + cls * 64 + k] for k in range(64)] == portrait(e, cls),
           f"{tag}: the portrait is {HEROES[cls]}'s idle art at gear tier {e.m[GEAR_TIER]}")
+    names = (kit + [""])[:4] + ["IRON HEART", "POWERSTONE", "TOUGH SKIN"]
     spots = [((KIT_Y + i) * 8 + 16, 32) for i in range(4)] + \
             [((2 + i) * 8 + 16, 93) for i in range(3)]
-    check([o[:2] for o in got[4:]] == spots, f"{tag}: icons sit on their rows")
-    check(sorted([1] + [o[3] for o in got[4:]]) == list(range(8)),
+    for o, spot, name in zip(got[4:], spots, names):
+        if not name:
+            check(o[:2] == (0, 0), f"{tag}: no icon on the empty row {o}")
+            continue
+        art = [e.m[0, 0x8000 + o[2] * 16 + k] for k in range(16)]
+        check(o[:2] == spot and any(art) and art == ICONS.get(name, art),
+              f"{tag}: {name}'s own icon sits on its row")
+    up = [o for o in got if o[0]]
+    check(len({o[3] for o in up}) == len(up) - 3,
           f"{tag}: portrait and icons each have an OBJ palette")
-    tiles = [o[2] for o in got]
-    check(len(set(tiles)) == 11 and max(tiles) < 20
-          and all(any(e.m[0, 0x8000 + t * 16 + k] for k in range(16)) for t in tiles),
-          f"{tag}: eleven tiles of art, all in the class atlas ({tiles})")
-    check(all(any(colours(e, OBJ_PAL, s)) for s in range(8)), f"{tag}: no black OBJ palette")
+    tiles = [o[2] for o in up]
+    check(len(set(tiles)) == len(up) and max(tiles) < 20,
+          f"{tag}: every tile its own, all in the class atlas ({tiles})")
+    check(all(any(colours(e, OBJ_PAL, o[3])) for o in up), f"{tag}: no black OBJ palette")
     check(all(oam(e, i)[0] in (0, 160) or oam(e, i)[0] > 160 for i in range(11, 40)),
           f"{tag}: no other sprites")
 
@@ -148,6 +192,59 @@ def sprites(e, cls, tag):
 def used_obj(e):
     """OBJ palettes a sprite on screen uses."""
     return sorted({oam(e, i)[3] & 7 for i in range(40) if 0 < oam(e, i)[0] < 160})
+
+
+def page_ok(e, tag, model):
+    e.tick(20)
+    frames(e, tag)
+    cls, kit = content(e, tag)
+    sprites(e, cls, tag, kit)
+    lost = model.lost(range(8), used_obj(e))
+    check(not lost, f"{tag}: every colour reaches a real CGB (lost {lost})")
+    return cls, kit
+
+
+def struct(e):
+    return bytes(e.m[PL:PL + 60])
+
+
+def in_place(e, model):
+    """#1727: every hero, Easy, rerolls and reset without leaving the page."""
+    seed, dealt, was = e.live_seed(), e.m[PL], struct(e)
+    left = []
+    for step in range(1, 6):
+        page.tap(e.pb, "right")
+        left.append(e.scr() != BOSS or e.m[VEIL])
+        cls, _ = page_ok(e, f"hero {step}", model)
+        check(cls == (dealt + step) % 5 and e.live_seed() == seed,
+              f"RIGHT {step}: hero {cls} on the same seed")
+        check(bool(page.rush(e.m, page.R_PICKED)) == (step < 5),
+              f"RIGHT {step}: PICKED only while the hero is not the dealt one")
+    check(not any(left), "the page never leaves or blacks out")
+    check(struct(e) == was, "round the row and back: the run exactly as dealt")
+    page.tap(e.pb, "left")
+    check(e.m[PL] == (dealt + 4) % 5, "LEFT goes the other way")
+    normal = e.m[PL + 1], e.m[PL + PL_ATK]
+    page.toggle_mode(e.pb)
+    page_ok(e, "easy", model)
+    check(easy(e) and e.m[PL + 1] >= 16 and e.m[PL + PL_ATK] > normal[1],
+          f"MODE EASY deals the Easy hero {normal} -> {e.m[PL + 1], e.m[PL + PL_ATK]}")
+    seeds, kits = {seed}, set()
+    for roll in range(12):
+        hero = e.m[PL]
+        page.tap(e.pb, "select")
+        _, kit = page_ok(e, f"reroll {roll}", model)
+        check(e.m[PL] == hero and easy(e) and e.live_seed() not in seeds,
+              f"reroll {roll}: a new seed, the same hero and mode")
+        seeds.add(e.live_seed())
+        kits.add(tuple(kit))
+    check(len(kits) >= 8, f"twelve rerolls gave {len(kits)} kits")
+    check(page.rush(e.m, page.R_ROLLS) == 12, "the rerolls are counted for the record")
+    page.tap(e.pb, "b")
+    cls, _ = page_ok(e, "reset", model)
+    check(cls == dealt and not easy(e) and not page.rush(e.m, page.R_PICKED)
+          and page.rush(e.m, page.R_ROLLS) == 12,
+          "B: the dealt hero on Normal; the reroll tag stays")
 
 
 def main():
@@ -174,7 +271,7 @@ def main():
         tag = f"seed {e.live_seed():08X}"
         frames(e, tag)
         cls, kit = content(e, tag)
-        sprites(e, cls, tag)
+        sprites(e, cls, tag, kit)
         lost = model.lost(range(8), used_obj(e))
         check(model.sites >= 10 and not lost,
               f"{tag}: every colour reaches a real CGB (lost {lost})")
@@ -188,26 +285,7 @@ def main():
             if os.environ.get("RUSH_SHOTS"):
                 (ROOT / "tmp").mkdir(exist_ok=True)
                 e.pb.screen.image.save(ROOT / "tmp/rush_build.png")
-            e.tap("select")
-            check(e.until(lambda: e.scr() == CLASS_SELECT, 300) >= 0, "SELECT -> class select")
-            e.tick(60)
-            on = [i for i in range(5, 11) if 0 < oam(e, i)[0] < 160
-                  and oam(e, i)[1] in (32, 93)]
-            check(not on, f"class select keeps none of the page's icons ({on})")
-            for _ in range(4):
-                e.tap("down")
-                e.tick(10)
-            e.tap("a")
-            check(e.until(lambda: e.scr() == BOSS, 600) >= 0, "PICK -> build screen")
-            e.tick(40)
-            frames(e, "picked")
-            cls, kit = content(e, "picked")
-            sprites(e, cls, "picked")
-            lost = model.lost(range(8), used_obj(e))
-            check(not lost, f"picked: every colour reaches a real CGB (lost {lost})")
-            heroes.add(cls)
-            weapons.add(kit[0])
-            check(cls == 4, f"the picked hero is Vespine ({cls})")
+            in_place(e, model)
         e.pb.stop(save=False)
     check(len(heroes) >= 4 and {"RIFT FLAIL", "ASTRAL SPEAR"} < weapons,
           f"the seeds covered heroes {sorted(heroes)} and weapons {sorted(weapons)}")

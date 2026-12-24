@@ -404,14 +404,10 @@ pub fn simulate(c: &RushContent, seed: u32, pick: Option<u8>, easy: bool,
                 policy: Policy, hp_at_kill: u8) -> RushRun {
     let mut rng = RushRng(seed);
     let rolled = rng.rmod(5);
-    let mut sim = RushSim { c, rng, h: c.hero(rolled, false), k: 0, base_atk: 0 };
+    // The build screen deals (seed, hero, mode) from the top of the stream
+    // (#1727): a picked hero spends the seed's own hero draw too.
+    let mut sim = RushSim { c, rng, h: c.hero(pick.unwrap_or(rolled), easy), k: 0, base_atk: 0 };
     sim.run_init();
-    if let Some(class_id) = pick {
-        // SELECT on the reveal: class select re-inits the hero (Easy may be
-        // toggled there) and RUN_INIT rolls a fresh kit from the same stream.
-        sim.h = c.hero(class_id, easy);
-        sim.run_init();
-    }
     let mut doors = vec![Door { k: 0, hero: sim.h.clone(), offers: None, picked: None }];
     for k in 1..RUSH_BOSSES {
         sim.h.hp = hp_at_kill.min(sim.h.hp_max);

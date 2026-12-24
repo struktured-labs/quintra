@@ -14,17 +14,17 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quintra_rush_page as page  # noqa: E402
 import test_boss_rush as tb  # noqa: E402
 
 SRC = (tb.ROOT / "src/game/boss_rush.c").read_text()
 PCT = [int(v) for v in re.search(
     r"rush_hero_hp_pct\[5\]\s*=\s*\{([^}]*)\}", SRC).group(1).split(",")]
-CURSOR = tb.sym("_class_select_cursor")
 HEROES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 
 
 def first_arena_hp(cls):
-    """Pick `cls` on the reveal page's class select; the fight-0 giant's HP."""
+    """Pick `cls` on the build screen's HERO row; the fight-0 giant's HP."""
     e = tb.Emu()
     try:
         if e.until(lambda: e.scr() == tb.TITLE, 3000) < 0:
@@ -33,19 +33,7 @@ def first_arena_hp(cls):
         e.tap("b")
         e.until(lambda: e.scr() == tb.BOSS, 600)
         e.tick(20)
-        e.tap("select")
-        if e.until(lambda: e.scr() == 2, 300) < 0:
-            return None
-        e.tick(20)
-        for _ in range(10):
-            if e.m[CURSOR] == cls:
-                break
-            e.tap("down")
-        if e.m[CURSOR] != cls:
-            return None
-        e.tap("a")
-        e.until(lambda: e.scr() == tb.BOSS, 600)
-        e.tick(20)
+        page.pick_hero(e.pb, cls)
         e.tap("a")
         if e.until(lambda: e.scr() == tb.ROOM and e.m[tb.IS_BOSS] == 1, 900) < 0:
             return None
