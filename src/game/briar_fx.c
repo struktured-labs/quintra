@@ -1,4 +1,4 @@
-#pragma bank 21   /* pinned: banks 1-31 are full; 21 has room */
+#pragma bank 26   /* moved off bank 21: the merged #1731 cues overflowed it by 594 bytes */
 // Briar Crown's sparks, sounds, animated tiles, food and snakelets (#1726).
 // See briar_snake.h.
 #include <gb/gb.h>
