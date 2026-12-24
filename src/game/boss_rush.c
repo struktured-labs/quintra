@@ -53,7 +53,7 @@ typedef struct {
     u8  cursor;
     u8  failed;
     u8  base_atk;
-    u8  picked;          // hero chosen by hand on the build screen (tagged)
+    u8  picked;          // the HERO row names a hero (tagged); 0 = RANDOM
     u8  offer[3];
     u16 fight_start;
     u16 split[RUSH_BOSSES];
@@ -62,7 +62,7 @@ typedef struct {
     u8  first;           // zero for a ranked run, else first arena in practice
     // The build screen's choices (#1727).
     u8  hero;            // 0..4 a class, RUSH_HERO_SOLMAR
-    u8  dealt;           // the hero the rush was dealt
+    u8  dealt;           // the seed's own hero, on the page while RANDOM
     u8  heroes;          // heroes on offer: five, or six with Solmar
     u8  rolls;           // rerolls in place (tagged), stops at 255
 } rush_sav_t;
@@ -441,10 +441,11 @@ static void run_init_body(void) {
 
 // #1727: the hero and kit for (seed, hero, mode), in place. The seed's own
 // hero draw is spent first, so the dealt hero gets the kit the rush came
-// with, and going back to him leaves the run exactly as dealt.
+// with. While the HERO row is on RANDOM (#1734) that draw is the hero.
 static void deal(void) {
     R->rs = R->seed;
-    (void)rmod(5);
+    R->dealt = rmod(5);
+    if (!R->picked) R->hero = R->dealt;
     if (R->hero == RUSH_HERO_SOLMAR)
         // His attack and magic heroes are the seed's, outside the stream.
         player_init_solmar((u8)((u8)(R->seed >> 24) % 5u),
@@ -632,7 +633,7 @@ static const char * const opt_label[OPT_COUNT] = { "HERO", "BOSS", "MODE" };
 
 // The row's value, at most RUSH_OPT_VALUE capitals, digits or spaces.
 static const char *opt_value(u8 opt) {
-    if (opt == OPT_HERO) return rush_class_name[R->hero];
+    if (opt == OPT_HERO) return R->picked ? rush_class_name[R->hero] : "RANDOM";
     if (opt == OPT_BOSS)
         return R->first == RUSH_BOSSES - 1u ? "DRAGMAR" : rush_boss_name[R->first];
     return class_select_easy_mode ? "EASY" : "NORMAL";
@@ -650,8 +651,12 @@ static u8 opt_step(u8 opt, u8 pressed) {
         return 0;
     }
     if (opt == OPT_HERO) {
-        R->hero = cycled(R->hero, R->heroes, pressed);
-        R->picked = R->hero != R->dealt;
+        // RANDOM, then each hero on offer. A named hero stays through
+        // rerolls and tags the run; RANDOM unlocks and untags (#1734).
+        u8 at = cycled(R->picked ? (u8)(R->hero + 1u) : 0u,
+            (u8)(R->heroes + 1u), pressed);
+        R->picked = at != 0;
+        if (at) R->hero = (u8)(at - 1u);
     } else class_select_easy_mode ^= 1u;
     return 1;
 }
@@ -843,7 +848,7 @@ static screen_id_t tick_body(u8 pressed) {
             return SCREEN_SELF;
         }
         if (pressed & J_SELECT) {
-            // A new seed for the hero on the page. The run is tagged REROLL.
+            // A new seed: a new kit, and on RANDOM a new hero. Tagged REROLL.
             new_seed();
             if (R->rolls != 0xFFu) R->rolls++;
             redeal();
@@ -853,7 +858,6 @@ static screen_id_t tick_body(u8 pressed) {
         }
         if ((pressed & J_B) && opt_changed()) {
             u8 again = R->picked || class_select_easy_mode;
-            R->hero = R->dealt;
             R->picked = R->first = class_select_easy_mode = 0;
             if (again) redeal();
             sfx_play_cue(SFX_CUE_CANCEL);

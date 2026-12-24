@@ -151,16 +151,20 @@ The build screen changes the rush in place. Nothing leaves the page.
 |---|---|
 | Up / Down | move the cursor over HERO, BOSS, MODE |
 | Left / Right | change the lit row |
-| SELECT | reroll: a new seed for the hero on the page |
-| B | back to the dealt hero, the first boss and Normal (shown once something changed) |
+| SELECT | reroll: a new seed. On RANDOM that is a new hero and kit; a named hero stays |
+| B | back to RANDOM, the first boss and Normal (shown once something changed) |
 | A / START | fight |
 
 - **The deal is a function of (seed, hero, mode).** The kit is drawn from the
   top of the seed's stream, after the seed's own hero draw. Going round the HERO
   row and back gives the dealt run again, byte for byte. `rush_ref.rs` models
   it; `test_rush_parity.py` pins it.
-- **Tags.** A hero other than the dealt one is PICKED (bit 7 of the record's
-  tag). A reroll sets REROLL (bit 5) and B does not clear it. Both show on the
+- **HERO opens on RANDOM (#1734)** and cycles RANDOM, the five heroes and, once
+  unlocked, Solmar. On RANDOM the hero is the seed's own draw, one of the five:
+  Solmar is never dealt. A named hero is locked through rerolls. RANDOM unlocks
+  and shows the hero of the seed on the page.
+- **Tags.** A named hero is PICKED (bit 7 of the record's tag), even when it is
+  the one the seed dealt; RANDOM clears it. A reroll sets REROLL (bit 5) and B does not clear it. Both show on the
   results and records pages. A tagged run still ranks. A later first boss is
   practice and never touches the record.
 - **MODE** is Easy's place on this page: class select, where it used to be
