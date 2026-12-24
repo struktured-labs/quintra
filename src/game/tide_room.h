@@ -28,6 +28,10 @@
 // spouts keep firing across the pocket, and Bloodmoon's own monsters may
 // wander in: monsters are a hindrance here, never a sacrifice.
 //
+// The water is rough: a hero who could swim (a Picsean, or anyone with
+// the Tide Raft) is turned back at its edge like everyone else, so the
+// rafts stay the only way across.
+//
 // Every state is WRAM, rebuilt on entry. Walking out of the pocket and
 // Pack RESET ROOM both restore the entry state, so no move can softlock.
 // scripts/test_tide_room.py parses the layout and proves it solvable.
@@ -67,6 +71,18 @@ typedef struct {
 #define TIDE_SCRATCH_OFS 608
 #define TIDE_S ((tide_state_t *)((u8 *)reach_queue + TIDE_SCRATCH_OFS))
 #define tide_level    (TIDE_S->tide)
+
+// The basin current, for its drifting foam (enemy_new_draw.c): it runs
+// east along row 3 from (1, 3) to (4, 3), south down column 4 to (4, 7),
+// then west into the weight plate (3, 7). Must match the layout's arrows
+// (scripts/test_tide_room.py checks).
+#define TIDE_CUR_X0 1
+#define TIDE_CUR_Y0 3
+#define TIDE_CUR_X1 4           // the east run ends, the south run starts
+#define TIDE_CUR_Y1 7           // the south run ends, the west run starts
+#define TIDE_CUR_X2 3           // the west run ends
+#define TIDE_CUR_LEN ((u8)(((TIDE_CUR_X1 - TIDE_CUR_X0) + (TIDE_CUR_Y1 - TIDE_CUR_Y0) \
+    + (TIDE_CUR_X1 - TIDE_CUR_X2)) << 4))
 
 u8 tide_prepare(void) BANKED;
 void tide_tick(void) BANKED;

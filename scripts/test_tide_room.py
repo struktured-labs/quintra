@@ -202,6 +202,14 @@ def main():
     assert define("TIDE_X0") + 1 >= 20
     assert TIER['T'] == 2 and TIER['B'] == 1 and TIER['x'] == 1, TIER
     assert {'#', 'R', 'L', 'E', 'G', 'k', 'j', 'J', 'g', 'x'} <= NOPUSH, NOPUSH
+    # The current's foam (enemy_new_draw.c) rides the path tide_room.h
+    # names: east, then south, then west, every cell an arrow that points on.
+    x0, y0, x1, y1, x2 = (define(f"TIDE_CUR_{n}") for n in ("X0", "Y0", "X1", "Y1", "X2"))
+    run = ([((x, y0), '>') for x in range(x0, x1)] + [((x1, y), 'v') for y in range(y0, y1)]
+           + [((x, y1), '<') for x in range(x1, x2, -1)])
+    for (x, y), arrow in run:
+        assert room.at(x, y) == arrow, f"current cell {(x, y)} is {room.at(x, y)!r}, want {arrow!r}"
+    assert room.at(x2, y1) == 'P', "the current does not end on the weight plate"
 
     path = room.solve()
     assert path, "the Tidewell is not solvable"
@@ -355,6 +363,17 @@ def rom_contract():
     c.tick(4)
     assert c.tide() == 1, f"stepping on the Raise wheel left tide {c.tide()}"
     assert c.cell_tile(2, 5) == WATER and c.cell_tile(0, 2) == FLOOR2
+    # A swimmer (a Picsean) is turned back at the water's edge.
+    cls = c.m(tsa.PL)
+    c.pb.memory[tsa.PL] = 3
+    c.put(2, 4)
+    c.tick(2)
+    c.put(2, 5)
+    c.tick(6)
+    feet = ((c.m(tsa.PL + 9) | c.m(tsa.PL + 10) << 8) + 8) // 8, \
+        ((c.m(tsa.PL + 11) | c.m(tsa.PL + 12) << 8) + 12) // 8
+    assert c.tile(*feet) != WATER, f"a Picsean swam into the Tidewell at tile {feet}"
+    c.pb.memory[tsa.PL] = cls
     c.put(0, 0)
     c.tick(20 * 14)
     assert c.crates() == [(3, 7), (4, 7)], f"the currents left crates at {c.crates()}"
@@ -393,7 +412,8 @@ def rom_contract():
     assert c.tide() == 0 and c.crates() == [(1, 1), (3, 1)], (c.tide(), c.crates())
     assert c.cell_tile(1, 4) == PILLAR and c.cell_tile(0, 4) == SWITCH_ON
     c.pb.stop(save=False)
-    print("[tide] ROM PASS: shove, wheels by step, hold and shot, currents, "
+    print("[tide] ROM PASS: shove, wheels by step, hold and shot, currents, a "
+          "swimmer turned back, "
           "Jagger roost, gate, goal, walk-out restore")
 
 

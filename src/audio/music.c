@@ -101,6 +101,12 @@ u8 music_song_gain;
 u8 music_song_bar_shift;
 const u8 *music_song_styles;
 u8 music_song_style;
+const u8 *music_song_exprs;
+u8 music_song_expr;
+const u8 *music_song_arps;
+u8 music_song_arp;
+const u8 *music_song_fxs;
+u8 music_song_fx;
 
 // The one part of song mode the home bank must run: read under the song's
 // bank (switchable-bank code cannot switch banks). music_song.c does the

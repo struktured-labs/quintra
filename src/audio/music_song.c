@@ -12,6 +12,17 @@
 #include "audio/music_song.h"
 #include "audio/songs/song_index.h"
 #include "game/player.h"
+#ifdef SONG_HEXA_CODA_BANK
+#include "audio/songs/hexa_coda.inc"
+#endif
+
+static u8 expression_bank;
+// The four-row expression group being played. Its FX bits and its four
+// expression bytes are read once a group, not once a row, which saves two far
+// reads on three rows in four.
+static u16 expr_group;       // 0xFFFF: none read yet
+static u8 expr_group_fx;
+static u8 expr_group_rows[4];
 
 void music_song_begin(u8 id) BANKED {
     music_song_ptr = music_song_rows;
@@ -21,6 +32,10 @@ void music_song_begin(u8 id) BANKED {
     music_song_acc = music_song_row_q12 - 0x0800;
     music_song_gain = SONG_GAIN_FULL;
     music_song_style = 0;
+    music_song_expr = 0xEE;
+    music_song_arp = 0;
+    music_song_fx = 0;
+    expr_group = 0xFFFFu;
     music_song_expr_reset();
     music_layers = LAYER_SONG | LAYER_FRANTIC_OK;
     music_track_id = id;
@@ -47,6 +62,7 @@ void music_song_frame(void) BANKED {
     u16 bar;
     u8 four[4];
     u8 in_bar;
+    u8 rows_bank = music_song_bank;
     music_song_expr_frame();
     if (music_layers & MUSIC_LAYER_FRANTIC) step -= step >> 3;
     music_song_acc += 0x1000;
@@ -64,8 +80,42 @@ void music_song_frame(void) BANKED {
             music_song_read4(music_song_styles + (bar & ~3u), four);
             music_song_style = four[bar & 3];
         }
+        if (music_song_arps) {
+            music_song_bank = expression_bank;
+            music_song_read4(music_song_arps + (bar & ~3u), four);
+            music_song_arp = four[bar & 3];
+            music_song_bank = rows_bank;
+        }
     }
-    music_song_read4(music_song_ptr, music_song_cur);
+#ifdef SONG_HEXA_CODA_BANK
+    // The coda lives in bank 63. The tempo table stays with this sequencer.
+    if (music_track_id == MUSIC_HEXA && music_song_rows == song_hexa_dragmar_rows
+            && music_song_row >= HEXA_CODA_ROW) {
+        const u8 *tail = hexa_coda + ((music_song_row - HEXA_CODA_ROW) << 2);
+        music_song_bank = SONG_HEXA_CODA_BANK;
+        music_song_read4(tail, music_song_cur);
+    } else
+#endif
+    {
+        music_song_read4(music_song_ptr, music_song_cur);
+        music_song_ptr += SONG_LANES;
+    }
+    music_song_bank = expression_bank;
+    if (music_song_fxs) {
+        // Each four-row group has a dictionary index and four two-bit effects.
+        u8 slot = (u8)music_song_row & 3u;
+        u16 group = music_song_row >> 2;
+        if (group != expr_group) {
+            expr_group = group;
+            music_song_read4(music_song_fxs + (group << 1), four);
+            expr_group_fx = four[1];
+            if (music_song_exprs)
+                music_song_read4(music_song_exprs + ((u16)four[0] << 2), expr_group_rows);
+        }
+        music_song_fx = (u8)((expr_group_fx >> (slot << 1)) & 3u);
+        if (music_song_exprs) music_song_expr = expr_group_rows[slot];
+    }
+    music_song_bank = rows_bank;
     // Telemetry for the row being played: its row in the bar, and the bar.
     music_pattern_row = in_bar;
     music_form_step = song_bar;
@@ -76,12 +126,20 @@ void music_song_frame(void) BANKED {
             music_layers |= MUSIC_LAYER_FRANTIC;
     }
     music_row++;
-    music_song_ptr += SONG_LANES;
     if (++music_song_row >= music_song_count) {
         music_song_row = music_song_loop;
         music_song_ptr = music_song_rows + (music_song_loop << 2);
         song_bar = (u8)(music_song_loop >> music_song_bar_shift);
     }
+#ifdef SONG_HEXA_CODA_BANK
+    // The accumulator carries the fractional frame across tempo changes.
+    // Update the *next* interval here, including the wrap to row zero.
+    if (music_track_id == MUSIC_HEXA && music_song_rows == song_hexa_dragmar_rows
+            && (music_song_row == 2u || (music_song_row & 7u) == 1u)) {
+        music_song_row_q12 = (music_song_row == 1u)
+            ? HEXA_PICKUP_Q12 : hexa_tempo[music_song_row >> 3];
+    }
+#endif
     music_song_play_row(music_song_cur[0], music_song_cur[1],
         music_song_cur[2], music_song_cur[3]);
 }
@@ -105,6 +163,10 @@ u8 music_song_select(u8 track_id) BANKED {
         music_song_gains = song->bar_gain;
         music_song_bar_shift = song->bar_shift;
         music_song_styles = song->bar_style;
+        expression_bank = song->expression_bank ? song->expression_bank : song->rows_bank;
+        music_song_exprs = song->row_expr;
+        music_song_arps = song->bar_arp;
+        music_song_fxs = song->row_fx;
         music_load_wave(song->wave_shape);
         // #1557: keep the wave as loaded; the player scales it per bar.
         NR30_REG = 0x00;

@@ -295,6 +295,8 @@ scripts/test_puzzle_tool_cues.py
 scripts/test_glitch_tiles.py
 scripts/test_lattice_glitch.py
 scripts/test_tone_room.py
+scripts/test_tide_room.py
+scripts/test_keyhall_room.py
 scripts/test_room_respawn.py
 scripts/test_room_partial_respawn.py
 scripts/test_run_clock.py

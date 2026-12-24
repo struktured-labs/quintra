@@ -918,7 +918,7 @@ jobs:
   pyboy-suite:
     name: Makefile PyBoy suite
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75   # 23-43 min on main; a slow runner hit 45 (#1716)
     steps:
       - uses: actions/checkout@v4
 

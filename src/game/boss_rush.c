@@ -290,11 +290,23 @@ static void roll_offers(void) {
 // Fight 10 (index 9) is Hexa Dragmar at the campaign finale's 255 HP. No
 // pilot attempt in #813 cleared it (0/35), and its share keeps it the
 // hardest fight of the rush: RUSH_FINALE_HP_PCT of 255.
+// Late-rush pass (owner playtests, Dec 13: Corvin cleared Rimeweaver,
+// Bogheart, Golem, Hydra, The Unnamer and Hexa in 8-21 s each): the #840
+// shares were set while fights 6 and 7 still hit at 50% and 100%; the
+// campaign relief since (#943, #1079/#1080: 42% and 68%) also runs in the
+// rush, so those fights got both cuts. Re-run on main 9b5b9cb (Dec 15),
+// after the huge Golem and Hydra (#1306): the pilot (balance_rush
+// --continue, 5 heroes x skilled/average x 4 seeds, Normal) killed the new
+// Golem in 14 s at 45% and found the new Hydra already the hardest fight
+// (16 of 40 at 80%). So Golem goes to 120% and Hydra keeps 80%.
+// Fight 9 stays at 70%: its World Collapse already ends many rushes, and
+// more HP is more Collapses (at 250% it cleared 0 of 40). Shares over 100
+// are fine: the result fits a u8.
 #define RUSH_HP_FLOOR 10u
 #define RUSH_ATK_BASE_MIN 2u
 #define RUSH_FINALE_HP_PCT 35u
 static const u8 rush_colossus_hp_pct[10] = {
-    70, 65, 60, 80, 80, 70, 45, 80, 70, RUSH_FINALE_HP_PCT };
+    70, 65, 60, 110, 110, 80, 120, 80, 70, RUSH_FINALE_HP_PCT };
 
 // #840: each hero's share of that, fights 1-9 only (Hexa keeps the finale
 // share for everyone). The pilot (balance_rush --heroes, --continue, three
@@ -337,6 +349,23 @@ u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED {
     base = stage_boss_descent_hp[(u8)(stage % N_STAGES)];
     ramped = (u16)base + (u16)((u16)base * d / DESCENT_HP_RAMP_DIV);
     return ramped < hp ? (u8)ramped : hp;
+}
+
+// Late-rush pass (owner, Dec 13: "the collision damage is way too low on
+// these bosses"): on Normal a rush Colossus body adds this many half-hearts
+// after the campaign's halving and soak. The pilot said a stronger touch is
+// a wall: skipping the halving (about 2x) cleared fight 5 in 2 of 40 and a
+// full unsoaked hit (4x) in 0 of 40. With this table and the HP shares
+// above the pilot clears fights 6-9 in 25/32/9/16 of 40 on main 9b5b9cb
+// (main: 38/40/16/27); melee heroes pay most. Zero the table to go back to
+// HP alone. Easy is unchanged.
+static const u8 rush_body_extra[RUSH_HERO_STAGES] = {
+    0, 0, 0, 0, 0, 1, 1, 1, 1 };
+
+u8 rush_body_hit(u8 taken) BANKED {
+    u8 k = run_state.bosses_beaten;
+    if (k < RUSH_HERO_STAGES) taken += rush_body_extra[k];
+    return taken;
 }
 
 static void apply_kit(void) {

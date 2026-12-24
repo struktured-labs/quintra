@@ -556,6 +556,16 @@ static u8 song_vib_active;
 static u8 song_vib_timer;
 static u8 song_vib_phase;
 static u16 song_vib_freq;
+// v5 micro-phrasing & CH1 30Hz hardware chord arpeggio state.
+static u8 song_lead_duty_timer;
+static u8 song_lead_duty_target;
+static u8 song_scoop_timer;
+static u16 song_scoop_f1;
+static u16 song_scoop_target;
+static u8 song_arp_active;
+static u8 song_arp_step;
+static u8 song_arp_tick;
+static u16 song_arp_freq[3];
 
 // The vibrato is a constant depth in cents (#1617), about +/-15.5, so a
 // high note no longer wavers wider than a low one. f = 131072 / (2048 - x),
@@ -567,6 +577,8 @@ static const u8 song_vib_lfo[12] = {
     0, 1, 2, 2, 1, 0, 0, 3, 4, 4, 3, 0
 };
 static const u8 song_lead_pace[4] = { 0, 7, 5, 3 };
+static const u8 song_lead_vol[8] = { 8, 9, 10, 11, 12, 13, 14, 15 };
+static const u8 song_counter_vol[8] = { 5, 6, 7, 8, 9, 10, 11, 12 };
 
 // d = 2048 - x. Full swing (9d + 512) >> 10 and half swing
 // (9d + 1024) >> 11, about d/114: +/-2 and +/-1 at D5 (x = 1825), the
@@ -585,6 +597,11 @@ void music_song_expr_reset(void) BANKED {
     song_vib_active = 0;
     song_vib_timer = 0;
     song_vib_phase = 0;
+    song_lead_duty_timer = 0;
+    song_scoop_timer = 0;
+    song_arp_active = 0;
+    song_arp_step = 0;
+    song_arp_tick = 0;
 }
 
 void music_song_expr_frame(void) {
@@ -594,6 +611,28 @@ void music_song_expr_frame(void) {
         if (--song_lead_gate == 0) {
             song_ch2_mute();
             song_vib_active = 0;
+            song_lead_duty_timer = 0;
+            song_scoop_timer = 0;
+        }
+    }
+    if (song_lead_duty_timer) {
+        if (--song_lead_duty_timer == 0) {
+            NR21_REG = song_lead_duty_target;
+        }
+    }
+    if (song_scoop_timer) {
+        f = (--song_scoop_timer == 1) ? song_scoop_f1 : song_scoop_target;
+        NR23_REG = (u8)(f & 0xFF);
+        NR24_REG = (u8)((f >> 8) & 0x07);
+    }
+    if (song_arp_active && !sfx_music_ch1_clear()) song_arp_active = 0;
+    if (song_arp_active) {
+        if (--song_arp_tick == 0) {
+            song_arp_tick = 2;
+            if (++song_arp_step >= 3) song_arp_step = 0;
+            f = song_arp_freq[song_arp_step];
+            NR13_REG = (u8)(f & 0xFF);
+            NR14_REG = (u8)((f >> 8) & 0x07);
         }
     }
     if (song_bass_gate) {
@@ -618,7 +657,9 @@ void music_song_expr_frame(void) {
 
 void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
     u16 note;
-    u8 piece, code, artic, duty, env;
+    u8 piece, code, artic, duty, env, soft;
+    // Pulse codes 70..125 play the same MIDI 36..91 with a softer attack.
+    // Bit 7 remains independent, and bass and kit use their own formats.
     // The hit before the bass: a bar start's wave rewrite (song_wave_scale)
     // then cannot push the drum's APU write past the frame edge (#1557).
     piece = (u8)(drum & 0x7F);
@@ -629,17 +670,24 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
         drum_hit((u8)(piece - 1));
     }
     code = (u8)(lead & SONG_NOTE_MASK);
+    soft = code >= 70u && code <= 125u;
+    if (soft) code -= 56u;
     artic = (u8)(lead & SONG_ARTIC);
     if (code != SONG_HOLD) {
         song_lead_gate = 0;
         song_vib_active = 0;
+        song_lead_duty_timer = 0;
+        song_scoop_timer = 0;
         if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
             song_ch2_mute();
         } else {
-            note = song_freq((u8)(code + 22 - SONG_PULSE_FLOOR));
+            u8 semi = (u8)(code + 22 - SONG_PULSE_FLOOR);
+            note = song_freq(semi);
             if (music_song_styles) {
                 duty = (u8)(music_song_style & 0xC0);
-                env = (u8)(music_song_voice[SONG_LEAD_ENV] & 0xF0);
+                env = music_song_exprs
+                    ? (u8)(song_lead_vol[(music_song_expr >> 5) & 0x07] << 4)
+                    : (u8)(music_song_voice[SONG_LEAD_ENV] & 0xF0);
                 if (artic) {
                     // A detached note: a quicker decay and a cut just short
                     // of a 16th (5 frames at ~165 BPM), so it separates
@@ -647,13 +695,23 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
                     env |= 0x03;
                     song_lead_gate = 5;
                 } else {
-                    env |= song_lead_pace[(music_song_style >> 2) & 0x03];
-                    if (music_song_style & SONG_STYLE_VIB) {
+                    if (music_song_exprs && (music_song_expr & 0x10)) {
+                        // v4 long-sustain hold: pace 0 (no premature dead air) + vibrato.
+                        env |= 0x00;
                         song_vib_freq = note;
                         song_vib_depth((u16)(2048u - note));
                         song_vib_timer = 11;
                         song_vib_phase = 0;
                         song_vib_active = 1;
+                    } else {
+                        env |= song_lead_pace[(music_song_style >> 2) & 0x03];
+                        if (music_song_style & SONG_STYLE_VIB) {
+                            song_vib_freq = note;
+                            song_vib_depth((u16)(2048u - note));
+                            song_vib_timer = 11;
+                            song_vib_phase = 0;
+                            song_vib_active = 1;
+                        }
                     }
                 }
             } else {
@@ -664,24 +722,52 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
                     song_lead_gate = 3;
                 }
             }
+            if (music_song_fxs && (music_song_fx & 0x01) && duty != 0x00) {
+                song_lead_duty_target = duty;
+                duty = 0x00;
+                song_lead_duty_timer = 2;
+            }
+            if (music_song_fxs && (music_song_fx & 0x02) && semi >= 2) {
+                song_scoop_target = note;
+                song_scoop_f1 = song_freq((u8)(semi - 1));
+                note = song_freq((u8)(semi - 2));
+                song_scoop_timer = 2;
+            }
             NR21_REG = duty;
+            if (soft && (env >> 4) > 2u) env -= 0x20;
             NR22_REG = song_env(env);
             NR23_REG = (u8)(note & 0xFF);
             NR24_REG = (u8)(0x80 | (note >> 8));
         }
     }
     code = (u8)(counter & SONG_NOTE_MASK);
+    soft = code >= 70u && code <= 125u;
+    if (soft) code -= 56u;
     artic = (u8)(counter & SONG_ARTIC);
+    // A carried note must return to its own pitch when the harmony changes.
+    if (song_arp_active && song_arp_active != music_song_arp) {
+        song_arp_active = 0;
+        if (code == SONG_HOLD && sfx_music_ch1_clear()) {
+            NR13_REG = (u8)song_arp_freq[0];
+            NR14_REG = (u8)(song_arp_freq[0] >> 8);
+        }
+    }
     if (code != SONG_HOLD && sfx_music_ch1_clear()) {
+        song_arp_active = 0;
         if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
             song_ch1_mute();
         } else {
-            note = song_freq((u8)(code + 22 - SONG_PULSE_FLOOR));
+            u8 csemi = (u8)(code + 22 - SONG_PULSE_FLOOR);
+            note = song_freq(csemi);
             if (music_song_styles) {
                 duty = (u8)((music_song_style & 0x30) << 2);
-                env = (u8)(music_song_voice[SONG_COUNTER_ENV] & 0xF0);
+                env = music_song_exprs
+                    ? (u8)(song_counter_vol[(music_song_expr >> 1) & 0x07] << 4)
+                    : (u8)(music_song_voice[SONG_COUNTER_ENV] & 0xF0);
                 if (artic) {
                     env |= (music_song_style & 0x02) ? 0x01 : 0x02;
+                } else if (music_song_exprs && (music_song_expr & 0x01)) {
+                    env |= 0x00;
                 } else {
                     env |= 0x03;
                 }
@@ -690,8 +776,24 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
                 env = music_song_voice[SONG_COUNTER_ENV];
                 if (artic) env = (u8)((env & 0xF0) | 0x01);
             }
+            if (music_song_arps && music_song_arp && !artic
+                    && (!music_song_exprs || (music_song_expr & 1))) {
+                u8 iv1 = (u8)(music_song_arp & 0x0F);
+                u8 iv2 = (u8)((music_song_arp >> 4) & 0x0F);
+                u8 s1 = (u8)(csemi + iv1);
+                u8 s2 = (u8)(csemi + iv2);
+                while (s1 > 55) s1 -= 12;
+                while (s2 > 55) s2 -= 12;
+                song_arp_freq[0] = note;
+                song_arp_freq[1] = song_freq(s1);
+                song_arp_freq[2] = song_freq(s2);
+                song_arp_step = 0;
+                song_arp_tick = 2;
+                song_arp_active = music_song_arp;
+            }
             NR10_REG = 0x00;
             NR11_REG = duty;
+            if (soft && (env >> 4) > 3u) env -= 0x30;
             NR12_REG = song_env(env);
             NR13_REG = (u8)(note & 0xFF);
             NR14_REG = (u8)(0x80 | (note >> 8));

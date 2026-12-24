@@ -116,6 +116,8 @@ HDRS = $(filter-out $(SRCDIR)/game/version.h,$(shell find $(SRCDIR) -name '*.h' 
 # Compile each .c under any subdir of src/
 $(OBJDIR)/src/render/gear_art.o: src/render/gear_tiles.inc
 
+$(OBJDIR)/src/audio/music_song.o $(OBJDIR)/src/audio/songs/coda.o: src/audio/songs/hexa_coda.inc
+
 $(OBJDIR)/%.o: %.c $(HDRS)
 	@mkdir -p $(dir $@)
 	$(LCC) $(LCCFLAGS) -c -o $@ $<
@@ -142,6 +144,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	@mkdir -p $(BINDIR)
 	@$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
+	@python3 scripts/check_song_runs.py
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
 	@python3 scripts/check_queue_leases.py $(OBJDIR) src

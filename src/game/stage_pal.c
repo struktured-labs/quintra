@@ -1,4 +1,4 @@
-#pragma bank 48   // #1465: out of bank 0, which sat under its 384-byte floor
+#pragma bank 15   // #1465: out of bank 0, which sat under its 384-byte floor
 // The stage BG palettes, from STAGE_PAL_INIT (src/generated/stages.h). Cold
 // data: room entry, the pause dim and the note-plate slide handoff read it,
 // never an ISR or a frame loop. A caller in another bank cannot read this

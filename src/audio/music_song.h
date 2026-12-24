@@ -57,6 +57,10 @@ typedef struct {
     const u8 *bar_gain;      // a volume 0..15 a bar, in rows_bank (0: all 15)
     u8 bar_shift;            // rows a bar = 1 << bar_shift (16 or 32)
     const u8 *bar_style;     // optional per-bar timbre/vibrato in rows_bank (0: legacy flat)
+    const u8 *row_expr;      // optional dictionary of four velocity/sustain bytes per entry
+    const u8 *bar_arp;       // optional per-bar CH1 30Hz chord arp intervals (hi=iv2, lo=iv1; 0: off)
+    const u8 *row_fx;        // two bytes per four rows: dictionary index, then packed CH2 FX
+    u8 expression_bank;     // zero shares rows_bank
 } music_song_t;
 
 // A bar's volume: the take's own loudness that bar, 15 at its loud bars.
@@ -81,6 +85,12 @@ extern u8 music_song_gain;           // this bar's
 extern u8 music_song_bar_shift;      // rows a bar = 1 << it
 extern const u8 *music_song_styles;  // 0: legacy flat envelopes/duties
 extern u8 music_song_style;          // this bar's style byte
+extern const u8 *music_song_exprs;   // 0: legacy flat velocity/pace
+extern u8 music_song_expr;           // this row's expression byte
+extern const u8 *music_song_arps;    // 0: no hardware chord arpeggios
+extern u8 music_song_arp;            // this bar's arp intervals (hi=iv2, lo=iv1)
+extern const u8 *music_song_fxs;     // 0: no per-row micro-phrasing
+extern u8 music_song_fx;             // this row's 2-bit micro-phrasing flags
 // The voices' registers for this song, copied from its header.
 enum { SONG_LEAD_DUTY, SONG_LEAD_ENV, SONG_COUNTER_DUTY, SONG_COUNTER_ENV,
     SONG_WAVE_LEVEL, SONG_VOICE_COUNT };
