@@ -20,7 +20,7 @@ are clear, and walks only through clear cells.
            1599-room40-briar-corner.jsonl: Wolfkin boss frames 8300 and
            8600, seed 4D1A7E01; Corvin sanctuary frame 3480, seed
            B0A75EED; obs and the old pilot's action).
-           control: with the guards stubbed open (the old pilot), the
+           control: with the old bud branch put back, the
            replay gives the recorded stall action again (0, or bare A).
            fixed: the action is a move or an aimed shot, never the stall.
            Walked closed-loop over the held room for WALK_BEATS (its shots
@@ -85,9 +85,14 @@ def as_obs(row: dict) -> dict:
     return obs
 
 
-def old_guards(obs, bud, reach):
-    """The pre-#1599 bud branch: any lane, any route."""
-    return (lambda px, py: True), None
+def old_briar_action(obs, enemy, elapsed):
+    """The pre-#1599 bud branch: any lane, any route, the tap on two beats
+    in eight (#1724 replaced the aim since)."""
+    bud, reach = bud_of(obs), pilot.FIRE_RANGES[obs["class_id"]]
+    lane = pilot.hostile_firing_action(obs, bud, reach)
+    if lane:
+        return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+    return pilot.route_to_hostile(obs, bud, reach, 16) or None
 
 
 def replay(row: dict) -> None:
@@ -97,13 +102,12 @@ def replay(row: dict) -> None:
     check(obs["room"] == 40 and any(h.get("briar_target") for h in obs["hostiles"]),
           f"{tag}: fixture is room 40 with a ripe bud targeted")
 
-    fixed = pilot.briar_lane_guards, pilot.hazard_aligned_step
-    pilot.briar_lane_guards = old_guards
-    pilot.hazard_aligned_step = lambda obs, step: step
+    fixed = pilot.briar_action
+    pilot.briar_action = old_briar_action
     try:
         old = pilot.controller_action(ready(dict(obs)), row["frame"])
     finally:
-        pilot.briar_lane_guards, pilot.hazard_aligned_step = fixed
+        pilot.briar_action = fixed
     check(old == row["old_action"],
           f"{tag}: control: the old pilot gives the recorded stall {row['old_action']} (got {old})")
 
@@ -126,7 +130,8 @@ def replay(row: dict) -> None:
     reached = None
     for beat in range(WALK_BEATS):
         action = pilot.controller_action(walk, row["frame"] + beat)
-        lane = pilot.hostile_firing_action(walk, bud, reach)
+        lane = (pilot.hostile_firing_action(walk, bud, reach)
+                if walk["class_id"] == 0 else True)
         if lane and lane_ok(walk["x"], walk["y"]):
             reached = ("lane", beat, walk["x"], walk["y"])
             break

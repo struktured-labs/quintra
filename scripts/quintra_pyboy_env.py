@@ -959,8 +959,10 @@ class QuintraPyBoyEnv:
         if not buds:
             return
         px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
-        bx, by = min(buds, key=lambda b: abs(b[0] * 8 - px) + abs(b[1] * 8 - py))
-        core["briar_target"] = (bx * 8, by * 8)
+        buds.sort(key=lambda b: abs(b[0] * 8 - px) + abs(b[1] * 8 - py))
+        # #1724: every ripe bud, nearest first: the nearest may have no lane.
+        core["briar_buds"] = [(bx * 8, by * 8) for bx, by in buds]
+        core["briar_target"] = core["briar_buds"][0]
 
     KILN_SKIN = 2
     KC_SMOKE = 2
