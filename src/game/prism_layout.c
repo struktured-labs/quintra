@@ -1,4 +1,4 @@
-#pragma bank 55
+#pragma bank 16   /* moved off bank 55: #1730 and #1729 together overflowed it by 1477 bytes */
 // The Prism Toggle chambers (#1728): their rooms, switches and gate wiring.
 //
 // This file is the single source of truth. The Rust mirror

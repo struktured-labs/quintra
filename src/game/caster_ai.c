@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 37   /* pinned: bankpack had spilled this auto-placed file to bank 64, doubling the image to 2 MiB */
 // #1279: the two wizrobe casters, the Veil Magus (red) and the Hex Walker
 // (blue). Their ticks moved here from enemy_new_ai.c, whose bank 25 is full.
 //

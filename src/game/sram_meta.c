@@ -1,4 +1,4 @@
-#pragma bank 37
+#pragma bank 17   /* moved off bank 37 to free room for caster_ai.c, which had spilled to bank 64 (2 MiB image) */
 // Lifetime trophies live in SRAM bank 1. They are only read on title/results
 // screens, so keeping this cold path in switchable ROM preserves scarce
 // always-mapped bank-0 space for frame-critical runtime code.

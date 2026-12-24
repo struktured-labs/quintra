@@ -1,4 +1,4 @@
-#pragma bank 17
+#pragma bank 37   /* swapped with rush_card.c (bank 37 room for caster_ai.c) */
 
 #include <gb/gb.h>
 

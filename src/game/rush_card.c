@@ -1,4 +1,4 @@
-#pragma bank 37
+#pragma bank 17   /* swapped with riftwild_mission.c so bank 37 keeps its 256-byte floor after caster_ai.c moved in */
 // Boss Rush in-arena title card (lane 14). Each rush arena opens with a
 // four-row band that slides up from under the HUD, names the boss, and
 // slides away. The fight is held while it shows (like the major-reward
