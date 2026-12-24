@@ -33,6 +33,7 @@ from __future__ import annotations
 import io
 import sys
 
+import quintra_rush_page as page
 import test_hero_win_crowns as hw
 import test_solmar as ts
 from quintra_sram import META_BANK, SUSPEND_BANK, sram_battery, sram_read
@@ -226,19 +227,33 @@ def rush() -> None:
     print("[solmar-crown] Boss Rush as Solmar")
     pb = hw.boot()
     try:
+        # Locked, the build screen's HERO row offers five (#1727).
         hw.skip_to_title(pb)
         press(pb, "b")
         hw.wait_screen(pb, SCREEN_BOSS, 600)
         pb.tick(20)
-        press(pb, "select")
-        hw.wait_screen(pb, SCREEN_CLASS_SELECT, 300)
-        pb.tick(60)
-        code_to_solmar(pb)
-        press(pb, "a")
-        hw.wait_screen(pb, SCREEN_BOSS, 600)
+        check(page.rush(pb.memory, page.R_HEROES) == 5, "locked: five heroes on the HERO row")
+    finally:
+        pb.stop(save=False)
+    pb = hw.boot()
+    try:
+        # The code on class select unlocks him for the session.
+        hw.to_class_select(pb)
+        ts.hold_select_code(pb, ts.CODE)
         pb.tick(30)
-        check(pb.memory[RUSH_STATE] != 0 and pb.memory[PL + PL_SOLMAR] == 0x83,
-              "PICK takes him into the rush")
+        press(pb, "b")
+        hw.wait_screen(pb, SCREEN_TITLE, 300)
+        pb.tick(30)
+        press(pb, "b")
+        hw.wait_screen(pb, SCREEN_BOSS, 600)
+        pb.tick(20)
+        check(page.rush(pb.memory, page.R_HEROES) == 6, "unlocked: he joins the HERO row")
+        page.pick_hero(pb, page.HERO_SOLMAR)
+        seed = int.from_bytes(sram_read(pb, 3, 0xA000 + page.R_SEED, 4), "little")
+        atk, mag = (seed >> 24) % 5, (seed >> 16 & 0xFF) % 5
+        check(pb.memory[RUSH_STATE] != 0 and pb.memory[PL + PL_SOLMAR] == 0x80 | mag
+              and pb.memory[PL] == atk,
+              f"he joins the rush with the seed's heroes, attack {atk} magic {mag}")
         check(tile_row(pb, 4)[2:8] == letters("SOLMAR"), "the build screen reads SOLMAR")
         press(pb, "a")
         for _ in range(900):

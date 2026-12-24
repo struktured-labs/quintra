@@ -37,8 +37,8 @@ UP from Wolfkin and DOWN from Vespine both land on him.
   - While SELECT is held, these keys only enter the code: they never move the
     cursor, start a run or go back. The first key also undoes the Easy toggle
     that pressing SELECT made.
-- **Boss Rush:** its PICK goes through class select, so it offers him once he
-  is unlocked.
+- **Boss Rush:** the build screen's HERO row offers him once he is unlocked
+  (#1727). His attack and magic heroes come from the rush's seed there.
 
 ## How a run carries him
 

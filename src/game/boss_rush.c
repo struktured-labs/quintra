@@ -25,7 +25,11 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/run_init.h"
+#include "game/rush_build.h"
 #include "game/rush_gift.h"
+#include "game/solmar.h"
+#include "game/sram.h"
 #include "game/title.h"
 #include "render/hud.h"
 #include "render/lcd_veil.h"
@@ -49,13 +53,18 @@ typedef struct {
     u8  cursor;
     u8  failed;
     u8  base_atk;
-    u8  picked;          // hero chosen on class select (tagged)
+    u8  picked;          // hero chosen by hand on the build screen (tagged)
     u8  offer[3];
     u16 fight_start;
     u16 split[RUSH_BOSSES];
     u32 rs;
     u32 seed;            // shown as the run's 8-hex-digit code
     u8  first;           // zero for a ranked run, else first arena in practice
+    // The build screen's choices (#1727).
+    u8  hero;            // 0..4 a class, RUSH_HERO_SOLMAR
+    u8  dealt;           // the hero the rush was dealt
+    u8  heroes;          // heroes on offer: five, or six with Solmar
+    u8  rolls;           // rerolls in place (tagged), stops at 255
 } rush_sav_t;
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
@@ -65,7 +74,7 @@ static rush_sav_t *R;
 typedef struct {
     u8  magic[2];        // 'R' 'B'
     u8  best_k;          // fights won in the best rush (10 = cleared)
-    u8  best_tag;        // class in bits 0..2, RUSH_TAG_PICKED, RUSH_TAG_EASY
+    u8  best_tag;        // class in bits 0..2 and the RUSH_TAG_* bits
     u16 best_time;       // seconds over those best_k fights
     u32 best_seed;
     u16 tries;
@@ -75,6 +84,7 @@ typedef struct {
 #define RUSH_REC ((rush_rec_t *)0xA100)
 #define RUSH_TAG_PICKED 0x80u
 #define RUSH_TAG_EASY   0x40u
+#define RUSH_TAG_REROLL 0x20u
 
 static u8 rec_sum(const rush_rec_t *r) {
     const u8 *p = (const u8 *)r;
@@ -384,10 +394,7 @@ static void apply_kit(void) {
     player.mp = player.mp_max;
 }
 
-static screen_id_t start_body(void) {
-    sfx_play(SFX_CLEAR);
-    music_stop();
-    rush_state = RUSH_LIVE;
+static void new_seed(void) {
     // #758: the old seed was (counter << 8) ^ 0x5EED1A2B, so only bits 8-23
     // varied and every code read 5E????2B. An odd multiplier spreads the
     // counter over all 32 bits and is one-to-one, so there are still exactly
@@ -396,11 +403,20 @@ static screen_id_t start_body(void) {
     R->rs = ((u32)loop_frame_counter * 0x9E3779B1UL) ^ 0x5EED1A2BUL;
     if (!R->rs) R->rs = 0x5EED1A2BUL;
     R->seed = R->rs;
+}
+
+static screen_id_t start_body(void) {
+    sfx_play(SFX_CLEAR);
+    music_stop();
+    rush_state = RUSH_LIVE;
+    new_seed();
     R->picked = 0;
     R->first = 0;
     class_select_easy_mode = 0;
     title_stage_warp = 0xFF;
-    player_init_from_class(rmod(5));
+    R->hero = R->dealt = rmod(5);
+    R->rolls = 0;
+    player_init_from_class(R->hero);
     return SCREEN_RUN_INIT;
 }
 
@@ -415,6 +431,27 @@ static void run_init_body(void) {
     run_state.room_counter = run_state_boss_room(0);
     run_state.dungeon_law = 0;
     run_state_ensure_dungeon_law();
+    R->cursor = 0;
+    // Solmar joins the HERO row under class select's rule (#1302); his
+    // unlock reads the trophies class select loads on entry.
+    sram_meta_hero_trophies(class_select_hero_wins, class_select_hero_tier);
+    R->heroes = solmar_unlocked() ? RUSH_HERO_SOLMAR + 1u : RUSH_HERO_SOLMAR;
+    apply_kit();
+}
+
+// #1727: the hero and kit for (seed, hero, mode), in place. The seed's own
+// hero draw is spent first, so the dealt hero gets the kit the rush came
+// with, and going back to him leaves the run exactly as dealt.
+static void deal(void) {
+    R->rs = R->seed;
+    (void)rmod(5);
+    if (R->hero == RUSH_HERO_SOLMAR)
+        // His attack and magic heroes are the seed's, outside the stream.
+        player_init_solmar((u8)((u8)(R->seed >> 24) % 5u),
+            (u8)((u8)(R->seed >> 16) % 5u));
+    else player_init_from_class(R->hero);
+    run_init_difficulty();
+    R->base_atk = player.atk;
     apply_kit();
 }
 
@@ -465,6 +502,7 @@ static void note_record(void) {
         rec.best_seed = R->seed;
         rec.best_tag = (u8)(rush_hero()
             | (R->picked ? RUSH_TAG_PICKED : 0u)
+            | (R->rolls ? RUSH_TAG_REROLL : 0u)
             | (easy ? RUSH_TAG_EASY : 0u));
     }
     rec_store(&rec);
@@ -571,20 +609,102 @@ static const char * const rush_starter_name[5] = {
     "CLAW SWORD", "TAIL SPIKE", "FEATHERBARB", "BUBBLEBOLT", "STINGER",
 };
 
-// The build screen's foe panel: fight 1 and the seed for a ranked run, or
-// the practice arena LEFT / RIGHT has picked. LCD on or behind the veil.
-static void render_foe(void) {
-    rush_gift_reveal_mode(R->first);
-    gotoxy(RUSH_REVEAL_FOE_X, RUSH_REVEAL_FOE_Y); text_write(rush_boss_name[R->first]);
-    if (!R->first) put_seed(RUSH_REVEAL_FOE_X, (u8)(RUSH_REVEAL_FOE_Y + 1u));
+// `text` into w cells at (x, y) of the build screen, padded with spaces.
+static void put_padded(u8 x, u8 y, const char *text, u8 w) {
+    char row[20];
+    u8 n = 0;
+    while (*text) row[n++] = *text++;
+    while (n < w) row[n++] = ' ';
+    row[n] = 0;
+    rush_build_text(x, y, row);
 }
 
-// The build screen (#1708). rush_gift.c draws the panels, stats, icons and
-// controls; this writes the names, which live in this bank.
-static void render_reveal(void) {
+// ---- build screen options (#1727) -----------------------------------------
+//
+// To add a row: a new OPT_* below, its label, and its case in opt_value() and
+// opt_step(). The panel scrolls once there are more than RUSH_OPT_VISIBLE.
+#define OPT_HERO  0u
+#define OPT_BOSS  1u
+#define OPT_MODE  2u
+#define OPT_COUNT 3u
+
+static const char * const opt_label[OPT_COUNT] = { "HERO", "BOSS", "MODE" };
+
+// The row's value, at most RUSH_OPT_VALUE capitals, digits or spaces.
+static const char *opt_value(u8 opt) {
+    if (opt == OPT_HERO) return rush_class_name[R->hero];
+    if (opt == OPT_BOSS)
+        return R->first == RUSH_BOSSES - 1u ? "DRAGMAR" : rush_boss_name[R->first];
+    return class_select_easy_mode ? "EASY" : "NORMAL";
+}
+
+static u8 cycled(u8 v, u8 n, u8 pressed) {
+    if (pressed & J_LEFT) return v ? (u8)(v - 1u) : (u8)(n - 1u);
+    return (u8)(v + 1u) >= n ? 0u : (u8)(v + 1u);
+}
+
+// LEFT or RIGHT on a row. Returns 1 when the hero has to be dealt again.
+static u8 opt_step(u8 opt, u8 pressed) {
+    if (opt == OPT_BOSS) {
+        R->first = cycled(R->first, RUSH_BOSSES, pressed);
+        return 0;
+    }
+    if (opt == OPT_HERO) {
+        R->hero = cycled(R->hero, R->heroes, pressed);
+        R->picked = R->hero != R->dealt;
+    } else class_select_easy_mode ^= 1u;
+    return 1;
+}
+
+static u8 opt_changed(void) {
+    return R->picked || R->first || class_select_easy_mode;
+}
+
+// The rows, and the lines that depend on them: the title, the seed or gift
+// count, and the hint.
+static void render_options(void) {
+    char row[RUSH_OPT_LABEL + RUSH_OPT_VALUE + 1u];
+    u8 i, n, opt;
+    const char *s;
+    opt = R->cursor < RUSH_OPT_VISIBLE ? 0u
+        : (u8)(R->cursor - (RUSH_OPT_VISIBLE - 1u));
+    for (i = 0; i < RUSH_OPT_VISIBLE && opt < OPT_COUNT; ++i, ++opt) {
+        for (n = 0; n < sizeof(row); ++n) row[n] = ' ';
+        for (n = 0, s = opt_label[opt]; *s; ) row[n++] = *s++;
+        for (n = RUSH_OPT_LABEL, s = opt_value(opt); *s; ) row[n++] = *s++;
+        rush_build_option(i, row, opt == R->cursor);
+    }
+    if (R->first) {
+        n = (u8)(R->first + 1u);
+        put_padded(3, 0, n > 9u ? "PRACTICE 10 10" : "PRACTICE  0 10", 14);
+        if (n <= 9u) { gotoxy(13, 0); text_digit(n); }
+        gotoxy(14, 0); text_write("/");
+        put_padded(RUSH_BUILD_NOTE_X, RUSH_BUILD_NOTE_Y,
+            R->first > 1u ? "0 GIFTS ADDED" : "0 GIFT ADDED", 13);
+        gotoxy(RUSH_BUILD_NOTE_X, RUSH_BUILD_NOTE_Y); text_digit(R->first);
+    } else {
+        u32 v = R->seed;
+        for (n = 0, s = "SEED "; *s; ) row[n++] = *s++;
+        for (; n < 13u; ++n) {
+            i = (u8)(v >> 28);
+            row[n] = (char)(i < 10u ? '0' + i : 'A' + i - 10u);
+            v <<= 4;
+        }
+        row[n] = 0;
+        rush_build_text(RUSH_BUILD_NOTE_X, RUSH_BUILD_NOTE_Y, row);
+        put_padded(3, 0, "  BOSS  RUSH", 14);
+    }
+    put_padded(1, RUSH_BUILD_HINT_Y,
+        opt_changed() ? "A FIGHT  B RESET" : "A FIGHT  PAD PICKS", 18);
+}
+
+// The dealt hero and kit. rush_build.c draws the stats, icons and portrait;
+// this writes the names, which live in this bank.
+static void render_hero(void) {
+    char name[9];
     u8 kit[RUSH_KIT_ROWS];
     u8 k, n = 2, w = player.starter_weapon;
-    const char *name = rush_class_name[rush_hero()];
+    const char *s = rush_class_name[rush_hero()];
     for (k = 1; k < RUSH_KIT_ROWS; ++k) kit[k] = RUSH_KIT_NONE;
     if (w == RUSH_IDX_FLAIL) kit[0] = RUSH_ID_FLAIL;
     else if (w == RUSH_IDX_SPEAR) kit[0] = RUSH_ID_SPEAR;
@@ -593,15 +713,35 @@ static void render_reveal(void) {
         if (PLAYER_HAS_KEY(k)) kit[1] = k;
     for (k = 0; k < INVENTORY_SLOTS && n < RUSH_KIT_ROWS; ++k)
         if (player.inventory[k] != 0xFF) kit[n++] = player.inventory[k];
-    rush_gift_dress_reveal(kit);
-    for (k = 0; name[k]; ++k) {}
-    gotoxy((u8)(5u - (k >> 1)), RUSH_REVEAL_NAME_Y); text_write(name);
-    for (k = 0; k < RUSH_KIT_ROWS; ++k) {
-        if (kit[k] == RUSH_KIT_NONE) continue;
-        gotoxy(RUSH_REVEAL_KIT_X, (u8)(RUSH_REVEAL_KIT_Y + k));
-        text_write(kit[k] < 5u ? rush_starter_name[kit[k]] : card_for(kit[k])->name);
-    }
-    render_foe();
+    rush_build_hero(kit);
+    for (k = 0; s[k]; ++k) {}
+    n = (u8)(4u - (k >> 1));                 // centred in its eight cells
+    for (k = 0; k < 8u; ++k) name[k] = ' ';
+    name[8] = 0;
+    while (*s) name[n++] = *s++;
+    rush_build_text(RUSH_BUILD_NAME_X, RUSH_BUILD_NAME_Y, name);
+    for (k = 0; k < RUSH_KIT_ROWS; ++k)
+        put_padded(RUSH_BUILD_KIT_X, (u8)(RUSH_BUILD_KIT_Y + k),
+            kit[k] == RUSH_KIT_NONE ? "" : kit[k] < 5u ? rush_starter_name[kit[k]]
+                : card_for(kit[k])->name, 14);
+}
+
+static void render_reveal(void) {
+    rush_build_dress();
+    render_hero();
+    render_options();
+}
+
+// A new hero, mode or seed, with the page up. The grants load the hero's art
+// and colours, and paint HUD colours into the BG slots the page uses: park
+// the sprites first, and lock the slots.
+static void redeal(void) {
+    rush_gift_hide();
+    wait_vbl_done();
+    palette_bg_lock = 0xFFu;
+    deal();
+    palette_bg_lock = 0;
+    render_hero();
 }
 
 // Gift cards: framed rows with a 16x16 icon on the left (game/rush_gift.c).
@@ -656,6 +796,8 @@ static void render_results(void) {
     if (R->picked) text_write(" PICKED");
     if (RUN_IS_EASY()) text_write(" EASY");
     gotoxy(1, 17); text_write("START"); gotoxy(8, 17); text_write("TITLE");
+    // Not the console: its last cell scrolls the page up a row.
+    if (R->rolls) put_padded(14, 17, "REROLL", 6);
 }
 
 static void enter_body(void) {
@@ -687,21 +829,36 @@ void rush_exit(void) { rush_gift_hide(); }
 
 static screen_id_t tick_body(u8 pressed) {
     if (R->page == RUSH_PAGE_REVEAL) {
-        if ((pressed & (J_LEFT | J_RIGHT)) || ((pressed & J_B) && R->first)) {
-            if (pressed & J_B) R->first = 0;
-            else if (pressed & J_LEFT)
-                R->first = R->first ? (u8)(R->first - 1) : RUSH_BOSSES - 1;
-            else if (++R->first >= RUSH_BOSSES) R->first = 0;
+        if (pressed & (J_UP | J_DOWN)) {
+            if (pressed & J_UP) R->cursor = R->cursor ? (u8)(R->cursor - 1u) : OPT_COUNT - 1u;
+            else if (++R->cursor >= OPT_COUNT) R->cursor = 0;
             sfx_play_cue(SFX_CUE_CURSOR);
-            render_foe();
+            render_options();
             return SCREEN_SELF;
         }
-        if ((pressed & J_SELECT) && !R->picked) {
-            // PICK: class select (Easy toggles there), then RUN_INIT rerolls
-            // the kit for that hero. The results page tags the run.
-            R->picked = 1;
+        if (pressed & (J_LEFT | J_RIGHT)) {
+            if (opt_step(R->cursor, pressed)) redeal();
+            sfx_play_cue(SFX_CUE_CURSOR);
+            render_options();
+            return SCREEN_SELF;
+        }
+        if (pressed & J_SELECT) {
+            // A new seed for the hero on the page. The run is tagged REROLL.
+            new_seed();
+            if (R->rolls != 0xFFu) R->rolls++;
+            redeal();
             sfx_play_cue(SFX_CUE_CONFIRM);
-            return SCREEN_CLASS_SELECT;
+            render_options();
+            return SCREEN_SELF;
+        }
+        if ((pressed & J_B) && opt_changed()) {
+            u8 again = R->picked || class_select_easy_mode;
+            R->hero = R->dealt;
+            R->picked = R->first = class_select_easy_mode = 0;
+            if (again) redeal();
+            sfx_play_cue(SFX_CUE_CANCEL);
+            render_options();
+            return SCREEN_SELF;
         }
         if (pressed & (J_A | J_START)) {
             sfx_play_cue(SFX_CUE_CONFIRM);
@@ -790,6 +947,7 @@ void rush_records_render(void) BANKED {
             if (rec.best_tag & RUSH_TAG_PICKED) text_write("PICKED ");
             if (rec.best_tag & RUSH_TAG_EASY) text_write("EASY");
         }
+        if (rec.best_tag & RUSH_TAG_REROLL) { gotoxy(7, 10); text_write("REROLL"); }
         put_seed_of(1, 11, rec.best_seed);
         gotoxy(1, 13); text_write("RUSHES "); text_u16(rec.tries);
         gotoxy(1, 14); text_write("CLEARS "); text_u16(rec.clears);

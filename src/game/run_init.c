@@ -45,10 +45,9 @@ static void apply_stage_warp_progression(u8 stage) {
     player.coins = (u16)(stage * 8u);
 }
 
-void run_init_enter(void) {
-    u32 seed = (u32)loop_frame_counter ^ 0xA5A5A5A5UL;
-    rng_seed(seed);
-    run_state_init(seed ^ 0xDEADBEEFUL);
+// The run's mode, and Easy's share of the hero player_init_from_class just
+// made. Boss Rush deals its hero again on the build screen (#1727).
+void run_init_difficulty(void) BANKED {
     run_state.difficulty = class_select_easy_mode
         ? DIFFICULTY_EASY : DIFFICULTY_NORMAL;
     // Easy exists to let a human reach and inspect late content quickly while
@@ -60,6 +59,13 @@ void run_init_enter(void) {
         player.atk = (u8)(player.atk + EASY_ATK_BONUS);
         player.def = (u8)(player.def + EASY_DEF_BONUS);
     }
+}
+
+void run_init_enter(void) {
+    u32 seed = (u32)loop_frame_counter ^ 0xA5A5A5A5UL;
+    rng_seed(seed);
+    run_state_init(seed ^ 0xDEADBEEFUL);
+    run_init_difficulty();
     if (title_stage_warp < BOSSES_TO_WIN) {
         u8 stage = title_stage_warp;
         run_state.bosses_beaten = stage;

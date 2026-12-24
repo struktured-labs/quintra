@@ -22,7 +22,7 @@ through PyBoy's banked view and never touches the MBC registers (#550).
   uv run --with pyboy python scripts/balance_rush.py --seeds 40 \
       --skills bot average nonexpert --out tmp/balance/rush.csv
 
---heroes picks each hero on class select (SELECT on the reveal page), so a
+--heroes picks each hero on the build screen (its HERO row, #1727), so a
 per-hero sweep needs no lucky seeds; rows carry picked=1. --continue rewinds
 a lost fight (death or timeout), records the loss, grants the kill and goes
 on, so all ten fights are measured (#812: a timeout used to end the run).
@@ -42,9 +42,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import quintra_rush_page as rush_page  # noqa: E402
 from balance_arena import CHAMPIONS, HumanFilter, noi_symbols  # noqa: E402
 
-TITLE, CLASS_SELECT, ROOM, BOSS, DIALOG = 1, 2, 5, 7, 10
+TITLE, ROOM, BOSS, DIALOG = 1, 5, 7, 10
 ENT_PICKUP = 3                 # entity_type_t (entity.h)
 PAGE_REVEAL, PAGE_INTER, PAGE_RESULTS = 0, 1, 2
 # rush_sav_t in SRAM bank 3 (boss_rush.c), packed by SDCC.
@@ -111,39 +112,14 @@ def run_rush(task: dict) -> list[dict]:
                 break
         pb.tick(20)
         if task.get("hero"):
-            # #812: PICK the hero as a player does: SELECT on the reveal page
-            # opens class select, DOWN to the hero, A (RUN_INIT rerolls the
-            # kit for that hero; the results page tags the run PICKED). SELECT
-            # there toggles Easy, which is how a player starts an Easy rush:
-            # pressed once only for --difficulty easy. Never B (back to title).
+            # #812: PICK the hero as a player does, on the build screen's
+            # HERO row; MODE starts an Easy rush (#1727). The kit is the
+            # seed's for that hero, and the results page tags the run PICKED.
             want = CHAMPIONS.index(task["hero"])
-            cursor = syms["_class_select_cursor"]
             screen = env.addrs["_loop_current_screen"]
-            pb.button("select")
-            for _ in range(300):
-                pb.tick()
-                if mem[screen] == CLASS_SELECT:
-                    break
-            assert mem[screen] == CLASS_SELECT, "PICK: reveal SELECT did not open class select"
-            pb.tick(20)
-            for _ in range(len(CHAMPIONS)):
-                if mem[cursor] == want:
-                    break
-                pb.button("down")
-                pb.tick(8)
-            assert mem[cursor] == want, f"PICK: cursor {mem[cursor]} never reached {want}"
-            easy = syms["_class_select_easy_mode"]
+            rush_page.pick_hero(pb, want)
             if task.get("difficulty") == "easy":
-                pb.button("select")
-                pb.tick(8)
-            assert mem[easy] == (task.get("difficulty") == "easy"), (
-                f"PICK: class select Easy flag {mem[easy]} for {task.get('difficulty')}")
-            pb.button("a")
-            for _ in range(600):
-                pb.tick()
-                if mem[screen] == BOSS:
-                    break
-            pb.tick(20)
+                rush_page.toggle_mode(pb)
             assert mem[screen] == BOSS and mem[pl] == want, (
                 f"PICK: back on screen {mem[screen]} with hero {mem[pl]}, wanted {want}")
         difficulty = env.observe()["difficulty"]
@@ -375,11 +351,11 @@ def main() -> int:
                     help="with --continue: after a rewind, set the boss to 1 HP and keep the hero "
                          "invulnerable until the pilot lands the real kill (true spoils)")
     ap.add_argument("--heroes", nargs="+", choices=CHAMPIONS, default=None,
-                    help="pick each hero on class select (the rush's SELECT path) instead of "
+                    help="pick each hero on the build screen's HERO row instead of "
                          "the seed's draw; one task per hero per seed and skill")
     ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal",
-                    help="easy toggles Easy on class select (SELECT) as a player does, "
-                         "so it needs --heroes (the seeded draw never visits class select)")
+                    help="easy sets the build screen's MODE row, "
+                         "so it needs --heroes (the seeded draw changes no row)")
     ap.add_argument("--save-states", type=Path, default=None,
                     help="write a PyBoy state at the entry of each --save-fights fight")
     ap.add_argument("--save-fights", type=int, nargs="+", default=[9])
@@ -387,7 +363,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/rush.csv")
     args = ap.parse_args()
     if args.difficulty == "easy" and not args.heroes:
-        ap.error("--difficulty easy needs --heroes: Easy is chosen on class select")
+        ap.error("--difficulty easy needs --heroes: Easy is a build screen row")
     tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy,
                   seed=args.seed_base + i * 7919, fight_frames=args.fight_frames,
                   finisher=args.finisher, **{"continue": args.cont},

@@ -27,6 +27,7 @@ from pathlib import Path
 from pyboy import PyBoy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quintra_rush_page as page  # noqa: E402
 from test_title_version import font_tiles  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,6 +75,7 @@ PL_HP_MAX, PL_HP = 1, 2                        # player offsets
 ENT_SIZE, N_ENT = 28, 32
 BOSS_ROOMS = [19, 40, 62, 86, 110, 135, 162, 190, 220]
 FAIL = []
+CLASS_NAMES = ["WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE"]
 
 
 def check(ok, msg):
@@ -338,7 +340,8 @@ def records_run():
 
 
 def pick_run():
-    """SELECT on the reveal page opens class select; the rush survives it."""
+    """The HERO row picks a hero in place, SELECT rerolls, and the record
+    says so (#1727)."""
     e = Emu()
     if e.until(lambda: e.scr() == TITLE, 3000) < 0:
         check(False, "pick run: title")
@@ -347,19 +350,36 @@ def pick_run():
     e.tap("b")
     e.until(lambda: e.scr() == BOSS, 600)
     e.tick(20)
-    e.tap("select")
-    check(e.until(lambda: e.scr() == 2, 300) >= 0, "PICK: reveal SELECT -> class select")
-    e.tick(20)
-    e.tap("down")
-    want = e.m[sym("_class_select_cursor")]
-    e.tap("a")
-    check(e.until(lambda: e.scr() == BOSS, 600) >= 0, "PICK: class select -> rush reveal")
-    check(e.m[PL] == want, f"PICK: hero is the one picked ({e.m[PL]} == {want})")
+    want = (e.m[PL] + 1) % 5
+    page.pick_hero(e.pb, want)
+    check(e.scr() == BOSS and e.m[PL] == want, f"PICK: hero is the one picked ({e.m[PL]} == {want})")
     check(e.m[RUSH_STATE] != 0, "PICK: still a rush")
+    seed = e.live_seed()
+    e.tap("select")
     e.tick(20)
+    check(e.scr() == BOSS and e.live_seed() != seed and e.m[PL] == want,
+          "REROLL: a new seed, the same hero, the same page")
     e.tap("a")
     n = e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
     check(n >= 0 and e.m[RS + RS_ROOM] == BOSS_ROOMS[0], "PICK: first arena loads")
+    e.tick(60)
+    e.m[PL + PL_HP] = 0
+    e.until(lambda: e.scr() == BOSS, 900)
+    e.tick(30)
+    rec = e.rec()
+    check(rec is not None and rec["tag"] == want | 0x80 | 0x20 and rec["seed"] == e.live_seed(),
+          f"the record is tagged hero {want}, PICKED and REROLL: {rec}")
+    name = CLASS_NAMES[want]
+    check(e.shows(15, 1, name + " PICKED") and e.shows(17, 14, "REROLL"),
+          f"the results say so (row 15 {e.row(15)}, row 17 {e.row(17)})")
+    e.tap("start")
+    e.until(lambda: e.scr() == TITLE, 300)
+    e.tick(20)
+    e.tap("select")
+    e.tick(10)
+    e.tap("right")
+    e.tick(10)
+    check(e.shows(9, 7, "PICKED") and e.shows(10, 7, "REROLL"), "and so does the records page")
     e.pb.stop(save=False)
 
 
