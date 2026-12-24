@@ -68,7 +68,7 @@ HOST = "SERPENT"
 # The modules each owner's names may be referenced from. Every one runs its
 # access behind that owner's live flag (boss_overlay.h rule 4; #1499 audit).
 OWNERS = {
-    "SERPENT": ("render/serpent_body", "game/enemy_serpent_tail", "game/briar_snake", "game/briar_fx",
+    "SERPENT": ("render/serpent_body", "game/enemy_serpent_tail", "game/briar_snake", "game/briar_coil", "game/briar_fx",
                 "game/briar_crown", "game/briar_bar", "game/serpent_shield", "game/room_world"),
     "MIRE": ("game/mire_roots",),
     # The Kiln King reaches the fire tables only through cinder_big's

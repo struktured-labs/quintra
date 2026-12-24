@@ -2,7 +2,8 @@
 #define QUINTRA_BRIAR_SNAKE_H
 // Briar Crown as a game of Snake (#1726). briar_crown.c owns the fight;
 // briar_snake.c (bank 16) owns the body: food and growth, the wall the tail
-// makes, speed bursts and the elastic neck; briar_fx.c (bank 21) owns its
+// makes, speed bursts and the elastic neck; briar_coil.c (bank 9) the ring it
+// runs, the snag mark and the cue cells; briar_fx.c (bank 21) owns its
 // sparks, sounds, animated tiles and the snakelets.
 //
 // The loop: the crown hunts food you can see. A meal goes down the body as a

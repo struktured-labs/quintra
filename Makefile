@@ -146,6 +146,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_song_runs.py
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
+	@python3 scripts/check_cartridge.py $@
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
 	@python3 scripts/check_queue_leases.py $(OBJDIR) src
 	@python3 scripts/check_irq_nesting.py --selftest
