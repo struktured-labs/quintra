@@ -121,6 +121,14 @@ static void load_palettes(u8 lit) {
     wy_lit = lit;
 }
 
+static u16 frost(u16 c) {
+    u16 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    r = (u16)((r + 31u) >> 1);
+    g = (u16)((g + 31u) >> 1);
+    b = (u16)((b + 31u) >> 1);
+    return (u16)(r | (g << 5) | (b << 10));
+}
+
 static u16 whiten(u16 c) {
     u16 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
     r = (u16)((r + 93u) >> 2);
@@ -132,20 +140,24 @@ static u16 whiten(u16 c) {
 static const u8 white_slots[3] = { BGPAL_FLOOR, BGPAL_WALL, BGPAL_DOOR };
 
 // Act III's whiteout: the floor, wall and door palettes go to a blizzard.
+// The walls and doors keep half their colour: bleached as far as the floor,
+// the room read as one blank white screen (#1720).
 static void whiteout(u8 on) {
     u8 i, k;
     u16 c[4];
     palette_bg_defer = 1;
-    for (i = 0; i < 3; ++i) {
-        if (on) {
+    if (on) {
+        for (i = 0; i < 3; ++i) {
             for (k = 0; k < 4; ++k) {
                 if (!wy_white) wy_bright[i][k] = palette_bg_shadow[white_slots[i]][k];
-                c[k] = whiten(wy_bright[i][k]);
+                c[k] = i ? frost(wy_bright[i][k]) : whiten(wy_bright[i][k]);
             }
             palette_bg_load(white_slots[i], c);
-        } else if (wy_white) {
-            palette_bg_load(white_slots[i], wy_bright[i]);
         }
+    } else if (wy_white) {
+        // The room's own palettes, never wy_bright: it is read off the live
+        // ones, so a Will wash on screen would come back for good (#1720).
+        room_status_blind_visual(0);
     }
     palette_bg_defer = 0;
     wy_white = on;

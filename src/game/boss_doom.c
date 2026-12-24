@@ -115,10 +115,23 @@ static void floor_save(void) {
     SET_SAVED(1);
 }
 
+// 1 while the floor still wears what this module last loaded.
+static u8 floor_ours(void) {
+    u16 c = palette_bg_shadow[BGPAL_FLOOR][3];
+    return D_FLASH ? c == 0x7FFF : c == amber(D_PAL[3], D_STEP);
+}
+
+// The floor's own light back. If something relit it since (a room draw, the
+// end of a Will wash), that is newer than D_PAL, which may hold the wash:
+// leave it (#1720).
+static void floor_restore(void) {
+    if (D_SAVED && floor_ours()) floor_load(0, 0);
+    SET_SAVED(0);
+}
+
 // The room draw (or a Will wash) relit the floor: take its colours again.
 static void floor_check(void) {
-    if (palette_bg_shadow[BGPAL_FLOOR][3] == amber(D_PAL[3], D_STEP)) return;
-    if (D_FLASH && palette_bg_shadow[BGPAL_FLOOR][3] == 0x7FFF) return;
+    if (floor_ours()) return;
     floor_save();
     floor_load(D_STEP, D_FLASH != 0);
 }
@@ -228,7 +241,7 @@ static void strike(void) {
 static void finish(void) {
     if (D_JOB == JOB_PAINT) job_start(JOB_RESTORE);
     if (D_JOB == JOB_RESTORE) job_step(0);
-    if (D_SAVED) floor_load(0, 0);
+    floor_restore();
     if (D_STATE != DOOM_IDLE) room_reload_crystal_palette();
     D_STATE = DOOM_IDLE;
     D_N = 0;
@@ -270,8 +283,7 @@ void boss_doom_begin_len(u8 ticks) BANKED {
 // (boss_doom_tick keeps running the job through a short recovery).
 void boss_doom_cancel(void) BANKED {
     if (D_STATE == DOOM_IDLE) { if (!D_JOB) D_N = 0; return; }
-    if (D_SAVED) floor_load(0, 0);
-    SET_SAVED(0);
+    floor_restore();
     D_FLASH = 0;
     if (D_STATE == DOOM_OMEN) {
         job_start(JOB_RESTORE);
@@ -295,15 +307,23 @@ void boss_doom_repaint(void) BANKED {
     job_step(0);
 }
 
+static void flash_tick(void) {
+    if (D_FLASH == 1) floor_restore();       // while the flash is still "ours"
+    if (D_FLASH) --D_FLASH;
+}
+
+// A Stop or a Slow is holding the boss this update: only the white flash
+// runs on, or the arena stays blank for as long as the boss is held (#1720).
+void boss_doom_held(void) BANKED {
+    if (procgen_current_room_is_boss && D_STATE == DOOM_RECOVER) flash_tick();
+}
+
 u8 boss_doom_tick(void) BANKED {
     u8 third;
     if (D_STATE == DOOM_IDLE) return DOOM_IDLE;
     if (D_JOB) job_step(JOB_CELLS);
     if (D_STATE == DOOM_RECOVER) {
-        if (D_FLASH && !--D_FLASH) {
-            if (D_SAVED) floor_load(0, 0);
-            SET_SAVED(0);
-        }
+        flash_tick();
         if (!--D_T) finish();
         return D_STATE;
     }

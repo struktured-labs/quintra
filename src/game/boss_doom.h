@@ -49,6 +49,9 @@ void boss_doom_begin_len(u8 ticks) BANKED;
 // Call every boss tick. Returns DOOM_IDLE / DOOM_OMEN / DOOM_RECOVER, or
 // DOOM_STRUCK / DOOM_SPARED on the strike frame (then DOOM_RECOVER).
 u8 boss_doom_tick(void) BANKED;
+// Instead of boss_doom_tick on an update a status holds the boss: the strike's
+// white flash still ends on time.
+void boss_doom_held(void) BANKED;
 // The gimmick answer or an act change: no strike; the floor colours come
 // back now, the safe cells over the next DOOM_CANCEL_TICKS ticks (keep
 // calling boss_doom_tick). Safe to call when idle.

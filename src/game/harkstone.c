@@ -629,16 +629,17 @@ static void darkness(u8 on) {
     u8 i, k;
     u16 c[4];
     palette_bg_defer = 1;
-    for (i = 0; i < 3; ++i) {
-        if (on) {
+    if (on) {
+        for (i = 0; i < 3; ++i) {
             for (k = 0; k < 4; ++k) {
                 hk_bright[i][k] = palette_bg_shadow[dark_slots[i]][k];
                 c[k] = dim(hk_bright[i][k]);
             }
             palette_bg_load(dark_slots[i], c);
-        } else {
-            palette_bg_load(dark_slots[i], hk_bright[i]);
         }
+    } else {
+        // The room's own palettes: hk_bright may hold a Will wash (#1720).
+        room_status_blind_visual(0);
     }
     palette_bg_defer = 0;
     hk_dark = on;

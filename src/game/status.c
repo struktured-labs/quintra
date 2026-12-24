@@ -29,6 +29,7 @@
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
 #include "game/enemy_curve.h"
+#include "game/boss_doom.h"
 #include "game/harkstone.h"
 #include "game/hydra_huge.h"
 
@@ -586,6 +587,7 @@ void status_update_enemy_condition(u8 idx) BANKED {
     old_y = e->y;
     status_enemy_actor = idx;
     if (!halted) enemy_update(e, idx);
+    else if (ENEMY_IS_COLOSSUS(e)) boss_doom_held();
     if (kind == QSTATUS_HASTE && (entity_anim_counter & 1)
         && (e->flags & EF_ACTIVE))
         enemy_update(e, idx);

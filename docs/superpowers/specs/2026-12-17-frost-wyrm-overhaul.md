@@ -118,6 +118,10 @@ What goes:
 - The act ends when its HP crosses ¼: the wyrm rises back into its coil.
   The palette restores at once. Icicles fall every 120 ticks while it is
   sunk.
+- As built (#1720): the floor bleaches three quarters of the way to white,
+  the walls and doors half, so the room never reads as a blank screen. The
+  thaw reloads the room's own palettes, never a copy of the live ones (a Will
+  wash could be on them).
 
 ### Act IV: the thaw (¼ to 0)
 - The **cracked** set: the coil splits, meltwater shows through.
