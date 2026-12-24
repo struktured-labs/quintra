@@ -9,12 +9,11 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/boss_phase.h"
+#include "game/briar_snake.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "render/hud.h"
 #include "render/tiles.h"
-
-void serpent_storm_pulse(entity_t *e) BANKED;
 
 // The final meal opens the coil into a broad screen-partitioning sweep.
 static const u8 route_x[16] = {
@@ -52,33 +51,24 @@ void serpent_feed_tick(entity_t *e) BANKED {
     i16 dx, dy, ax, ay;
     i8 sx, sy;
 
-    // The last meal finishes expanding one scale at a time before the charge
-    // begins; this makes maximum length an event rather than a three-sprite pop.
+    // The last meal goes all the way down before the coil begins.
     if (growth >= 4) {
-        if (serpent_tail_visible < SERPENT_TAIL_MAX) return;
+        if (br_gulp | br_grow) return;
         e->state = 1; e->vx = 96; e->vy = 0; e->state_timer = 0;
         room_shake(1, 12); boss_voice(1, BOSS_VOICE_ATTACK);
         return;
     }
 
-    // Only every fourth waypoint is food; intermediate turns use a hollow cue.
-    if ((((u8)e->vx) & 15) == 0) {
-        u8 tile = food ? SPR_FX_MUZZLE : SPR_SHIELD_AURA;
-        fx_spawn(tile, 2, route_x[route], route_y[route], 12);
-    }
-    e->vx = (i8)((u8)e->vx + 1);
-    if (++e->state_timer < 1) return;
-    e->state_timer = 0;
+    // Every fourth waypoint is food (#1726: shown from the start of its leg by
+    // briar_snake.c); the turns between are only turns.
     dx = (i16)route_x[route] - (FIX8_TO_INT(e->x) + 12);
     dy = (i16)route_y[route] - (FIX8_TO_INT(e->y) + 12);
     ax = dx < 0 ? -dx : dx; ay = dy < 0 ? -dy : dy;
     if (ax < 2 && ay < 2) {
         if (!food) { e->vy = (i8)(turn + 1); sfx_play(SFX_TICK); return; }
-        fx_spawn(SPR_FX_IMPACT, 2, route_x[route], route_y[route], 14);
+        briar_snake_eat(e, BR_MEAL_OPEN);
         e->ai_data[4] = (u8)(growth + 1);
         e->vy = 0;
-        e->ai_data[7] = 8;
-        sfx_play(SFX_HEART);
         return;
     }
     sx = dx > 0 ? 1 : dx < 0 ? -1 : 0;
@@ -101,10 +91,6 @@ void serpent_motion_tick(entity_t *e) BANKED {
     }
     serpent_tail_update(e);
     if (e->state == 1) {
-        if ((e->vx % 6) == 0) {
-            serpent_storm_pulse(e);
-            sfx_play(SFX_TICK);
-        }
         serpent_chase_tick(e);
         ex = FIX8_TO_INT(e->x); ey = FIX8_TO_INT(e->y);
         if (ex > (i16)room_world_width - 32)
@@ -132,7 +118,7 @@ void serpent_motion_tick(entity_t *e) BANKED {
         if (dx) enemy_try_step(e, dx > 0 ? 1 : -1, 0);
         else if (dy) enemy_try_step(e, 0, dy > 0 ? 1 : -1);
         else if (++e->vy == 4) {
-            e->state = 1; e->vx = 96; e->vy = 0;
+            e->state = 1; e->vx = 96; e->vy = 0; e->state_timer = 0;
             boss_voice(1, BOSS_VOICE_ATTACK);
         }
         return;

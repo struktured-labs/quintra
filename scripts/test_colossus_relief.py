@@ -95,11 +95,14 @@ def put_fix8(pb, address, pixels):
 
 
 def clear_other_shots(mem, keep):
-    """Remove every hostile projectile but ours, so only our shot can land."""
+    """Remove every hostile projectile but ours, so only our shot can land.
+    Briar Crown's snakelets (#1726, sprite 79) go too: they never stop coming."""
     for i in range(32):
         e = EN + i * 28
         if e != keep and mem[e] == 1 and mem[e + 1] & 1 and not mem[e + 1] & 0x10:
             mem[e + 1] = 0
+        if mem[e] == 2 and mem[e + 1] & 1 and mem[e + 12] == 79 and mem[e + 17] == 9:
+            mem[e] = mem[e + 1] = 0
 
 
 def hit_once(pb, carry):

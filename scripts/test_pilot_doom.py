@@ -9,7 +9,7 @@ reads QuintraPyBoyEnv observations of the cart and its pad drives the cart.
      floor 7+ cells from every safe cell. Control: a hero standing there is
      struck (10 -> 2 HP). Pilot: it reaches a safe cell, stands on one of the
      deepest cells it can reach in time (not an edge: #1622), and is spared.
-  2. Bramble Creep (Briar, Act II). The band starts on the hero in a corner
+  2. Bramble Creep (Briar, Act IV). The band starts on the hero in a corner
      (BRAMBLE_SPOTS). Control: a hero standing there has its feet on live
      thorn. Pilot: its feet are never on a live thorn cell (the thorn-blind
      pilot was, 167 and 95 frames).
@@ -240,7 +240,7 @@ def bramble_case():
     pb, boss = f.pb, f.boss
     try:
         f.hero = (40, 100)
-        hp = f.set_act(1)
+        hp = f.set_act(3)            # #1726: the creep is Act IV's
         f.full_growth(hp)
         snap = io.BytesIO()
         pb.save_state(snap)

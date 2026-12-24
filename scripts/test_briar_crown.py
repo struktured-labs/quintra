@@ -13,7 +13,8 @@ a shot on a withered cell lives on.
    (dead-twig tiles 9..11, floor palette, bank 1), and the crown blooms.
 4. While it blooms, a shot on the crown does damage; withered cells let
    shots through and never lash, and live hedge still blocks and lashes.
-5. The withered hedge regrows one segment per 16 ticks back to whole.
+5. The withered hedge does not regrow by itself; a meal greens it, one
+   segment per 4 ticks (#1726).
 6. Burn (way to win 3): a fire shot on live hedge lights it. The front
    creeps to the crown, one segment per 8 ticks; there the crown blooms,
    catches the burn status and loses HP, and the burnt hedge withers.
@@ -40,6 +41,7 @@ BLOOM, WITHER = addr("_br_bloom"), addr("_br_wither")
 BUD_SEG, BUD_PHASE = addr("_br_bud_seg"), addr("_br_bud_phase")
 BUD_X, BUD_Y = addr("_br_bud_x"), addr("_br_bud_y")
 BUD_GAP, BUD_HITS = addr("_br_bud_gap"), addr("_br_bud_hits")
+GROW = addr("_br_grow")
 BRACE, ANIM = addr("_br_brace"), addr("_entity_anim_counter")
 HEAD_X, HEAD_Y = 112, 16
 SWELL, RIPE = 1, 2
@@ -97,8 +99,10 @@ QSTATUS_BURN = 2
 
 
 def shot_at(pb, px, py, element=0):
-    """A stationary player shot whose hit point is pixel (px, py)."""
-    for i in range(32):
+    """A stationary player shot whose hit point is pixel (px, py). From the top
+    slot down: a tick can end inside entity_spawn, which takes the lowest free
+    one (sparks and shots do all fight long)."""
+    for i in range(31, -1, -1):
         e = EN + i * 28
         if pb.memory[e] == 0:
             break
@@ -223,9 +227,12 @@ def main():
     pb.memory[PL + 2] = 10
     run(pb, boss, 2)
 
-    # 5. Regrowth: one segment per 16 ticks, back to the whole hedge.
+    # 5. Regrowth: never by itself, only from a meal's growth.
     pb.memory[BLOOM] = 0
-    for _ in range(2400):
+    run(pb, boss, 200)
+    assert pb.memory[WITHER] == 24, f"the hedge regrew unfed (to {pb.memory[WITHER]})"
+    pb.memory[GROW] = 40
+    for _ in range(600):
         run(pb, boss, 1)
         if pb.memory[WITHER] == 0xFF:
             break
@@ -309,8 +316,9 @@ def drift_check():
         pb.memory[addr("_serpent_body_touch") + k] = 0xFF
     pb.memory[WITHER] = 24
     pb.memory[DIRTY] = 1
+    # Act IV: the dead half stays on the trail (before it, twigs crumble).
+    pb.memory[boss + 14] = pb.memory[boss + 23] // 4 - 1
     moved = set()
-    # The hedge regrows one segment per 16 ticks meanwhile, as in a fight.
     for _ in range(300):
         pb.memory[BUD_GAP] = 200
         put16(pb, hero, 16)
@@ -321,7 +329,7 @@ def drift_check():
     assert len(moved) > 20, f"hedge barely moved ({len(moved)} head cells)"
     pb.tick()
     wither = pb.memory[WITHER]
-    assert 24 < wither < 48, f"the boundary ended at {wither}"
+    assert 16 <= wither <= 24, f"the boundary ended at {wither}"
     cells = {}
     for i in range(1, 48):
         c = (pb.memory[TAIL_X + i] >> 3, pb.memory[TAIL_Y + i] >> 3)

@@ -1,11 +1,13 @@
 #pragma bank 15
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <string.h>
 #include "game/enemy_ai.h"
 #include "game/room.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "game/briar_crown.h"
+#include "game/briar_snake.h"
 
 u8 serpent_body_dirty;
 // #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
@@ -21,24 +23,36 @@ extern u8 serpent_body_touch[68];
 // Act III: live cells drawn as roses. Pollen Storm: floor cells marked.
 extern u8 serpent_body_rose[68];
 extern u8 serpent_body_pollen[68];
-/* GPT Image 2.6 pass: each coil cell is one armoured shield plate (yellow
-   rim, magenta face, violet seam and point). Order: centre, top, bottom,
-   left, right, top-left, top-right, bottom-left, bottom-right edge. */
+/* #1726: the tail in two states, so a glance says whether it can be crossed.
+   body_art is thorn: dark-cored plates with gold barbs, a wall (gold discs are buds). vine_art is the
+   young or slack tail: smooth green, walk through it. Order: centre, top,
+   bottom, left, right, top-left, top-right, bottom-left, bottom-right edge. */
 static const u8 body_art[144] = {
-    0xff,0x7e,0x81,0xff,0x81,0xff,0x81,0xff,0xc3,0x7e,0xe7,0x3c,0x7e,0x99,0x3c,0xc3,
-    0xff,0x00,0x81,0xff,0x81,0xff,0x81,0xff,0xc3,0x7e,0xe7,0x3c,0x7e,0x99,0x3c,0xc3,
-    0xff,0x7e,0x81,0xff,0x81,0xff,0x81,0xff,0xc3,0x7e,0xe7,0x3c,0x7e,0x99,0xff,0x00,
-    0xff,0x7e,0x81,0x7f,0x81,0x7f,0x81,0x7f,0xc3,0x7e,0xe7,0x3c,0xfe,0x19,0xbc,0x43,
-    0xff,0x7e,0x81,0xfe,0x81,0xfe,0x81,0xfe,0xc3,0x7e,0xe7,0x3c,0x7f,0x98,0x3d,0xc2,
-    0xff,0x00,0x81,0x7f,0x81,0x7f,0x81,0x7f,0xc3,0x7e,0xe7,0x3c,0xfe,0x19,0xbc,0x43,
-    0xff,0x00,0x81,0xfe,0x81,0xfe,0x81,0xfe,0xc3,0x7e,0xe7,0x3c,0x7f,0x98,0x3d,0xc2,
-    0xff,0x7e,0x81,0x7f,0x81,0x7f,0x81,0x7f,0xc3,0x7e,0xe7,0x3c,0xfe,0x19,0xff,0x00,
-    0xff,0x7e,0x81,0xfe,0x81,0xfe,0x81,0xfe,0xc3,0x7e,0xe7,0x3c,0x7f,0x98,0xff,0x00,
+    0x42,0x42,0xff,0x81,0x42,0x3c,0x99,0x66,0x99,0x66,0x42,0x3c,0xff,0x81,0x42,0x42,
+    0x92,0x92,0xff,0x00,0x81,0x7e,0x18,0xe7,0x18,0xe7,0x81,0x7e,0xff,0x00,0x49,0x49,
+    0x92,0x92,0xff,0x00,0x81,0x7e,0x18,0xe7,0x18,0xe7,0x81,0x7e,0xff,0x00,0x49,0x49,
+    0xe6,0x98,0x43,0x3d,0x42,0x3c,0xda,0xa4,0x5b,0x25,0x42,0x3c,0xc2,0xbc,0x67,0x19,
+    0xe6,0x98,0x43,0x3d,0x42,0x3c,0xda,0xa4,0x5b,0x25,0x42,0x3c,0xc2,0xbc,0x67,0x19,
+    0x42,0x42,0xff,0x81,0x42,0x3c,0x99,0x66,0x99,0x66,0x42,0x3c,0xff,0x81,0x42,0x42,
+    0x42,0x42,0xff,0x81,0x42,0x3c,0x99,0x66,0x99,0x66,0x42,0x3c,0xff,0x81,0x42,0x42,
+    0x42,0x42,0xff,0x81,0x42,0x3c,0x99,0x66,0x99,0x66,0x42,0x3c,0xff,0x81,0x42,0x42,
+    0x42,0x42,0xff,0x81,0x42,0x3c,0x99,0x66,0x99,0x66,0x42,0x3c,0xff,0x81,0x42,0x42,
+};
+static const u8 vine_art[144] = {
+    0x00,0x00,0x3c,0x00,0x42,0x3c,0x91,0x6e,0x81,0x7e,0x42,0x3c,0x3c,0x00,0x00,0x00,
+    0x00,0x00,0x7e,0x00,0x81,0x7e,0x22,0xdd,0x00,0xff,0x81,0x7e,0x7e,0x00,0x00,0x00,
+    0x00,0x00,0x7e,0x00,0x81,0x7e,0x22,0xdd,0x00,0xff,0x81,0x7e,0x7e,0x00,0x00,0x00,
+    0x24,0x18,0x42,0x3c,0x52,0x2c,0x42,0x3c,0x42,0x3c,0x42,0x3c,0x52,0x2c,0x24,0x18,
+    0x24,0x18,0x42,0x3c,0x52,0x2c,0x42,0x3c,0x42,0x3c,0x42,0x3c,0x52,0x2c,0x24,0x18,
+    0x00,0x00,0x3c,0x00,0x42,0x3c,0x91,0x6e,0x81,0x7e,0x42,0x3c,0x3c,0x00,0x00,0x00,
+    0x00,0x00,0x3c,0x00,0x42,0x3c,0x91,0x6e,0x81,0x7e,0x42,0x3c,0x3c,0x00,0x00,0x00,
+    0x00,0x00,0x3c,0x00,0x42,0x3c,0x91,0x6e,0x81,0x7e,0x42,0x3c,0x3c,0x00,0x00,0x00,
+    0x00,0x00,0x3c,0x00,0x42,0x3c,0x91,0x6e,0x81,0x7e,0x42,0x3c,0x3c,0x00,0x00,0x00,
 };
 /* Same four colors as Verdant Hollow's boss OBJ palette, so the coil
    and the hood are one creature. */
 static const u16 body_palette[4] = {
-    0x0000, 0x3C6A, 0x611B, 0x3BFF
+    0x0000, 0x1902, 0x2EE5, 0x235F
 };
 
 void serpent_body_reset(void) BANKED {
@@ -49,15 +63,25 @@ void serpent_body_reset(void) BANKED {
     serpent_body_dirty=body_load=1;
 }
 
-static void mark(u8 x, u8 y, u8 seg) {
-    u8 bit, at;
-    if (!x || x>=27 || !y || y>=16) return;
-    bit = (u8)(1 << (x&7));
-    at = (u8)((y<<2)+(x>>3));
-    body_next[at] |= bit;
-    if (seg < br_wither) {
-        serpent_body_live[at] |= bit;
-        if (seg < br_rose) serpent_body_rose[at] |= bit;
+// #1726: the marks, one pass from the neck out. x and y are pixels: a row is
+// (y >> 3) * 4 bytes, its byte x >> 6, and the bit comes from a table (SDCC
+// shifts by a variable one bit at a time).
+static const u8 bit_of[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
+static void mark_all(void) {
+    u8 n=serpent_tail_visible, seg, x, y, bit, at;
+    const u8 *px=serpent_tail_x+1, *py=serpent_tail_y+1;
+    if (n>=serpent_tail_count) n=(u8)(serpent_tail_count-1);
+    for (seg=1;seg<=n;++seg) {
+        x=*px++;
+        y=*py++;
+        if (x<8 || x>=216 || y<8 || y>=128) continue;
+        at=(u8)(((u8)(y>>1)&0xFC)|(u8)(x>>6));
+        bit=bit_of[(u8)(x>>3)&7];
+        body_next[at]|=bit;
+        if (seg>=br_wither || seg<=br_stretch) continue;
+        serpent_body_live[at]|=bit;
+        if (seg<br_rose) serpent_body_rose[at]|=bit;
     }
 }
 
@@ -69,9 +93,25 @@ static u8 bud_tile(u8 x, u8 y) {
     u8 k;
     for (k=0;k<BR_BUDS;++k) {
         if (br_bud_phase[k]==BR_BUD_NONE || br_bud_x[k]!=x || br_bud_y[k]!=y) continue;
-        return br_bud_phase[k]==BR_BUD_RIPE ? BR_T_BUD+1 : BR_T_BUD;
+        if (br_bud_phase[k]!=BR_BUD_RIPE) return BR_T_BUD;
+        // Each hit cracks it wider (#1726).
+        return br_bud_hits[k] ? (u8)(BR_T_CRACK-1+br_bud_hits[k]) : BR_T_BUD+1;
     }
     return 0;
+}
+
+// A cue on cell (x, y) (briar_snake.c): the burn's fuse, a meal going down,
+// the coil a lunge will hit, the stretched neck. 0 = none.
+static u8 cue_tile(u8 x, u8 y) {
+    u8 k;
+    for (k=0;k<br_cue_n;++k)
+        if (br_cue_x[k]==x && br_cue_y[k]==y) return br_cue_tile[k];
+    return 0;
+}
+
+void serpent_body_harden(u8 hard) BANKED {
+    VBK_REG=0;
+    set_bkg_data(BGT_COLOSSUS_VOID,9,hard ? body_art : vine_art);
 }
 
 static u8 body_tile(u8 index, u8 mask) {
@@ -85,6 +125,7 @@ static u8 body_tile(u8 index, u8 mask) {
 
 void serpent_body_draw(void) BANKED {
     u8 i, x, y, bit, changed, mask, tile, attr, alive;
+    u8 *pc, *pn, *pt;
     if (serpent_head_index>=MAX_ENTITIES) return;
     alive=entities[serpent_head_index].type==ENT_ENEMY
         && entities[serpent_head_index].ai_data[0]==ENEMY_STONE_SENTINEL
@@ -96,7 +137,7 @@ void serpent_body_draw(void) BANKED {
     }
     if (body_load) {
         VBK_REG=0;
-        set_bkg_data(BGT_COLOSSUS_VOID,9,body_art);
+        serpent_body_harden(br_wall);
         briar_upload_tiles();
         palette_bg_load(6,body_palette);
         serpent_tail_pal_mode=0;
@@ -106,29 +147,38 @@ void serpent_body_draw(void) BANKED {
         if (!alive) serpent_tail_active=0;
         return;
     }
+    // Dirty bit 1 alone (#1726): only marks moved over standing hedge. The
+    // last occupancy still holds, so repaint the touched cells and no more.
+    changed=serpent_body_dirty;
     serpent_body_dirty=0;
-    for (i=0;i<68;++i) body_next[i]=serpent_body_live[i]=serpent_body_rose[i]=body_changed[i]=0;
-    if (alive) {
-        for (i=1;i<=serpent_tail_visible && i<serpent_tail_count;++i) {
-            x=serpent_tail_x[i]>>3;
-            y=serpent_tail_y[i]>>3;
-            mark(x,y,i);
+    br_cue_n=0;
+    if (alive && (br_burn_seg|br_gulp|br_stretch|br_snag_seg)) briar_cues_build();
+    memset(body_changed,0,68);
+    if (changed!=2) {
+        memset(body_next,0,68);
+        memset(serpent_body_live,0,68);
+        memset(serpent_body_rose,0,68);
+        if (alive) mark_all();
+        pc=serpent_body_cells+4;
+        pn=body_next+4;
+        for (i=4;i<64;++i) {
+            changed=*pc++^*pn++;
+            if (!changed) continue;
+            body_changed[i] |= changed|(changed<<1)|(changed>>1);
+            body_changed[i-4] |= changed;
+            body_changed[i+4] |= changed;
+            if (i&3) body_changed[i-1] |= changed<<7;
+            if ((i&3)!=3) body_changed[i+1] |= changed>>7;
         }
     }
-    for (i=4;i<64;++i) {
-        changed=serpent_body_cells[i]^body_next[i];
-        if (!changed) continue;
-        body_changed[i] |= changed|(changed<<1)|(changed>>1);
-        body_changed[i-4] |= changed;
-        body_changed[i+4] |= changed;
-        if (i&3) body_changed[i-1] |= changed<<7;
-        if ((i&3)!=3) body_changed[i+1] |= changed>>7;
-    }
-    for (i=4;i<64;++i) {
+    pc=body_changed+4;
+    pt=serpent_body_touch+4;
+    for (i=4;i<64;++i,++pc,++pt) {
         // Occupancy edges, plus any cell briar_crown.c asked to repaint (a
         // bud, a wither or rose front, a pollen mark set or cleared).
-        changed=(body_changed[i]&(serpent_body_cells[i]|body_next[i]))|serpent_body_touch[i];
-        serpent_body_touch[i]=0;
+        if (!(*pc|*pt)) continue;
+        changed=(*pc&(serpent_body_cells[i]|body_next[i]))|*pt;
+        *pt=0;
         if (!changed) continue;
         y=i>>2;
         x=(i&3)<<3;
@@ -136,7 +186,10 @@ void serpent_body_draw(void) BANKED {
         for (bit=0;bit<8;++bit,++x,mask<<=1) {
             if (!(changed&mask)) continue;
             if (body_next[i]&mask) {
-                if (!(serpent_body_live[i]&mask)) {
+                if (br_cue_n && (tile=cue_tile(x,y))
+                    && (tile!=BR_T_VINE || !(serpent_body_live[i]&mask))) {
+                    attr=BR_ATTR_BUD;
+                } else if (!(serpent_body_live[i]&mask)) {
                     // Withered: dry twigs on the floor (#1467).
                     tile=dead_pick[(u8)(x+y)&3];
                     attr=BR_ATTR_DEAD;

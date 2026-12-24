@@ -16,8 +16,8 @@ TAIL_X, TAIL_Y = addr("_serpent_tail_x"), addr("_serpent_tail_y")
 VISIBLE, DIRTY = addr("_serpent_tail_visible"), addr("_serpent_body_dirty")
 FLASH, CELLS = addr("_serpent_tail_flash"), addr("_serpent_body_cells")
 HEAD_X, HEAD_Y, WALL_X = 112, 16, 72
-VERDANT = [0x0000, 0x3C6A, 0x611B, 0x3BFF]
-SLACK = [0x0000, 0x20A6, 0x396D, 0x4A74]
+VERDANT = [0x0000, 0x1902, 0x2EE5, 0x235F]
+SLACK = [0x0000, 0x0C81, 0x1562, 0x11AF]
 
 
 def bg_palette(pb, slot):

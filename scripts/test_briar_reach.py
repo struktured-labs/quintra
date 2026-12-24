@@ -25,7 +25,7 @@ from pathlib import Path
 
 from test_boss_identity import enter_boss, put16, EN
 from test_briar_crown import (BLOOM as BLOOM_ADDR, BURN_SEG, STATUS_KIND,
-                              QSTATUS_BURN, TM, WITHER, cell_of, run)
+                              GROW, QSTATUS_BURN, TM, WITHER, cell_of, run)
 
 ELEM_FIRE, ELEM_ICE, ELEM_LIGHTNING, ELEM_SHADOW, ELEM_POISON = 1, 2, 4, 8, 16
 # briar_crown.c BLOOM_ICE / BLOOM_SHADOW / BLOOM_POISON, Normal ticks.
@@ -72,6 +72,8 @@ def fresh(pb, boss):
     """Whole hedge, crown shut, no bud, no creep."""
     pb.memory[BLOOM_ADDR] = 0
     for _ in range(2400):
+        if not pb.memory[GROW]:
+            pb.memory[GROW] = 6           # meals: it regrows only by eating
         run(pb, boss, 1)
         if pb.memory[WITHER] == 0xFF and not pb.memory[BURN_SEG]:
             break

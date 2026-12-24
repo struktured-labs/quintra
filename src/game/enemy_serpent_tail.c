@@ -1,6 +1,7 @@
 #pragma bank 8
 
 #include "game/briar_crown.h"
+#include "game/briar_snake.h"
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -18,10 +19,9 @@ u8 serpent_tail_count;
 u8 serpent_tail_visible;
 u8 serpent_tail_active;
 u8 serpent_head_index;
-extern u8 entity_anim_counter;
 
 void serpent_tail_update(entity_t *e) BANKED {
-    u8 i;
+    u8 i, c, n;
     u8 *trail;
     u8 cx = (u8)(FIX8_TO_INT(e->x) + 12);
     u8 cy = (u8)(FIX8_TO_INT(e->y) + 12);
@@ -30,19 +30,25 @@ void serpent_tail_update(entity_t *e) BANKED {
     u8 dy = (cy > serpent_tail_y[0])
         ? (u8)(cy - serpent_tail_y[0]) : (u8)(serpent_tail_y[0] - cy);
 
-    if (e->state == 0) {
-        u8 target = (u8)(2 + e->ai_data[4] * 12);
-        if (target > SERPENT_TAIL_MAX) target = SERPENT_TAIL_MAX;
-        if (serpent_tail_visible < target && !(entity_anim_counter & 3)) {
-            serpent_tail_visible++;
-            serpent_body_dirty = 1;
-        }
-    }
+    // It grows only by eating (briar_snake.c, #1726).
     if ((u16)(dx + dy) >= 8) {
-        trail = serpent_tail_x + SERPENT_TAIL_MAX;
-        for (i = SERPENT_TAIL_MAX; i; --i, --trail) *trail = *(trail-1);
-        trail = serpent_tail_y + SERPENT_TAIL_MAX;
-        for (i = SERPENT_TAIL_MAX; i; --i, --trail) *trail = *(trail-1);
+        // A leg's points sit exactly 8 px apart, one to a cell (#1726): at 2
+        // or 3 px a tick the crown overshoots, and the overshoot skipped
+        // cells, a hole in what is now a wall. The rest waits for the next.
+        if (dx > 8) cx = cx > serpent_tail_x[0] ? (u8)(serpent_tail_x[0] + 8)
+                                                : (u8)(serpent_tail_x[0] - 8);
+        if (dy > 8) cy = cy > serpent_tail_y[0] ? (u8)(serpent_tail_y[0] + 8)
+                                                : (u8)(serpent_tail_y[0] - 8);
+        // Head first: carry each value back one place (#1726: one read and
+        // one write a segment, where the copy from the tip took two walks).
+        trail = serpent_tail_x;
+        c = *trail;
+        i = SERPENT_TAIL_MAX;
+        do { ++trail; n = *trail; *trail = c; c = n; } while (--i);
+        trail = serpent_tail_y;
+        c = *trail;
+        i = SERPENT_TAIL_MAX;
+        do { ++trail; n = *trail; *trail = c; c = n; } while (--i);
         serpent_tail_x[0] = cx;
         serpent_tail_y[0] = cy;
         serpent_body_dirty = 1;
@@ -64,6 +70,11 @@ void serpent_tail_contact(void) BANKED {
     if (count >= serpent_tail_count) count = serpent_tail_count - 1;
     // #1467: withered segments are dry twigs and never lash.
     if (count >= br_wither) count = (u8)(br_wither - 1);
+    // The stretched neck (#1726) is a gap: neither wall nor lash.
+    if (count <= br_stretch) return;
+    count = (u8)(count - br_stretch);
+    xs += br_stretch;
+    ys += br_stretch;
     for (i = count; i; --i, ++xs, ++ys) {
         tx = (*xs & 0xF8) + 4;
         dx = (u8)(cx - tx + 7);

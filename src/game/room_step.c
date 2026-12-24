@@ -11,6 +11,7 @@
 #include "game/puzzle.h"
 #include "render/tiles.h"
 #include "game/golem_huge.h"
+#include "game/briar_snake.h"
 
 static u8 step_hidden_walk_at(u8 tx, u8 ty) {
     return room_hidden_secret_kind == HIDDEN_SECRET_WALK
@@ -104,6 +105,8 @@ u8 room_player_step_allowed(i16 nx, i16 y) BANKED {
     if (!room_player_position_in_bounds(nx, y)) return 0;
     // #1306: the huge Golem's statue is a wall (golem_huge.h).
     if (GOLEM_STATUE_FLAG() && golem_statue_box(nx, y)) return 0;
+    // #1726: so is Briar Crown's grown tail. br_wall is 0 outside its fight.
+    if (br_wall && briar_wall_blocks(nx, y)) return 0;
     step_c0 = (u8)((u16)(nx + 2) >> 3);
     step_c1 = (u8)((u16)(nx + 8) >> 3);
     step_c2 = (u8)((u16)(nx + 13) >> 3);

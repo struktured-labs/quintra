@@ -202,7 +202,7 @@ def bramble_case():
     side_addr, phase_addr = addr("_bb_side"), addr("_bb_phase")
     try:
         f.hero = (40, 100)
-        hp = f.set_act(1)
+        hp = f.set_act(3)            # #1726: the creep is Act IV's
         f.full_growth(hp)
         snap = io.BytesIO()
         pb.save_state(snap)
@@ -221,6 +221,9 @@ def bramble_case():
                 for n in range(1, 2 * 48 + T.HOLD + 200):
                     pb.memory[P.HP] = 10
                     pb.memory[boss + 14] = hp
+                    # Act IV grows two walls at once. This case is about one
+                    # band and the plan that pushes into it, so drop the other.
+                    pb.memory[phase_addr + 1] = 0
                     T.clear_shots(pb, boss)
                     ph = pb.memory[T.PHASE]
                     # The fight's plan: toward the band's wall, stabbing.
@@ -232,7 +235,7 @@ def bramble_case():
                     was = ph
                     pb.tick(1, render=False, sound=False)
                     ph = pb.memory[T.PHASE]
-                    _, a = vram_cell(pb, feet((pb.memory[PL + 9] | pb.memory[PL + 10] << 8,
+                    t, a = vram_cell(pb, feet((pb.memory[PL + 9] | pb.memory[PL + 10] << 8,
                                                pb.memory[PL + 11] | pb.memory[PL + 12] << 8)))
                     if was == 1 and ph == 1:
                         # The last warning frame wins. Twigs are painted on bare
@@ -243,7 +246,9 @@ def bramble_case():
                         if out_at_live is None:
                             out_at_live = not on_twig
                         live += 1
-                        on_thorn += a == T.ATTR_LIVE
+                        # The thorns are the twig tiles gone live. Buds, roses
+                        # and the stretched neck (#1726) share the attribute.
+                        on_thorn += a == T.ATTR_LIVE and 9 <= t <= 11
                     if live and ph == 0:
                         break
                     if n == 60 and not live and ph == 0:

@@ -1174,6 +1174,9 @@ def target_cost(obs: dict, enemy: dict) -> int:
     return dist + max(0, timer - walk)
 
 
+BRIAR_ADD_NEAR = 24
+
+
 def pick_target(obs: dict, elapsed: int = 0) -> dict:
     """The cheapest hostile the breaker has not shunned (#1052): the nearest,
     with Fold Stars costed by their damage window (#1063)."""
@@ -1190,7 +1193,14 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
         # #1582: shots on the linked reaper come back; its wisps are the
         # target while the link holds.
         pool = [h for h in pool if not h.get("giant")] or pool
-    best = min(pool, key=lambda h: target_cost(obs, h))
+    # #1726: Briar Crown's opening is worth more than its young. With a ripe
+    # bud up or the mouth open, only an add close enough to bite is a target;
+    # the nearest-body rule spent every opening on the snakelets.
+    core = next((h for h in pool if h.get("briar_target") or h.get("briar_open")), None)
+    if core is not None:
+        pool = [h for h in pool if h is core
+                or abs(h["x"] - obs["x"]) + abs(h["y"] - obs["y"]) <= BRIAR_ADD_NEAR]
+    best = min(pool, key=lambda h: (h is core, target_cost(obs, h)))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
     if (held is not None and held is not best

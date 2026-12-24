@@ -2,7 +2,8 @@
 #define QUINTRA_GAME_BRIAR_BAR_H
 // Briar Crown's boss bar v2 pieces (#1579), banked apart from
 // briar_crown.c (bank 51 is shared and filling): Crown of Thorns (its Doom
-// Strike), Bramble Creep and the Budlings. briar_crown.c owns the fight.
+// Strike) and Bramble Creep (Act IV; #1726). The snakelets are briar_fx.c's
+// and briar_crown.c owns the fight.
 // Briar is the boss_overlay host, so Bramble Creep keeps its own few bytes
 // (WRAM) instead of boss_floor's tables. Spec:
 // docs/superpowers/specs/2026-12-19-boss-bar-v2.md
@@ -19,8 +20,6 @@
 #define BB_CREEP_EVERY 240       // frames between creeps (Act IV 180)
 #define BB_CREEP_ALONG 10        // a band's length along its wall
 #define BB_CREEP_DEEP 6          // a band's deepest reach from its wall
-#define BB_ADDS 2                // Budlings alive at once
-#define BB_ADD_EVERY 250
 
 // Creep phases (bb_phase[k]).
 #define BBC_NONE   0
@@ -45,7 +44,7 @@ u8 briar_bar_doom_due(void) BANKED;
 // Crown of Thorns' omen: two rose patches clear of the hedge and the crown
 // are safe; returns 0 if none fit (the crown lunges as before).
 u8 briar_bar_doom_begin(entity_t *e) BANKED;
-// Every crown tick: the doom, the creep, the adds. Returns boss_doom_tick.
+// Every crown tick: the doom, the creep. Returns boss_doom_tick.
 u8 briar_bar_tick(entity_t *e) BANKED;
 // A ripe bud popped in the omen: the thorns wilt (no strike).
 void briar_bar_wilt(void) BANKED;

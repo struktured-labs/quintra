@@ -537,3 +537,99 @@ Average tier, Normal, 24 seeds per hero (`balance_arena` pilot):
 Harkstone is unchanged: at 24 seeds main is already 8/120 and every ranged
 hero wins (Corvin 2, Picsean 2, Vespine 1). Two longer punish windows were
 tried and overshot (17/120 and above).
+
+---
+
+## 15. The Snake redesign (#1726, 2026-12-24)
+
+Carmelo: make it feel like the old Snake game again, with a tail that traps
+you, less pink, and openings a player can work out on a first run. This
+section replaces the parts above that it names.
+
+**What main did.** The crown ate four times in its scripted opening (the tail
+was full after about 23 s) and never again; food was a flicker of an FX sprite
+at the end of a leg. The tail only lashed: the hero could walk through it.
+
+### Eat and grow
+- Food is a gold fruit, on the floor from the start of the leg. Eating it
+  sends a bulge down the body, and the tail grows when the bulge reaches the
+  tip: 12 segments a meal in the opening, 6 after.
+- **The tail grows only by eating.** The old 16-tick regrowth is gone. Cut
+  hedge lies as twigs for 60 ticks, then crumbles from the tip.
+- An attack cycle spends the tail down to 33 segments (once no fuse is lit
+  and no ripe bud is within 16 of the cut), so every unwind in Acts I-III is a hunt: a meal at each corner until
+  it is whole. Act IV still dies back and does not eat.
+
+### The wall
+- 26 or more live segments are a wall: the hero's feet cannot enter a live
+  cell. The plates turn to barbed thorn when it is one and smooth green vine
+  when it is not.
+- It is slack while the crown is open, tangled, in its Last Bloom or roaring
+  its Doom, so the hero can reach the crown, or a rose.
+- A hero the tail comes down on may walk any way, lashed as ever; only
+  stepping onto it from clear floor is blocked.
+- The lash is unchanged (1, within 7 px of a segment). A hero stopped by the
+  wall stands outside that reach, so pushing at it does not hurt.
+- Bramble Creep bites only where its thorns show: the tail repaints cells as
+  it passes, and used to leave a stray tile, or nothing, that still bit.
+- Ways out of a coil: pop a bud (everything behind it withers), light the
+  hedge, bait the lunge through it, or slip through the neck in a burst.
+
+### The coil, bursts and the elastic neck
+- The constrict runs a ring round where the hero stood (2 px a tick to the
+  first corner, then 3; Act I stays at 2), up to 120 ticks, then lunges
+  across it. The storm motes are cut.
+- Bursts: a 12-tick wind-up, then 22 ticks at 2 px (Act III on, 3). The next
+  comes after 70 ticks plus 3 for each segment short of 48.
+- In a burst up to 6 neck segments pull out thin (no wall, no lash) and the
+  tip holds its place; then the body catches up, a segment every 2 ticks.
+
+### Snakelets
+- `ENEMY_ROPE` in Briar's own art hatches from the live tail all fight, away
+  from the hero: 1 HP, 1 damage, at most a coin. They stop for a Doom omen
+  and fall with an act change. They replace the Budlings (Shadow Keep's
+  Bramble Sprites). Three alive at most (Easy two).
+
+### The three openings
+Each ends in the same look and sound: the crown flashes, gold rings fly off
+it, `SFX_WEAK` chimes, and the mouth gapes round a gold heart. `SFX_WEAK` now
+means that and nothing else in this fight.
+- **Bud:** a ripe bud pulses gold. Hits 1 and 2 crack it wider (its own tile),
+  spark, and ring G5 then B5. Hit 3 bursts it. An unripe bud knocks dully.
+- **Creep:** the hit that catches flares in its element's colour with a
+  rising roar, and no armour clink (main played the clink over it). A gold
+  front with five lit segments behind it runs to the crown, crackling higher
+  as it nears.
+- **Snag:** while the lane is marked, the crown looks down it. If it will hit
+  its own coil, three segments there turn to crossed barbs, a rising note
+  plays, and the lane's dots go gold. No mark, no snag. The crash is a noise
+  burst and a shake, then the chime; the caught head struggles.
+
+### Hazards kept, folded, cut
+| hazard | now |
+|---|---|
+| Thorn Darts, lunge, thorn ring, Last Bloom | kept |
+| Pollen Storm, roses | kept, Act III |
+| Crown of Thorns | kept; the wall goes slack for it |
+| Bramble Creep | Act IV only: the arena walls the hero in once the tail cannot |
+| Budlings | became the snakelets |
+| storm motes | cut |
+
+### Art
+Retro Diffusion `rd_core__default`, native 32x24, for the crown, shut and
+open (`assets/briar/crown_*_rd.png`), quantised to the boss ramp, which is now
+obsidian, emerald and gold. The 8x8 tiles are hand-made to match.
+
+### Measured (Normal, average tier, `balance_arena`, 10 seeds a hero)
+
+| cart | wins of 50 |
+|---|---|
+| main | 11 |
+| redesign, no snakelets (older pilot; main 12) | 12 |
+| redesign, snakelets 4 HP, cap 3 (older pilot; main 12) | 1 |
+| redesign, snakelets 1 HP, cap 3 | 6, then 3 |
+| the same, once an attack's spend stopped costing buds and fuses | **10** |
+
+The wall alone does not move it. The snakelets do: at 4 HP they ate the
+shots meant for the crown. The pilot now takes an opening over an add more
+than 24 px away, in every row that is not marked "older pilot".

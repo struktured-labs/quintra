@@ -9,7 +9,8 @@ from test_boss_identity import addr, enter_boss
 from quintra_vram import vram
 
 ART = Path("/opt/cursor/artifacts")
-VERDANT = bytes([0x00, 0x00, 0x6A, 0x3C, 0x1B, 0x61, 0xFF, 0x3B])
+# #1726: obsidian, emerald, gold.
+VERDANT = bytes([0x00, 0x00, 0x02, 0x19, 0xE5, 0x2E, 0x5F, 0x23])
 
 
 def hood(pb):
@@ -74,12 +75,14 @@ def main():
     idle = bytes(vram(pb, 0, 0x8000 + 40 * 16, 0x8000 + 52 * 16))
     jaw = bytes(vram(pb, 1, 0x8000 + 128 * 16, 0x8000 + 140 * 16))
     forbidden = bytes(vram(pb, 1, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
-    empty = bytes(vram(pb, 1, 0x8000 + 140 * 16, 0x8000 + 144 * 16))
+    food = bytes(vram(pb, 1, 0x8000 + 140 * 16, 0x8000 + 142 * 16))
+    empty = bytes(vram(pb, 1, 0x8000 + 142 * 16, 0x8000 + 144 * 16))
     differ = sum(a != b for a, b in zip(idle, jaw))
     pb.stop(save=False)
     assert differ > 8, f"the bloom matches the shut crown ({differ} bytes)"
     assert forbidden != jaw[: len(forbidden)], "jaw was uploaded over bank-1 tiles 40..55"
-    assert empty == bytes(64), "tiles 140..143 were not left empty"
+    assert any(food[:16]) and any(food[16:]), "the food's two frames (140, 141) are missing"
+    assert empty == bytes(32), "tiles 142..143 were not left empty"
     print(f"serpent jaw ok, vram bytes differ {differ}")
 
 
