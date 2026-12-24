@@ -17,6 +17,12 @@
 #endif
 
 static u8 expression_bank;
+// The four-row expression group being played. Its FX bits and its four
+// expression bytes are read once a group, not once a row, which saves two far
+// reads on three rows in four.
+static u16 expr_group;       // 0xFFFF: none read yet
+static u8 expr_group_fx;
+static u8 expr_group_rows[4];
 
 void music_song_begin(u8 id) BANKED {
     music_song_ptr = music_song_rows;
@@ -29,6 +35,7 @@ void music_song_begin(u8 id) BANKED {
     music_song_expr = 0xEE;
     music_song_arp = 0;
     music_song_fx = 0;
+    expr_group = 0xFFFFu;
     music_song_expr_reset();
     music_layers = LAYER_SONG | LAYER_FRANTIC_OK;
     music_track_id = id;
@@ -97,12 +104,16 @@ void music_song_frame(void) BANKED {
     if (music_song_fxs) {
         // Each four-row group has a dictionary index and four two-bit effects.
         u8 slot = (u8)music_song_row & 3u;
-        music_song_read4(music_song_fxs + ((music_song_row >> 2) << 1), four);
-        music_song_fx = (u8)((four[1] >> (slot << 1)) & 3u);
-        if (music_song_exprs) {
-            music_song_read4(music_song_exprs + ((u16)four[0] << 2), four);
-            music_song_expr = four[slot];
+        u16 group = music_song_row >> 2;
+        if (group != expr_group) {
+            expr_group = group;
+            music_song_read4(music_song_fxs + (group << 1), four);
+            expr_group_fx = four[1];
+            if (music_song_exprs)
+                music_song_read4(music_song_exprs + ((u16)four[0] << 2), expr_group_rows);
         }
+        music_song_fx = (u8)((expr_group_fx >> (slot << 1)) & 3u);
+        if (music_song_exprs) music_song_expr = expr_group_rows[slot];
     }
     music_song_bank = rows_bank;
     // Telemetry for the row being played: its row in the bar, and the bar.
