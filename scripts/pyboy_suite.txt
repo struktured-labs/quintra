@@ -427,6 +427,7 @@ scripts/test_pilot_room201.py timeout=1200
 scripts/test_pilot_crumble_floor.py
 scripts/test_pilot_crumble_stance.py
 scripts/test_pilot_briar_corner.py
+scripts/test_pilot_briar_aim.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
 scripts/test_pilot_doom.py

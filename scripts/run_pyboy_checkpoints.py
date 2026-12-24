@@ -2246,6 +2246,55 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
     return step
 
 
+BRIAR_BITE = 4           # px of a bud's cell a shot must cross
+BRIAR_HEADINGS = (ACTION_UP, ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT,
+                  ACTION_UP | ACTION_LEFT, ACTION_UP | ACTION_RIGHT,
+                  ACTION_DOWN | ACTION_LEFT, ACTION_DOWN | ACTION_RIGHT)
+
+
+def briar_lane(obs: dict, bud: tuple[int, int], reach: int,
+               px: int, py: int) -> int:
+    """#1724: the heading whose shot from (px, py) really reaches the bud.
+
+    The cart tests one point, the shot's centre, against 8x8 cells
+    (serpent_tail_blocks): the first live hedge cell under it takes the
+    shot. hostile_firing_action accepts any overlap of the 7 px box with the
+    bud and never sees the hedge, so "aimed" shots flew past the cell or died
+    on the hedge before it. Walk the centre a pixel at a time: no other hedge
+    cell, crown or wall first, and BRIAR_BITE px across the bud's cell, so a
+    shot's stride cannot skip it."""
+    tiles, room_w, room_h = observation_grid(obs)
+    hedge = {((h["x0"] + 7) // 8, (h["y0"] + 7) // 8)
+             for h in obs.get("hazards", []) if h["kind"] == "tail"}
+    cell = (bud[0] // 8, bud[1] // 8)
+    hood = next(((g["x"], g["y"]) for g in obs["hostiles"] if g.get("giant")),
+                None)
+    for pad in BRIAR_HEADINGS:
+        dx, dy = pad_delta(pad)
+        x, y = px + 5, py + 5        # born at +2, +2; the centre is 3 px in
+        far = reach * 7 // 10 if dx and dy else reach
+        # A cheap refusal: the bud must lie ahead on this heading.
+        if ((dx and (bud[0] + 4 - x) * dx < -4) or (dy and (bud[1] + 4 - y) * dy < -4)
+                or (not dx and x // 8 != cell[0]) or (not dy and y // 8 != cell[1])):
+            continue
+        bite = 0
+        for _ in range(far):
+            x, y = x + dx, y + dy
+            at = (x // 8, y // 8)
+            if at == cell:
+                bite += 1
+                if bite >= BRIAR_BITE:
+                    return pad
+                continue
+            if (bite or at in hedge
+                    or not (0 <= at[0] < room_w and 0 <= at[1] < room_h)
+                    or tiles[at[1] * room_w + at[0]] not in SHOT_LANE_TILES
+                    or not shot_inside_border(x + 1, y + 1, room_w, room_h)
+                    or (hood and 0 <= x - hood[0] < 32 and 0 <= y - hood[1] < 24)):
+                break
+    return 0
+
+
 def briar_lane_guards(obs: dict, bud: dict, reach: int):
     """#1599: a bud sits on Briar Crown's live hedge, and evade_filter keeps
     the hero out of the hedge's reach. A firing pose whose aim tap (pad + A,
@@ -2259,14 +2308,63 @@ def briar_lane_guards(obs: dict, bud: dict, reach: int):
     def lane_ok(px: int, py: int) -> bool:
         if hazard_score(obs, px, py):
             return False
-        lane = hostile_firing_action(obs, bud, reach, player_x=px, player_y=py)
+        if obs.get("class_id") == 0:
+            lane = hostile_firing_action(obs, bud, reach, player_x=px, player_y=py)
+            dx, dy = pad_delta(lane)
+            return not hazard_score(obs, px + dx, py + dy)
+        lane = briar_lane(obs, (bud["x"], bud["y"]), reach, px, py)
+        if not lane:
+            return False
         dx, dy = pad_delta(lane)
-        return not hazard_score(obs, px + dx, py + dy)
+        # The tap walks a pixel or two: still clear, and still on the bud.
+        return (not hazard_score(obs, px + dx, py + dy)
+                and bool(briar_lane(obs, (bud["x"], bud["y"]), reach,
+                                    px + dx, py + dy)))
 
     def clear(cell: tuple[int, int]) -> bool:
         return not hazard_score(obs, cell[0] * 8 - 2, cell[1] * 8 - 8)
 
     return lane_ok, clear
+
+
+def briar_action(obs: dict, enemy: dict, elapsed: int) -> int | None:
+    """#1467: Briar Crown's shut crown is armour; a ripe bud on its hedge
+    opens it, and a shot pops one only on its own 8x8 cell. A bud is a small,
+    still target, not a body to orbit: turn and fire from a real lane, else
+    walk to one (evade_filter keeps the hero off the live hedge). None (no
+    lane, no route): fight the crown as before."""
+    reach = FIRE_RANGES[obs["class_id"]]
+    # #1724: every ripe bud, nearest first: the nearest may have no lane.
+    buds = [{**enemy, "x": bx, "y": by, "hitbox": 0x88, "giant": False}
+            for bx, by in enemy.get("briar_buds", [enemy["briar_target"]])]
+    if obs["class_id"] == 0:
+        # Wolfkin swings a blade (pad + A stabs, A alone is the weaker spin,
+        # wolfkin_sword.c): the shot model below is not his weapon. With it he
+        # won 5 of 24 instead of 12, so he keeps the loose lane and the tap.
+        lane_ok, clear = briar_lane_guards(obs, buds[0], reach)
+        lane = hostile_firing_action(obs, buds[0], reach)
+        if lane and lane_ok(obs["x"], obs["y"]):
+            return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+        step = route_to_hostile(obs, buds[0], reach, 16, lane_ok, clear)
+        return hazard_aligned_step(obs, step) if step else None
+    guards = [briar_lane_guards(obs, bud, reach) for bud in buds]
+    for bud, (lane_ok, _) in zip(buds, guards):
+        if lane_ok(obs["x"], obs["y"]):
+            lane = briar_lane(obs, (bud["x"], bud["y"]), reach,
+                              obs["x"], obs["y"])
+            # Turn before firing: the aim tap came only on two beats in
+            # eight, so the first shots left along the heading of the walk
+            # (26 of 40 with a single-shot weapon, 2 of 33 now). Two frames
+            # of pad, as a slow pass can miss one, with A up so no shot goes
+            # the old way.
+            if _taps["aim"] == lane and _taps["aim_held"] >= 2:
+                return ACTION_A
+            return lane
+    for bud, (lane_ok, clear) in zip(buds, guards):
+        step = route_to_hostile(obs, bud, reach, 16, lane_ok, clear)
+        if step:
+            return hazard_aligned_step(obs, step)
+    return None
 
 
 HAZARD_ALIGN_LOOK = 8
@@ -2867,7 +2965,7 @@ def loot_target(obs: dict) -> dict | None:
     return min(wanted, key=lambda item: abs(item["x"] - obs["x"])
                + abs(item["y"] - obs["y"]))
 # Pad press edges, for spotting an accidental dodge-dash double tap.
-_taps = {"last_pad": 0, "press_at": {}, "aim": 0}
+_taps = {"last_pad": 0, "press_at": {}, "aim": 0, "aim_held": 0}
 DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
 # The same window in loop passes. Under load a pass takes 2-3 frames, so a
 # 14-frame window let a re-press through that the cart still counted as the
@@ -2896,7 +2994,7 @@ def reset_pilot() -> None:
     _blocked_world_edges.clear()
     _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
-    _taps.update(last_pad=0, press_at={}, aim=0)
+    _taps.update(last_pad=0, press_at={}, aim=0, aim_held=0)
     _shunned.clear()
     _trips.clear()
     _held_target["key"] = None
@@ -3713,6 +3811,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         action = ward_overlay(obs, action)
     action = confusion_premap(obs, action)
     if action & 0x0F:
+        same = _taps["aim"] == action & 0x0F
+        _taps["aim_held"] = _taps["aim_held"] + 1 if same else 1
         _taps["aim"] = action & 0x0F    # room.c re-aims on every pad frame
     return action
 
@@ -4138,22 +4238,9 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             tx, ty = enemy["hexa_target"]
             enemy = {**enemy, "x": tx, "y": ty}
         elif enemy.get("briar_target"):
-            # #1467: Briar Crown's shut crown is armour; a ripe bud on its
-            # hedge opens it (observe() chose the nearest). A shot pops it
-            # only on its own 8x8 cell.
-            tx, ty = enemy["briar_target"]
-            bud = {**enemy, "x": tx, "y": ty, "hitbox": 0x88, "giant": False}
-            # A bud is a small, still target, not a body to orbit: fire
-            # from a lane, else walk to one (evade_filter keeps the hero off
-            # the live hedge). Without either, fight the crown as before.
-            reach = FIRE_RANGES[class_id]
-            lane_ok, clear = briar_lane_guards(obs, bud, reach)
-            lane = hostile_firing_action(obs, bud, reach)
-            if lane and lane_ok(obs["x"], obs["y"]):
-                return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
-            step = route_to_hostile(obs, bud, reach, 16, lane_ok, clear)
-            if step:
-                return hazard_aligned_step(obs, step)
+            action = briar_action(obs, enemy, elapsed)
+            if action is not None:
+                return action
         elif enemy.get("kiln_target"):
             # #1480: the Kiln King's bricks are armour. Its firebox door
             # (open) takes hits, and a smoking chimney chokes on a shot
