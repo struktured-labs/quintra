@@ -35,6 +35,8 @@
 //
 // Sauran   Thunderline Bastion + Aftershock: spear, two pylons, slam,
 //          then a lateral T-fault (PR aftershock / spec 2026-11-21).
+//          Levels (#1679): L1 a short fault, L2 the full spear, L3 the
+//          pylons and slam, L4 the Aftershock.
 // Vespine  Royal Stinger: lodging poison stinger, pincers, Venom Sac rupture,
 //          then Brood Rupture's droplet pops at L4 (spec 2026-11-21 §4).
 // Corvin   Murderstorm Eclipse: Night Veil, Shadow Effigy, four
@@ -410,24 +412,36 @@ static void fx_end(void) {
 }
 
 // ---- Sauran: Thunderline Bastion -------------------------------------------
+static const u8 sauran_life[MAXWILL_MAX] = { 18, 28, 52, WILL_MAXFX_SAURAN_TICKS };
+
 static void sauran_tick(u8 t) {
     u8 k;
-    if (!fx_stop && t <= 12) {
+    if (!fx_stop) {
         // The fault spear rides out about 12px a tick and stops at a wall.
-        u8 step = (fx_dx && fx_dy) ? 9 : 12;
+        // L1's six shorter sweeps reach about a third of the full lane.
+        u8 life = sauran_life[(u8)(fx_level - 1)];
+        u8 step = fx_level == 1 ? ((fx_dx && fx_dy) ? 5 : 7)
+            : ((fx_dx && fx_dy) ? 9 : 12);
         i16 nx = (i16)(fx_px + fx_dx * (i8)step);
         i16 ny = (i16)(fx_py + fx_dy * (i8)step);
         hit_ring(fx_px, fx_py, (u8)(12 + fx_reach), hit_a,
-            (u8)(fx_damage + 4));
+            (u8)(fx_damage + (fx_level < 3 ? fx_level : 4)));
         if (!(t & 1))
             fx_spawn(WILL_MAXFX_TILE, 2, (i16)(fx_px - 4), (i16)(fx_py - 4),
-                (u8)(44 - t));
-        if (!fx_floor(nx, ny) || t == 12) fx_stop = 1;
+                (u8)((life < 44 ? life : 44) - t));
+        if (!fx_floor(nx, ny) || t == (fx_level == 1 ? 5 : 12)) fx_stop = 1;
         else { fx_px = nx; fx_py = ny; }
     }
+    if (t == 10) unwash();
+    // Draw: spear head (gone by t13); from L3, pylon A in OAM 1/2 and pylon
+    // B in 3/0 below.
+    hide_all();
+    if (!fx_stop) put(0, fx_px, fx_py, FX_T(1),
+        (t & 2) ? S_FLIPX : 0);
+    if (fx_level < 3) return;
+
     if (t == 6 && fx_floor(fx_ax, fx_ay)) { fx_pyl |= 1; sfx_thud(1060); }
     if (t == 14 && fx_floor(fx_bx, fx_by)) { fx_pyl |= 2; sfx_thud(960); }
-    if (t == 10) unwash();
     if (t == 44) {
         // Crack and slam: one tremor hit around each standing pylon.
         set_sprite_data(FX_T(2), 2, fx_tiles_sauran_crack);
@@ -451,6 +465,7 @@ static void sauran_tick(u8 t) {
     }
     if (t == 46) palette_obj_load(2, pal_sauran);
     if (t == 48) unwash();
+    if (t >= 48 && fx_level == 3) return;    // the Aftershock is L4's
     if (t == 48) {
         // Lateral T-fault: one AABB 16 px deep around the pylon mid,
         // +/-40 px off-axis (dot-space spans grow on diagonals so the
@@ -513,11 +528,7 @@ static void sauran_tick(u8 t) {
             }
         }
     }
-    // Draw: spear head (gone by t13), then pylon A in OAM 1/2 and pylon B
-    // in 3/0. Pylons rise over 4 ticks and sink after the slam.
-    hide_all();
-    if (!fx_stop) put(0, fx_px, fx_py, FX_T(1),
-        (t & 2) ? S_FLIPX : 0);
+    // Pylons rise over 4 ticks and sink after the slam.
     for (k = 0; k < 2; ++k) {
         u8 born = k ? 14 : 6, off;
         i16 x = k ? fx_bx : fx_ax, y = k ? fx_by : fx_ay;
@@ -945,7 +956,7 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
     will_maxfx_arm_lock();
     // The +2 cast XP (§3.3), after the lock and level are taken: a cap-up
     // on this cast shows from the next one.
-    if (class_id == 2 || class_id == 4) will_levels_on_max_cast();
+    if (class_id) will_levels_on_max_cast();   // Wolfkin pays his at the dive
     return 1;
 }
 
@@ -961,7 +972,7 @@ void will_maxfx_tick(void) BANKED {
     switch (will_maxfx_live - 1) {
         case 1:
             sauran_tick(t);
-            if (t >= WILL_MAXFX_SAURAN_TICKS) { fx_end(); return; }
+            if (t >= sauran_life[(u8)(fx_level - 1)]) { fx_end(); return; }
             break;
         case 4:
             vespine_tick(t);

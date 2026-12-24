@@ -1,8 +1,8 @@
 #pragma bank 40
 
 // Max-Will mastery (spec docs/superpowers/specs/2026-11-21-max-will-levels.md).
-// Every hero earns cap XP. Every art but Sauran's scales by it, with its
-// charge and recast clocks. Tables are indexed [level - 1].
+// Every hero earns cap XP, and every art scales by it with its charge and
+// recast clocks. Tables are indexed [level - 1].
 
 #include <gb/gb.h>
 
@@ -17,11 +17,6 @@
 #include "game/wolfkin_max.h"
 #include "enemies.h"
 #include "render/large_boss.h"
-
-#define CLASS_WOLFKIN 0
-#define CLASS_CORVIN 2
-#define CLASS_PICSEAN 3
-#define CLASS_VESPINE 4
 
 // §3.8 first-pip spend per level (L4 = 40, the shipped clock).
 static const u8 spend_tab[MAXWILL_MAX] = { 16, 24, 32, 40 };
@@ -70,23 +65,12 @@ u8 will_levels_art(void) BANKED {
     return (u8)(level_index() + 1);
 }
 
-static u8 art_scales(void) {
-    return player.class_id == CLASS_WOLFKIN || player.class_id == CLASS_CORVIN
-        || player.class_id == CLASS_PICSEAN || player.class_id == CLASS_VESPINE;
-}
-
-u8 will_levels_clock(void) BANKED {
-    // A hero whose art is not levelled yet fires the full art, so it keeps
-    // the full art's charge and recast clocks too.
-    return art_scales() ? will_levels_art() : MAXWILL_MAX;
-}
-
 u16 will_levels_recast_frames(void) BANKED {
-    return recast_tab[(u8)(will_levels_clock() - 1)];
+    return recast_tab[level_index()];
 }
 
 u8 will_levels_drain(void) BANKED {
-    u8 spend = spend_tab[(u8)(will_levels_clock() - 1)];
+    u8 spend = spend_tab[level_index()];
     while (will_charge_fraction >= spend) {
         will_charge_fraction = (u8)(will_charge_fraction - spend);
         if (++player.will_charge >= WILL_NEXT_MAX) return 1;

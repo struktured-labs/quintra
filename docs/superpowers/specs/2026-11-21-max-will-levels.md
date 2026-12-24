@@ -436,6 +436,11 @@ replacement.
 | L3 | Shipped Bastion: spear, two pylons, 24 px slam | 52 | MAX+4 spear, MAX+2 slam (unchanged v2) |
 | L4 | Bastion + lateral T-fault aftershock | 64 | after the slam, a perpendicular ground wall ±36–40 px off the pylons, MAX+1 once on bodies the slam missed; pylons keep eating shots until they sink. Not a forward chevron (the slam already reaches ~64 px ahead). |
 
+**As shipped (#1679).** L1's spear makes six sweeps of 7 px (5 per axis on
+a diagonal), about a third of the full lane. The level is latched at the cast
+before its +2 XP, and Sauran uses the levelled charge and recast clocks
+(§3.6, §3.8). With him every hero does.
+
 ### Vespine — Royal Stinger / Brood Rupture (class 4, Stinger)
 
 The shipped Stinger + Sac (max-Will v2) becomes **L3**, except L3
