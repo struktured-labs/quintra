@@ -82,6 +82,9 @@ path the hero is on, and never fills a shut pocket with bodies nobody reaches.
 | Frames between bodies | 480 | 420 | 390 | 340 | 310 | 280 | 250 | 225 | 200 |
 | Reachable bodies at most | 2 | 2 | 3 | 3 | 3 | 4 | 4 | 5 | 5 |
 
+The hero's zone is flooded one light sweep per clock step before each body, so
+the search costs no frame; a gate that flips meanwhile restarts it.
+
 Easy: half again the period, one body fewer. A chamber never holds more than
 10 enemies (`PRISM_SPAWN_ROOM_CAP`), guards and inmate included. Bodies are
 told by a muzzle flash, keep off the hero, and drop coins only. The seal turns

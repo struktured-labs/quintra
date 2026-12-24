@@ -198,6 +198,14 @@ def prism_checks() -> None:
             seen += 1
     check(seen == 22, f"all 22 chambers checked ({seen})")
 
+    # While the cart builds the room prism_class holds template letters.
+    half = [[ord(".")] * pp.PRISM_W] + classes[1:]
+    check(pp.prism_beat({"x": 6, "y": 8, "class_id": 0, "tiles": tiles,
+                         "world_tiles": tiles, "world_width": 248, "world_height": 248},
+                        {"prism_class": half, "prism_raised": 0,
+                         "prism_flips": [1, 2, 4]}, 0) == 0,
+          "a half-built chamber is waited out")
+
     # The recordings from before #1728 had two colours and one switch kind.
     # Stage 2 room 30: the hero stood in a gate while its own strike raised
     # it. The cart leaves that tile open until the hero steps off, so the

@@ -4463,8 +4463,8 @@ function prism_body_ok(grid, x, y, c)
 end
 
 -- The switch beside a body cell (switch sw, or any): the key that faces it,
--- the orb tile and the switch number, or nil. These are the Rust proof's eight probes (either row/column beside
--- the 2x2 body). A strike only tests one sample point, and each kit spawns
+-- the orb tile and the switch number, or nil. These are the Rust proof's
+-- eight probes (either row/column beside the 2x2 body). A strike only tests one sample point, and each kit spawns
 -- its shot at a different offset (Picsean's bubble at +2/+2, Wolfkin's
 -- claw at -8/+4 facing left), so prism_toggle_step learns that offset and
 -- lines the sample up with the orb. A face that has produced no flip for
@@ -4553,7 +4553,7 @@ function prism_plan(grid, sx, sy, c0)
                     end
                 end
             end
-            for sw = 0, 2 do
+            for sw = 0, prism_adjacent_orb(grid, x, y, c) and 2 or -1 do
                 if prism_adjacent_orb(grid, x, y, c, sw) then
                     local n = prism_xor(c, prism_flips[sw + 1])
                     local nk = key(x, y, n)

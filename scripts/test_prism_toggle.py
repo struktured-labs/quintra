@@ -14,6 +14,8 @@ Toggle (Stages 1, 2, 4 and 7 here, one for each template tier):
   own colours, while every gate it left alone holds still;
 * played switch by switch from the reference solution, every next switch is
   within reach on the live tiles and the seal only after the last strike;
+* a shot at a switch that would raise a gate under the hero is refused, and
+  the same shot counts once the hero has stepped off;
 * standing on the gold seal unlocks the room, persists the slot bit, and
   lowers every barrier so the way back out is open;
 * the open ring has a restored, slightly denser guard pack, and exactly one
@@ -221,6 +223,44 @@ def check_pulse(pb, ref, struck):
     settle(pb, 40)
 
 
+def plant_shot(pb, x, y):
+    """One of the hero's own shots, a few pixels off switch tile (x, y)."""
+    dx = 1 if tile(pb, x - 1, y) in (FLOOR, FLOOR2) else -1
+    px, ep = (x * 8 - 12 if dx > 0 else x * 8 + 20), None
+    for i in range(31, -1, -1):
+        if not pb.memory[EN + i * 28 + 1] & EF_ACTIVE:
+            ep = EN + i * 28
+            break
+    for i in range(1, 28):
+        pb.memory[ep + i] = 0
+    put16(pb, ep + 3, px)
+    put16(pb, ep + 7, y * 8 + 4)
+    pb.memory[ep + 10] = 2 * dx & 0xFF
+    pb.memory[ep + 14] = 1          # hp: no pierce
+    pb.memory[ep + 16] = 60         # life
+    pb.memory[ep + 25] = 0x77       # hitbox
+    pb.memory[ep + 26] = 1
+    pb.memory[ep] = 1               # ENT_PROJECTILE
+    pb.memory[ep + 1] = 0x13        # ACTIVE | ALIVE | PLAYER_PROJ
+
+
+def check_refusal(pb, ref, orb):
+    """Switch 1 will not raise a gate under the hero."""
+    mask = pb.memory[RAISED]
+    gate = next(g for g in range(5) if (ref["flips"][0] & ~mask) >> g & 1)
+    gx, gy = cells(ref, "abcde")[chr(97 + gate)][0]
+    for stand, want in (((gx, gy), mask), ((1, 1), mask ^ ref["flips"][0])):
+        plant_shot(pb, *orb)
+        for _ in range(40):
+            put16(pb, PL+9, stand[0] * 8)
+            put16(pb, PL+11, stand[1] * 8)
+            pb.memory[PL+2] = 14
+            pb.tick()
+        assert pb.memory[RAISED] == want, (
+            f"hero at {stand}, gate {gate} at {gx, gy}: gates "
+            f"{pb.memory[RAISED]:#07b}, want {want:#07b}")
+
+
 def play_solution(pb, ref, frames, stage):
     """Strike the reference solution, each switch from a stand the hero can
     walk to on the live tiles. Returns the masks seen."""
@@ -400,7 +440,7 @@ def check_encounters(pb, ref, stage, frames):
     return dict(ring=len(ring), inmate=(ctx, cty), pocket=len(pocket))
 
 
-def run_stage(stage, frames):
+def run_stage(stage, frames, refused):
     seed, role, cell = find_case(stage)
     report = {}
 
@@ -499,6 +539,14 @@ def run_stage(stage, frames):
             pb.tick()
         settle(pb)
         assert pb.memory[RAISED] == raised
+        if r["flips"][0] & ~raised:
+            check_refusal(pb, r, orbs[0])
+            for _ in range(1600):
+                if not pb.memory[clock]:
+                    break
+                pb.tick()
+            settle(pb)
+            refused.append(stage)
         play_solution(pb, r, frames, stage)
         # The seal: feet on the gold plate. The inmate must not block this.
         gx, gy = goal
@@ -536,11 +584,13 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     frames = []
     scaled = []
+    refused = []
     for stage in (0, 1, 3, 6):
         before = len(frames)
-        run_stage(stage, frames)
+        run_stage(stage, frames, refused)
         scaled.extend(f.convert("RGB").resize((640, 576), 0)
                       for f in frames[before:])
+    assert len(refused) >= 2, f"refused strikes checked on stages {refused} only"
     frames[0].save(OUT / "prism-toggle.gif", save_all=True,
                    append_images=frames[1:], duration=900, loop=0)
     scaled[0].save(OUT / "prism-toggle-4x.gif", save_all=True,

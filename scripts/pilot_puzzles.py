@@ -299,9 +299,9 @@ STEP_COST, FLIP_COST = 1, 200
 
 
 def in_line(cell, orb, k: dict) -> bool:
-    """Could any stance at ``cell`` strike the switch whose first tile is
-    ``orb``? A cheap test that rules most cells out before strike_options:
-    the switch must lie along one of the kit's headings, within its reach."""
+    """Could any stance at ``cell`` strike the tile ``orb``? A cheap test that
+    rules most cells out before strike_options: the tile must lie along one
+    of the kit's headings, within its reach."""
     dx, dy = (orb[0] - cell[0]) * 8 + 2, (orb[1] - cell[1]) * 8
     ax, ay = abs(dx), abs(dy)
     if max(ax, ay) > k["reach"] + 40:
@@ -375,9 +375,9 @@ def prism_plan(tiles: list[int], room_w: int, room_h: int, classes,
             found = {}
             if r != raised or cell not in failed_here:
                 for n, orbs in by_switch.items():
-                    if not in_line(cell, orbs[0], k):
-                        continue
                     for orb in orbs:
+                        if not in_line(cell, orb, k):
+                            continue
                         # With every gate down a strike reaches the furthest;
                         # a raised gate can only stop one of those.
                         hit = next((o for o in clear_options(cell, orb)
@@ -623,6 +623,10 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     flips = puzzle.get("prism_flips")       # None: a recording before #1728
     if flips is None:
         raised &= 1
+    elif any(c >> 5 == 1 for row in classes for c in row):
+        # prism_prepare is still turning the template's letters ('.', '#',
+        # '1') into classes, whose palettes are 2 to 4: no chamber yet.
+        return 0
     start = _start_cell(obs, room_w, room_h)
     k = kit(obs.get("class_id", 0))
     signature = ("prism", raised)

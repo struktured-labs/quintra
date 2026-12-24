@@ -48,7 +48,11 @@ void prism_art_load(void) BANKED {
 }
 
 #define SPAWN_TELL  10   // 4-frame steps of warning before a body lands
-#define SPAWN_RETRY 8    // the zone is full, or no clear cell: try again
+// The search for the hero's zone runs over the steps before the warning, one
+// sweep of the chamber a step: all at once it held the game for three frames.
+#define SEARCH_STEPS 24
+// The zone is full, or no burrow has a clear cell: search again.
+#define SPAWN_RETRY  SEARCH_STEPS
 
 // The burrow telling now, 0xFF none.
 static u8 burrow;
@@ -106,9 +110,77 @@ static u8 occupied(u8 x, u8 y) {
     return 0;
 }
 
+// The hero's zone on the chamber's 2x2 cells, bit x of zone[y], and whether
+// the ring belongs to it. always[] holds the cells that are always open, read
+// once on entry; the gates are the only cells that change after that.
+static u16 zone[PRISM_H], open[PRISM_H], always[PRISM_H];
+static u8 zone_ring;
+static u8 gate_n, gate_cx[PRISM_GATES * 2], gate_cy[PRISM_GATES * 2];
+static u8 sweep;            // sweeps done for this body, 0 none
+static u8 sweep_gates;      // prism_raised when the search began
+
+static void read_cells(void) {
+    u8 x, y;
+    gate_n = 0;
+    for (y = 0; y < PRISM_H; ++y) {
+        u16 bits = 0;
+        for (x = PRISM_W; x-- > 0;) {
+            bits <<= 1;
+            if (PRISM_KIND(prism_class[y][x]) == PRISM_KIND_GATE) {
+                gate_cx[gate_n] = x;
+                gate_cy[gate_n++] = y;
+            // A burrow only ever closes the corner cell it stands in.
+            } else if (room_tile_walkable(tile_at((u8)(PRISM_X0 + 2 * x),
+                    (u8)(PRISM_Y0 + 2 * y)))) bits |= 1;
+        }
+        always[y] = bits;
+    }
+}
+
+static void search_begin(void) {
+    u8 i, hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
+    for (i = 0; i < PRISM_H; ++i) {
+        open[i] = always[i];
+        zone[i] = 0;
+    }
+    for (i = 0; i < gate_n; ++i) {
+        u8 x = gate_cx[i], y = gate_cy[i];
+        if (!((prism_raised >> PRISM_INDEX(prism_class[y][x])) & 1))
+            open[y] |= (u16)1 << x;
+    }
+    zone_ring = PRISM_IN(hx, hy) ? 0 : 1;
+    if (!zone_ring)
+        zone[(u8)(hy - PRISM_Y0) >> 1] = (u16)1 << ((u8)(hx - PRISM_X0) >> 1);
+    sweep_gates = prism_raised;
+    sweep = 1;
+}
+
+// One pass over the rows, down and up in turn. An unfinished search only
+// makes the zone smaller than it is, never larger.
+static void search_sweep(void) {
+    u8 k, y = (sweep & 1) ? 0 : PRISM_H - 1;
+    u16 prev = 0;
+    for (k = 0; k < PRISM_H; ++k) {
+        u8 edge = (y == 0 || y == PRISM_H - 1);
+        u16 may = open[y], n = zone[y] | prev;
+        // The chamber's border touches the ring.
+        if (zone_ring) n |= edge ? 0x0FFFu : 0x0801u;
+        n &= may;
+        n |= ((n << 1) | (n >> 1)) & may;
+        n |= ((n << 1) | (n >> 1)) & may;
+        zone[y] = prev = n;
+        if (n & (edge ? 0x0FFFu : 0x0801u)) zone_ring = 1;
+        if (sweep & 1) y++;
+        else y--;
+    }
+    sweep++;
+}
+
 void prism_spawner_prepare(void) BANKED {
     u8 i, mask = 0;
     burrow = 0xFF;
+    sweep = 0;
+    read_cells();
     for (i = 0; i < PRISM_BURROWS; ++i) {
         u8 x = burrow_x(i), y = burrow_y(i);
         // Skip the goal room: same side of both spines as its inmate.
@@ -126,57 +198,6 @@ void prism_spawner_prepare(void) BANKED {
     puzzle_spawner_clock = (u8)(period_steps() >> 1);
 }
 
-// The hero's zone on the chamber's 2x2 cells, bit x of zone[y], and whether
-// the ring belongs to it. A cell is open when its first tile can be walked:
-// a raised gate is a pillar.
-static u16 zone[PRISM_H];
-static u8 zone_ring;
-
-static void flood(void) {
-    u16 open[PRISM_H];
-    u8 x, y, more, hx, hy;
-    for (y = 0; y < PRISM_H; ++y) {
-        u16 bits = 0;
-        // Read from the cell's far tile in the top rooms and its near one in
-        // the bottom rooms would hit a burrow; the first tile never decides
-        // more than the burrow's own corner cell.
-        for (x = PRISM_W; x-- > 0;) {
-            bits <<= 1;
-            if (room_tile_walkable(tile_at((u8)(PRISM_X0 + 2 * x),
-                    (u8)(PRISM_Y0 + 2 * y)))) bits |= 1;
-        }
-        open[y] = bits;
-        zone[y] = 0;
-    }
-    zone_ring = 0;
-    hx = (u8)((player.x + 8) >> 3);
-    hy = (u8)((player.y + 12) >> 3);
-    if (PRISM_IN(hx, hy))
-        zone[(u8)(hy - PRISM_Y0) >> 1] = (u16)1 << ((u8)(hx - PRISM_X0) >> 1);
-    else
-        zone_ring = 1;
-    do {
-        more = 0;
-        for (y = 0; y < PRISM_H; ++y) {
-            u16 z = zone[y], n;
-            n = z | (z << 1) | (z >> 1);
-            if (y) n |= zone[y - 1];
-            if (y < PRISM_H - 1) n |= zone[y + 1];
-            // The chamber's border touches the ring.
-            if (zone_ring) n |= (y && y < PRISM_H - 1) ? 0x0801u : 0x0FFFu;
-            n &= open[y];
-            if (n != z) { zone[y] = n; more = 1; }
-        }
-        if (!zone_ring) {
-            for (y = 0; y < PRISM_H; ++y)
-                if (zone[y] & ((y && y < PRISM_H - 1) ? 0x0801u : 0x0FFFu)) {
-                    zone_ring = 1;
-                    more = 1;
-                }
-        }
-    } while (more);
-}
-
 static u8 in_zone(u8 tx, u8 ty) {
     if (!PRISM_IN(tx, ty)) return zone_ring;
     return (zone[(u8)(ty - PRISM_Y0) >> 1]
@@ -185,12 +206,9 @@ static u8 in_zone(u8 tx, u8 ty) {
 
 static u8 apart(u8 a, u8 b) { return (u8)(a > b ? a - b : b - a); }
 
-// The nearest burrow the hero can walk to that has room to land a body now
-// (one beside the hero has none), or 0xFF when there is none or the zone
-// already holds its cap.
-static u8 choose(void) {
-    u8 i, n = 0, best, best_d, hx, hy, left = puzzle_spawner_state;
-    flood();
+// Is there room in the hero's zone for one more?
+static u8 zone_has_room(void) {
+    u8 i, n = 0;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
@@ -198,7 +216,13 @@ static u8 choose(void) {
         if (in_zone((u8)((FIX8_TO_INT(e->x) + 8) >> 3),
                 (u8)((FIX8_TO_INT(e->y) + 8) >> 3))) n++;
     }
-    if (n >= zone_cap()) return 0xFF;
+    return n < zone_cap();
+}
+
+// The nearest burrow the hero can walk to that has room to land a body now
+// (one beside the hero has none), or 0xFF.
+static u8 choose(void) {
+    u8 i, best, best_d, hx, hy, left = puzzle_spawner_state;
     hx = (u8)((player.x + 8) >> 3);
     hy = (u8)((player.y + 12) >> 3);
     for (;;) {
@@ -240,14 +264,34 @@ void prism_spawner_tick(void) BANKED {
     }
     if ((u8)sys_time & 3) return;      // the clock steps every 4th frame
     if (puzzle_spawner_clock) puzzle_spawner_clock--;
-    if (puzzle_spawner_clock == SPAWN_TELL) {
-        burrow = (entity_enemy_count >= PRISM_SPAWN_ROOM_CAP) ? 0xFF : choose();
-        if (burrow == 0xFF) puzzle_spawner_clock = SPAWN_TELL + SPAWN_RETRY;
-        else tell();
+    if (puzzle_spawner_clock >= SPAWN_TELL
+        && puzzle_spawner_clock <= SPAWN_TELL + SEARCH_STEPS) {
+        burrow = 0xFF;
+        if (!sweep || sweep_gates != prism_raised) {
+            search_begin();
+            return;
+        }
+        if (puzzle_spawner_clock > SPAWN_TELL + 1) {
+            search_sweep();
+            return;
+        }
+        if (puzzle_spawner_clock == SPAWN_TELL + 1) {
+            if (entity_enemy_count < PRISM_SPAWN_ROOM_CAP && zone_has_room())
+                return;
+        } else {
+            burrow = choose();
+            if (burrow != 0xFF) {
+                tell();
+                return;
+            }
+        }
+        sweep = 0;
+        puzzle_spawner_clock = SPAWN_TELL + SPAWN_RETRY;
         return;
     }
     if (puzzle_spawner_clock == (SPAWN_TELL >> 1) && burrow != 0xFF) tell();
     if (puzzle_spawner_clock) return;
+    sweep = 0;
     puzzle_spawner_clock = (burrow != 0xFF && entity_enemy_count < PRISM_SPAWN_ROOM_CAP
             && puzzle_spawner_send(burrow_x(burrow), burrow_y(burrow), 0))
         ? period_steps() : (u8)(SPAWN_TELL + SPAWN_RETRY);

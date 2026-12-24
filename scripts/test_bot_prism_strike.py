@@ -18,6 +18,7 @@ Runs the bot's own prism_toggle_step under lupa with a stub cart.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -156,13 +157,70 @@ def test_grid_waits_for_the_finished_chamber():
     assert g.prism_build_grid(3) is not None, "never read the finished chamber"
 
 
+def chambers():
+    """(name, grid rows, start gates, flips, solution) of prism_layout.c."""
+    src = (ROOT / "src/game/prism_layout.c").read_text()
+    body = src[src.index("PRISM-TEMPLATES-BEGIN"):src.index("PRISM-TEMPLATES-END")]
+
+    def table(name):
+        text = body[body.index(name + "["):]
+        return [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", text[:text.index("};")])]
+    rows, wiring, up = re.findall(r'"([^"]{12})"', body), table("prism_gate_sw"), table("prism_gate_up")
+    tiers = [int(t) for t in re.findall(r"/\* tier (\d)", body)]
+    assert len(rows) == 11 * len(tiers) and len(up) == len(tiers)
+    for n, tier in enumerate(tiers):
+        flips = [sum(1 << g for g in range(5) if wiring[n * 5 + g] >> i & 1) for i in range(3)]
+        for mirror in (False, True):
+            tpl = [r[::-1] if mirror else r for r in rows[n * 11:n * 11 + 11]]
+            yield (f"chamber {n} mirror {int(mirror)}", tpl, up[n], flips,
+                   ("12", "121", "1213", "12321")[tier])
+
+
+def test_plans_every_chamber():
+    """Followed step by step, the planner plays each band's sequence."""
+    count = 0
+    for name, tpl, mask, flips, want in chambers():
+        lua = harness()
+        g = lua.globals()
+        grid = lua.table()
+        for y in range(31):
+            for x in range(31):
+                ch = "f" if 0 < x < 30 and 0 < y < 30 else "w"
+                if 3 <= x < 27 and 4 <= y < 26:
+                    t = tpl[(y - 4) // 2][(x - 3) // 2]
+                    ch = {"#": "w", ".": "f", "G": "g"}.get(
+                        t, "o" + str(int(t) - 1) if t in "123" else ord(t) - 97 if t in "abcde" else t)
+                grid[y * 31 + x] = ch
+        for x, y in ((12, 13), (15, 13), (15, 16), (12, 16), (29, 1), (1, 29)):
+            grid[y * 31 + x] = "w"          # the burrows
+        g.prism_grid, g.prism_flips, g.prism_plan_cache = grid, lua.table_from(flips), lua.table()
+        x, y, struck = 1, 1, ""
+        for _ in range(400):
+            action, nx, ny, sw = g.prism_plan(grid, x, y, mask)
+            if action is None:
+                break
+            if action == "strike":
+                assert (nx, ny) == (x, y), name
+                mask ^= flips[sw]
+                struck += str(sw + 1)
+                assert g.prism_body_ok(grid, x, y, mask), f"{name}: struck a gate shut on itself"
+            else:
+                assert abs(nx - x) + abs(ny - y) == 1, name
+                x, y = nx, ny
+        assert grid[(y + 1) * 31 + x + 1] == "g", f"{name}: stopped at {x, y} after {struck!r}"
+        assert struck == want, f"{name}: struck {struck}, want {want}"
+        count += 1
+    assert count == 22, count
+
+
 def main():
     for fn in (test_hostile_shot_does_not_teach_offset,
                test_strike_fires_when_sample_is_on_the_orb_tile,
-               test_grid_waits_for_the_finished_chamber):
+               test_grid_waits_for_the_finished_chamber,
+               test_plans_every_chamber):
         fn()
         print(f"  ok {fn.__name__}")
-    print("[bot-prism-strike] PASS own-shot offset learning; tile-wide strike stance; waits for the chamber")
+    print("[bot-prism-strike] PASS own-shot offset learning; tile-wide strike stance; waits for the chamber; plans all 22 chambers")
     return 0
 
 
