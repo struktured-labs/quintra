@@ -5,7 +5,7 @@ pilot (run_pyboy_checkpoints.py) had no puzzle logic: it pushed on the shut
 doors or chased a penned inmate for the rest of the task. This module plans
 one controller beat for the three locked kinds:
 
-  Prism Toggle   a cheapest-path search over (cell, raised colour): steps
+  Prism Toggle   a cheapest-path search over (cell, raised gates): steps
                  through the barrier set that is down, strikes on a prism orb
                  (this kit's own shot or claw, see kit()) to flip both sets,
                  until the hero stands on the gold seal. Checked against the
@@ -35,7 +35,8 @@ PUZZLE_KINDS = (PUZZLE_RUNE, PUZZLE_SUN, PUZZLE_PRISM)
 
 # prism_toggle.h
 PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 24, 22
-CLASS_NONE, CLASS_AMBER, CLASS_AZURE, CLASS_ORB, CLASS_GOAL = 0, 1, 2, 3, 4
+CLASS_NONE = 0
+KIND_GATE, KIND_ORB, KIND_GOAL = 1, 2, 3     # PRISM_KIND, bits 0-1
 # render/tiles.h
 BGT_FLOOR2, BGT_PILLAR, BGT_CRYSTAL = 19, 21, 22
 # sun_lattice.h
@@ -59,7 +60,7 @@ def vane_turns(ang: int, solved: int) -> int:
 # The WRAM symbols read_puzzle needs (QuintraPyBoyEnv loads them).
 PUZZLE_SYMBOLS = (
     "_room_puzzle_kind", "_room_puzzle_locked",
-    "_prism_class", "_prism_raised", "_prism_inmate_idx",
+    "_prism_class", "_prism_raised", "_prism_flips", "_prism_inmate_idx",
     "_room_rune_count", "_room_rune_x", "_room_rune_y", "_room_rune_pitch",
     "_room_rune_lit_mask",
     "_sl_n", "_sl_x", "_sl_y", "_sl_kind", "_sl_ang", "_sl_solved_ang",
@@ -81,6 +82,8 @@ def read_puzzle(mem, addrs: dict) -> dict:
             [mem[base + (y // 2) * (PRISM_W // 2) + x // 2] for x in range(PRISM_W)]
             for y in range(PRISM_H)]
         out["prism_raised"] = mem[a["_prism_raised"]]
+        if "_prism_flips" in a:
+            out["prism_flips"] = [mem[a["_prism_flips"] + i] for i in range(3)]
         out["prism_inmate"] = mem[a["_prism_inmate_idx"]]
     elif kind == PUZZLE_RUNE and "_room_rune_count" in a:
         n = min(5, mem[a["_room_rune_count"]])
@@ -150,6 +153,20 @@ def strike_hits(tiles: list[int], room_w: int, room_h: int, pose: tuple[int, int
     ox, oy = k["headings"][heading]
     dx, dy = _unit(heading)
     x, y = pose[0] + ox, pose[1] + oy
+    # Would the line cross the target tile at all? When it does not, there is
+    # nothing to walk (most stances of a planner's search).
+    near, far = 0, k["reach"]
+    for at, step, tile in ((x, dx, target[0]), (y, dy, target[1])):
+        lo, hi = tile * 8 - at, tile * 8 + 7 - at
+        if step == 0:
+            if not lo <= 0 <= hi:
+                return False
+            continue
+        if step < 0:
+            lo, hi = -hi, -lo
+        near, far = max(near, lo), min(far, hi)
+    if near > far:
+        return False
     for _ in range(k["reach"] + 1):
         tx, ty = x >> 3, y >> 3
         if (tx, ty) == target:
@@ -236,96 +253,142 @@ def prism_origin(classes):
     return (4, 3) if len(classes) == 11 else (PRISM_X0, PRISM_Y0)
 
 
-def prism_tiles(tiles: list[int], room_w: int, classes, raised: int) -> list[int]:
-    """The collision field with the barrier colour ``raised`` up."""
-    out = list(tiles)
+def prism_parts(classes, raised: int, flips=None):
+    """A chamber as (gates, switches, goals, raised, flips).
+
+    ``gates`` maps a tile to its gate number and ``switches`` a tile to its
+    switch number; ``raised`` is a bitmask of gates, and ``flips[n]`` the
+    gates switch n flips. ``flips`` None is a recording from before #1728:
+    classes 1 and 2 are the two barrier colours, 3 an orb that swaps them, 4
+    the seal, and ``raised`` names the colour that is up.
+    """
     ox, oy = prism_origin(classes)
-    for y in range(len(classes)):
-        for x in range(len(classes[0])):
-            c = classes[y][x]
-            if c in (CLASS_AMBER, CLASS_AZURE):
-                colour = 0 if c == CLASS_AMBER else 1
-                out[(oy + y) * room_w + ox + x] = (
-                    BGT_PILLAR if colour == raised else BGT_FLOOR2)
+    gates, switches, goals = {}, {}, set()
+    for y, row in enumerate(classes):
+        for x, c in enumerate(row):
+            if not c:
+                continue
+            at = (ox + x, oy + y)
+            if flips is None:
+                kind, index = ((KIND_GATE, c - 1) if c <= 2 else
+                               (KIND_ORB, 0) if c == 3 else (KIND_GOAL, 0))
+            else:
+                kind, index = c & 3, (c >> 2) & 7
+            if kind == KIND_GATE:
+                gates[at] = index
+            elif kind == KIND_ORB:
+                switches[at] = index
+            else:
+                goals.add(at)
+    if flips is None:
+        return gates, switches, goals, 1 << (raised & 1), (3, 0, 0)
+    return gates, switches, goals, raised, tuple(flips)
+
+
+def prism_tiles(tiles: list[int], room_w: int, gates: dict, raised: int) -> list[int]:
+    """The collision field with the gates in ``raised`` up."""
+    out = list(tiles)
+    for (x, y), g in gates.items():
+        out[y * room_w + x] = BGT_PILLAR if raised >> g & 1 else BGT_FLOOR2
     return out
 
 
-def prism_class_at(classes, x: int, y: int) -> int:
-    ox, oy = prism_origin(classes)
-    if 0 <= x - ox < len(classes[0]) and 0 <= y - oy < len(classes):
-        return classes[y - oy][x - ox]
-    return CLASS_NONE
+# A strike costs more than any detour inside one zone, so the plan spends the
+# fewest strikes first and the shortest walk second.
+STEP_COST, FLIP_COST = 1, 200
 
 
-STEP_COST, FLIP_COST = 1, 6
+def in_line(cell, orb, k: dict) -> bool:
+    """Could any stance at ``cell`` strike the switch whose first tile is
+    ``orb``? A cheap test that rules most cells out before strike_options:
+    the switch must lie along one of the kit's headings, within its reach."""
+    dx, dy = (orb[0] - cell[0]) * 8 + 2, (orb[1] - cell[1]) * 8
+    ax, ay = abs(dx), abs(dy)
+    if max(ax, ay) > k["reach"] + 40:
+        return False
+    if ax < 32 or ay < 32:
+        return True
+    return len(k["headings"]) > 4 and abs(ax - ay) < 40
 
 
 def prism_plan(tiles: list[int], room_w: int, room_h: int, classes,
                raised: int, start: tuple[int, int], k: dict,
-               failed: frozenset = frozenset()):
-    """Cheapest plan from (start, raised) to a cell on the gold seal.
+               failed: frozenset = frozenset(), flips=None):
+    """Plan with the fewest strikes from (start, raised) to the gold seal.
 
-    Returns (edges, flips) or None. Edges are ("step", cell) and
-    ("strike", (heading, pose, orb)). A flip whose new barriers close over the
-    hero's cell is played the way the cart defers it (prism_tick): the tile
-    rises only once the hero steps off, so the hero walks on through the old
-    field (up to 3 cells, as the Rust model) to a cell the new field leaves
-    open. ``failed`` holds (raised, cell) strikes that produced no flip.
+    Returns (edges, strikes) or None. Edges are ("step", cell) and
+    ("strike", (heading, pose, orb)). Each switch flips its own gates
+    (``flips``, see prism_parts), so the search runs over (cell, gates up). The
+    cart refuses a strike that would raise a gate under the hero, so none is
+    planned from a cell the new field shuts. ``failed`` holds (raised,
+    cell) strikes that produced no flip.
     """
     rp = _rp()
-    # The live field is the cart's own tilemap: it already holds any barrier
-    # tile whose rise is deferred under the hero (prism_tick). Painting it
-    # raised walled the hero in after its own strike, and the plan struck
-    # straight back (stage 2 room 30, seed 0xDEC13001: 1->0->1 forever).
-    fields = [None, None]
+    entry = raised
+    gates, switches, goals, raised, flips = prism_parts(classes, raised, flips)
+    failed_here = {cell for r, cell in failed if r == entry}
+    # The live field is the cart's own tilemap, whatever it holds. (Before
+    # #1728 a gate's rise waited for the hero to step off it, and painting it
+    # raised walled the hero in: stage 2 room 30, 1->0->1 forever.)
+    fields = {}
+
+    def field(r):
+        if r not in fields:
+            fields[r] = prism_tiles(tiles, room_w, gates, r)
+        return fields[r]
+
     fields[raised] = list(tiles)
-    fields[raised ^ 1] = prism_tiles(tiles, room_w, classes, raised ^ 1)
-    ox, oy = prism_origin(classes)
-    orbs = [(ox + x, oy + y) for y in range(len(classes))
-            for x in range(len(classes[0])) if classes[y][x] == CLASS_ORB]
-    goals = {(ox + x, oy + y) for y in range(len(classes))
-             for x in range(len(classes[0])) if classes[y][x] == CLASS_GOAL}
+    by_switch: dict = {}
+    for orb, n in sorted(switches.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        by_switch.setdefault(n, []).append(orb)
     open_cache: dict = {}
 
     def open_in(r, cell):
         key = (r, cell)
         if key not in open_cache:
-            open_cache[key] = rp.cell_open(fields[r], room_w, room_h, *cell)
+            open_cache[key] = rp.cell_open(field(r), room_w, room_h, *cell)
         return open_cache[key]
+
+    options: dict = {}
+
+    def clear_options(cell, orb):
+        key = (cell, orb)
+        if key not in options:
+            options[key] = strike_options(field(0), room_w, room_h, cell, orb, k)
+        return options[key]
+
+    def stance_open(r, cell, pose):
+        """The slide from the cell's grid pose to ``pose``, gates included."""
+        gx, gy = cell[0] * 8 - 2, cell[1] * 8 - 8
+        x0, x1 = sorted((gx, pose[0]))
+        y0, y1 = sorted((gy, pose[1]))
+        return all(grid_pose_open(field(r), room_w, room_h, x, y)
+                   for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)
+                   if (x, y) != (gx, gy))
 
     strike_cache: dict = {}
 
-    def strike(r, cell):
+    def strikes(r, cell):
+        """{switch: (heading, pose, orb tile)} a hero at ``cell`` can hit."""
         key = (r, cell)
         if key not in strike_cache:
-            found = None
-            if key not in failed:
-                for orb in orbs:
-                    opts = strike_options(fields[r], room_w, room_h, cell, orb, k)
-                    if opts:
-                        found = (*opts[0], orb)
-                        break
+            found = {}
+            if r != raised or cell not in failed_here:
+                for n, orbs in by_switch.items():
+                    if not in_line(cell, orbs[0], k):
+                        continue
+                    for orb in orbs:
+                        # With every gate down a strike reaches the furthest;
+                        # a raised gate can only stop one of those.
+                        hit = next((o for o in clear_options(cell, orb)
+                                    if strike_hits(field(r), room_w, room_h,
+                                                   o[1], o[0], orb, k)
+                                    and stance_open(r, cell, o[1])), None)
+                        if hit:
+                            found[n] = (*hit, orb)
+                            break
             strike_cache[key] = found
         return strike_cache[key]
-
-    def landings(cell, r):
-        n = r ^ 1
-        if open_in(n, cell):
-            return [(cell, [])]
-        out, seen = [], {cell}
-        queue = deque([(cell, [])])
-        while queue:
-            c, path = queue.popleft()
-            if open_in(n, c):
-                out.append((c, path))
-                continue
-            if len(path) == 3:
-                continue
-            for nb in _neighbours(c):
-                if nb not in seen and open_in(r, nb):
-                    seen.add(nb)
-                    queue.append((nb, path + [nb]))
-        return out
 
     start_state = (start, raised)
     dist = {start_state: 0}
@@ -346,11 +409,10 @@ def prism_plan(tiles: list[int], room_w: int, room_h: int, classes,
             return edges, sum(1 for e in edges if e[0] == "strike")
         moves = [((nb, r), STEP_COST, [("step", nb)])
                  for nb in _neighbours(cell) if open_in(r, nb)]
-        hit = strike(r, cell)
-        if hit:
-            for land, path in landings(cell, r):
-                moves.append(((land, r ^ 1), FLIP_COST + len(path),
-                              [("strike", hit)] + [("step", c) for c in path]))
+        for sw, hit in strikes(r, cell).items():
+            n = r ^ flips[sw]
+            if open_in(n, cell):
+                moves.append(((cell, n), FLIP_COST, [("strike", hit)]))
         for nxt, cost, edge in moves:
             nd = d + cost
             if nd < dist.get(nxt, 1 << 30):
@@ -557,7 +619,10 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     tiles, room_w, room_h = rp.observation_grid(obs)
     tiles = door_guard_field(obs, tiles, room_w, room_h)
-    classes, raised = puzzle["prism_class"], puzzle["prism_raised"] & 1
+    classes, raised = puzzle["prism_class"], puzzle["prism_raised"]
+    flips = puzzle.get("prism_flips")       # None: a recording before #1728
+    if flips is None:
+        raised &= 1
     start = _start_cell(obs, room_w, room_h)
     k = kit(obs.get("class_id", 0))
     signature = ("prism", raised)
@@ -568,13 +633,22 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
                             commit["target"], commit["heading"], commit["pose"],
                             signature, k, elapsed)
     failed = frozenset((raised, c) for c in _failed_for(signature))
-    key = (tuple(tiles), raised, start, obs.get("class_id", 0), failed)
+    world = (tuple(tiles), raised, obs.get("class_id", 0), failed)
+    key = (world, start)
     cache = _state.setdefault("plans", {})
     if key not in cache:
-        if len(cache) > 64:
+        if len(cache) > 256:
             cache.clear()
-        cache[key] = prism_plan(tiles, room_w, room_h, classes, raised, start,
-                                k, failed)
+        plan = prism_plan(tiles, room_w, room_h, classes, raised, start,
+                          k, failed, flips)
+        cache[key] = plan
+        # The rest of the plan is the plan from every cell on its first walk.
+        if plan:
+            edges, strikes = plan
+            for n, (kind, arg) in enumerate(edges, 1):
+                if kind != "step":
+                    break
+                cache[(world, arg)] = (edges[n:], strikes)
     plan = cache[key]
     if plan is None:
         return None

@@ -12,6 +12,7 @@
 #include "game/puzzle.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/stat_curve.h"
 #include "render/tiles.h"
 
 static u8 prism_inmate_ok(u8 id) {
@@ -135,6 +136,7 @@ void prism_place_flavor_guards(void) BANKED {
             tx = guard_x[i];
             ty = guard_y[i];
             if (RUN_IS_EASY() && i >= 2) break;
+            if (entity_enemy_count >= PRISM_SPAWN_ROOM_CAP) break;
             if (PRISM_CLASS(tx, ty) != PRISM_CLASS_NONE ||
                 !prism_floor_2x2(tx, ty) || !prism_site_free(tx, ty)) continue;
             idx = enemy_spawn(i & 1 ? ENEMY_ROPE : ENEMY_BLUE_CRAWLER, tx, ty);
@@ -152,7 +154,8 @@ void prism_place_flavor_guards(void) BANKED {
     while (start >= 12) start = (u8)(start - 12);
     tries = 0;
     ordinal = ring;
-    while (ring < target && tries < 12) {
+    while (ring < target && tries < 12
+           && entity_enemy_count < PRISM_SPAWN_ROOM_CAP) {
         tx = ring_x[(u8)(start + tries) % 12];
         ty = ring_y[(u8)(start + tries) % 12];
         tries++;

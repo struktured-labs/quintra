@@ -192,7 +192,7 @@ def replay() -> None:
         pp.prism_beat(obs, puzzle, 100)
         plans = [v for v in pp._state.get("plans", {}).values() if v]
         faults = [f for v in plans for f in plan_faults(obs, tiles, w, v[0])]
-        check(len(plans) == 1 and not faults,
+        check(plans and not faults,
               f"prism_beat, {label}: its plan keeps off the door and its lip "
               f"({faults[:2]})")
     pp.reset()

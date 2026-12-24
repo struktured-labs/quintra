@@ -248,6 +248,7 @@ scripts/test_powerup_phase2.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
+scripts/test_prism_burrows.py
 scripts/test_puzzle_overlay.py
 scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py timeout=1200

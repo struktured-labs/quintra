@@ -10,7 +10,9 @@
 // reserve), so the whole live state is two bytes: puzzle_spawner_state
 // holds the source count (bits 6-7; 0 = none, or dormant) and each
 // source's site index (bits 0-2 and 3-5) into the eight candidate cells
-// (puzzle_spawner.c); puzzle_spawner_clock counts
+// (puzzle_spawner.c). A Prism chamber keeps its own burrows
+// (prism_spawner.c): count 3 marks it, bits 0-5 name them.
+// puzzle_spawner_clock counts
 // 4-frame steps to the next body, its bit 7 the next source's turn. A
 // spawned body carries PUZZLE_SPAWN_TAG in its otherwise unused x_frac
 // byte (entity_spawn zeroes it), so its kill can be told apart.
@@ -34,5 +36,9 @@ void puzzle_spawner_kill_drop(u8 j, u8 eid) BANKED;
 // screens may reuse VRAM bank 1, so put the source art back when a
 // candidate site holds a live or dormant source (#1337).
 void puzzle_spawner_resume_art(void) BANKED;
+// For prism_spawner.c: send one stage enemy out beside the source at
+// (x, y), 1 when it found room (dry: only ask, spawn nothing); and seal the source to a dormant tile.
+u8 puzzle_spawner_send(u8 x, u8 y, u8 dry) BANKED;
+void puzzle_spawner_seal(u8 x, u8 y) BANKED;
 
 #endif

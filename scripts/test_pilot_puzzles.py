@@ -2,13 +2,14 @@
 """The pilot's Trial puzzle planner (pilot_puzzles.py, #1061 / #1068). No ROM.
 
 Prism Toggle, against the Rust reference (quintra-procgen prism-dump):
-  * every template x mirror x colour swap (20 chambers) is laid out the same
-    by the reference and by this test's reading of prism_toggle.c;
+  * every template x mirror (22 chambers) is laid out and wired the same by
+    the reference and by this test's reading of prism_layout.c;
   * from the reference's ring start, prism_plan reaches the gold seal for
     every chamber with every hero's own strike (kit: shots from px+6, eight
     headings, stopped by walls; Wolfkin's claw through walls), and a replay
     of the plan on the model is legal step by step;
-  * every plan needs exactly the reference's fewest strikes.
+  * every plan needs the reference's fewest strikes and its return trips
+    (Stages 1; 2-3; 4-6; 7-9: 0; 1; 1; 2), diagonal shots included.
 Rune Sequence: the next plate follows the pitch order, other unlit plates
   are never crossed, and a dark opening plate flips the guessed direction.
 Sun Lattice: strike counts follow SL_NEXT_ANG; the crystal goes first.
@@ -43,22 +44,33 @@ def check(ok: bool, label: str) -> None:
         failures.append(label)
 
 
-def templates() -> list[tuple[int, list[str]]]:
-    src = (ROOT / "src/game/prism_toggle.c").read_text()
+def templates() -> list[dict]:
+    """Every chamber: tier, rows, gate_sw (switches per gate), gate_up."""
+    src = (ROOT / "src/game/prism_layout.c").read_text()
     body = src[src.index("PRISM-TEMPLATES-BEGIN"):src.index("PRISM-TEMPLATES-END")]
     out: list = []
     for line in body.splitlines():
         line = line.strip()
         tier = re.match(r"/\* tier (\d+)", line)
         if tier:
-            out.append((int(tier.group(1)), []))
+            out.append({"tier": int(tier.group(1)), "rows": []})
         elif line.startswith('"'):
-            out[-1][1].append(line.split('"')[1])
+            out[-1]["rows"].append(line.split('"')[1])
+
+    def table(name):
+        text = body[body.index(name + "["):]
+        text = text[text.index("= {"):text.index("};")]
+        return [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", text)]
+    wiring, up = table("prism_gate_sw"), table("prism_gate_up")
+    for n, t in enumerate(out):
+        t["gate_sw"], t["gate_up"] = wiring[n * 5:n * 5 + 5], up[n]
+        t["flips"] = [sum(1 << g for g, sw in enumerate(t["gate_sw"]) if sw >> i & 1)
+                      for i in range(3)]
     return out
 
 
-def court(rows: list[str], mirror: bool, swap: bool):
-    """The cart's wide court for one variant: (tiles, classes, legend)."""
+def court(rows: list[str], mirror: bool):
+    """(tiles, prism_class rows, legend rows) as the cart prepares them."""
     tiles = [WALL if x in (0, PW - 1) or y in (0, PH - 1) else FLOOR
              for y in range(PH) for x in range(PW)]
     classes = [[0] * pp.PRISM_W for _ in range(pp.PRISM_H)]
@@ -71,21 +83,19 @@ def court(rows: list[str], mirror: bool, swap: bool):
             tx, ty = pp.PRISM_X0 + x, pp.PRISM_Y0 + y
             if ch == "#":
                 tiles[ty * PW + tx] = WALL
-            elif ch == "o":
+            elif ch in "123":
                 tiles[ty * PW + tx] = pp.BGT_CRYSTAL
-                classes[y][x] = pp.CLASS_ORB
+                classes[y][x] = pp.KIND_ORB | (int(ch) - 1) << 2 | 4 << 5
             elif ch == "G":
-                classes[y][x] = pp.CLASS_GOAL
-            elif ch in "ab":
-                colour = (ch == "b") ^ swap
-                classes[y][x] = pp.CLASS_AZURE if colour else pp.CLASS_AMBER
-                ch = "b" if colour else "a"
+                classes[y][x] = pp.KIND_GOAL | 3 << 5
+            elif ch in "abcde":
+                classes[y][x] = pp.KIND_GATE | (ord(ch) - 97) << 2 | 4 << 5
             legend[ty][tx] = ch
     return tiles, classes, ["".join(r) for r in legend]
 
 
-def prism_dump(seed: int, bosses: int) -> tuple[list[int], list[str]] | None:
-    """The reference's (tpl mirror swap flips) line and its 31 rows."""
+def prism_dump(seed: int, bosses: int):
+    """The reference's header fields, its 31 rows and its burrows."""
     built = ROOT / "target/release/prism-dump"      # make builds it
     if built.exists():
         cmd = [str(built)]
@@ -98,92 +108,124 @@ def prism_dump(seed: int, bosses: int) -> tuple[list[int], list[str]] | None:
     out = subprocess.run(cmd + [hex(seed), str(bosses)], cwd=ROOT / "tools",
                          capture_output=True, text=True, check=True).stdout
     lines = out.splitlines()
-    return [int(v) for v in lines[0].split()], lines[1:1 + PH]
+    return ([int(v) for v in lines[0].split()], lines[1:1 + PH],
+            [tuple(map(int, line.split())) for line in lines[1 + PH:]])
 
 
-def replay(tiles, classes, raised, start, edges, k) -> tuple[bool, str]:
-    """Walk the plan on the model; every move must be one the cart allows."""
-    cell, r = start, raised
-    deferred = False
+def replay(tiles, classes, raised, start, edges, k, flips) -> tuple[bool, str, str]:
+    """Walk the plan on the model; every move must be one the cart allows.
+    Returns (legal, why not, the switches struck in order)."""
+    gates, switches, goals, r, _ = pp.prism_parts(classes, raised, flips)
+    cell, struck = start, ""
     for kind, arg in edges:
-        field = pp.prism_tiles(tiles, PW, classes, r)
+        field = pp.prism_tiles(tiles, PW, gates, r)
         if kind == "strike":
-            heading, pose, _orb = arg
-            orbs = [(pp.PRISM_X0 + x, pp.PRISM_Y0 + y) for y in range(pp.PRISM_H)
-                    for x in range(pp.PRISM_W) if classes[y][x] == pp.CLASS_ORB]
+            heading, pose, orb = arg
             gx, gy = cell[0] * 8 - 2, cell[1] * 8 - 8
             if (pose[0] != gx and pose[1] != gy) or max(abs(pose[0] - gx), abs(pose[1] - gy)) > pp.ADJUST:
-                return False, f"stance {pose} is not a slide from cell {cell}"
+                return False, f"stance {pose} is not a slide from cell {cell}", struck
             lo_x, hi_x = sorted((gx, pose[0]))
             lo_y, hi_y = sorted((gy, pose[1]))
             if not all(pp.grid_pose_open(field, PW, PH, x, y)
                        for x in range(lo_x, hi_x + 1) for y in range(lo_y, hi_y + 1)):
-                return False, f"stance {pose} is not open from cell {cell}"
-            if not any(pp.strike_hits(field, PW, PH, pose, heading, o, k) for o in orbs):
-                return False, f"no strike from {pose} heading {heading:#x}"
-            r ^= 1
-            deferred = not rp.cell_open(pp.prism_tiles(tiles, PW, classes, r), PW, PH, *cell)
+                return False, f"stance {pose} is not open from cell {cell}", struck
+            if not pp.strike_hits(field, PW, PH, pose, heading, orb, k):
+                return False, f"no strike from {pose} heading {heading:#x}", struck
+            struck += str(switches[orb] + 1)
+            r ^= flips[switches[orb]]
+            if not rp.cell_open(pp.prism_tiles(tiles, PW, gates, r), PW, PH, *cell):
+                return False, f"the strike from {cell} raises a gate under the hero", struck
             continue
         if abs(arg[0] - cell[0]) + abs(arg[1] - cell[1]) != 1:
-            return False, f"step {cell}->{arg} is not one cell"
-        new_ok = rp.cell_open(field, PW, PH, *arg)
-        old_ok = rp.cell_open(pp.prism_tiles(tiles, PW, classes, r ^ 1), PW, PH, *arg)
-        if not (new_ok or (deferred and old_ok)):
-            return False, f"step {cell}->{arg} into a raised barrier"
-        deferred = deferred and not new_ok
+            return False, f"step {cell}->{arg} is not one cell", struck
+        if not rp.cell_open(field, PW, PH, *arg):
+            return False, f"step {cell}->{arg} into a raised gate", struck
         cell = arg
-    if pp.prism_class_at(classes, *cell) != pp.CLASS_GOAL:
-        return False, f"ends at {cell}, not on the seal"
-    return True, ""
+    if cell not in goals:
+        return False, f"ends at {cell}, not on the seal", struck
+    return True, "", struck
+
+
+def returns(struck: str) -> int:
+    """Return trips: strikes on a switch struck before, coming from another."""
+    return sum(1 for i, c in enumerate(struck)
+               if i and c in struck[:i] and struck[i - 1] != c)
 
 
 def prism_checks() -> None:
     tpls = templates()
-    check(len(tpls) == 5, f"prism_toggle.c has 5 templates ({len(tpls)})")
-    tier_bosses = {0: 0, 1: 1, 2: 3}
+    check(len(tpls) == 11, f"prism_layout.c has 11 chambers ({len(tpls)})")
+    tier_bosses = {0: 0, 1: 1, 2: 3, 3: 6}
     seen = 0
-    for idx, (tier, rows) in enumerate(tpls):
-        same_tier = [i for i, (t, _) in enumerate(tpls) if t == tier]
+    for idx, t in enumerate(tpls):
+        same_tier = [i for i, o in enumerate(tpls) if o["tier"] == t["tier"]]
         pick = same_tier.index(idx)
         for mirror in (False, True):
-            for swap in (False, True):
-                seed = (pick << 8) | (0x10 if mirror else 0) | (0x20 if swap else 0)
-                tiles, classes, legend = court(rows, mirror, swap)
-                label = f"tpl {idx} mirror {int(mirror)} swap {int(swap)}"
-                ref = prism_dump(seed, tier_bosses[tier])
-                check(ref is not None, f"{label}: prism-dump ran")
-                if ref is None:
+            seed = (pick << 8) | (0x10 if mirror else 0)
+            tiles, classes, legend = court(t["rows"], mirror)
+            label = f"tpl {idx} mirror {int(mirror)}"
+            ref = prism_dump(seed, tier_bosses[t["tier"]])
+            check(ref is not None, f"{label}: prism-dump ran")
+            if ref is None:
+                continue
+            head, r_rows, r_burrows = ref
+            r_strikes, r_seq = head[3], str(head[9])
+            check(head[:3] == [idx, int(mirror), 0] and r_rows == legend
+                  and head[5:9] == [t["gate_up"], *t["flips"]],
+                  f"{label}: layout and wiring equal prism-dump")
+            for x, y in r_burrows:          # solid while the room is locked
+                tiles[y * PW + x] = WALL
+            raised, flips = t["gate_up"], t["flips"]
+            gates = pp.prism_parts(classes, raised, flips)[0]
+            start = (1, 2)    # the reference's ring start, body at (1, 1)
+            row = []
+            for class_id, hero in enumerate(HEROES):
+                k = pp.kit(class_id)
+                live = pp.prism_tiles(tiles, PW, gates, raised)  # as the cart paints it
+                plan = pp.prism_plan(live, PW, PH, classes, raised, start, k,
+                                     flips=flips)
+                if plan is None:
+                    check(False, f"{label} {hero}: plan reaches the seal")
                     continue
-                (r_idx, r_mirror, r_swap, r_flips), r_rows = ref
-                check((r_idx, r_mirror, r_swap) == (idx, int(mirror), int(swap))
-                      and r_rows == legend, f"{label}: layout equals prism-dump")
-                raised = 1 if swap else 0
-                start = (1, 2)    # the reference's ring start, body at (1, 1)
-                row = []
-                for class_id, hero in enumerate(HEROES):
-                    k = pp.kit(class_id)
-                    live = pp.prism_tiles(tiles, PW, classes, raised)  # as the cart paints it
-                    plan = pp.prism_plan(live, PW, PH, classes, raised, start, k)
-                    if plan is None:
-                        check(False, f"{label} {hero}: plan reaches the seal")
-                        continue
-                    edges, flips = plan
-                    ok, why = replay(tiles, classes, raised, start, edges, k)
-                    check(ok, f"{label} {hero}: plan replays legally {why}")
-                    check(flips == r_flips,
-                          f"{label} {hero}: {flips} strikes = reference {r_flips}")
-                    row.append(flips)
-                print(f"     {label}: reference {r_flips} strikes, heroes {row}")
-                seen += 1
-    check(seen == 20, f"all 20 chambers checked ({seen})")
+                edges, strikes = plan
+                ok, why, struck = replay(tiles, classes, raised, start, edges, k, flips)
+                check(ok, f"{label} {hero}: plan replays legally {why}")
+                check(strikes == r_strikes and returns(struck) == head[4],
+                      f"{label} {hero}: {struck} is as long and as winding as "
+                      f"the reference's {r_seq}")
+                row.append(struck)
+            print(f"     {label}: reference {r_seq}, heroes {row}")
+            seen += 1
+    check(seen == 22, f"all 22 chambers checked ({seen})")
 
-    # Deferred rise (stage 2 room 30, seed 0xDEC13001): the hero's own
-    # strike raised azure while it stood in tier 0's inner azure gate at
-    # (13, 12)-(14, 13). The cart keeps those tiles down until the hero steps
-    # off, so the live field shows them open. A plan from a painted field
-    # walled the hero in and struck straight back, forever.
-    tiles, classes, _ = court(tpls[0][1], False, False)
-    live = pp.prism_tiles(tiles, PW, classes, 1)
+    # The recordings from before #1728 had two colours and one switch kind.
+    # Stage 2 room 30: the hero stood in a gate while its own strike raised
+    # it. The cart leaves that tile open until the hero steps off, so the
+    # plan must walk on; painting it raised walled the hero in and struck
+    # straight back, forever.
+    old = """############
+a....#.....#
+a....#.....#
+#....#.....#
+#....b..GG.#
+o....b..GG.#
+#....#.....#
+#....#.....#
+#....#.....#
+#....#.....#
+############""".splitlines()
+    classes = [[{"a": 1, "b": 2, "o": 3, "G": 4}.get(old[y // 2][x // 2], 0)
+                for x in range(pp.PRISM_W)] for y in range(pp.PRISM_H)]
+    tiles = [WALL if x in (0, PW - 1) or y in (0, PH - 1) else FLOOR
+             for y in range(PH) for x in range(PW)]
+    for y in range(pp.PRISM_H):
+        for x in range(pp.PRISM_W):
+            ch = old[y // 2][x // 2]
+            if ch in "#o":
+                tiles[(pp.PRISM_Y0 + y) * PW + pp.PRISM_X0 + x] = (
+                    WALL if ch == "#" else pp.BGT_CRYSTAL)
+    gates, _, _, mask, _ = pp.prism_parts(classes, 1)
+    live = pp.prism_tiles(tiles, PW, gates, mask)
     for y in (12, 13):
         for x in (13, 14):
             live[y * PW + x] = pp.BGT_FLOOR2

@@ -58,7 +58,7 @@ def harness():
         CARD_DX, CARD_DY = {{0, 1, 0, -1}}, {{-1, 0, 1, 0}}
         DEBUG = false
         EN, TM = {EN}, 0xD000
-        PRISM_CLASS_ADDR, PRISM_RAISED_ADDR = 0, 0
+        PRISM_CLASS_ADDR, PRISM_RAISED_ADDR, PRISM_FLIPS_ADDR = 0, 0, 0
         MEM = {{}}
         emu = {{}}
         function emu:read8(a) return MEM[a] or 0 end
@@ -76,12 +76,13 @@ def harness():
     grid = lua.table()
     for y, row in enumerate(CHAMBER.splitlines()):
         for x, ch in enumerate(row):
-            grid[y * 31 + x] = int(ch) if ch in "01" else ch
+            grid[y * 31 + x] = int(ch) if ch in "01" else "o0" if ch == "o" else ch
+    g.prism_flips = lua.table_from([3, 0, 0])
     g.prism_grid_room, g.prism_grid = 3, grid
-    g.prism_raised_seen = 1        # azure blocks: the inner strike is next
+    g.prism_raised_seen = 2        # azure (gate 1) up: the inner strike is next
     # The inner strike is committed from body cell (13,10): the orb (15,11)
     # is the x+2, y+1 probe. The trial held this strike from (106,88).
-    g.prism_commit = lua.table_from({"room": 3, "c": 1, "x": 13, "y": 10})
+    g.prism_commit = lua.table_from({"room": 3, "c": 2, "x": 13, "y": 10, "sw": 0})
     return lua
 
 

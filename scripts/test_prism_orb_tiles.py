@@ -17,7 +17,7 @@ from quintra_topology import (
 
 CRYSTAL = 22
 PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 12, 11
-PRISM_CLASS_ORB = 3
+PRISM_KIND_ORB = 2      # bits 0-1 of a class
 ROOM_W = 20
 
 REPRO_SEED = 0x7B081BB4
@@ -35,7 +35,7 @@ def prism_orbs(pb, tiles):
     found = []
     for y in range(PRISM_H):
         for x in range(PRISM_W):
-            if pb.memory[cls + y * PRISM_W + x] != PRISM_CLASS_ORB:
+            if pb.memory[cls + y * PRISM_W + x] & 3 != PRISM_KIND_ORB:
                 continue
             for i in range(2):
                 for j in range(2):
