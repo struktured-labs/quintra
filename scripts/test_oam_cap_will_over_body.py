@@ -69,12 +69,15 @@ def line_max(mem) -> tuple[int, int]:
 
 
 def art_over_body(mem) -> bool:
-    """A 4x4 body ends at 36 and its last row holds the Will MAX art."""
+    """A 4x4 body ends at 36 and its last row holds the Will MAX art. An unlit
+    cel leaves its cell to the body (#1736), so only the lit ones count."""
     lo, hi = mem[BOSS_LO], mem[BOSS_HI]
     if not mem[WILL_LIVE] or hi - lo != 16 or not lo < WILL_MAXFX_OAM_LO < hi:
         return False
-    cells = range(SHADOW + WILL_MAXFX_OAM_LO * 4, SHADOW + WILL_MAXFX_OAM_LO * 4 + 16)
-    return all(mem[a] == mem[ART + k] for k, a in enumerate(cells))
+    cells = SHADOW + WILL_MAXFX_OAM_LO * 4
+    lit = [k for k in range(4) if mem[ART + k * 4]]
+    return bool(lit) and all(mem[cells + k * 4 + b] == mem[ART + k * 4 + b]
+                             for k in lit for b in range(4))
 
 
 def main() -> int:

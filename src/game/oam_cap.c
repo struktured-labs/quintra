@@ -715,13 +715,23 @@ static void hole_take(u8 a, u8 b, u8 blo, u8 bhi) {
 // room_draw_overlays runs after the entity pass. The cap still charged and
 // kept the body as a 4-row grid, a row no longer on screen, and the stage-9
 // Void Lord fight (Wolfkin, Will MAX up) put 11 OBJs on a line. will_maxfx_draw
-// copies will_maxfx_oam as it is, so equal cells mean the art is on top.
+// copies its lit cells of will_maxfx_oam as they are, so equal cells mean the
+// art is on top. An unlit one leaves the cell to its owner (#1736): with none
+// lit the art is not on top of anything.
 static u8 maxfx_on_top(void) {
     const u8 *s = will_maxfx_oam;
     const u8 *d = (const u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO];
-    u8 k = WILL_MAXFX_OAM_N * 4;
-    do { if (*s++ != *d++) return 0; } while (--k);
-    return 1;
+    u8 k = WILL_MAXFX_OAM_N, lit = 0;
+    do {
+        if (*s) {
+            if (s[0] != d[0] || s[1] != d[1] || s[2] != d[2] || s[3] != d[3])
+                return 0;
+            lit = 1;
+        }
+        s += 4;
+        d += 4;
+    } while (--k);
+    return lit;
 }
 
 static u8 arms_lo(void) {

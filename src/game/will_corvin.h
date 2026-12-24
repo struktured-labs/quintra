@@ -19,7 +19,10 @@ extern u8 corvin_prop[4];
 // L3 / L4: out on the diagonals from (cx, cy), back onto (px, py) at f28..40,
 // then an X-crest there.
 void will_corvin_blades(u8 t, i16 cx, i16 cy, i16 px, i16 py) BANKED;
-// L1 / L2: a fan ahead along the aim (dx, dy).
+// A Will wash changed the floor from `old`: a BG-tile Colossus's ground
+// follows it. Every hero's wash calls it.
+void will_wash_bodies(const u16 *old) BANKED;
+// L1 / L2: a fan ahead along the aim (dx, dy), 60 px out.
 void will_corvin_fan(u8 level, u8 t, i8 dx, i8 dy, i16 cx, i16 cy) BANKED;
 
 // Corvin's L4 Murderstorm Eclipse, the readability pass (#1681, max-Will

@@ -5,10 +5,13 @@
 #include "core/types.h"
 #include "game/cinder_big.h"
 #include "game/enemy_ai.h"
+#include "game/golem_huge.h"
+#include "game/procgen.h"
 #include "game/room.h"
 #include "game/will_corvin.h"
 #include "game/will_maxfx.h"
 #include "render/palette.h"
+#include "render/tiles.h"
 
 extern u8 entity_oam_high;
 
@@ -18,18 +21,23 @@ static i16 fx_cx, fx_cy, fx_px, fx_py;
 #define CORONA_T_UP   ((u8)(WILL_MAXFX_TILE + 1))
 #define CORONA_T_SIDE ((u8)(WILL_MAXFX_TILE + 2))
 
+// Colour 1 is the mid tone and 2 the dark one, as in the weapon palettes.
 static const u8 fx_tiles_corvin[64] = {
-    0x03, 0x00, 0x09, 0x06, 0x11, 0x0E, 0x22, 0x1C,
-    0x44, 0x38, 0x80, 0x70, 0xA0, 0x40, 0x80, 0x00,
-    0x03, 0x01, 0x0B, 0x07, 0x17, 0x0E, 0x3A, 0x1C,
-    0x74, 0x38, 0xE0, 0x70, 0xE0, 0x40, 0x80, 0x80,
-    0x3C, 0x00, 0x42, 0x3C, 0x7E, 0x24, 0x42, 0x3C,
-    0xC3, 0x3C, 0xA5, 0x18, 0x24, 0x18, 0x66, 0x00,
-    0x3C, 0x00, 0x42, 0x3C, 0x7E, 0x3C, 0x42, 0x3C,
-    0x42, 0x3C, 0xC3, 0x18, 0x24, 0x18, 0x24, 0x00,
+    0x00, 0x03, 0x06, 0x09, 0x0E, 0x11, 0x1C, 0x22,
+    0x38, 0x44, 0x70, 0x80, 0x40, 0xA0, 0x00, 0x80,
+    0x01, 0x03, 0x07, 0x0B, 0x0E, 0x17, 0x1C, 0x3A,
+    0x38, 0x74, 0x70, 0xE0, 0x40, 0xE0, 0x80, 0x80,
+    0x00, 0x3C, 0x3C, 0x42, 0x24, 0x7E, 0x3C, 0x42,
+    0x3C, 0xC3, 0x18, 0xA5, 0x18, 0x24, 0x00, 0x66,
+    0x00, 0x3C, 0x3C, 0x42, 0x3C, 0x7E, 0x3C, 0x42,
+    0x3C, 0x42, 0x18, 0xC3, 0x18, 0x24, 0x00, 0x24,
 };
+// The Feather Shuriken's own colours (class_palettes.c), so the cast changes
+// nothing on OBJ 2 while he holds it: boss shots, a Wyrm's icicle marks and
+// Briar Crown's warning wear that slot too (#1736). It is loaded for a run
+// that holds another weapon (#167).
 static const u16 pal_corvin[4] = {
-    BGR555(0, 0, 0), BGR555(3, 1, 8), BGR555(14, 7, 26), BGR555(29, 28, 31),
+    BGR555(0, 0, 0), BGR555(22, 14, 31), BGR555(9, 4, 17), BGR555(31, 29, 31),
 };
 static const u8 fx_blank[32] = { 0 };
 
@@ -80,11 +88,13 @@ void will_corvin_blades(u8 t, i16 cx, i16 cy, i16 px, i16 py) BANKED {
 }
 
 // With no snap to bring them back, the full art's diagonal burst would pass
-// both sides of a body straight ahead, so L1 and L2 fan forward. L1 is a
-// close pair 40 px out; L2 adds a wider pair and flies 60 px.
+// both sides of a body straight ahead, so L1 and L2 fan forward, 60 px out:
+// L1 a close pair (40 px until #1736, short of a Colossus from where an
+// ordinary A hits it), L2 a wider pair as well.
 void will_corvin_fan(u8 level, u8 t, i8 dx, i8 dy, i16 cx, i16 cy) BANKED {
     u8 k, r = (u8)(t > 20 ? 20 : t);
-    r = (u8)(level == 1 ? r << 1 : r + (r << 1));
+    (void)level;
+    r = (u8)(r + (r << 1));
     for (k = 0; k < 4; ++k) {
         u8 f = r, off = (u8)(k < 2 ? 3 + (r >> 3) : 4 + (r >> 1));
         // The side step, a quarter turn from the aim.
@@ -100,18 +110,37 @@ void will_corvin_fan(u8 level, u8 t, i8 dx, i8 dy, i16 cx, i16 cy) BANKED {
     }
 }
 
+// ---- tile bodies under a wash ------------------------------------------------
+// A BG-tile Colossus carries the floor's colour as its own colour 0 (BG 5 and
+// 6), copied every few ticks: under a wash it stood in a box of the old floor
+// (#1736). Move that colour with the floor. `old` is the floor before.
+void will_wash_bodies(const u16 *old) BANKED {
+    u8 slot, k;
+    u16 c[4];
+    if (!procgen_current_room_is_boss || gh_statue != GH_STATUE_UP) return;
+    for (slot = 5; slot < 7; ++slot) {
+        for (k = 0; k < 4; ++k) c[k] = palette_bg_shadow[slot][k];
+        for (k = 0; k < 4; ++k)
+            if (c[0] == old[k]) {
+                c[0] = palette_bg_shadow[BGPAL_FLOOR][k];
+                palette_bg_load(slot, c);
+                break;
+            }
+    }
+}
+
 // ---- the L4 corona ----------------------------------------------------------
 // A length of shadow column, which stacks into the pillar, and a thorn, tip
 // right. Dark flanks hold the shape on the white flash, the lit core on the
 // dimmed room.
 static const u8 corona_tiles[32] = {
-    0x24, 0x18, 0x66, 0x18, 0x66, 0x18, 0x7E, 0x18,
-    0x7E, 0x18, 0x66, 0x18, 0x66, 0x18, 0xE7, 0x18,
-    0x00, 0x00, 0xE0, 0x00, 0xFC, 0x00, 0xE3, 0xFC,
-    0xE3, 0xFC, 0xFC, 0x00, 0xE0, 0x00, 0x00, 0x00,
+    0x18, 0x24, 0x18, 0x66, 0x18, 0x66, 0x18, 0x7E,
+    0x18, 0x7E, 0x18, 0x66, 0x18, 0x66, 0x18, 0xE7,
+    0x00, 0x00, 0x00, 0xE0, 0x00, 0xFC, 0xFC, 0xE3,
+    0xFC, 0xE3, 0x00, 0xFC, 0x00, 0xE0, 0x00, 0x00,
 };
 static const u16 pal_corona[4] = {
-    BGR555(0, 0, 0), BGR555(5, 1, 12), BGR555(20, 13, 31), BGR555(31, 31, 31),
+    BGR555(0, 0, 0), BGR555(20, 13, 31), BGR555(5, 1, 12), BGR555(31, 31, 31),
 };
 
 // Around the 16x16 X-crest, most telling first (a crowded build may light

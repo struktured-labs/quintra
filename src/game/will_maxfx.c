@@ -3,6 +3,8 @@
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 #include "game/bogheart.h"
+#include "game/boss_arena.h"
+#include "game/briar_crown.h"
 #include "game/hydra_huge.h"
 #include <gb/gb.h>
 #include <string.h>
@@ -159,24 +161,35 @@ static const u16 wash_moon[8] = {
     BGR555(2, 1, 4), BGR555(6, 4, 10), BGR555(13, 11, 19), BGR555(22, 21, 27),
 };
 
+static u16 fx_floor_was[4];  // the floor before this wash (will_wash_bodies)
+
+static void floor_note(void) {
+    u8 k;
+    for (k = 0; k < 4; ++k) fx_floor_was[k] = palette_bg_shadow[BGPAL_FLOOR][k];
+}
+
 static void wash(const u16 *w) {
     // The sanctum owns its BG palettes. (Blind no longer darkens the room,
     // #1294, so it no longer skips the wash.)
     if (hexa_boss_active) return;
     // Land on a frame boundary: written mid-frame, the wash showed only
     // below the beam's line for its first frame (#1188).
+    floor_note();
     palette_bg_defer = 1;
     palette_bg_load(BGPAL_FLOOR, w);
     palette_bg_load(BGPAL_WALL, w + 4);
     palette_bg_defer = 0;
+    will_wash_bodies(fx_floor_was);
     fx_washed = 1;
 }
 
 static void unwash(void) {
     if (!fx_washed) return;
+    floor_note();
     palette_bg_defer = 1;
     room_status_blind_visual(player_status_kind == QSTATUS_BLIND);
     palette_bg_defer = 0;
+    will_wash_bodies(fx_floor_was);
     fx_washed = 0;
 }
 
@@ -291,14 +304,33 @@ static u8 carrier_ensure(void) {
     return 1;
 }
 
+u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
+
+static u8 body_shut(u8 j) {
+    if (hexa_boss_active && j == hexa_core_entity) return !hexa_heart_open;
+    return harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j)
+        || briar_shut(j);
+}
+
 static void fx_hit(u8 j, u8 dmg) {
     entity_t *c;
     entity_t *ej = &entities[j];
     i16 dx, dy;
     u8 hp = ej->hp;
-    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j))) return;    // #1445: the shut stone's armour
+    // #1445: the shut stone's armour. Briar's shut crown and a closed heart
+    // are here too: combat spends the carrier on them, and the art then
+    // struck no later body (#1736).
+    if (body_shut(j)) return;
     if (!carrier_ensure()) return;
     c = &entities[fx_carrier];
+    if (hexa_boss_active && j == hexa_core_entity) {
+        // hexa_filter_damage takes a hit only after the heart's own box
+        // test, which no MAX art ran: none of them ever hurt Dragmar.
+        c->x = ej->x;
+        c->y = ej->y;
+        c->hitbox = 0xFF;
+        if (!hexa_shot_overlap(c)) { carrier_park(); return; }
+    }
     if (fx_heavy(ej, j) && dmg > WILL_MAXFX_HEAVY_CAP)
         dmg = WILL_MAXFX_HEAVY_CAP;
     dx = (i16)(ej->x - fx_cx);
@@ -710,6 +742,28 @@ static void vespine_tick(u8 t) {
 // ---- Corvin: Murderstorm Eclipse + Night Veil -------------------------------
 static const u8 corvin_life[MAXWILL_MAX] = { 20, 28, 40, WILL_MAXFX_CORVIN_TICKS };
 
+// A Colossus is far wider than its core's 12 px, so a feather meets it as an
+// ordinary shot does: the statue's box, the Wyrm's head, a Hydra's head, the
+// open heart. Two feathers of a cast may cut it (#1736): one was half of what
+// an ordinary A takes from it. fx_pyl holds the feathers spent (bits 0..3),
+// fx_anchor their count; Corvin uses neither otherwise.
+#define FEATHERS_A_COLOSSUS 2
+
+static u8 feather_meets(u8 k, const entity_t *e) {
+    entity_t *c;
+    if (vdist(BODY_X(e) - corvin_x[k], BODY_Y(e) - corvin_y[k]) <= 12) return 1;
+    if (!carrier_ensure()) return 0;
+    c = &entities[fx_carrier];
+    c->x = (ppos_t)(corvin_x[k] - 4);
+    c->y = (ppos_t)(corvin_y[k] - 4);
+    c->hitbox = 0x88;
+    if (hexa_boss_active) return hexa_shot_overlap(c);
+    // 1 is a hit; an armoured part answers 2 and spends nothing. The Kiln
+    // King's anchor is an ordinary 16x16 body, not the 32 px giants' box.
+    return !ARENA_BODY && e->ai_data[2] != 2
+        && large_boss_shot_overlap(c, e) == 1;
+}
+
 // The first n feathers cut every body within 12 px once. The slow fan
 // visits a quarter of the table a tick; the fast snap visits all of it.
 static void corvin_sweep(u8 n, u8 t, u8 step, u8 dmg) {
@@ -719,7 +773,16 @@ static void corvin_sweep(u8 n, u8 t, u8 step, u8 dmg) {
         entity_t *e;
         for (i = (step == 1) ? 0 : (u8)(t & 3), e = &entities[i];
              i < MAX_ENTITIES; i += step, e += step) {
-            if (!is_body(e) || MASK_HAS(hit_a, i)) continue;
+            if (!is_body(e)) continue;
+            if (ENEMY_IS_COLOSSUS(e)) {
+                if (fx_anchor >= FEATHERS_A_COLOSSUS || (fx_pyl & slot_bit[k])
+                    || body_shut(i) || !feather_meets(k, e)) continue;
+                fx_pyl |= slot_bit[k];
+                ++fx_anchor;
+                fx_hit(i, dmg);
+                continue;
+            }
+            if (MASK_HAS(hit_a, i)) continue;
             if (vdist(BODY_X(e) - x, BODY_Y(e) - y) > 12) continue;
             MASK_SET(hit_a, i);
             fx_hit(i, dmg);
@@ -730,8 +793,8 @@ static void corvin_sweep(u8 n, u8 t, u8 step, u8 dmg) {
 
 // L1 and L2: the feathers fan out ahead along the aim and are gone. With no
 // snap to bring them back, the full art's diagonal burst would pass both
-// sides of a body straight ahead. L1 is a close pair, 40 px out; L2 adds a
-// wider pair and flies 60 px. No veil, Effigy, shot-eating or eclipse.
+// sides of a body straight ahead. L1 is a close pair, L2 adds a wider pair;
+// both fly 60 px. No veil, Effigy, shot-eating or eclipse.
 static void corvin_fan_tick(u8 t) {
     u8 k, n = fx_level == 1 ? 2 : 4;
     will_corvin_fan(fx_level, t, fx_dx, fx_dy, fx_cx, fx_cy);
@@ -930,6 +993,7 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
             }
             if (!carrier_ensure()) return 0;
             will_corvin_load();
+            fx_anchor = 0;               // feathers a Colossus has taken
             if (fx_level >= 3) wash(wash_night);
             else will_corvin_hide_effigy();
             // Soft feather whoosh: a rising noise swell.
@@ -997,14 +1061,16 @@ void will_maxfx_draw(void) BANKED {
         will_maxfx_oam_lo = will_corona_draw(fx_px, fx_py,
             (u8)(will_maxfx_t - 41));
     if (will_maxfx_live == 1 && fx_level == 4) will_wolfkin_draw_scars();
-    // Cinder Rex can own 32..35: leave its cels alone where no FX is lit.
-    if (cinder_pack_active) {
+    // The entity pass uses 32..35 as well (a Golem's fists, Hexa's limbs, the
+    // Cinder Rex): where no cel is lit, clear only our own last one (#1736).
+    {
         u8 k;
         const u8 *src = will_maxfx_oam;
-        u8 *dst = (u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO];
-        for (k = 0; k < WILL_MAXFX_OAM_N; ++k, src += 4, dst += 4)
-            if (*src) memcpy(dst, src, 4);
-        return;
+        OAM_item_t *o = &shadow_OAM[WILL_MAXFX_OAM_LO];
+        for (k = 0; k < WILL_MAXFX_OAM_N; ++k, src += 4, ++o) {
+            if (*src) memcpy(o, src, 4);
+            else if ((u8)(o->tile - WILL_MAXFX_TILE) < 4u && !(o->prop & 0x08))
+                o->y = 0;
+        }
     }
-    memcpy(&shadow_OAM[WILL_MAXFX_OAM_LO], will_maxfx_oam, sizeof(will_maxfx_oam));
 }

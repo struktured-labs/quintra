@@ -486,8 +486,16 @@ clocks (§3.6, §3.8) and earns cast XP; the level is latched at the cast.
 
 - L1 and L2 fan **ahead** along the aim instead of out on the four
   diagonals. The full art hits a body straight ahead only with the snap,
-  which these levels do not have. L1 is a close pair flying 40 px, L2 adds
-  a wider pair and flies 60 px. Neither dims the room or eats shots.
+  which these levels do not have. L1 is a close pair, L2 adds a wider pair;
+  both fly 60 px (L1 flew 40 until #1736). Neither dims the room or eats
+  shots.
+- On a Colossus (#1736) a feather meets what an ordinary shot meets (the
+  statue's box, the Wyrm's head, a Hydra's head, Hexa's open heart), not only
+  12 px round the core, and two feathers of a cast may cut it: 6 HP at L1 and
+  L2, 9 with the eclipse at L3 and L4 (stage 3 on, before the arena's own
+  cuts), against 6 for one ordinary A and 9 for the Tide Vortex.
+- The art wears the Feather Shuriken's palette, so OBJ 2 (boss shots, omens)
+  keeps its colours until the snap.
 - L3 keeps every beat but the glint's hang, so the snap flies at f22 and
   the eclipse lands at f34, leaving six ticks to see it. Its eclipse seeks
   the Mark but takes neither the Mark's +3 nor the 45-tick extension.

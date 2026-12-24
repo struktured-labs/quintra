@@ -245,7 +245,8 @@ def corvin_cast(level, bodies, dirs=("right",), hero=(32, 72), xp=0,
 
 
 def corvin_levels():
-    # lane: straight ahead. reach: 62 px, past L1's 40 + 12 px. edge: 20 px
+    # lane: straight ahead. reach: 62 px, inside both fans' 60 + 12 px (L1
+    # flew 40 until #1736, short of a Colossus from range). edge: 20 px
     # below the lane body, between L3's 14 px eclipse and L4's 26 px one.
     base = None
     for level, life in enumerate((20, 28, 40, 48), 1):
@@ -298,7 +299,7 @@ def corvin_levels():
         if level < 3:
             check(f"Corvin L{level} feather damage", lane == base + level,
                   f"lane={lane} base={base}")
-            check(f"Corvin L{level} reach", other == (lane if level == 2 else 0),
+            check(f"Corvin L{level} reach", other == lane,
                   f"far={other}")
         else:
             pre, eclipse = seen["pre"][0], lane - seen["pre"][0]

@@ -25,7 +25,10 @@ def counter(hero, dodge):
         pb.memory[WY["open"]] = pb.memory[PL + 15] = 0
         hp = pb.memory[boss + 14]
         start = 0
-        colours = set()
+        colours, glow = set(), (0x069F, 0x37BF)
+        # PyBoy can stop between the two bytes of a palette write: a word with
+        # one byte of each glow is that, not a colour (#1736).
+        torn = {(a & 0xFF00) | (b & 0xFF) for a in glow for b in glow} - set(glow)
         bar = addr("_boss_bar_oam")
         for frame in range(360):
             clear_hostile_shots(pb)
@@ -45,7 +48,7 @@ def counter(hero, dodge):
                 base = pb.memory[bar]
                 assert base <= 36
                 assert all(pb.memory[0xFE03 + 4 * (base + i)] == 0x0D for i in range(4))
-                colours.add(palette_word(pb, 6, 1))
+                colours |= {palette_word(pb, 6, 1)} - torn
             # Give the player time to see the cue, then move to the jaws.
             if frame - start >= REACT:
                 x = pb.memory[PL + 9]
@@ -58,7 +61,7 @@ def counter(hero, dodge):
                     pb.button_press("a")
         else:
             raise AssertionError(("missing opening or close", hero, dodge))
-        assert colours == {0x069F, 0x37BF}, (hero, dodge, colours)
+        assert colours == set(glow), (hero, dodge, colours)
         loss = hp - pb.memory[boss + 14]
         assert loss > 0, ("counter missed", hero, dodge)
         pb.tick(5)
