@@ -7,7 +7,7 @@
 // One look and one rule for every boss, so the player learns it once:
 //   OMEN     boss_doom_begin: shots clear, the HUD shows DOOM, the floor
 //            palette turns amber in three steps (a tick on each), and the
-//            safe cells the boss gave keep a calm palette. The boss pauses
+//            safe cells the boss gave breathe in a calm cyan. The boss pauses
 //            its other attacks while boss_doom_live().
 //   STRIKE   the last omen frame: white flash, shake; a hero whose feet are
 //            outside every safe cell is struck (boss_doom_tick returns
