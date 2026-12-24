@@ -38,9 +38,9 @@ u8 serpent_tail_pal_mode;
 // BG slot 6 for the coil: plated (the Verdant boss ramp shared with the
 // hood), slack (dull grey: the shield is down), and the white block flash.
 static const u16 tail_palettes[3][4] = {
-    { 0x0000, 0x3C6A, 0x611B, 0x3BFF },
-    { 0x0000, 0x20A6, 0x396D, 0x4A74 },
-    { 0x0000, 0x494E, 0x7FFF, 0x63FF },
+    { 0x0000, 0x1902, 0x2EE5, 0x235F },
+    { 0x0000, 0x0C81, 0x1562, 0x11AF },
+    { 0x0000, 0x4A52, 0x7FFF, 0x63FF },
 };
 
 void serpent_tail_shield_tick(entity_t *e) BANKED {
@@ -90,7 +90,9 @@ u8 serpent_tail_blocks(entity_t *shot) BANKED {
         return 0;
     // A bud on this cell takes the shot instead (three pop a ripe one).
     if (briar_bud_shot(tx, ty)) return 1;
-    briar_burn_shot(tx, ty, shot->ai_data[1]);
+    // It caught: the ignition's own flash and roar, never the armour clink
+    // that says "no effect" (#1726).
+    if (briar_burn_shot(tx, ty, shot->ai_data[1])) return 1;
     fx_spawn(SPR_FX_IMPACT, 1, (i16)cx - 4, (i16)cy - 4, 8);
     if (!serpent_tail_flash) shield_clink(shot->ai_data[2]);
     serpent_tail_flash = 6;

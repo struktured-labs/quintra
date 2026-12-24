@@ -41,10 +41,10 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 1, 3, 1), c( 4, 9, 3), c( 7,14, 6), c(13,22,11)],
         crystal: [c( 1, 4, 0), c( 8,24, 4), c(18,31,10), c(30,31,22)],
         door:    [c( 2, 2, 1), c(11, 8, 2), c(20,14, 3), c(30,24, 8)],
-        boss:    [c(0,0,0), c(10, 3,15), c(27, 8,24), c(31,31,14)],
-        // The Serpent reaches 240 HP and a second crisis phase. Its purple,
-        // magenta, and yellow body ramp keeps the extra pressure readable
-        // against Verdant Hollow's green arena architecture.
+        boss:    [c(0,0,0), c( 2, 8, 6), c( 5,23,11), c(31,26, 8)],
+        // Briar Crown (#1726): obsidian, emerald and gold. The dark outline
+        // and the gold carry it on the arena's night-blue floor; the old
+        // purple and magenta ramp read as pink.
         boss_hp_bonus: 190, boss_hp_cap: 240, endless_boss_hp_cap: 255, descent_boss_hp: 90,
         descent_hit_pct: 30, descent_dealt_pct: 100,
         boss_dmg_bonus: 2, mb_variant: 1, room_archetype: 1,

@@ -177,8 +177,11 @@ def pinned(f, hp, crown, points, wither, hero_tile):
     pb.memory[boss + 15] = 1
     pb.memory[boss + 10] = 3
     for _ in range(20):
-        put16(pb, boss + 3, crown[0])
-        put16(pb, boss + 7, crown[1])
+        # Not on the last tick: the eruption's setup outlasts a frame, and a
+        # crown moved under it would not be the one the roses were placed for.
+        if pb.memory[boss + 10] > 1:
+            put16(pb, boss + 3, crown[0])
+            put16(pb, boss + 7, crown[1])
         for i, (x, y) in enumerate(points):
             pb.memory[TAIL_X + i], pb.memory[TAIL_Y + i] = x, y
         pb.memory[VISIBLE] = len(points) - 1

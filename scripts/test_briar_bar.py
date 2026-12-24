@@ -10,12 +10,10 @@ Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md
   - the nearer patch is in reach: within 3/4 of the omen at the slowest
     hero's pace;
   - popping a ripe bud in the omen wilts it: no strike, the crown blooms;
-  - Bramble Creep: from Act II thorns grow out of the wall nearest the hero
-    (dry twigs, then live hedge-coloured thorn), bite the hero standing in
-    them, recede after BB_CREEP_HOLD and give the floor back; in Act IV two
-    walls at once;
-  - Budlings: Bramble Sprites hatch from the hedge in Acts II-III, two at
-    most.
+  - Bramble Creep, Act IV only (#1726: until then the tail does the walling
+    in): thorns grow out of the two walls nearest the hero (dry twigs, then
+    live hedge-coloured thorn), bite the hero standing in them, recede after
+    BB_CREEP_HOLD and give the floor back. Snakelets: test_briar_snake.py.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_briar_bar.py
@@ -46,7 +44,6 @@ ROSE_TX, ROSE_TY = addr("_bb_rose_tx"), addr("_bb_rose_ty")
 PHASE, SIDE, CREEP_T = addr("_bb_phase"), addr("_bb_side"), addr("_bb_creep_t")
 ST_SNAG, ST_DOOM = 5, 7
 BBC_HOLD = 3
-BRAMBLE_SPRITE = 27
 CRYSTAL_PAL = 2
 ATTR_LIVE = 0x0E
 SLOWEST_PX_PER_FRAME = 0.8
@@ -65,12 +62,6 @@ def feet(pb):
 
 def roses(pb):
     return [(pb.memory[ROSE_TX + k], pb.memory[ROSE_TY + k]) for k in range(2)]
-
-
-def sprites(pb):
-    return sum(1 for i in range(32)
-               if pb.memory[EN + i * 28] == 2 and pb.memory[EN + i * 28 + 1] & 1
-               and pb.memory[EN + i * 28 + 17] == BRAMBLE_SPRITE)
 
 
 def erupt(f, hp, wither=True):
@@ -195,12 +186,18 @@ def main():
         assert pb.memory[DOOM] == 0, "the wilted omen never cleared"
 
         # 5. Bramble Creep from the nearest wall: it bites, then recedes.
+        pb.memory[CREEP_T] = 1
+        f.tick(200, hp=hp)
+        assert not pb.memory[PHASE], "Bramble Creep in Act II"
+        pb.memory[CREEP_T] = 250
+        hp = f.set_act(3)
         f.hero = (100, 24)                    # beside the north wall
         pb.memory[CREEP_T] = 1
-        bitten, band = False, None
+        bitten, band, both = False, None, False
         for _ in range(HOLD + 160):
             f.tick(safe=False, hp=hp)
             pb.memory[HP] = 10
+            both = both or (pb.memory[PHASE] and pb.memory[PHASE + 1])
             if pb.memory[PHASE] == BBC_HOLD:
                 if band is None:
                     band = feet(pb)
@@ -214,42 +211,19 @@ def main():
                     bitten = True
             if band and pb.memory[PHASE] == 0:
                 break
-        assert band, "no Bramble Creep in Act II"
+        assert band, "no Bramble Creep in Act IV"
         assert bitten, "the thorns never bit the hero standing in them"
         f.hero = (40, 100)
         f.tick(4, hp=hp)
         _, a = vram_cell(pb, band)
         assert a & 0x0F == 0, f"the floor did not come back after the creep ({a:#x})"
 
-        # 6. Budlings in Act II.
-        seen = 0
-        for _ in range(700):
-            pb.memory[CREEP_T] = 250
-            f.tick(hp=hp)
-            n = sprites(pb)
-            assert n <= 2, f"{n} Budlings, want 2 at most"
-            seen = max(seen, n)
-            if seen:
-                break
-        assert seen, "no Budling hatched in Act II"
-
-        # 7. Act IV: two walls at once; the Budlings are gone.
-        f.hero = (100, 24)
-        hp = f.set_act(3)
-        assert sprites(pb) == 0, "the Budlings outlived Act III"
-        pb.memory[CREEP_T] = 1
-        both = False
-        for _ in range(120):
-            f.tick(hp=hp)
-            if pb.memory[PHASE] and pb.memory[PHASE + 1]:
-                both = True
-                break
         assert both, "Act IV's creep came from one wall"
     finally:
         pb.stop(save=False)
     print(f"[briar-bar] PASS Crown of Thorns (roses safe, open -> one heart, the crown opens, "
-          f"a popped bud wilts it), Bramble Creep bites and recedes (two walls in Act IV), "
-          f"Budlings in Act II; rose walk {walk} px of a {OMEN}-tick omen")
+          f"a popped bud wilts it), two-walled Bramble Creep in Act IV alone bites and "
+          f"recedes; rose walk {walk} px of a {OMEN}-tick omen")
 
 
 if __name__ == "__main__":

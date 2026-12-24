@@ -35,7 +35,8 @@ extern u8 br_bud_x[BR_BUDS];       // the cell drawn, 0xFF none
 extern u8 br_bud_y[BR_BUDS];
 // The first withered trail segment; 0xFF while the whole hedge lives.
 // Withered segments are dry twigs on the floor: no shot block, no lash.
-// Before Act IV (boss_act BR_ACT_WITHER) they regrow, one every 16 frames.
+// They lie a second, then crumble from the tip; a meal greens them again
+// (#1726, briar_snake.c). In Act IV (BR_ACT_WITHER) they stay.
 extern u8 br_wither;
 #define BR_ACT_WITHER 3
 
@@ -45,7 +46,13 @@ extern u8 br_wither;
 #define BR_T_DEAD   9               // 9..11
 #define BR_T_ROSE   12              // 12..13, Act III's flowering hedge
 #define BR_T_POLLEN 14              // Pollen Storm's column mark
-#define BR_T_WRECK  40              // 40..50, the wilted crown (#1443)
+#define BR_T_WRECK  40              // 40..51, the toppled crown (#1443)
+#define BR_T_CRACK  15              // 15..16, a ripe bud at 1 and 2 hits
+#define BR_T_LIT    17              // the burn's fuse...
+#define BR_T_LIT_HEAD 18            // ...and its front
+#define BR_T_KNOT   19              // the coil a marked lunge will hit
+#define BR_T_GULP   20              // a meal going down
+#define BR_T_VINE   54              // the neck a burst pulls thin
 #define BR_ATTR_BUD  (6 | 0x08)     // hedge palette, VRAM bank 1
 #define BR_ATTR_DEAD (0 | 0x08)     // floor palette, VRAM bank 1
 
@@ -70,6 +77,7 @@ u8 briar_bud_shot(u8 tx, u8 ty) BANKED;
 // if it lit; the shot is blocked either way.
 u8 briar_burn_shot(u8 tx, u8 ty, u8 element) BANKED;
 extern u8 br_burn_seg;
+extern u8 br_bud_hits[BR_BUDS];
 
 // The crown's motion (enemy_boss_motion.c, bank 1 case): the Storm Serpent's
 // feed, constrict and unwind (enemy_serpent.c), plus Briar's lunge, snag

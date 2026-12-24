@@ -110,7 +110,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1157: the Hue Mimic's live slot and the colour it wears.
                  "_hue_slot", "_hue_colour",
                  # #1467: Briar Crown's buds and bloom (_mark_briar_target).
-                 "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither",
+                 "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither", "_br_stretch",
                  # #1505: the Frost Wyrm's state (_mark_wyrm_target).
                  "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
                  "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
@@ -947,11 +947,14 @@ class QuintraPyBoyEnv:
         the crown is shut and a bud is ripe, give the crown hostile
         ``briar_target``, the nearest ripe bud's cell (top-left, 8x8)."""
         a = self.addrs
-        if "_br_bloom" not in a or mem[a["_br_bloom"]]:
+        if "_br_bloom" not in a:
             return
         core = next((h for h in hostiles
                      if h["giant"] and h["pattern"] == self.BRIAR_SKIN), None)
         if core is None:
+            return
+        if mem[a["_br_bloom"]]:
+            core["briar_open"] = True            # the mouth gapes, on screen
             return
         buds = [(mem[a["_br_bud_x"] + k], mem[a["_br_bud_y"] + k]) for k in range(3)
                 if mem[a["_br_bud_phase"] + k] == self.BRIAR_RIPE
@@ -1291,7 +1294,9 @@ class QuintraPyBoyEnv:
             if "_br_wither" in a and mem[a["_br_wither"]]:
                 # #1467: Briar Crown's withered hedge never lashes.
                 count = min(count, mem[a["_br_wither"]] - 1)
-            for i in range(1, count + 1):
+            # #1726: the neck a burst stretches thin neither lashes nor walls.
+            neck = mem[a["_br_stretch"]] if "_br_stretch" in a else 0
+            for i in range(1 + neck, count + 1):
                 tx = (mem[a["_serpent_tail_x"] + i] & 0xF8) + 4
                 ty = (mem[a["_serpent_tail_y"] + i] & 0xF8) + 4
                 out.append({"kind": "tail", "x0": tx - 7, "y0": ty - 7,

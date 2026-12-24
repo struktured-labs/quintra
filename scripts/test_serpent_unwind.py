@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fresh encounter: retain earned body length across real attack cycles."""
+"""Fresh encounter: the snake eats, grows, spends length on an attack and eats
+it back, over two real attack cycles (#1726; it used to grow once)."""
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ def main():
                     and pb.memory[en+i*28+1]&1 and pb.memory[en+i*28+20]&1)
         put16(pb, pl+9, 196)
         put16(pb, pl+11, 104)
-        longest = 0
+        longest, shortest, regrown = 0, 48, False
         cycles = 0
         previous_state = 0
         unwinding_positions = set()
@@ -56,7 +57,13 @@ def main():
             state = pb.memory[boss+15]
             x, y = pb.memory[boss+3], pb.memory[boss+7]
             trace.append([frame, state, length, x, y, pb.memory[boss+21], pb.memory[boss+11]])
-            assert length >= longest, (frame, 'earned tail shrank', longest, length)
+            # A burst's stretched tip may give back up to six segments; an
+            # attack spends the tail to 33 at the least.
+            if longest == 48:
+                shortest = min(shortest, length)
+                regrown = regrown or (shortest <= 40 and length == 48)
+            else:
+                assert length >= longest - 6, (frame, 'earned tail shrank', longest, length)
             longest = max(longest, length)
             if previous_state == 2 and state == 1:
                 cycles += 1
@@ -68,6 +75,8 @@ def main():
             if cycles >= 2:
                 break
         assert longest == 48, ('never grew full body', longest)
+        assert 30 <= shortest <= 40, ('an attack did not spend the tail', shortest)
+        assert regrown, 'it never ate its length back'
         assert cycles >= 2, ('did not complete two unwind cycles', cycles, 'game frames', game_frames)
         assert len(unwinding_positions) >= 250, ('stationary recovery', len(unwinding_positions))
         print(f'[serpent-unwind] PASS length={longest}, cycles={cycles}, '

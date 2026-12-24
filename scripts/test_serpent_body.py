@@ -88,7 +88,7 @@ def main():
         report['body_palette'] = palette
         # Since #50 the coil shares Verdant Hollow's boss OBJ ramp with the
         # hood (serpent_body.c; test_serpent_jaw pins the hood side).
-        assert palette == [0x0000, 0x3C6A, 0x611B, 0x3BFF], \
+        assert palette == [0x0000, 0x1902, 0x2EE5, 0x235F], \
             f'coil left the Verdant boss ramp: {[hex(c) for c in palette]}'
         colors = [(tile_art[row] >> bit & 1) | ((tile_art[row+1] >> bit & 1) << 1)
                   for row in range(0, 144, 2) for bit in range(8)]

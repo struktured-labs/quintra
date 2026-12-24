@@ -185,15 +185,16 @@ def check_snag(f, hp):
     lane_hero(f, off_lane=False)
     f.tick(2, hp=hp)
     assert f.constrict_end(hp) == TELL
-    while f.mem(boss + 15) == TELL:
-        pb.memory[WITHER] = 1
-        f.tick(hp=hp)
-    # Old hedge, segments 16..30, stands across the lane 48 px ahead.
+    # Old hedge, segments 16..30, stands across the lane 48 px ahead, from the
+    # start of the tell: only a marked coil snags (#1726).
     cx, cy = f.crown()
-    for k, seg in enumerate(range(16, 31)):
-        pb.memory[TAIL_X + seg] = cx + 60
-        pb.memory[TAIL_Y + seg] = 20 + 6 * k
+    for seg in range(1, 49):
+        pb.memory[TAIL_X + seg] = cx + 60 if 16 <= seg <= 30 else 16
+        pb.memory[TAIL_Y + seg] = 20 + 6 * (seg - 16) if 16 <= seg <= 30 else 120
     pb.memory[WITHER] = 0xFF
+    pb.memory[VISIBLE] = 48
+    while f.mem(boss + 15) == TELL:
+        f.tick(hp=hp)
     for _ in range(60):
         f.tick(hp=hp)
         if f.mem(boss + 15) != DASH:
@@ -260,7 +261,7 @@ def check_bloom(f):
     safe_x = ((gap[0] + gap[1]) // 2) * 8 - 4
     f.hero = (safe_x, 64)
     hits = grains = 0
-    for _ in range(110):
+    for _ in range(160):                  # 96 boss ticks, and lag frames
         pb.memory[PL + 2] = 10
         pb.memory[PL + 15] = 0
         f.tick(safe=False, quiet=False, hp=hp)
@@ -324,7 +325,9 @@ def check_wither(f):
     cx, cy = f.crown()
     assert abs(cx - 96) <= 4 and abs(cy - 56) <= 8, f"Last Bloom at {cx},{cy}, not centre"
     spirals = 0
-    for _ in range(70):
+    for _ in range(110):                  # 66 boss ticks, and lag frames
+        if f.mem(boss + 15) != LAST:
+            break
         f.tick(quiet=False, hp=hp)
         spirals = max(spirals, len(hostile_shots(pb, boss)))
     assert spirals >= 4, f"Last Bloom spirals {spirals}"
@@ -335,7 +338,7 @@ def wreck_counts(pb):
     tiles = vram_tiles(pb, 0)
     attrs = vram_tiles(pb, 1)
     bramble = sum(1 for t, a in zip(tiles, attrs) if a == 0x08 and 9 <= t <= 11)
-    crown = sum(1 for t, a in zip(tiles, attrs) if a == 0x08 and 40 <= t <= 50)
+    crown = sum(1 for t, a in zip(tiles, attrs) if a == 0x08 and 40 <= t <= 51)
     live = sum(1 for a in attrs if a & 7 == 6)
     return bramble, crown, live
 

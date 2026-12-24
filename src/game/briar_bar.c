@@ -10,6 +10,7 @@
 #include "game/boss_phase.h"
 #include "game/briar_bar.h"
 #include "game/briar_crown.h"
+#include "game/briar_snake.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/fight_relief.h"
@@ -29,7 +30,6 @@ u8 bb_side[BB_CREEPS];
 u8 bb_creep_t;
 static u8 bb_constricts;
 static u8 bb_room;                // the arena this fight was set up in
-static u8 bb_add_t;
 static u8 bb_a0[BB_CREEPS];      // first cell along the wall
 static u8 bb_deep[BB_CREEPS];    // rows (or columns) out from the wall
 static u8 bb_t[BB_CREEPS];
@@ -117,6 +117,14 @@ static void band_job(u8 k, u8 i, u8 phase) {
     } else if (!mask_get(k, i)) {
         return;
     } else if (phase == BBC_GROW) {
+        // The tail may have crossed this cell since its warning (#1726). Under
+        // it now: no thorn here. Gone again: it left bare floor, so the twig
+        // goes back with the colour (the colour alone drew a stray tile).
+        if ((peek(1, x, y) & 7) == (ATTR_LIVE & 7)) {
+            bb_mask[k][i >> 3] &= (u8)~(1 << (i & 7));
+            return;
+        }
+        poke(0, x, y, (u8)(BR_T_DEAD + (u8)((x + y) % 3)));
         poke(1, x, y, ATTR_LIVE);
     } else {
         bb_mask[k][i >> 3] &= (u8)~(1 << (i & 7));
@@ -129,6 +137,14 @@ static void band_job(u8 k, u8 i, u8 phase) {
         poke(0, x, y, t);
         poke(1, x, y, 0);
     }
+}
+
+// What bites is what shows (#1726): the tail repaints cells as it passes, so
+// ask the screen, once, for the hero's own cell.
+static u8 thorn_shown(void) {
+    u8 x = (u8)((player.x + 8) >> 3), y = (u8)((player.y + 12) >> 3);
+    u8 t = peek(0, x, y);
+    return t >= BR_T_DEAD && t <= BR_T_DEAD + 2 && peek(1, x, y) == ATTR_LIVE;
 }
 
 // The hero's cell index in band k, 0xFF outside it.
@@ -166,7 +182,8 @@ static void creep_start(u8 k, u8 side) {
     bb_cur[k] = 0;
 }
 
-// The wall nearest the hero, and in Act IV the next nearest too.
+// Act IV only (#1726): the tail has died back and walls no one in, so the
+// arena does. The wall nearest the hero and the next nearest.
 static void creep(void) {
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
     u8 dist[4], s, best = 0, next = 0xFF;
@@ -176,7 +193,7 @@ static void creep(void) {
     for (s = 0; s < 4; ++s)
         if (s != best && (next == 0xFF || dist[s] < dist[next])) next = s;
     creep_start(0, best);
-    if (boss_act >= 3) creep_start(1, next);
+    creep_start(1, next);
     sfx_play(SFX_TICK);
 }
 
@@ -205,7 +222,7 @@ static void creep_tick(void) {
         if (ph == BBC_WARN && !bb_t[k] && bb_cur[k] >= n) {
             bb_phase[k] = BBC_GROW;
             bb_cur[k] = 0;
-            sfx_play(SFX_WEAK);
+            sfx_play(SFX_TICK);      // SFX_WEAK is the crown opening, only
         } else if (ph == BBC_GROW && bb_cur[k] >= n) {
             bb_phase[k] = BBC_HOLD;
             bb_t[k] = BB_CREEP_HOLD;
@@ -216,7 +233,8 @@ static void creep_tick(void) {
         // Live thorns: the grown cells bite (GROW: those behind the front).
         if (ph == BBC_GROW || ph == BBC_HOLD) {
             i = hero_in_band(k);
-            if (i != 0xFF && mask_get(k, i) && (ph == BBC_HOLD || i < bb_cur[k])) hurt();
+            if (i != 0xFF && mask_get(k, i) && (ph == BBC_HOLD || i < bb_cur[k])
+                && !player.iframes && thorn_shown()) hurt();
         }
     }
 }
@@ -240,52 +258,13 @@ static void creeps_now(void) {
     }
 }
 
-// ------------------------------------------------------------ Budlings
-
-static void clear_adds(void) {
-    u8 i;
-    entity_t *e = entities;
-    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
-        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
-            && e->ai_data[0] == ENEMY_BRAMBLE_SPRITE) {
-            fx_spawn(SPR_FX_IMPACT, 3, e->x, e->y, 10);
-            entity_kill(i);
-        }
-}
-
-// Acts II and III: a seed pod drops from an old stretch of hedge away from
-// the hero and a Bramble Sprite hatches there, two at most.
-static void budlings(void) {
-    u8 i, alive = 0, lim;
-    entity_t *e;
-    if (++bb_add_t < BB_ADD_EVERY) return;
-    bb_add_t = 0;
-    for (i = 0, e = entities; i < MAX_ENTITIES; ++i, ++e)
-        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
-            && e->ai_data[0] == ENEMY_BRAMBLE_SPRITE) alive++;
-    if (alive >= BB_ADDS) return;
-    lim = serpent_tail_visible;
-    if (br_wither < lim) lim = br_wither;
-    for (i = 16; i < lim && i < SERPENT_TAIL_POINTS; i += 4) {
-        u8 x = serpent_tail_x[i], y = serpent_tail_y[i], idx;
-        i16 dx = (i16)x - (i16)(player.x + 8), dy = (i16)y - (i16)(player.y + 12);
-        if (dx > -48 && dx < 48 && dy > -48 && dy < 48) continue;
-        tiles_load_bramble_sprite();
-        idx = enemy_spawn(ENEMY_BRAMBLE_SPRITE, (u8)(x >> 3), (u8)(y >> 3));
-        if (idx == 0xFF) return;
-        entities[idx].hp = EASY ? 4 : 8;
-        fx_spawn(SPR_SHIELD_AURA, 6, (i16)x - 8, (i16)y - 8, 20);
-        return;
-    }
-}
-
 // ------------------------------------------------------------ Crown of Thorns
 
 void briar_bar_reset(void) BANKED {
     u8 k;
     boss_doom_reset();
     bb_room = run_state.room_counter;
-    bb_dooms = bb_constricts = bb_add_t = 0;
+    bb_dooms = bb_constricts = 0;
     bb_creep_t = BB_CREEP_EVERY;
     for (k = 0; k < BB_CREEPS; ++k) bb_phase[k] = BBC_NONE;
 }
@@ -293,7 +272,7 @@ void briar_bar_reset(void) BANKED {
 void briar_bar_act(void) BANKED {
     boss_doom_cancel();
     creeps_recede();
-    clear_adds();
+    briar_snakelets_clear();
     bb_dooms = bb_constricts = 0;
 }
 
@@ -388,7 +367,7 @@ u8 briar_bar_doom_begin(entity_t *e) BANKED {
             if (d > far) { far = d; bb_rose_tx[1] = x; bb_rose_ty[1] = y; n = 1; }
         }
     creeps_recede();
-    clear_adds();
+    briar_snakelets_clear();
     boss_doom_safe(bb_rose_tx[0], bb_rose_ty[0], BB_ROSE, BB_ROSE);
     if (n && far >= BB_ROSE) boss_doom_safe(bb_rose_tx[1], bb_rose_ty[1], BB_ROSE, BB_ROSE);
     boss_doom_begin_len(BB_DOOM_OMEN);
@@ -413,15 +392,14 @@ u8 briar_bar_tick(entity_t *e) BANKED {
     u8 d = DOOM_STATE ? boss_doom_tick() : DOOM_IDLE;
     (void)e;
     if (bb_phase[0] | bb_phase[1]) creep_tick();
-    if (DOOM_STATE == DOOM_OMEN || !boss_act || bb_force == 0xFF) return d;
+    if (DOOM_STATE == DOOM_OMEN || boss_act < 3 || bb_force == 0xFF) return d;
     if (bb_phase[0] == BBC_NONE && bb_phase[1] == BBC_NONE) {
         if (bb_creep_t) bb_creep_t--;
         else {
             creep();
-            bb_creep_t = boss_act >= 3 ? BB_CREEP_EVERY - 60 : BB_CREEP_EVERY;
+            bb_creep_t = BB_CREEP_EVERY - 60;
         }
     }
-    if (boss_act < 3) budlings();
     return d;
 }
 
@@ -448,5 +426,4 @@ void briar_bar_repaint(void) BANKED {
 void briar_bar_off(void) BANKED {
     boss_doom_cancel_now();
     creeps_now();
-    clear_adds();
 }
