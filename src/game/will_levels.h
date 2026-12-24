@@ -10,15 +10,12 @@
 // player.will_level stays the banked Will pips (Waygear tiers); this cap is
 // separate and never gates a fire.
 //
-// Wolfkin, Corvin, Picsean and Vespine fire a levelled art on its own clocks.
-// Sauran keeps the shipped full art and the L4 charge and recast clocks
-// (will_levels_clock).
+// Every hero fires a levelled art, on that level's charge and recast clocks.
 
 #define MAXWILL_MIN 1
 #define MAXWILL_MAX 4
 
 u8  will_levels_art(void) BANKED;     // 1..4, the art the cap fires
-u8  will_levels_clock(void) BANKED;   // 1..4, index of the charge/lock clock
 u16 will_levels_recast_frames(void) BANKED;   // 180 / 240 / 300 / 360
 // will_charge_tick's drain: spend the fraction at the level's threshold,
 // possibly more than once a frame (16 + SPD can exceed a low spend).

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Max-Will levels for Picsean's Tide Vortex, Corvin's Murderstorm Eclipse,
-Vespine's Royal Stinger and Wolfkin's Sword Dive and Whirlwind.
+Vespine's Royal Stinger, Wolfkin's Sword Dive and Whirlwind, and Sauran's
+Thunderline.
 
 Spec: docs/superpowers/specs/2026-11-21-max-will-levels.md (§3.3-§3.8, §4).
 
@@ -23,8 +24,9 @@ Checks on the live ROM:
   small shear, L4 the 32 px shear with hit-stop and six lingering scars;
 - his Whirlwind's hold cap is 120 / 240 / 360 / 480 ticks, and a level
   gained by the cast (or mid-spin) never changes the art or lock in flight;
-- their first Will pips charge faster at L1 (spend 16 vs 40), while
-  Sauran keeps the full-art clock at any level;
+- Sauran (#1679) grows from a short fault (L1) to the full spear (L2), the
+  shot-blocking pylons and slam (L3) and the lateral Aftershock (L4);
+- every hero's first Will pip charges faster at L1 (spend 16 vs 40);
 - Continue keeps the level and XP, an older 49-byte player save resumes
   at L1 / 0, and an out-of-range level is clamped to L4.
 """
@@ -783,6 +785,65 @@ def wolfkin_levels():
         wolfkin_spin(level)
 
 
+def sauran_levels():
+    spear = []
+    for level, life in enumerate((18, 28, 52, 64), 1):
+        pb = boot(1, maxwill=level)
+        try:
+            clear_arena(pb)
+            put16(pb, PLAYER + 9, 32)
+            cx, cy = 40, 80
+            points = [(cx + 32, cy), (cx + 84, cy), (cx + 32, cy - 40)]
+            bodies = [fx.crawler(pb, i, x, y) for i, (x, y) in enumerate(points, 10)]
+            fx.arm(pb)
+            if level == 1:
+                set_level(pb, 1, 78)  # Cast XP must only upgrade the next art.
+            assert press_max_held(pb, "right")
+            lock = (get16(pb, READY_AT) - get16(pb, FRAME)) & 0xFFFF
+            expected = 120 + 60 * level
+            check(f"Sauran L{level} recast", expected - 20 <= lock <= expected,
+                  f"lock={lock}")
+            shot = fx.hostile_shot(pb, 20, cx + 21, cy + 7)
+            hit = late_shot = None
+
+            def sample():
+                nonlocal hit, late_shot
+                for body, (x, y) in zip(bodies, points):
+                    pin(pb, body, x, y)
+                t = pb.memory[fx.TICK]
+                if t == 15:
+                    hit = 200 - pb.memory[bodies[0] + 14]
+                if level == 4 and t == 50:
+                    # Pylon B still guards its spot during the lateral wall.
+                    late_shot = fx.hostile_shot(pb, 21, cx + 37, cy - 13)
+
+            run_art_by_pass(pb, sample)
+            lane, far, flank = [200 - pb.memory[e + 14] for e in bodies]
+            assert hit is not None, "missed the post-spear sample"
+            spear.append(hit)
+            eaten = not (pb.memory[shot] == 1 and pb.memory[shot + 1] & 1)
+            check(f"Sauran L{level} lasts {life} ticks",
+                  not pb.memory[fx.LIVE] and pb.memory[fx.TICK] == life)
+            check(f"Sauran L{level} pylon gate", eaten == (level >= 3))
+            if level == 4:
+                check("L4 pylon B still blocks shots after the slam",
+                      late_shot is not None and not pb.memory[late_shot + 1] & 1)
+            check(f"Sauran L{level} spear reach",
+                  hit > 0 and far == (hit if level > 1 else 0),
+                  f"near={hit} far={far}")
+            check(f"Sauran L{level} slam and aftershock",
+                  lane == (2 * hit - 2 if level >= 3 else hit)
+                  and flank == (hit - 3 if level == 4 else 0),
+                  f"spear={hit} lane={lane} flank={flank}")
+            if level == 1:
+                check("Sauran cap cast pays 2 XP", pb.memory[LEVEL] == 2 and get16(pb, XP) == 0)
+        finally:
+            pb.stop(save=False)
+    base = spear[0] - 1
+    check("Sauran spear bonuses +1/+2/+4/+4",
+          spear == [base + n for n in (1, 2, 4, 4)], str(spear))
+
+
 def charge_clock():
     c1, c4 = charge_gain(2, 1), charge_gain(2, 4)
     check("Corvin L1 charges ~2.5x faster than L4",
@@ -797,8 +858,8 @@ def charge_clock():
     check("Wolfkin L1 charges ~2.5x faster than L4",
           w4 > 0 and 2.0 <= w1 / w4 <= 3.0, f"l1={w1} l4={w4}")
     s1, s4 = charge_gain(1, 1), charge_gain(1, 4)
-    check("Sauran keeps the full-art clock at L1", s1 == s4,
-          f"l1={s1} l4={s4}")
+    check("Sauran L1 charges ~2.5x faster than L4",
+          s4 > 0 and 2.0 <= s1 / s4 <= 3.0, f"l1={s1} l4={s4}")
 
 
 def dump_sram(pb):
@@ -864,9 +925,10 @@ def main():
     corvin_levels()
     brood_rupture(vespine_levels())
     wolfkin_levels()
+    sauran_levels()
     charge_clock()
     continue_compat()
-    print("[will-max-levels] PASS Wolfkin, Corvin, Picsean and Vespine L1-L4 mastery: XP, art "
+    print("[will-max-levels] PASS all five heroes' L1-L4 mastery: XP, art "
           "scale, charge clock and Continue")
 
 
