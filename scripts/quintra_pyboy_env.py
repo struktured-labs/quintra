@@ -753,10 +753,10 @@ class QuintraPyBoyEnv:
     HEXA_LIMB_Y = (28, 140, 20, 140, 36)
     HEXA_LIMB_HALF = 12
     HEXA_LIMB_BROKEN = 4
-    # The coil wave (render/hexa_bg.c): hexa_bg_state_t at reach_queue + 614,
-    # coil_seg[4] at + 630. A lit segment burns the hero whose feet cell
+    # The coil wave (render/hexa_bg.c): hexa_bg_state_t at reach_queue + 646,
+    # coil_seg[4] at + 661. A lit segment burns the hero whose feet cell
     # ((x + 8) >> 3, (y + 12) >> 3) is on it (hexa_touches_player).
-    HEXA_COIL_SEGS = 630
+    HEXA_COIL_SEGS = 661
     HEXA_COIL_WARN, HEXA_COIL_HOT = 1, 2
     # Measured on a 5-hero x 4-seed bot rush (balance_rush.py --continue),
     # damage dealt to Hexa / zero-damage fights / deaths:
@@ -1176,14 +1176,13 @@ class QuintraPyBoyEnv:
                 for lo, hi in spans if lo <= hi]
 
     # #1621: the Doom Strike (boss_doom.c, #1577). Its state is SCRATCH_DOOM
-    # = reach_queue + 614, leased to boss rooms only (spawn_reach.h); Hexa's
-    # sanctum keeps its coil state at the same bytes, so neither a non-boss
-    # room nor Hexa reads it. D[0] state, D[1] ticks left, D[2] the omen's
+    # = reach_queue + 614, leased to boss rooms only (spawn_reach.h), so no
+    # other room reads it. D[0] state, D[1] ticks left, D[2] the omen's
     # length, D[3] safe rectangles, D[4 + 4i] tx, ty, w, h (tiles). A hero is
     # safe when the feet cell ((x + 8) >> 3, (y + 12) >> 3) is in one.
     # Nothing clears these bytes on a boss-room build (only a doom boss's
     # spawn does), and other borrowers leave values there (the Kite Kennel,
-    # the Riftwild fit maps, Hexa's sanctum after the kill). So an omen is
+    # the Riftwild fit maps). So an omen is
     # believed only when every field is one boss_doom_begin_len can write.
     DOOM_OFS = 614
     DOOM_OMEN = 1
@@ -1194,9 +1193,11 @@ class QuintraPyBoyEnv:
     def _doom(self, mem) -> dict[str, Any] | None:
         a = self.addrs
         if ("_reach_queue" not in a or "_procgen_current_room_is_boss" not in a
-                or not mem[a["_procgen_current_room_is_boss"]]
-                or ("_hexa_boss_active" in a and mem[a["_hexa_boss_active"]])):
+                or not mem[a["_procgen_current_room_is_boss"]]):
             return None
+        # #1586: a lane shut in Hexa's sanctum widens her one rectangle.
+        side = 31 if "_hexa_boss_active" in a and mem[a["_hexa_boss_active"]] \
+            else self.DOOM_SAFE_SIDE
         d = a["_reach_queue"] + self.DOOM_OFS
         if mem[d] != self.DOOM_OMEN:
             return None
@@ -1207,7 +1208,7 @@ class QuintraPyBoyEnv:
         room_w = (mem[a["_room_world_width"]] or 160) >> 3
         room_h = (mem[a["_room_world_height"]] or 128) >> 3
         rects = [tuple(mem[d + 4 + 4 * i + k] for k in range(4)) for i in range(n)]
-        if not all(1 <= w <= self.DOOM_SAFE_SIDE and 1 <= h <= self.DOOM_SAFE_SIDE
+        if not all(1 <= w <= side and 1 <= h <= side
                    and x + w <= room_w and y + h <= room_h for x, y, w, h in rects):
             return None
         return {"left": left, "length": length, "rects": rects}

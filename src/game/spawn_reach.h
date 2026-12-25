@@ -112,6 +112,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   stage-6 or stage-7 Colossus spawns and read only while it lives;
 //                   above byte 607 the flood never queues, and the Riftwild
 //                   fit maps never build a Colossus arena
+//   bytes 646..666  in Hexa Dragmar's sanctum, the painter's state
+//                   (render/hexa_bg.c, #1586): set by hexa_bg_prepare on
+//                   entry; no Golem, Hydra or trap is ever in that room
 //   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past
 //                   the fit maps and short of the flood pointers, so no
 //                   other borrower writes them; cleared on every room build

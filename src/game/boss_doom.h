@@ -49,6 +49,8 @@ void boss_doom_begin_len(u8 ticks) BANKED;
 // Call every boss tick. Returns DOOM_IDLE / DOOM_OMEN / DOOM_RECOVER, or
 // DOOM_STRUCK / DOOM_SPARED on the strike frame (then DOOM_RECOVER).
 u8 boss_doom_tick(void) BANKED;
+// The strike's hit on a hero in the open (boss_doom_hurt.c).
+void boss_doom_hurt(void) BANKED;
 // Instead of boss_doom_tick on an update a status holds the boss: the strike's
 // white flash still ends on time.
 void boss_doom_held(void) BANKED;

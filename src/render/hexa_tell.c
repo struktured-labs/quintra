@@ -7,6 +7,7 @@
 #include "game/boss_arena.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_doom.h"
 #include "game/room.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
@@ -107,6 +108,9 @@ static u8 marker(u8 oam, i16 wx, i16 wy) {
 
 u8 hexa_tell_draw(u8 oam) BANKED {
     u8 k;
+    if (hexa_lane_hp)                     // #1586: the head to fell
+        oam = marker(oam, (i16)head_x[hexa_spotlight_limb] - 4,
+                     (i16)head_y[hexa_spotlight_limb] - 28);
     if (hexa_heart_open)
         return marker(oam, HEXA31_HEART_X - 4, HEXA31_HEART_Y - 24);
     for (k = 0; k < HEXA_BROOD_CAP; ++k) {
