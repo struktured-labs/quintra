@@ -123,8 +123,7 @@ static void bud_pulse(u8 beat) {
     u8 k, h, done = 0;
     for (k = 0; k < BR_BUDS; ++k) {
         if (br_bud_phase[k] != BR_BUD_RIPE) continue;
-        h = br_bud_hits[k];
-        if (h > 2) h = 2;
+        h = br_bud_hits[k];                 // 0..2: the third hit pops it
         if (!(done & (1 << h))) {
             done |= (u8)(1 << h);
             VBK_REG = 1;
