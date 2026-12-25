@@ -43,7 +43,8 @@ def tier(stage):
 def hostile_shots(pb):
     return {EN + i * 28 for i in range(32)
             if pb.memory[EN + i * 28] == 1 and pb.memory[EN + i * 28 + 1] & 1
-            and not pb.memory[EN + i * 28 + 1] & 0x10}
+            and not pb.memory[EN + i * 28 + 1] & 0x10
+            and pb.memory[EN + i * 28 + 23] != 0xD1}      # not the stage's company (#1766)
 
 
 def check(easy, stage=0):

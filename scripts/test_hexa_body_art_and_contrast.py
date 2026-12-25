@@ -124,6 +124,15 @@ def main():
         for _ in range(4):
             hold_safe(pb)
             pb.tick()
+        # The hit that ended the phase flashes her white for a few passes
+        # (boss_flash.c): read the palette once it is over.
+        flash = addr("_boss_flash_t")
+        for _ in range(60):
+            if not pb.memory[flash]:
+                break
+            hold_safe(pb)
+            pb.tick()
+        check(not pb.memory[flash], "heart: the hit flash never ended")
         heart = bg_pal(pb, 6)
         print(f"heart: phase {pb.memory[PHASE]}, BG 6 {[hex(c) for c in heart]}")
         check(pb.memory[PHASE] == 2 and heart != EXPORT[6]
