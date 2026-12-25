@@ -1,4 +1,4 @@
-#pragma bank 41   /* pinned: banks 1-31 are full (CLAUDE.md) */
+#pragma bank 62   /* roomy; bank 41 is at its floor (#1814) */
 
 // The Will bar's three cells (#1740). hud_will.c decides what to show; this
 // composes it and uploads the cells whose pixels changed.
@@ -57,4 +57,34 @@ void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED {
         // The right cell shares its tile with the Aegis charge pips.
         if (c == 2) powerup_pips_loaded = 0xFF;
     }
+}
+
+// Rows 1..5 of one cell; the frame rows above and below never change.
+static void step_cell(u8 c, u8 lo, u8 hi) {
+    u8 buf[10];
+    u8 *p = buf;
+    cell_lo[c] = lo;
+    cell_hi[c] = hi;
+    *p++ = lo; *p++ = hi;
+    *p++ = lo; *p++ = hi;
+    *p++ = lo; *p++ = hi;
+    *p++ = lo; *p++ = hi;
+    *p++ = lo; *p = hi;
+    vmemcpy((u8 *)0x9002 + ((u16)bar_tile[c] << 4), buf, 10);
+}
+
+void hud_will_bar_step(u8 fill, u8 look) BANKED {
+    u8 c = fill >> 3;
+    u8 bit = fill & 7;
+    u8 before = left_bits[bit];
+    u8 lit = bit == 7 ? 0xFF : left_bits[(u8)(bit + 1)];
+    u8 hi = bar_inner[c];
+    VBK_REG = 0;
+    if (look & HUD_BAR_LOCKED) hi &= lit;
+    // The leading edge is the new column, unless the bar is full.
+    if (fill < HUD_BAR_STEPS) hi &= (u8)~(lit ^ before);
+    step_cell(c, (u8)(lit | bar_side[c]), hi);
+    // The old edge stood in the cell before.
+    if (!bit) step_cell((u8)(c - 1), 0xFF, bar_inner[(u8)(c - 1)]);
+    if (c == 2) powerup_pips_loaded = 0xFF;
 }

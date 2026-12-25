@@ -269,6 +269,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_will_max_levels.py
 	$(PYBOY_RUN) scripts/test_will_mastery_hud.py
 	$(PYBOY_RUN) scripts/test_will_bar.py
+	$(PYBOY_RUN) scripts/test_will_bar_linear.py
 	$(PYBOY_RUN) scripts/test_will_max_v2.py
 	$(PYBOY_RUN) scripts/test_cut_list_oracle.py
 	$(PYBOY_RUN) scripts/test_rare_champions.py
