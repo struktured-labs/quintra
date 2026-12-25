@@ -39,6 +39,7 @@ PLAYER_HP = PL + 2
 IFRAMES = PL + 15
 ENT_PROJECTILE, ENT_PICKUP = 1, 3
 
+SOAK_CARRY = addr("_colossus_soak_carry")
 
 def const(name, src=HDR):
     return int(re.search(rf"#define {name} +\(?(\d+)", src).group(1))
@@ -298,7 +299,7 @@ def test_spared_half_easy(report):
     assert m[PLAYER_HP] == 8, f"struck in a shadow: {m[PLAYER_HP]}"
     pb.stop(save=False)
 
-    # Both raised fists struck down: a half strike, still an open heart.
+    # Every raised fist struck down: a half strike, still an open heart.
     pb, boss = enter_boss(6, keep_open=True)
     m = pb.memory
     run(pb, 20, calm)
@@ -311,9 +312,11 @@ def test_spared_half_easy(report):
         # Off the shadows, open to the strike (the omen holds the volley).
         m[IFRAMES] = 0
         place_feet(pb, *FAR)
-    for k in range(2):
-        for _ in range(const("SG_FIST_HITS")):
-            fx, fy, fh, _, _ = fist(pb, k)
+    # Act II's third fist (#1742) hangs above the first and breaks in one hit.
+    third = [m[SUN + 45 + i] for i in range(5)]
+    for k in range(3):
+        for _ in range(const("SG_FIST_HITS") if k < 2 else 1):
+            fx, fy, fh = fist(pb, k)[:3] if k < 2 else third[:3]
             e = plant(pb, fx + 4, fy - fh + 4, 1)
             until(pb, lambda: not m[e + 1] & 1, 6, exposed)
     run(pb, 3, exposed)
@@ -425,10 +428,15 @@ def test_grid_pillars(report):
     assert until(pb, lambda: s(pb, "GRID") == 2 and s16(pb, "GRID_CUR") >= 338, 120, on(safe)), (
         "the warning never burned")
     assert m[PLAYER_HP] == 8, f"burned on the safe parity: {m[PLAYER_HP]}"
+    # This Colossus's share is 120% (fight_relief.c): a burn of 2 costs 2.4 and
+    # carries the rest, so after a hit that left 60 or more it costs 3, as any
+    # hit here does. Start from none, whatever the fight did before.
+    m[SOAK_CARRY] = 0
     m[IFRAMES] = 0
     place_feet(pb, hot[0] * 8 + 4, hot[1] * 8 + 4)
     run(pb, 2, lambda pb: put16(pb, SUN + SS["SINCE"], 0))
     assert m[PLAYER_HP] == 6, f"the burn took {8 - m[PLAYER_HP]} (want 2)"
+    assert m[SOAK_CARRY] == 40, f"one burn carries 40, not {m[SOAK_CARRY]}: was the hero hit twice?"
     fx, fy = ((m[PL + 9] | m[PL + 10] << 8) + 8) >> 3, ((m[PL + 11] | m[PL + 12] << 8) + 12) >> 3
     assert (fx, fy) == safe, f"the burn did not stumble the hero out: {fx},{fy} (safe {safe})"
     shot(pb, "grid_burn")

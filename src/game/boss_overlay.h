@@ -73,8 +73,9 @@
 #define BOV_FLOOR_WARN      188     // bf_warn[4]
 #define BOV_FLOOR_LIVE      192     // bf_live[4]
 #define BOV_FLOOR_PAINTED   196     // bf_painted[4]
-// SUN: 200..255 (sg_live, outside the block, guards it).
-#define BOV_SUN             200     // sun_state[56]
-#define BOV_SUN_BYTES        56
+// SUN: 200..271 (sg_live, outside the block, guards it). Fists 2 and 3 and
+// their fusion (golem_fuse.h, #1742) are its tail.
+#define BOV_SUN             200     // sun_state[72]
+#define BOV_SUN_BYTES        72
 
 #endif

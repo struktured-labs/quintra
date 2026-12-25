@@ -7,6 +7,7 @@
 #include "game/player.h"
 #include "game/mire_roots.h"
 #include "game/golem_huge.h"
+#include "game/golem_fuse.h"
 #include "game/boss_arena.h"
 #include "game/hydra_huge.h"
 #include "game/harkstone.h"
@@ -24,6 +25,8 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
     // #1583: the torso walks in Act IV; gh_box_x is where it stands.
     if(boss->ai_data[2]==GOLEM_SKIN) {
         x=(i16)gh_box_x*8;
+        // #1742: the giant fist stuck in the wall counts as the heart.
+        if(sg_fuse==FU_STUCK && golem_fuse_shot(shot)) return 1;
         return shot->x+(shot->hitbox>>4)>x && shot->x<x+GH_PX_W
             && shot->y+(shot->hitbox&15)>GH_PX_Y && shot->y<GH_PX_Y+GH_PX_H;
     }

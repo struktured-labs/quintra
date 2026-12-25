@@ -124,6 +124,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
+                 "_sg_fuse",
                  # #1583: a floor patch's warning left (_golem_fists).
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
@@ -907,14 +908,36 @@ class QuintraPyBoyEnv:
                                              abs(h["x"] - px) + abs(h["y"] - py)))
             core["hydra_target"] = (near["x"], near["y"])
 
-    # #1583: the huge Golem's two fists (golem_huge.c), 5 bytes each in
-    # SCRATCH_GOLEM: x, y (16x16 mark, top-left), height, state, timer. A
+    # #1583: the huge Golem's fists (golem_huge.c), 5 bytes each, the first two
+    # in SCRATCH_GOLEM, the third and fourth (#1742) in the Sun Golem's own
+    # state (golem_fuse.h, SUN_* below): x, y (16x16 mark, top-left), height, state, timer. A
     # player sees the fist hold still over its mark (the last 24 tracking
     # frames), the drop, the dust of the landing and the sweep along a row.
     # golem_huge_contact in hero-centre space (x+8, y+12) is the half-open box
     # fx-2..fx+19, fy-h+2..fy-h+19.
     GH_TRACK, GH_DROP, GH_LANDED, GH_SWEEP = 1, 2, 3, 5
     GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 24   # SG_FIST_TELL
+    # golem_fuse.h: SS_FIST2, SS_FISTS, SS_FUSE_T / X / Y / DIR, and FU_AIM,
+    # FU_CHARGE. test_golem_fists.py holds them to the header.
+    SUN_FIST2, SUN_FISTS, SUN_FUSE_T, SUN_FUSE_X, SUN_FUSE_Y, SUN_FUSE_DIR = 45, 55, 63, 64, 65, 66
+    FU_AIM, FU_CHARGE = 2, 3
+
+    def _golem_giant(self, mem) -> list[dict[str, int]] | None:
+        """#1742: the four fists fused. A player sees the giant follow their
+        row at a side wall, hold still, then cross to the other wall: its lane
+        is one long box (golem_charge.c giant_touches in hero-centre space),
+        due when the aim runs out. None when the fists are apart."""
+        a = self.addrs
+        if "_sg_fuse" not in a or not mem[a["_sg_fuse"]]:
+            return None
+        phase, sun = mem[a["_sg_fuse"]], a["_sun_state"]
+        if phase not in (self.FU_AIM, self.FU_CHARGE):
+            return []                        # gathering, or stuck in the wall
+        x, y = mem[sun + self.SUN_FUSE_X], mem[sun + self.SUN_FUSE_Y]
+        end = 8 if mem[sun + self.SUN_FUSE_DIR] else (mem[a["_room_world_width"]] or 160) - 40
+        return [{"kind": "fist", "x0": min(x, end) - 3, "y0": y + 2,
+                 "x1": max(x, end) + 35, "y1": y + 33,
+                 "delay": mem[sun + self.SUN_FUSE_T] if phase == self.FU_AIM else 0}]
 
     def _golem_fists(self, mem) -> list[dict[str, int]]:
         base = self._hydra_heads_at()
@@ -922,9 +945,14 @@ class QuintraPyBoyEnv:
                 h["giant"] and h["pattern"] == self.GOLEM_SKIN
                 for h in getattr(self, "_last_hostiles", ())):
             return []
-        out = []
-        for i in range(2):
-            fx, fy, fh, fs, ft = (mem[base + i * 5 + k] for k in range(5))
+        giant = self._golem_giant(mem)
+        out = giant or []
+        sun = self.addrs.get("_sun_state")
+        n = 0 if giant is not None else 2 if "_sg_fuse" not in self.addrs or sun is None \
+            else max(2, min(4, mem[sun + self.SUN_FISTS]))
+        for i in range(n):
+            at = base + i * 5 if i < 2 else sun + self.SUN_FIST2 + (i - 2) * 5
+            fx, fy, fh, fs, ft = (mem[at + k] for k in range(5))
             state = fs & 0x7F
             if state == self.GH_TRACK and ft <= self.GH_TELL:
                 delay = ft + 3
@@ -934,7 +962,7 @@ class QuintraPyBoyEnv:
                 delay = 0
             elif state == self.GH_SWEEP:
                 # The rest of its slide along the row, to the far edge.
-                end = 8 if i else (mem[self.addrs["_room_world_width"]] or 160) - 24
+                end = 8 if i & 1 else (mem[self.addrs["_room_world_width"]] or 160) - 24
                 x0, x1 = (min(fx, end), max(fx, end) + 16)
                 out.append({"kind": "fist", "x0": x0 - 2, "y0": fy - fh + 2,
                             "x1": x1 + 3, "y1": fy - fh + 19, "delay": 0})

@@ -15,6 +15,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/fight_relief.h"
+#include "game/golem_fuse.h"
 #include "game/golem_huge.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -37,12 +38,10 @@ static u8 sg_room;               // run_state.room_counter of the fight
 
 // Everything else lives in boss_overlay's SUN guest (boss_overlay.h),
 // read only while sg_live. Offsets (tests parse these lines):
-extern u8 sun_state[];
 #define SS_T          0          // the Judgment's own clock
 #define SS_ACT        1          // the act last set up
 #define SS_JUDGES     2          // Judgments this act
 #define SS_SINCE      3          // u16: ticks since the last Judgment
-#define SS_FHIT       5          // [2] hits on each raised fist
 #define SS_DROP_T     7          // the slam's wait
 #define SS_GRID       8          // 0 off, 1 warn, 2 burn
 #define SS_GRID_T     9          // ticks left in the grid's state
@@ -68,7 +67,7 @@ extern u8 sun_state[];
 #define SS_HALF      42          // the fists were struck down: half strike
 #define SS_CARRY     43          // the stone's remainder, carried
 #define SS_SLACKED   44          // slack given to this volley pause (0-2)
-#define SS_BYTES     45          // used of the guest's BOV_SUN_BYTES
+// 45 on: golem_fuse.h (the fists beyond two, their hits, the fusion)
 #define S(i)  (sun_state[i])
 #define S16(i) (*(u16 *)(sun_state + (i)))
 
@@ -280,6 +279,7 @@ static void grid_tick(void) {
         return;
     }
     if (S16(SS_GRID_CUR) < GRID_N) return;
+    if (sg_call) return;                     // the fists are being called in
     if (S16(SS_GRID_CD) && --S16(SS_GRID_CD)) return;
     S(SS_GRID_PAR) = (u8)(S(SS_GRID_PAR) ^ 1);
     S(SS_GRID_FLIP) = S(SS_ACT) >= 3;
@@ -504,16 +504,7 @@ static void shots_tick(void) {
             break;
         }
         if (k < 2 || sg_mode != 1) continue;
-        for (k = 0; k < 2; ++k) {
-            u8 *f = gh_fist(k);
-            if (sun_state[SS_FHIT + k] >= (EASY ? 1 : SG_FIST_HITS)) continue;
-            if (!box_hit(p, f[GH_FX], (i16)f[GH_FY] - f[GH_FH])) continue;
-            sun_state[SS_FHIT + k]++;
-            fx_spawn(SPR_FX_IMPACT, 2, (i16)f[GH_FX] + 4, (i16)f[GH_FY] - f[GH_FH] + 4, 10);
-            sfx_play(SFX_HIT);
-            entity_kill(i);
-            break;
-        }
+        if (golem_fists_shot(p)) entity_kill(i);
     }
 }
 
@@ -524,25 +515,11 @@ static void shadows_floor(void) {
     floor_cells(sg_lay_x[sg_layout][1], sg_lay_y, SG_SHADOW_W, SG_SHADOW_H);
 }
 
-// The fists over the shadows' centres, raised (or set down, h 0).
-static void fists_over(u8 h) {
-    u8 k;
-    for (k = 0; k < 2; ++k) {
-        u8 *f = gh_fist(k);
-        f[GH_FX] = (u8)(sg_lay_x[sg_layout][k] * 8 + 8);
-        f[GH_FY] = (u8)(sg_lay_y * 8 + 6);
-        f[GH_FH] = h;
-        f[GH_FS] = GH_REST;
-        f[GH_FT] = 60;
-    }
-}
-
 static void judge_begin(entity_t *e) {
     sg_mode = 1;
     S(SS_T) = 0;
     S16(SS_SINCE) = 0;
     S(SS_JUDGES)++;
-    S(SS_FHIT) = S(SS_FHIT + 1) = 0;
     S(SS_HALF) = 0;
     sg_layout = (u8)(S(SS_JUDGES) + S(SS_ACT));
     while (sg_layout >= 3) sg_layout -= 3;
@@ -553,7 +530,8 @@ static void judge_begin(entity_t *e) {
     boss_doom_safe(sg_lay_x[sg_layout][1], sg_lay_y, SG_SHADOW_W, SG_SHADOW_H);
     boss_doom_begin_len(SG_OMEN);
     sg_hold = 1;
-    fists_over(SG_FIST_RISE);
+    golem_fists_raise((u8)(sg_lay_x[sg_layout][0] * 8 + 8),
+                      (u8)(sg_lay_x[sg_layout][1] * 8 + 8), (u8)(sg_lay_y * 8 + 6));
     boss_voice(GOLEM_SKIN, BOSS_VOICE_PHASE);
     (void)e;
 }
@@ -567,31 +545,24 @@ static void recover_begin(void) {
 }
 
 static void judge_end(void) {
-    u8 k;
     sg_mode = 0;
     sg_open = 0;
     // Fists still held (an act change in the omen) go home; slammed ones
     // are already on their way (golem_huge.c).
-    if (sg_hold)
-        for (k = 0; k < 2; ++k) {
-            u8 *f = gh_fist(k);
-            f[GH_FS] = GH_RETURN;
-            f[GH_FH] = 6;
-        }
+    if (sg_hold) golem_fists_home();
     sg_hold = 0;
     if (S(SS_ACT) == 1 || S(SS_ACT) == 3) idols_raise();
 }
 
 static void judge_tick(void) {
-    u8 d, k;
+    u8 d;
     S(SS_T)++;
     if (sg_mode == 1) {
         d = boss_doom_tick();
         // The sun-heart burns: the fists tremble as the omen closes.
         if (boss_doom_left() < 24 && (S(SS_T) & 2))
-            for (k = 0; k < 2; ++k) gh_fist(k)[GH_FH] = (u8)(SG_FIST_RISE - (S(SS_T) & 1));
-        if (S(SS_FHIT) >= (EASY ? 1 : SG_FIST_HITS)
-            && S(SS_FHIT + 1) >= (EASY ? 1 : SG_FIST_HITS) && boss_doom_live()) {
+            golem_fists_tremble(S(SS_T) & 1);
+        if (boss_doom_live() && golem_fists_broken()) {
             // The fists are struck down: a half strike, no doom.
             u8 safe = boss_doom_hero_safe();
             boss_doom_cancel_now();
@@ -612,11 +583,7 @@ static void judge_tick(void) {
     if (S(SS_DROP_T)) {
         if (!--S(SS_DROP_T)) {
             // The slam onto the shadows: golem_huge.c runs the fists again.
-            for (k = 0; k < 2; ++k) {
-                u8 *f = gh_fist(k);
-                f[GH_FS] = GH_DROP;
-                f[GH_FT] = 0;
-            }
+            golem_fists_slam();
             sg_hold = 0;
         }
         return;
@@ -629,9 +596,13 @@ static u8 judge_due(entity_t *e) {
     u8 limit = S(SS_ACT) >= 3 ? 2 : 1;
     if (!S(SS_ACT) || S(SS_JUDGES) >= limit || S16(SS_SINCE) < SG_JUDGE_GAP) return 0;
     if (e->ai_data[3] & 0x40) return 0;     // Sunfall is charging
-    if (!grid_idle() || S(SS_PILLAR) == 1) return 0;
-    // Both fists at rest, so none is mid-slam.
-    return (gh_fist(0)[GH_FS] & 0x7F) == GH_REST && (gh_fist(1)[GH_FS] & 0x7F) == GH_REST;
+    return grid_idle() && S(SS_PILLAR) != 1;
+}
+
+// Act IV's fusion (#1742): not over a cast, the cracks or a Sunfall.
+static u8 fuse_ready(entity_t *e) {
+    return S(SS_ACT) >= 3 && golem_fuse_due() && !S(SS_CRACK_T)
+        && !(e->ai_data[3] & 0x40) && grid_idle();
 }
 
 // ------------------------------------------------------------ the walk
@@ -669,6 +640,7 @@ static void act_begin(entity_t *e, u8 act) {
         sg_mode = 0;
         judge_end();
     }
+    golem_fists_act(act);
     S(SS_ACT) = act;
     S(SS_JUDGES) = 0;
     S16(SS_SINCE) = SG_JUDGE_GAP - SG_JUDGE_LEAD;
@@ -724,9 +696,11 @@ void sun_spawn(entity_t *e) BANKED {
     sg_open = 0;
     sg_hold = 0;
     sg_layout = 0;
+    sg_fuse = FU_NONE;
     for (k = 0; k < SS_BYTES; ++k) sun_state[k] = 0;
     S16(SS_SINCE) = SG_JUDGE_GAP;
     S16(SS_GRID_CUR) = GRID_N;
+    sg_fists = 2;
     boss_doom_reset();
     boss_floor_reset();
     if (normal_campaign()) e->hp = e->ai_data[6] = SG_HP;
@@ -742,6 +716,10 @@ u8 sun_tick(entity_t *e) BANKED {
         judge_tick();
         return sg_mode != 0;
     }
+    if (sg_fuse) {                           // the one thing to read
+        golem_fuse_tick();
+        return 1;
+    }
     volley_slack(e);
     trail_tick();
     // Meteors in Acts II and IV: in Act III the grid has the floor.
@@ -750,11 +728,17 @@ u8 sun_tick(entity_t *e) BANKED {
     pillars_tick();
     idols_tick();
     if (S(SS_ACT) >= 3) walk_tick();
-    if (!e->x_pad && judge_due(e)) {
-        judge_begin(e);
-        return 1;
+    // Either waits for every fist to come to rest, so none is mid-slam; no
+    // fist starts a new blow meanwhile.
+    {
+        u8 judge = !e->x_pad && judge_due(e);
+        sg_call = judge || (!e->x_pad && fuse_ready(e));
+        if (!sg_call || !golem_fists_rest()) return 0;
+        sg_call = 0;
+        if (judge) judge_begin(e);
+        else golem_fuse_begin();
     }
-    return 0;
+    return 1;
 }
 
 void sun_stamp(void) BANKED {
@@ -776,7 +760,7 @@ u8 sun_draw(u8 oam) BANKED {
     for (k = 0; k < 2; ++k) {
         u8 st = sun_state[SS_IDOL + k];
         // The warning blinks the idol in; a live one fires in its bright pose.
-        if (!st || st == 3 || (st == 1 && (sun_state[SS_IDOL_T + k] & 4))) {
+        if (!st || st == 3 || sg_fuse || (st == 1 && (sun_state[SS_IDOL_T + k] & 4))) {
             for (n = 0; n < 4; ++n) hide_sprite((u8)(oam + n));
             oam += 4;
             continue;
@@ -820,6 +804,7 @@ void sun_fall(void) BANKED {
     sg_mode = 0;
     sg_open = 0;
     sg_hold = 0;
+    sg_fuse = FU_NONE;
     sg_live = 0;
     boss_floor_live = 0;                  // the FLOOR guest is free again
 }
