@@ -248,14 +248,18 @@ static void set_box(void) {
 
 // ------------------------------------------------------------ the hero
 
-static void hurt(u8 damage) {
+// `least`: what the hit costs on Normal however small the stage's share.
+static void hurt_least(u8 damage, u8 least) {
     if (player.iframes || player.shield_timer) return;
     if (EASY) damage = 1;
     damage = fight_colossus_soak(damage);
+    if (!EASY && damage < least) damage = least;
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
     fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
+
+static void hurt(u8 damage) { hurt_least(damage, 0); }
 
 // The body came down on the hero: put them beside it (the nearest clear
 // side) and, if `bite`, bite. The statue box's own test.
@@ -296,7 +300,10 @@ static u8 crush(u8 bite) {
             break;
         }
     room_shake(2, 10);
-    if (bite == 1) { hurt(3); return 2; }     // hurt() takes 1 on Easy
+    if (bite == 1) {                          // the lunge, or a surfacing bite
+        hurt_least(3, wy_mode == WM_BITE ? WY_LUNGE_FANGS : 0);   // 1 on Easy
+        return 2;
+    }
     if (bite == 2) hurt(2);
     return 1;                       // a shove: the coils, or no bite
 }
