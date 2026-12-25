@@ -479,7 +479,7 @@ def boss_death(reference, room_reference):
     )
     assert_title_palettes(pb, reference, "stage-6 colossus")
     save_frame(pb, "colossus-title-after.png")
-    # Class select shows sprites too, and it only rewrites objects 0..4.
+    # Class select shows sprites too, and it only rewrites objects 0..9.
     # The tail has to already be gone before that screen enables them.
     press(pb, "start")
     wait_screen(pb, 2, 60, "class select")
@@ -487,7 +487,8 @@ def boss_death(reference, room_reference):
         pb.tick()
     leaked = [
         i for i in range(5, 40)
-        if oam_bytes(pb, i)[0] or oam_bytes(pb, i)[1]
+        # 6..9 are its stat icons (#1748); 5 is a win crown, and none here.
+        if not 6 <= i <= 9 and (oam_bytes(pb, i)[0] or oam_bytes(pb, i)[1])
     ]
     assert not leaked, f"class select inherited title/fight sprites: {leaked}"
     pin_start_frame(pb)

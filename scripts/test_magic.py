@@ -356,9 +356,15 @@ def check_drain(pb, c, waygear):
     m = pb.memory
     name = HEROES[c]
     for tier in range(4):
-        level = tier_arena(pb, tier)
-        casts = m[CASTS]
-        tap(pb)
+        # The arena's pokes can land in the middle of a pass that then writes
+        # its own cooldown back, so one refusal says nothing: ask again from a
+        # fresh arena. (main refused tier 2 too, three ticks later in boot.)
+        for _ in range(3):
+            level = tier_arena(pb, tier)
+            casts = m[CASTS]
+            tap(pb)
+            if m[CASTS] != casts:
+                break
         assert m[CASTS] == (casts + 1) & 0xFF, f"{name} tier {tier} tap refused"
         assert m[LAST_TIER] == tier, f"{name} tap cast at L{m[LAST_TIER] + 1}, want L{tier + 1}"
         want = max(0, level - SPENT_LEVELS[tier])
