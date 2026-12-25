@@ -340,6 +340,13 @@ def seed_will(pb, tier, cap=4):
 def tier_arena(pb, tier, hero_x=72, cap=4):
     arena(pb)
     pb.tick()   # drop room-bound leftovers on the new serial
+    # arena()'s zero can land between the game's test of a cooldown and its
+    # decrement, which wraps it to 255 (a torn poke, #1758). Put it back.
+    for _ in range(4):
+        if not (pb.memory[TAP_CD] or pb.memory[WARD_CD]):
+            break
+        pb.memory[TAP_CD] = pb.memory[WARD_CD] = 0
+        pb.tick()
     put16(pb, PLAYER + PL_X, hero_x)
     return seed_will(pb, tier, cap)
 
