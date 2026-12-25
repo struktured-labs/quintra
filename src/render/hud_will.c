@@ -45,8 +45,9 @@ static const u8 glint_period[5] = { 0, 48, 32, 24, 16 };
 static const u8 hop_bit[5] = { 0, 16, 8, 8, 4 };
 #define WILL_POP    14     // strobe: 2 beats solid, 2 beats full bar
 #define WILL_PIP_FLASH 24  // a new pip blinks 4 beats on, 4 off
-#define WILL_DRAIN  5      // pixels per beat when the gauge is spent
+#define WILL_DRAIN  5      // pixels per beat when charge is lost
 
+u8 hud_will_rest;
 u8 hud_will_stale;         // the lane's cells or tiles may be someone else's
 u8 hud_will_hint_owed;     // say A MAX when the first bank's strobe ends
 static u8 seen_level;      // 0xFF: adopt the next one without a strobe
@@ -137,7 +138,11 @@ void hud_will_lane(u8 cur) BANKED {
             aim(level, full);
             while (ease(cur, level, full)) ;
         } else if (level != seen_level) {
-            pop = level > seen_level ? WILL_POP : 0;
+            pop = 0;
+            if (level > seen_level) pop = WILL_POP;
+            // Spent: empty at once. Whatever spent it (a MAX) needs the frame
+            // more than a drain does.
+            else bar_px = 0;
             glint_t = hop_t = 0;
         }
         seen_level = level;
@@ -193,6 +198,7 @@ void hud_will_lane(u8 cur) BANKED {
     draw_bar(pop ? HUD_BAR_STEPS : bar_px, glint,
              locked ? HUD_BAR_LOCKED
                     : style == TIER_INVERT ? HUD_BAR_SOLID : 0);
+    hud_will_rest = locked && !pop && !pip_flash;
     if (hud_will_stale) {
         hud_will_stale = 0;
         VBK_REG = 0;

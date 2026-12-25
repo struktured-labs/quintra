@@ -57,6 +57,7 @@ void hud_will_lane(u8 cur) BANKED;    // draw; the lane is ours this tick
 extern u8 hud_will_pal;
 void hud_will_palette(u8 row) BANKED;     // tier 0..4 or HUD_WILL_LOCKED
 void hud_will_palette_reset(void) BANKED;
+extern u8 hud_will_rest;              // set: only a slow fill to show
 extern u8 hud_will_stale;             // set: repaint every cell next tick
 // Set by the bank that stores the first tier: "A MAX" follows the strobe
 // instead of covering it.
