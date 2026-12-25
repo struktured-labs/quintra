@@ -29,7 +29,7 @@ import re as _re
 SLACK = int(_re.search(r"#define DK_VOLLEY_SLACK +(\d+)",
                        (Path(__file__).resolve().parent.parent
                         / "src/game/duskharrow.h").read_text()).group(1))
-FRAMES = 1400                 # sixteen teleports, five volley bursts
+FRAMES = 1400                 # sixteen teleports, five volleys or more
 WARP, TELL, ARRIVE, CAST = 84, 16, 12, 8
 REST, RAISE, LINK, CAST_POSE, FOLD, WISP = range(6)
 # entity_t offsets
@@ -237,14 +237,17 @@ def check_candidate(result):
         assert moved >= 16 or (after["x"], after["y"]) == (before["x"], before["y"]), (
             f"tick {i}: countdown reloaded without a teleport")
     shots = volleys(result)
-    assert len(shots) >= 15, f"only {len(shots)} volley shots"
-    kinds = [kind for _, kind in shots[:15]]
-    assert kinds == ["gap", "gap", "pause"] * 5, f"volley cadence changed: {kinds}"
+    # #1766: a volley is one call to the bullet kit, a stream and a petal
+    # burst by turns (kit_dusk_volley), so every reload is a pause.
+    assert len(shots) >= 5, f"only {len(shots)} volleys"
+    assert {kind for _, kind in shots} == {"pause"}, f"volley cadence changed: {shots}"
     bursts = [tick for tick, kind in shots if kind == "pause"]
     cycle = {b - a for a, b in zip(bursts, bursts[1:])}
-    # 72 pause + SLACK + 8 + 8 between shots + the three firing ticks.
-    want = 91 + SLACK
-    assert cycle <= {want - 1, want, want + 1}, f"volley cycle is not {want} ticks: {sorted(cycle)}"
+    # The pause a stream (80) or a petal burst (60) returns, the slack and
+    # the firing tick.
+    wants = {80 + SLACK + 1, 60 + SLACK + 1}
+    assert len(cycle) >= 2 and all(min(abs(c - w) for w in wants) <= 1 for c in cycle), (
+        f"volley cycles are not {sorted(wants)} ticks: {sorted(cycle)}")
 
     # --- every tick shows the picture its timers call for -------------------
     for i, t in enumerate(steps):
@@ -278,7 +281,7 @@ def check_candidate(result):
             assert all(t["pose"] == CAST_POSE for t in lead), (
                 f"tick {i}: a volley fired without the cast frame")
             announced += 1
-    assert announced >= 6, f"only {announced} volleys had a clear wind-up"
+    assert announced >= 3, f"only {announced} volleys had a clear wind-up"
 
     # --- the pictures in VRAM are the drawn ones -----------------------------
     for pose in (REST, CAST_POSE, FOLD, WISP):

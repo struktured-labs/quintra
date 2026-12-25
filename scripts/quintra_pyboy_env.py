@@ -61,6 +61,7 @@ BGT_FLOOR = 1
 BGT_WALL = 2
 BGT_DOOR = 3
 BLANK_SRAM_BYTES = 32 * 1024
+KIT_MARKER = 0xD1             # a bullet-kit shot's ai_data[6] (bullet_kit.h)
 ENEMY_STONE_SENTINEL = 1
 ENEMY_HUE_MIMIC = 51           # #1157: hue_mimic.c, enemy id 51
 
@@ -460,10 +461,16 @@ class QuintraPyBoyEnv:
             if mem[base] == 1 and (flags & 0x01) and not (flags & 0x10):
                 x = self._i16(mem, base + 3)
                 y = self._i16(mem, base + 7)
+                vx, vy = self._i8(mem[base + 10]), self._i8(mem[base + 11])
+                if mem[base + 23] == KIT_MARKER:
+                    # bullet_kit.c: 8.8 a pass, the fraction in the pad byte
+                    # (#1766). Rounded down, a slow orb would stand still.
+                    vx += mem[base + 5] / 256
+                    vy += mem[base + 9] / 256
                 if -8 < x < world_width and -8 < y < world_height:
                     projectiles.append({
                         "x": x, "y": y,
-                        "vx": self._i8(mem[base + 10]), "vy": self._i8(mem[base + 11]),
+                        "vx": vx, "vy": vy,
                         "damage": mem[base + 14], "ttl": mem[base + 18],
                     })
             # Pickups are visible room objects. Exposing their position and

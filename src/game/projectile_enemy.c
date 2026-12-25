@@ -9,6 +9,8 @@
 #include "game/entity.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
+#include "game/run_state.h"
 #include "game/procgen.h"
 #include "game/status.h"
 #include "render/tiles.h"
@@ -59,7 +61,7 @@ u8 projectile_spawn_enemy_v(i16 px, i16 py, i8 vx, i8 vy, u8 damage) BANKED {
         e->ai_data[4] |= PROJ_HOSTILE_CONFUSED;
         e->palette = 6;
         status_confused_projectiles = 1;
-    }
+    } else if (source_id && run_state.bosses_beaten == 5) kit_echo(idx, status_enemy_actor);   // #1766
     return idx;
 }
 

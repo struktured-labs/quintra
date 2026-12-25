@@ -1,0 +1,81 @@
+#ifndef QUINTRA_BULLET_KIT_H
+#define QUINTRA_BULLET_KIT_H
+// The shared bullet kit (#1766): fast needles, shards, stars, diamonds,
+// blades and bolts, slow orbs that burst, and carriers that fire on the way.
+// Spec: docs/superpowers/specs/2026-12-25-bullet-kit.md
+//
+// A kit bullet is an entity like any hostile shot, so wards, mirrors, Aegis
+// and the Soul Link treat it as a boss shot. It costs far less: kit_tick
+// moves them all in one assembly pass and stamps each as a boss spiral that
+// has had its turn, which entity_update.c skips. Rooms under 256 px only.
+//
+// The cartridge had no bank with room for all of it:
+//   24 bullet_kit.c       one bullet: styles, velocity
+//   42 bullet_move.c      the pass that flies them, and what they turn into
+//    9 bullet_room.c      room, tiles and aim
+//   26 bullet_ring.c      rings and fans
+//   23 bullet_patterns.c  streams, and Duskharrow's volleys
+//   34 bullet_stage.c     the dungeon rooms
+//   38 render/bullet_kit_art.c
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+
+#define KIT_MARKER 0xD1u         // ai_data[6]
+
+// Styles (entity.state).
+#define KIT_NEEDLE  0u           // 2.25 px a frame, points along its path
+#define KIT_BOLT    1u           // 2, crackles
+#define KIT_SHARD   2u           // 1.5, a crescent
+#define KIT_BLADE   3u           // 1.5, turns
+#define KIT_DIAMOND 4u           // 1.25, pulses
+#define KIT_STAR    5u           // 1, spins
+#define KIT_ORB     6u           // 0.6, 16x16: bursts into shards
+#define KIT_CARRIER 7u           // 0.6, 16x16: aimed needles, then a ring
+#define KIT_STYLES  8u
+// With a ring's style: every other bullet at 3/4 speed (a petal burst).
+#define KIT_PETAL   0x80u
+
+// Live hostile shots at most, and the slots always left to everything else.
+#define KIT_CAP      18u
+#define KIT_CAP_EASY 12u
+#define KIT_SPARE     6u
+
+extern u8 kit_live;              // kit bullets after the last pass
+extern u8 kit_damage;            // what the next bullets deal
+
+// Every update pass, before the first shot moves (entity_update_from).
+void kit_tick(void) BANKED;
+// Can this room show the kit? Loads its tiles on the first yes.
+u8 kit_ready(void) BANKED;
+// One bullet from its centre, if there is room for it; angle 0 north,
+// clockwise, 32 a turn.
+void kit_shot(u8 x, u8 y, u8 angle, u8 style) BANKED;
+// One more bullet fits under the caps.
+u8 kit_room(void) BANKED;
+// 16 headings toward the hero, as an angle.
+u8 kit_aim(u8 x, u8 y) BANKED;
+void kit_load_art(void) BANKED;
+
+// ---- patterns ----
+// n bullets, `step` apart. A closed ring (n * step >= 32) leaves a gap round
+// `angle`: KIT_GAP bullets each side of it, one more on Easy. A fan centres
+// on `angle`.
+#define KIT_GAP 1u
+void kit_ring(u8 x, u8 y, u8 angle, u8 step, u8 n, u8 style) BANKED;
+// A stream from (x, y) as kit_stream_tick finds it: every `period` ticks
+// `arms` bullets, evenly round the turn, `turn` further on each time. KIT_WEAVE
+// turns back every eight: two arms make a double helix. KIT_AIMED aims each.
+typedef struct { u8 left, period, t, angle, turn, arms, style; } kit_stream_t;
+#define KIT_WEAVE 0x40u          // with style
+#define KIT_AIMED 0x20u
+extern kit_stream_t kit_stream;
+void kit_stream_tick(u8 x, u8 y) BANKED;
+
+// Duskharrow's volley (enemy_boss_volley.c): fires and returns its pause.
+u8 kit_dusk_volley(entity_t *e) BANKED;
+// Enemy `actor` just fired slot idx in Shadow Keep: two shards beside it, if
+// it is one of the room's ordinary monsters (bullet_stage.c).
+void kit_echo(u8 idx, u8 actor) BANKED;
+
+#endif

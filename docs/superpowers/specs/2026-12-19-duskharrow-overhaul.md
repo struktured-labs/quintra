@@ -207,6 +207,9 @@ Targets: average tier 0-10% first-try wins and a median win of 3-8 min;
 no unavoidable damage. If the fight is too short, add phase HP; never more
 damage to the hero.
 
+> Since #1766 the hunt's shots come from the bullet kit
+> (`2026-12-25-bullet-kit.md`): a stream and a petal burst by turns.
+
 ### What the playtest set (balance_arena, stage 6, 4 seeds a hero)
 
 | Knob | Value | Why |

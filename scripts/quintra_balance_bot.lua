@@ -1036,6 +1036,14 @@ function leech_attached()
     return false
 end
 
+-- The bullet kit's shots (#1766, bullet_kit.h) fly at 8.8 speeds: the
+-- fraction is in the pad bytes, and ai_data[6] says so. Without it a
+-- 2.25 px needle reads as 2.
+function quintra_kit_velocity(p, vx, vy)
+    if emu:read8(p + 23) ~= 0xD1 or emu:read8(p + 1) < 128 then return vx, vy end
+    return vx + emu:read8(p + 5) / 256, vy + emu:read8(p + 9) / 256
+end
+
 function projectile_threat(px, py)
     local best, bestd = nil, 33
     local collision_mode = THREAT_POLICY == "collision"
@@ -1051,6 +1059,7 @@ function projectile_threat(px, py)
             local vx, vy = emu:read8(p + 10), emu:read8(p + 11)
             if vx >= 128 then vx = vx - 256 end
             if vy >= 128 then vy = vy - 256 end
+            vx, vy = quintra_kit_velocity(p, vx, vy)
             local d = math.abs(ex - px) + math.abs(ey - py)
             local approaching = (px - ex) * vx + (py - ey) * vy > 0
             -- Match combat.c's hero hurtbox: x+5..x+11, y+9..y+15.
@@ -1118,6 +1127,7 @@ function quintra_nearest_hostile_projectile(px, py)
             local d = math.abs(ex - px) + math.abs(ey - py)
             if vx >= 128 then vx = vx - 256 end
             if vy >= 128 then vy = vy - 256 end
+            vx, vy = quintra_kit_velocity(p, vx, vy)
             if d < bestd then
                 best, bestd = {x=ex, y=ey, vx=vx, vy=vy, d=d}, d
             end
@@ -3194,6 +3204,7 @@ function lane_hazards(ex, ey)
                 local vx, vy = emu:read8(p + 10), emu:read8(p + 11)
                 if vx >= 128 then vx = vx - 256 end
                 if vy >= 128 then vy = vy - 256 end
+                vx, vy = quintra_kit_velocity(p, vx, vy)
                 if vx ~= 0 or vy ~= 0 then
                     shots[#shots + 1] = {x=x, y=y, vx=vx, vy=vy}
                 end

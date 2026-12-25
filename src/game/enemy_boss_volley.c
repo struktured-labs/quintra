@@ -14,6 +14,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
 
@@ -38,9 +39,7 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
-    // #1582: Duskharrow's hunt fires plain bolts (5), not boomerangs (4):
-    // a returning shot passed the hero twice, and the ranged kits, standing
-    // past its turn, took most of their hits from the way back.
+    // Row 5 (Duskharrow) is unused: its volleys are the bullet kit's (#1766).
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
         {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
@@ -69,6 +68,10 @@ void boss_volley_tick(entity_t *e) BANKED {
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
     if (boss_act && finale_volley(e)) return;
+    if (volley_stage == 5) {              // #1766: Duskharrow's bullet kit
+        e->ai_data[1] = kit_dusk_volley(e);
+        return;
+    }
 
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);
@@ -86,31 +89,6 @@ void boss_volley_tick(entity_t *e) BANKED {
                 volley_shot(cx, cy, (u8)rng_range(8),
                     (i8)(1 + rng_range(3)), damage);
             cadence = 34;
-            break;
-        case 5: // Reaper: three-shot burst, then a real pause.
-            // The link used to be one re-aimed bolt. A three-lane fan still
-            // leaves a dodge, but standing on one tile no longer waits it out.
-            // Shots already airborne keep PROJ_PRELINK and do not share.
-            if (boss_link_active) {
-                d = volley_aim(cx, cy);
-                volley_shot(cx, cy, d, 2, damage);
-                volley_shot(cx, cy, (u8)((d + 1) & 7), 2, damage);
-                volley_shot(cx, cy, (u8)((d + 7) & 7), 2, damage);
-                cadence = 54;
-                break;
-            }
-            // #1582: the hunt's bolts fly at 2, not 3: with the fight four
-            // acts long, a speed-3 aimed burst was half of every death.
-            volley_shot(cx, cy, volley_aim(cx, cy), 2, damage);
-            e->ai_data[4]++;
-            if (e->ai_data[4] < 3) {
-                e->ai_data[1] = 8;
-                e->ai_data[5]++;
-                boss_projectile_batch(0);
-                return;
-            }
-            e->ai_data[4] = 0;
-            cadence = 72;
             break;
         case 6: // Golem: inward fork, then a budgeted heavy ring.
             k = cx < room_world_width / 2 ? 2 : 6;
