@@ -507,8 +507,13 @@ def check_enrage_switch(pb, e, ti):
     assert pb.memory[e + 21] >> 2 < t["n"], "enraged above half HP"
     pb.memory[e + 14] = half
     before = enemy_shots(pb)
-    pb.tick(1)
-    pat, phase = pb.memory[e + 21] >> 2, pb.memory[e + 21] & 3
+    # The body's next update switches it. One emulator frame can end before
+    # that update runs (#1759 moved the phase), so allow a second.
+    for waited in range(1, 3):
+        pb.tick(1)
+        pat, phase = pb.memory[e + 21] >> 2, pb.memory[e + 21] & 3
+        if pat == t["n"]:
+            break
     assert pat == t["n"] and phase == REST, (
         f"half HP did not start the enraged loop: pattern {pat} phase {phase}")
     assert pb.memory[e + 18] >= 28, f"no enrage pause ({pb.memory[e + 18]})"
@@ -544,10 +549,10 @@ def check_stage(stage, out):
         enraged = check_patterns(pb, body, captured["tiles"], out, ti,
                                  enraged=True, tag=tag + "enraged_")
     # The pack screen must not eat the body's tiles.
-    pb.button("start")
+    pb.button("start", 4)
     pb.tick(40)
     assert pb.memory[addr("_loop_current_screen")] != 5, "pack did not open"
-    pb.button("start")
+    pb.button("start", 4)
     pb.tick(40)
     check_art(pb, "after the pack screen")
     kinds = kill_for_reward(pb, body, True)

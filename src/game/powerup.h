@@ -55,6 +55,7 @@ extern u8 roulette_lock;       // 0 spinning, 1..20 freeze, 0xFF awarded
 void powerup_tick(void) BANKED;
 // Contextual HUD lane widget (icon, seconds, Aegis charges).
 void powerup_hud(void) BANKED;
+extern u8 powerup_pips_loaded;
 // Pack Status line: writes the active name + seconds and returns 1,
 // or returns 0 if no power-up is running.
 u8   powerup_pack_line(void) BANKED;

@@ -19,16 +19,19 @@
 #define HUD_COIN        7
 #define HUD_BLANK       8
 #define HUD_DIGIT_0     9    // ...9..18 = digits 0..9
-// Boss HP bar segments (loaded with the HUD set; slots after dungeon tiles)
-#define HUD_BAR_FULL   26
-#define HUD_BAR_EMPTY  27
+// The Will bar's three cells, composed by hud_will.c as the fill moves
+// (#1740). The right cell takes the Aegis pips' slot (HUD_AEGIS_PIPS): the
+// two never share the lane.
+#define HUD_WILL_BAR_L 26
+#define HUD_WILL_BAR_M 27
+#define HUD_WILL_BAR_R 124
 // Merchant proximity offer icons. These live only on the WINDOW HUD, so the
 // dungeon tilemap never interprets them as terrain.
 // Will tier digit plus the 4 mastery pips (#1683), composed by hud_will.c and
 // rewritten only when either changes. Bank 0. SELECT overwrites the slot with
 // BGT_MAP_BIG_CACHE; hud_init drops the cache, so play uploads it again.
 #define HUD_WILL_TIER   123
-#define HUD_AEGIS_PIPS  124 // window-only 1/2/3 charge pips; rewritten on change
+#define HUD_AEGIS_PIPS  HUD_WILL_BAR_R // window-only 1/2/3 charge pips; rewritten on change
 // Equipped-B HUD box. These two tiles live in VRAM bank 1, so the window
 // cells that show them carry HUD_B_ATTR. Bank 0 has no free pair: BG tiles
 // 128..255 are the same VRAM as OBJ tiles 128..255, and the old 0xF0/0xF1
@@ -341,8 +344,8 @@
 // a turning arm never walls an enemy in; only the hero's feet on a ball
 // hurt. Ids above BGT_FLOOR3 still let shots fly over (projectile.c lists
 // what stops a shot).
-#define BGT_WHEEL_BALL       HUD_BAR_FULL
-#define BGT_WHEEL_SHADOW     HUD_BAR_EMPTY
+#define BGT_WHEEL_BALL       HUD_WILL_BAR_L
+#define BGT_WHEEL_SHADOW     HUD_WILL_BAR_M
 #define BGA_WHEEL            (BGPAL_CRACK | 0x08)
 #if BGT_WHEEL_BALL + 1 != BGT_WHEEL_SHADOW
 #error "the spike wheel's tiles must stay one range (26..27)"

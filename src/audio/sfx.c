@@ -9,7 +9,7 @@
 #define PEND_NONE       0
 #define PEND_COIN_NOTE2 1
 #define PEND_HEART_NOTE2 2
-#define PEND_DEATH_BUMP 3
+#define PEND_DEATH_BUMP SFX_PEND_DEATH_BUMP
 #define PEND_CLEAR_NOTE2 4
 #define PEND_CLEAR_NOTE3 5
 #define PEND_WEAK_NOTE2  6
@@ -39,7 +39,8 @@ u8 melody_lock_priority;
 // A full Will meter can fill while a shot, hurt snap, or fanfare still owns
 // CH1. Hold the power-up until that voice releases the pulse instead of
 // cutting it off; the cue is one-shot and must not be dropped.
-static u8 will_chime_pending;
+u8 sfx_will_pending;
+#define will_chime_pending sfx_will_pending
 u8 sfx_will_active;
 
 #define MELODY_PRIORITY_NONE   0
@@ -121,9 +122,10 @@ void sfx_play(u8 id) {
     // scheduled discovery notes. A true secret may still supersede the
     // shorter room-clear figure.
     if (melody_lock_frames && priority < melody_lock_priority) return;
-    // A shot, hit, or pickup that actually takes CH1 ends a power-up in
-    // progress so a later scheduled note does not talk over it.
-    if (id != SFX_WILL) sfx_will_active = 0;
+    // A shot or pickup that actually takes CH1 ends a power-up in progress so
+    // a later scheduled note does not talk over it. SFX_HIT and SFX_DEATH are
+    // CH4 only and leave it alone.
+    if (id != SFX_WILL && (u8)(id - SFX_HIT) > 1) sfx_will_active = 0;
     switch (id) {
         case SFX_FIRE:
             // CH1 duty 25%, 1150Hz, sweep down (1,3), env (12,down,1)
@@ -247,16 +249,6 @@ void sfx_play(u8 id) {
             pend_timer = 5;
             sfx_claim_channels(14, 0);
             break;
-        case SFX_WILL_TIER:
-            // Weapon power stepped up a tier, with more above it. One low
-            // G3 on a 50% pulse with an upward sweep (pace 2, shift 5): a
-            // rising "zip" that reads as charging up. It used to be the
-            // coin's bright B5 -> E6 pair, so a level-up sounded like loose
-            // change (#268). CH1 only, about a fifth of a second; the full
-            // meter keeps the longer SFX_WILL figure.
-            ch1(0x25, 0x80, 0xB2, 1379);
-            sfx_claim_channels(14, 0);
-            break;
         case SFX_BLOCK:
             // #1645: a hit the Colossus share cut to nothing: a shield
             // taking it. A soft G5 on a 25% pulse, no sweep, over a dull
@@ -343,15 +335,15 @@ void sfx_tick(void) {
         melody_lock_frames--;
         if (!melody_lock_frames) melody_lock_priority = MELODY_PRIORITY_NONE;
     }
+    // First: the only note that can be pending beside a Will figure is the
+    // death bump, on CH4.
+    if (sfx_will_active) sfx_tick_will();
     if (pend_kind != PEND_NONE) {
         if (--pend_timer) return;
         advance_pending_sfx();
         return;
     }
-    if (sfx_will_active) {
-        sfx_tick_will();
-        return;
-    }
+    if (sfx_will_active) return;
     // A deferred full-Will power-up starts only once the pulse and the
     // scheduled-note slot are both free.
     if (will_chime_pending && !melody_lock_frames && ch1_busy_frames <= 2)

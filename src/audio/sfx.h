@@ -26,8 +26,8 @@ enum {
     SFX_SIGIL,        // major dungeon key: six-note, one-second claim fanfare
     SFX_PORTAL,       // descending warp pull, then rising arrival shimmer
     SFX_REFUSE,       // can't take that: dull two-note falling "nuh-uh"
-    SFX_WILL,         // full Will meter: short rising power-up on CH1
-    SFX_WILL_TIER,    // Will tier gained below the cap: low rising zip
+    SFX_WILL,         // Max-Will mastery cap-up: short rising power-up on CH1
+    SFX_WILL_TIER,    // retired (#1740: sfx_play_will_bank); keeps the ids below
     SFX_BLOCK,        // a Colossus hit soaked to 0: short metallic clink (#1645)
 };
 
@@ -65,8 +65,13 @@ void sfx_play_weapon(u8 projectile_kind) BANKED;
 void sfx_play_boomerang(u8 caught) BANKED;
 void sfx_play_equip(void) BANKED;
 void sfx_play_reward(u8 kind) BANKED;
-// Full-Will power-up. Banked so the resident dispatcher stays a few bytes.
+// Mastery cap-up. Banked so the resident dispatcher stays a few bytes.
 void sfx_play_will(void) BANKED;
+// A Will tier banked (#1740): takes CH1 at once, over music and shots; a
+// fanfare finishes first.
+void sfx_play_will_bank(void) BANKED;
+extern u8 sfx_will_pending;
+#define SFX_PEND_DEATH_BUMP 3
 void sfx_tick_will(void) BANKED;
 extern u8 sfx_will_active;
 // #1744 (powerup_juice.c): the random power-up chime. It shares the Will

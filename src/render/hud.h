@@ -30,17 +30,38 @@ void hud_show_loot_timer(u8 seconds) BANKED; // secret-vault relic icon + second
 void hud_clear_loot_timer(void) BANKED;
 // Boss HP as a 4-segment bar (cols 12-15). max==0 clears the bar.
 // Caches internally: cheap to call every frame.
-// The Will meter: a four-cell contextual HUD lane (level digit + 3 bars).
-// The digit's cell also holds the four mastery pips (player.maxwill_level,
-// #1683); a new pip blinks. While the MAX recast lock holds, a padlock
-// replaces the digit and, outside boss rooms, the lane goes dark. Runs every room tick, writes VRAM only on a change.
+// The Will meter: a four-cell contextual HUD lane, the stored-tier digit with
+// the mastery pips (#1683) and a 21-step fill bar (#1740, hud_will.c). Runs
+// every second room tick and uploads only the cells whose pixels changed.
 // The caller owns priority: nearby-shop prompts supersede it. Boss HP never
 // takes this lane; it reads on the overlay bar (boss_bar.h, #556).
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED;
-// Compose a tier digit (0..4) or the padlock, plus pips (0..4), into the
-// window tile HUD_WILL_TIER.
+// Compose the digit cell HUD_WILL_TIER: tier 0..4 or HUD_WILL_LOCKED (the
+// padlock), pips 0..4, and a style.
 #define HUD_WILL_LOCKED 5
-void hud_will_tile(u8 tier, u8 pips) BANKED;
+#define TIER_PLAIN  0
+#define TIER_HOP    1    // a pixel up, over a glowing line
+#define TIER_INVERT 2    // cut out of a solid block
+void hud_will_tile(u8 tier, u8 pips, u8 style) BANKED;
+// Draw the bar: fill 0..HUD_BAR_STEPS pixels, a three-pixel glint from column
+// `glint`, a look, and `all` to upload every cell instead of the changed ones.
+#define HUD_BAR_STEPS    21
+#define HUD_BAR_NO_GLINT 0xF0
+#define HUD_BAR_LOCKED   1    // empty trough: the recast lock
+#define HUD_BAR_SOLID    2    // one bright block: the bank strobe
+void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED;
+void hud_will_reset(void) BANKED;     // hud_init
+void hud_will_lane(u8 cur) BANKED;    // draw; the lane is ours this tick
+// Notices borrow BG palette 5: set to NONE and the lane reloads its own.
+#define HUD_WILL_PAL_NONE 0xFF
+extern u8 hud_will_pal;
+void hud_will_palette(u8 row) BANKED;     // tier 0..4 or HUD_WILL_LOCKED
+void hud_will_palette_reset(void) BANKED;
+extern u8 hud_will_rest;              // set: only a slow fill to show
+extern u8 hud_will_stale;             // set: repaint every cell next tick
+// Set by the bank that stores the first tier: "A MAX" follows the strobe
+// instead of covering it.
+extern u8 hud_will_hint_owed;
 // Low-HP danger pulse: phase 1 flashes the heart color white-hot,
 // phase 0 restores it. Cached — safe to call every frame.
 void hud_low_hp_pulse(u8 phase) BANKED;
