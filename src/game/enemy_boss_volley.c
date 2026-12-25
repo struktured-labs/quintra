@@ -93,7 +93,7 @@ void boss_volley_tick(entity_t *e) BANKED {
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);
     switch (e->ai_data[2]) {
-        case 1: // Briar Crown (#1467): Thorn Darts or Pollen Storm
+        case 1: // Briar Crown (#1467): thorns and petals, or a Pollen Storm
             cadence = briar_volley(e);
             break;
         case 3: // Spider: alternating cardinal/diagonal web.

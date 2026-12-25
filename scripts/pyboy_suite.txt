@@ -114,6 +114,7 @@ scripts/test_bog_swallow.py
 scripts/test_duskharrow.py
 scripts/test_bullet_kit.py
 scripts/test_hydra_volley.py
+scripts/test_briar_volley.py
 scripts/test_bot_trace_fraction.py
 scripts/test_unnamer_volley.py
 scripts/test_harkstone_curtain.py

@@ -59,10 +59,12 @@ def stands_off(m, pal):
     return max(min(far(k, f) for f in FLOOR) for k in cols)
 
 
-def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), skip=(), deals=1):
-    """The four acts of a kit boss (test_unnamer_volley uses it too): `want`
+def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), skip=(), deals=1,
+          pace=1.10, drawn_min=0.85):
+    """The four acts of a kit boss (test_unnamer_volley and test_briar_volley use it too): `want`
     the styles of each act, `spots` where the hero stands, `skip` the styles
-    Easy's lower cap may leave out."""
+    Easy's lower cap may leave out, `pace` the frames a pass may take (one, or
+    one an act), `drawn_min` the share of bullets drawn."""
     pb, core = enter_boss(stage, keep_open=True, clock=777, easy=easy)
     m = pb.memory
     m[force] = 0xFF                          # the volleys alone, no Doom
@@ -144,8 +146,8 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
         check(8 <= peak <= cap and spare >= 6, f"{name}: {peak} hostile shots at most, "
               f"{spare} slots left by a bullet")
         check(line <= 10 and shown <= 40, f"{name}: {line} OBJs a line, {shown} in all")
-        check(drawn >= 0.85 * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")
-        check(rate < 1.10, f"{name}: {rate:.3f} frames a pass")
+        check(drawn >= drawn_min * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")
+        check(rate < (pace[act] if isinstance(pace, tuple) else pace), f"{name}: {rate:.3f} frames a pass")
         check(all(b[3] == deals for b in born), f"{name}: every bullet deals {deals}")
         worst = min((stands_off(m, p), p) for p in {b[4] for b in born})
         check(worst[0] >= 25, f"{name}: the dimmest bullet stands {worst[0]:.0f} CIELAB off the floor")
