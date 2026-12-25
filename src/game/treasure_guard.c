@@ -1,6 +1,7 @@
 #pragma bank 13
 
 #include "game/enemy_ai.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/pickup.h"
@@ -18,6 +19,7 @@ u8 pickup_boss_relic_for_class(void) BANKED {
 }
 
 void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
+    boss_flash_off();      // #1738: the wreck keeps no white
     pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, x - FIX8(8), y));
     pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, x + FIX8(16), y));
     pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, x, y - FIX8(8)));

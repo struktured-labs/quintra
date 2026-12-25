@@ -20,6 +20,7 @@
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
 #include "render/palette.h"
+#include "game/boss_flash.h"
 #include "render/tiles.h"
 
 // Fight state in the spawn-reach scratch, bytes 614..641: the Kite
@@ -269,6 +270,7 @@ void hexa_bg_set_phase(u8 phase, u8 spotlight) BANKED {
 }
 
 void hexa_bg_core_blink(u8 dim) BANKED {
+    if (boss_flash_t) return;      // a hit's white has the heart (#1738)
     heart_colors(2, dim);
 }
 

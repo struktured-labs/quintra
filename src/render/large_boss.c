@@ -13,6 +13,7 @@
 #include "game/frost_wyrm.h"
 #include "game/bogheart.h"
 #include "game/boss_wreck.h"
+#include "game/boss_flash.h"
 
 u8 large_boss_index = 255;
 u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
@@ -143,7 +144,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     }
     y=y-room_camera_y+16;
     pal=e->palette|8;
-    if(e->ai_data[7]) {--e->ai_data[7]; if(e->ai_data[7]&1) pal=8;}
+    if(e->ai_data[7]) {--e->ai_data[7]; if((e->ai_data[7]&1) && !boss_flash_t) pal=8;}
     // Batched grid write (render/oam_grid.c); same cells as the old
     // per-cell set_sprite_tile/prop/move_sprite loop.
     og_ptr = (u8 *)&shadow_OAM[oam];

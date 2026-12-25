@@ -23,6 +23,7 @@
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
 #include "game/cinder_big.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
@@ -884,8 +885,8 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
         // The omen: the heart holds its double contraction, flushing.
         pin(core);
         lit = (boss_doom_left() & 8) ? 4 : 0;
-        if (core->ai_data[7] & 1) lit = 2;
-        if (lit != bog_lit || !(++bog_clock & 7)) load_palettes(lit);
+        if ((core->ai_data[7] & 1) && !boss_flash_t) lit = 2;
+        if (lit != bog_lit || (!(++bog_clock & 7) && !boss_flash_t)) load_palettes(lit);
         return;
     }
     if (!bog_doom && bog_act && bog_doomed == 0 && !bog_doom_wait && !busy
@@ -919,8 +920,8 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
     }
     lit = bog_open ? 1 : 0;
     if (bog_mode == BM_SWELL && (bog_t & 4)) lit = 4;
-    if (core->ai_data[7] & 1) lit = 2;
-    if (lit != bog_lit || !(++bog_clock & 7)) load_palettes(lit);
+    if ((core->ai_data[7] & 1) && !boss_flash_t) lit = 2;
+    if (lit != bog_lit || (!(++bog_clock & 7) && !boss_flash_t)) load_palettes(lit);
 }
 
 // ------------------------------------------------------------ combat

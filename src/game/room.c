@@ -29,6 +29,7 @@
 #include "game/entity.h"
 #include "game/bark.h"
 #include "game/boss_bar.h"
+#include "game/boss_flash.h"
 #include "game/enemy_ai.h"
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;
@@ -1264,6 +1265,7 @@ void room_enter(void) {
 void room_exit(void) {
     palette_bg_lock = 0;   // the Hexa sanctum's palettes (#1300 step 4)
     OBJ_HIDE();
+    boss_flash_off();      // #1738: a menu never opens on a white slot
     hud_hide();
     // Settle any in-flight shake so the next screen isn't skewed
     shake_timer = 0;

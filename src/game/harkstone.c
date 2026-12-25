@@ -26,6 +26,7 @@
 #include "game/boss_projectile.h"
 #include "audio/boss_voice.h"
 #include "game/magic.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
@@ -1248,8 +1249,8 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // #1657: the window's last ticks blink: it is about to shut.
     if (hk_window && hk_window < HK_CLOSE_WARN && !hk_stagger && (hk_window & 4))
         lit = 3;
-    if (core->ai_data[7] & 1) lit = 2;
-    if (lit != hk_lit || !(++hk_clock & 7)) {
+    if ((core->ai_data[7] & 1) && !boss_flash_t) lit = 2;
+    if (lit != hk_lit || (!(++hk_clock & 7) && !boss_flash_t)) {
         load_palettes(lit);
         // A Will wash, a vortex or Blind's end reloads the room's bright
         // palettes (room_apply_pause_palettes): darken them again.

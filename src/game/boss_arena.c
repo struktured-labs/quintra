@@ -5,6 +5,7 @@
 
 #include "core/types.h"
 #include "game/boss_arena.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -195,7 +196,7 @@ u8 boss_arena_body_draw(u8 oam) BANKED {
     pal = (u8)(e->palette | 8);
     if (e->ai_data[7]) {
         --e->ai_data[7];
-        if (e->ai_data[7] & 1) pal = 8;
+        if ((e->ai_data[7] & 1) && !boss_flash_t) pal = 8;
     }
     for (p = 0; p < b->parts; ++p) {
         const arena_part_t *pt = &b->part[p];

@@ -10,6 +10,7 @@
 #include "core/types.h"
 #include "game/stage_perk.h"
 #include "game/dialog.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -27,6 +28,7 @@ void room_start_death(void) BANKED {
     // Every lethal source shares one readable fall beat. Keeping this cold
     // presentation transaction outside bank 1 also protects combat headroom.
     death_timer = 50;
+    boss_flash_off();      // #1738: the fall beat stops the frame poll
     player.iframes = 50;
     sfx_play(SFX_DEATH);
     music_stop();

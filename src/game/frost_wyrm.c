@@ -22,6 +22,7 @@
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
@@ -861,8 +862,8 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     if (!wy_open && (wy_mode == WM_REAR || wy_mode == WM_INHALE || wy_mode == WM_DOOM
          || (wy_mode == WM_SWAY && wy_t < 16))
         && (wy_t & 4)) lit = 4;
-    if (core->ai_data[7] & 1) lit |= 2;
-    if (lit != wy_lit || !(++wy_clock & 7)) {
+    if ((core->ai_data[7] & 1) && !boss_flash_t) lit |= 2;
+    if (lit != wy_lit || (!(++wy_clock & 7) && !boss_flash_t)) {
         load_palettes(lit);
         // A Will wash or a Pack close reloads the room's palettes.
         if (wy_white && palette_bg_shadow[BGPAL_FLOOR][3] != whiten(wy_bright[0][3])) {

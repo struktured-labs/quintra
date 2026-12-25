@@ -7,6 +7,7 @@
 #include "game/hydra_huge.h"
 #include "game/harkstone.h"
 #include "audio/sfx.h"
+#include "game/boss_flash.h"
 #include "game/hexa_boss.h"
 #include "game/fight_relief.h"
 #include "game/boss_rush.h"
@@ -296,16 +297,22 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     // WRAM flag keeps the bank-58 call out of every other fight's hits
     // (Briar Crown's frame floor, test_perf_survey).
     if (sg_live) dmg = sun_dealt(j, dmg);
+    // #1738: a hit cut to 0 took nothing off a Colossus, so it must not
+    // sound or look like one that did.
+    if (!dmg && ENEMY_IS_COLOSSUS(ej)) {
+        sfx_play(SFX_TICK);
+        goto spent;
+    }
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
         // #1657: a hit that lands on a Colossus is an impact, never a tick:
         // the heavier sound (below) and the bar jolts. Its armour's catch
-        // is the opposite (sfx_play_armour). Harkstone alone also flashes
-        // longer and holds a second beat: a 7-tick flash on the other giants
-        // would mask their volley tell (enemy_ai.c arms it at flash 0), and
-        // their fights were tuned on one beat of hit-stop.
+        // is the opposite (sfx_play_armour). The white flash is boss_flash.c's
+        // (#1738), started by the HP drop, off ai_data[7], which stays the
+        // volley tell's. Harkstone alone holds a second beat: the other
+        // fights were tuned on one beat of hit-stop.
         if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && (ej->ai_data[3] & 1)) {
             boss_bar_jolt_start();
             if (ej->ai_data[2] == HARK_SKIN) {
@@ -333,16 +340,13 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             sfx_play(SFX_WEAK);
         } else if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
                    && (ej->ai_data[3] & 1)) {
-            // #1657: Harkstone's hit is the impact; the other giants keep
-            // SFX_HIT (their cues were tuned and tested on it, #1119). The
-            // voice first: its CH4 growl would overwrite the crunch.
-            if (ej->ai_data[2] == HARK_SKIN) {
-                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
-                sfx_play_boss_hit();
-            } else {
-                sfx_play(SFX_HIT);
-                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
-            }
+            // #1738: every Colossus's hit is the impact (#1657 had it on
+            // Harkstone alone). The voice first: its CH4 growl would
+            // overwrite the crunch.
+            boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+            sfx_play_boss_hit();
+            boss_hit_burst((i16)FIX8_TO_INT(shot->x), (i16)FIX8_TO_INT(shot->y));
+            guarded = 2;               // its spark replaces the one below
         } else {
             sfx_play(SFX_HIT);
         }
@@ -355,7 +359,7 @@ spent:
     // off the struck body (claw_knock.c).
     if (claw_form_pop(shot))
         claw_pop_spawn(j);
-    else
+    else if (guarded != 2)
         fx_spawn(SPR_FX_IMPACT, 2,
             (i16)FIX8_TO_INT(shot->x),
             (i16)FIX8_TO_INT(shot->y), 4);
