@@ -383,11 +383,44 @@ def pick_run():
     e.pb.stop(save=False)
 
 
+def random_run():
+    """A run rerolled on RANDOM is REROLL, never PICKED (#1734)."""
+    e = Emu()
+    if e.until(lambda: e.scr() == TITLE, 3000) < 0:
+        check(False, "random run: title")
+        return
+    e.tick(20)
+    e.tap("b")
+    e.until(lambda: e.scr() == BOSS, 600)
+    e.tick(20)
+    check(e.shows(13, 7, "RANDOM"), f"the HERO row opens on RANDOM {e.row(13)}")
+    # Lock a hero, then let go again: only the final choice counts.
+    page.pick_hero(e.pb, (e.m[PL] + 2) % 5)
+    page.random_hero(e.pb)
+    e.tap("select")
+    e.tick(20)
+    hero = e.m[PL]
+    e.tap("a")
+    e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
+    e.tick(60)
+    check(e.m[PL] == hero, "the hero on the page is the one who fights")
+    e.m[PL + PL_HP] = 0
+    e.until(lambda: e.scr() == BOSS, 900)
+    e.tick(30)
+    rec = e.rec()
+    check(rec is not None and rec["tag"] == hero | 0x20,
+          f"RANDOM: the record is hero {hero} and REROLL, not PICKED: {rec}")
+    check(e.row(15, 1, 14) == font_tiles(CLASS_NAMES[hero].ljust(14))
+          and e.shows(17, 14, "REROLL"), f"and the results say so {e.row(15)}")
+    e.pb.stop(save=False)
+
+
 def main():
     (ROOT / "tmp").mkdir(exist_ok=True)
     full_run()
     death_run()
     pick_run()
+    random_run()
     records_run()
     if FAIL:
         print(f"\n{len(FAIL)} FAILED")

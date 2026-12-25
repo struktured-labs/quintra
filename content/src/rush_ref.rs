@@ -101,6 +101,7 @@ pub struct Hero {
     pub lck: u8,
     pub weapon: Weapon,
     pub keys: u8,            // bit n = key tool KEY_ITEM_FIRST + n
+    pub had: u16,            // unique specials held this rush, bit = SPECIALS index (#1735)
     pub inventory: Vec<u8>,  // relic ids deduplicated, one entry per tool charge (as the cart)
 }
 
@@ -172,7 +173,7 @@ impl RushContent {
             class_id, easy,
             hp_max: b[0], hp: b[0], mp_max: b[1], mp: b[1],
             atk: b[2], def: b[3], spd: b[4], lck: 0,
-            weapon: Weapon::Starter, keys: 0, inventory: Vec::new(),
+            weapon: Weapon::Starter, keys: 0, had: 0, inventory: Vec::new(),
         };
         if self.class_wolfkin_speed[class_id as usize] && h.spd < SPD_CAP { h.spd += 1; }
         if easy {
@@ -218,6 +219,24 @@ impl RushContent {
         10
     }
 
+    /// `note_uniques()`: a unique gift stays "had" for the whole rush, even
+    /// once another weapon replaces it or it leaves the Pack.
+    fn note_uniques(&self, h: &mut Hero) {
+        for (i, &id) in SPECIALS.iter().enumerate() {
+            if self.owns(h, id) { h.had |= 1 << i; }
+        }
+    }
+
+    /// `special_ok()`: may SPECIALS[i] be offered?
+    pub fn special_ok(&self, h: &Hero, i: usize) -> bool {
+        let id = SPECIALS[i];
+        if is_tool(id) { return true; }
+        if h.had & (1 << i) != 0 { return false; }
+        // The Worldglass relics need a Pack slot; weapons and keys do not.
+        !(id == 43 || id == 44) || h.inventory.len() < INVENTORY_SLOTS
+    }
+
+    /// `holds_id()`, never true for a Pack tool.
     pub fn owns(&self, h: &Hero, id: u8) -> bool {
         if is_tool(id) { return false; }
         if (KEY_ITEM_FIRST..KEY_ITEM_FIRST + KEY_ITEM_COUNT).contains(&id) {
@@ -232,6 +251,12 @@ impl RushContent {
 
     /// `grant()` → `pickup_regrant()` → `apply_item_effects()`.
     pub fn grant(&self, h: &mut Hero, id: u8) {
+        self.note_uniques(h);
+        self.apply(h, id);
+        self.note_uniques(h);
+    }
+
+    fn apply(&self, h: &mut Hero, id: u8) {
         match id {
             ID_FLAIL => { h.weapon = Weapon::Flail; return; }
             ID_SPEAR => { h.weapon = Weapon::Spear; return; }
@@ -327,11 +352,11 @@ impl<'a> RushSim<'a> {
     }
 
     fn roll_special(&mut self) -> u8 {
+        self.c.note_uniques(&mut self.h);
         for _ in 0..8 {
             let r = self.rng.rmod(SPECIALS.len() as u8);
-            let id = SPECIALS[r as usize];
             if r < 2 && self.k < 3 { continue; }
-            if !self.c.owns(&self.h, id) { return id; }
+            if self.c.special_ok(&self.h, r as usize) { return SPECIALS[r as usize]; }
         }
         self.roll_relic()
     }
@@ -570,8 +595,12 @@ mod tests {
         for seed in all_seeds() {
             for policy in POLICIES {
                 let run = simulate(&c, seed, None, false, policy, 1);
+                // Every special held at any door so far (#1735): a weapon
+                // put down for another still counts.
+                let mut had: Vec<u8> = Vec::new();
                 for w in run.doors.windows(2) {
                     let (before, door) = (&w[0].hero, &w[1]);
+                    had.extend(SPECIALS.iter().filter(|&&id| c.owns(before, id)));
                     let o = door.offers.unwrap();
                     for id in o {
                         assert!(CARD_IDS.contains(&id), "seed {seed:08X} offered unknown {id}");
@@ -581,9 +610,13 @@ mod tests {
                         assert!(!o.contains(&ID_FLAIL) && !o.contains(&ID_SPEAR),
                             "seed {seed:08X} offered a weapon after {} fights", door.k);
                     }
-                    // The special card never re-offers a tool or weapon in hand.
-                    if o[2] == ID_FLAIL || o[2] == ID_SPEAR || o[2] >= 40 {
-                        assert!(!c.owns(before, o[2]), "seed {seed:08X} re-offered {}", o[2]);
+                    // No card re-offers a unique gift this rush has had.
+                    for id in o {
+                        assert!(!had.contains(&id), "seed {seed:08X} re-offered {id}");
+                    }
+                    if o[2] == 43 || o[2] == 44 {
+                        assert!(before.inventory.len() < INVENTORY_SLOTS,
+                            "seed {seed:08X} offered {} with no slot for it", o[2]);
                     }
                     if o[0] == o[1] || o[0] == o[2] || o[1] == o[2] {
                         dup += 1;

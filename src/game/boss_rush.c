@@ -53,7 +53,7 @@ typedef struct {
     u8  cursor;
     u8  failed;
     u8  base_atk;
-    u8  picked;          // hero chosen by hand on the build screen (tagged)
+    u8  picked;          // the HERO row names a hero (tagged); 0 = RANDOM
     u8  offer[3];
     u16 fight_start;
     u16 split[RUSH_BOSSES];
@@ -62,9 +62,11 @@ typedef struct {
     u8  first;           // zero for a ranked run, else first arena in practice
     // The build screen's choices (#1727).
     u8  hero;            // 0..4 a class, RUSH_HERO_SOLMAR
-    u8  dealt;           // the hero the rush was dealt
+    u8  dealt;           // the seed's own hero, on the page while RANDOM
     u8  heroes;          // heroes on offer: five, or six with Solmar
     u8  rolls;           // rerolls in place (tagged), stops at 255
+    u16 had;             // unique gifts this rush has held (#1735), one bit
+                         // per rush_specials[] entry; kept for the whole rush
 } rush_sav_t;
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
@@ -221,9 +223,15 @@ static const rush_card_t *card_for(u8 id) {
 // A Pack tool card is a charge, not a keepsake: it is never "owned".
 #define RUSH_IS_TOOL(id) ((u8)((u8)(id) - 40u) < 3u)
 
-static u8 owns_id(u8 id) {
+// A "special" card: a weapon (stage 3+), an unowned key B tool, a Pack
+// tool, or an unowned Worldglass relic.
+#define RUSH_SPECIALS 11u
+static const u8 rush_specials[RUSH_SPECIALS] = {
+    RUSH_ID_FLAIL, RUSH_ID_SPEAR, 45, 46, 47, 48, 40, 41, 42, 43, 44 };
+
+// The hero holds it right now.
+static u8 holds_id(u8 id) {
     u8 k;
-    if (RUSH_IS_TOOL(id)) return 0;
     if (id >= KEY_ITEM_FIRST && id < KEY_ITEM_FIRST + KEY_ITEM_COUNT)
         return PLAYER_HAS_KEY(id) ? 1 : 0;
     if (id == RUSH_ID_FLAIL) return player.starter_weapon == RUSH_IDX_FLAIL;
@@ -233,12 +241,38 @@ static u8 owns_id(u8 id) {
     return 0;
 }
 
+// A unique gift comes once a rush (#1735). What the hero holds is not enough
+// to go by: taking one weapon puts the other down, and a relic can leave the
+// Pack. So look on both sides of every grant (kit, practice gifts and cards
+// alike), before every draft and as the gift page opens.
+static void note_uniques(void) {
+    u8 i;
+    u16 bit = 1u;
+    for (i = 0; i < RUSH_SPECIALS; ++i, bit <<= 1)
+        if (!RUSH_IS_TOOL(rush_specials[i]) && holds_id(rush_specials[i]))
+            R->had |= bit;
+}
+
+// 1 if this special may be offered: never a unique one already had, nor a
+// Worldglass relic with no Pack slot to carry it (it would be lost, and come
+// round again). Call note_uniques() first.
+static u8 special_ok(u8 i) {
+    u8 id = rush_specials[i];
+    if (RUSH_IS_TOOL(id)) return 1;
+    if (R->had & (u16)(1u << i)) return 0;
+    return ITEM_IS_KEY(id) || i < 2u || holds_id(0xFFu);   // 0xFF: a free slot
+}
+
 static void grant(u8 id) {
-    if (id == RUSH_ID_FLAIL) { player.starter_weapon = RUSH_IDX_FLAIL; return; }
-    if (id == RUSH_ID_SPEAR) { player.starter_weapon = RUSH_IDX_SPEAR; return; }
-    pickup_regrant(id);
-    // Rift Bomb and Echo Chime come as two charges (one Pack slot each).
-    if (id == 40u || id == 41u) pickup_regrant(id);
+    note_uniques();              // the weapon about to be put down
+    if (id == RUSH_ID_FLAIL) player.starter_weapon = RUSH_IDX_FLAIL;
+    else if (id == RUSH_ID_SPEAR) player.starter_weapon = RUSH_IDX_SPEAR;
+    else {
+        pickup_regrant(id);
+        // Rift Bomb and Echo Chime come as two charges (one Pack slot each).
+        if (id == 40u || id == 41u) pickup_regrant(id);
+    }
+    note_uniques();              // the gift: it may leave the Pack mid-fight
 }
 
 // Stat relic through the game's own build-aware weights (idx 10..19 = id+10).
@@ -246,20 +280,22 @@ static u8 roll_relic(void) {
     return (u8)(pickup_map_stat_relic(rnext()) + 10u);
 }
 
-// A "special" card: a weapon (stage 3+), an unowned key B tool, a Pack
-// tool, or an unowned Worldglass relic.
-static const u8 rush_specials[11] = {
-    RUSH_ID_FLAIL, RUSH_ID_SPEAR, 45, 46, 47, 48, 40, 41, 42, 43, 44 };
-
 static u8 roll_special(void) {
     u8 tries;
+    note_uniques();
     for (tries = 0; tries < 8; ++tries) {
-        u8 r = rmod(11);
-        u8 id = rush_specials[r];
+        u8 r = rmod(RUSH_SPECIALS);
         if (r < 2 && R->k < 3) continue;
-        if (!owns_id(id)) return id;
+        if (special_ok(r)) return rush_specials[r];
     }
     return roll_relic();
+}
+
+// Card 3 becomes the lowest relic id on neither other card.
+static void spare_relic(void) {
+    R->offer[2] = 20u;
+    while (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1])
+        R->offer[2]++;
 }
 
 static void roll_offers(void) {
@@ -271,12 +307,21 @@ static void roll_offers(void) {
     R->offer[2] = roll_special();
     // A collision falls back to the lowest relic id in neither other slot
     // (the old 20/22 swap could land on the other card).
-    if (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1]) {
-        R->offer[2] = 20u;
-        while (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1])
-            R->offer[2]++;
-    }
+    if (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1]) spare_relic();
     R->cursor = 0;
+}
+
+// The cards are drawn at the kill and shown about 3 s later, with the hero
+// still gathering spoils. Look again as the page opens, with no RNG draw: a
+// special that is owned by now, or has no slot left, gives way to a relic.
+static void recheck_offers(void) {
+    u8 i;
+    note_uniques();
+    for (i = 0; i < RUSH_SPECIALS; ++i)
+        if (R->offer[2] == rush_specials[i] && !special_ok(i)) {
+            spare_relic();
+            return;
+        }
 }
 
 // #757: rush tuning, reversible numbers only. A rush hero has no campaign
@@ -380,6 +425,7 @@ u8 rush_body_hit(u8 taken) BANKED {
 
 static void apply_kit(void) {
     u8 r = rnext();
+    R->had = 0;      // a new kit is a new rush (#1735)
     // A weapon: class starter 60% / Rift Flail 25% / Astral Spear 15%.
     if (r >= 216u) player.starter_weapon = RUSH_IDX_SPEAR;
     else if (r >= 152u) player.starter_weapon = RUSH_IDX_FLAIL;
@@ -441,10 +487,11 @@ static void run_init_body(void) {
 
 // #1727: the hero and kit for (seed, hero, mode), in place. The seed's own
 // hero draw is spent first, so the dealt hero gets the kit the rush came
-// with, and going back to him leaves the run exactly as dealt.
+// with. While the HERO row is on RANDOM (#1734) that draw is the hero.
 static void deal(void) {
     R->rs = R->seed;
-    (void)rmod(5);
+    R->dealt = rmod(5);
+    if (!R->picked) R->hero = R->dealt;
     if (R->hero == RUSH_HERO_SOLMAR)
         // His attack and magic heroes are the seed's, outside the stream.
         player_init_solmar((u8)((u8)(R->seed >> 24) % 5u),
@@ -632,7 +679,7 @@ static const char * const opt_label[OPT_COUNT] = { "HERO", "BOSS", "MODE" };
 
 // The row's value, at most RUSH_OPT_VALUE capitals, digits or spaces.
 static const char *opt_value(u8 opt) {
-    if (opt == OPT_HERO) return rush_class_name[R->hero];
+    if (opt == OPT_HERO) return R->picked ? rush_class_name[R->hero] : "RANDOM";
     if (opt == OPT_BOSS)
         return R->first == RUSH_BOSSES - 1u ? "DRAGMAR" : rush_boss_name[R->first];
     return class_select_easy_mode ? "EASY" : "NORMAL";
@@ -650,8 +697,12 @@ static u8 opt_step(u8 opt, u8 pressed) {
         return 0;
     }
     if (opt == OPT_HERO) {
-        R->hero = cycled(R->hero, R->heroes, pressed);
-        R->picked = R->hero != R->dealt;
+        // RANDOM, then each hero on offer. A named hero stays through
+        // rerolls and tags the run; RANDOM unlocks and untags (#1734).
+        u8 at = cycled(R->picked ? (u8)(R->hero + 1u) : 0u,
+            (u8)(R->heroes + 1u), pressed);
+        R->picked = at != 0;
+        if (at) R->hero = (u8)(at - 1u);
     } else class_select_easy_mode ^= 1u;
     return 1;
 }
@@ -812,8 +863,10 @@ static void enter_body(void) {
     palette_bg_load(7, rush_palette);
     lcd_veil_font_min();        // clears the tile map too
     if (R->page == RUSH_PAGE_REVEAL) render_reveal();
-    else if (R->page == RUSH_PAGE_INTERMISSION) render_intermission();
-    else {
+    else if (R->page == RUSH_PAGE_INTERMISSION) {
+        recheck_offers();
+        render_intermission();
+    } else {
         render_results();
         music_play_gameover();
     }
@@ -843,7 +896,7 @@ static screen_id_t tick_body(u8 pressed) {
             return SCREEN_SELF;
         }
         if (pressed & J_SELECT) {
-            // A new seed for the hero on the page. The run is tagged REROLL.
+            // A new seed: a new kit, and on RANDOM a new hero. Tagged REROLL.
             new_seed();
             if (R->rolls != 0xFFu) R->rolls++;
             redeal();
@@ -853,7 +906,6 @@ static screen_id_t tick_body(u8 pressed) {
         }
         if ((pressed & J_B) && opt_changed()) {
             u8 again = R->picked || class_select_easy_mode;
-            R->hero = R->dealt;
             R->picked = R->first = class_select_easy_mode = 0;
             if (again) redeal();
             sfx_play_cue(SFX_CUE_CANCEL);
