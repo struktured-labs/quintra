@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Boss Rush rallies (src/game/rush_escalate.c), in real rush fights.
 
-Pins, for Briar Crown (fight 2), the Sun Golem (fight 7) and The Unnamer
-(fight 9):
+Pins, for Briar Crown (fight 2), the Sun Golem (fight 7), the Hydra (fight 8)
+and The Unnamer (fight 9):
   * rallies fire at 2/3 and 1/3 HP, ward the boss (HP floor, shot gate),
     raise warned minions, and drop the ward when the minions fall or after
     480 frames;
@@ -10,6 +10,10 @@ Pins, for Briar Crown (fight 2), the Sun Golem (fight 7) and The Unnamer
     kind (the Unnamer's Halos);
   * a rally due during a Doom Strike waits for the Doom to end, and a hero on
     the safe cells is untouched through the omen and the strike;
+  * a Doom Strike that begins under a ward takes it down with the rally's
+    minions (#1712): a hero's shot lands again within a few frames, and the
+    Hydra's and The Unnamer's omens break when a tenth of the health is torn
+    away. The rally is not fought again;
   * no Rush-only floor closer: the bosses' own (boss bar v2) replace them;
   * the campaign (no rush) never rallies.
 
@@ -246,6 +250,86 @@ def doom_waits(e, b, label, begin):
     check(n >= 0, f"{label}: the rally starts once the Doom is over ({n} f)")
 
 
+def hero_shot(e, b, dx, dy):
+    """A real hero shot on the giant, from the last free slot."""
+    x, y = pos(e, b)
+    x, y = x + dx, y + dy
+    for i in range(N_ENT - 1, -1, -1):
+        s = ENT + i * ENT_SIZE
+        if e.m[s + 1] & 1:
+            continue
+        for k in range(ENT_SIZE):
+            e.m[s + k] = 0
+        for k, v in {1: 0x13, 3: x & 0xFF, 4: (x >> 8) & 0xFF, 7: y & 0xFF,
+                     8: (y >> 8) & 0xFF, 14: 1, 16: 30, 20: 0x20, 25: 0xFF, 26: 3}.items():
+            e.m[s + k] = v
+        e.m[s] = ENT_PROJECTILE
+        return
+
+
+def lands(e, b, tries=3):
+    """Does a hero shot hurt the giant now?"""
+    for dx, dy in ((8, 8), (16, 40), (8, 32), (16, 24)) * tries:
+        heal(e)
+        hp = e.m[b + 14]
+        hero_shot(e, b, dx, dy)
+        for _ in range(4):
+            e.tick()
+            if e.m[b + 14] < hp:
+                return True
+    return False
+
+
+def doom_under_ward(e, slot, b, label, begin, breaks):
+    """A Doom comes due while a rally's ward is up and its minions live."""
+    hmax = e.m[b + 23]
+    put_hero(e, 104, 64)
+    e.m[b + 14] = hmax - hmax // 3
+    e.until(lambda: e.m[WARD] and len(rally_slots(e)) >= 2, 120)
+    mine = rally_slots(e)
+    check(e.m[WARD] == slot + 1 and len(mine) >= 2, f"{label}: warded, {len(mine)} minions up")
+    hp = e.m[b + 14]
+    check(not lands(e, b, 1), f"{label}: the ward refuses a hero's shots")
+    ok = begin(hp, lambda: e.m[WARD] and len(rally_slots(e)) >= 2)
+    check(ok, f"{label}: a Doom Strike begins under the ward")
+    if not ok:
+        return
+    n = e.until(lambda: not e.m[WARD], 6)
+    check(n >= 0, f"{label}: the omen takes the ward down ({n} f)")
+    up = [i for i in mine if e.m[ENT + i * ENT_SIZE] == ENT_ENEMY and e.m[ENT + i * ENT_SIZE + 1] & 1]
+    check(not up and not rally_slots(e), f"{label}: the rally's minions leave with it ({up})")
+    check(lands(e, b) and e.m[DOOM] == DOOM_OMEN, f"{label}: a hero's shot hurts it during the omen")
+    shot(e, f"{label}_omen")
+    if breaks:
+        e.m[b + 14] = hp - hmax // 10 - 2
+        put_hero(e, 24, 56)
+        heal(e)
+        full = e.m[PL + PL_HP]
+        e.tick(3)
+        check(e.m[DOOM] != DOOM_OMEN, f"{label}: a tenth torn away breaks the omen")
+        for _ in range(30):
+            e.m[PL + PL_IFRAMES] = 0
+            calm(e)
+            e.tick()
+        check(e.m[PL + PL_HP] == full and not e.m[DOOM],
+              f"{label}: and nothing strikes ({e.m[PL + PL_HP]} of {full})")
+    else:
+        for _ in range(300):
+            heal(e)
+            e.m[b + 14] = hp
+            e.tick()
+            if not e.m[DOOM]:
+                break
+        check(not e.m[DOOM], f"{label}: the omen runs to its end")
+    again = 0
+    for _ in range(60):
+        heal(e)
+        e.m[b + 14] = hmax // 2 + 4
+        e.tick()
+        again |= e.m[WARD]
+    check(not again and e.m[RUSH_ESC + 1] == 1, f"{label}: the rally is not fought again")
+
+
 def no_closer(e, b, kind, label):
     """Between the rallies, in Act II: no Rush-only spikes in the floor."""
     hmax = e.m[b + 23]
@@ -274,8 +358,10 @@ def golem():
     since = sym("_sun_state") + int(re.search(
         r"#define SS_SINCE +(\d+)", (ROOT / "src/game/sun_golem.c").read_text()).group(1))
 
-    def judgment(hp):
+    def judgment(hp, still=None):
         for _ in range(900):
+            if still and not still():
+                return False
             heal(e)
             e.m[b + 14] = hp
             e.m[since], e.m[since + 1] = 1300 & 0xFF, 1300 >> 8
@@ -294,12 +380,38 @@ def golem():
     rally(e, slot, b, SUNWHEEL, 1, "golem", kill_minions=True)
     no_closer(e, b, SUNWHEEL, "golem")
     e.pb.stop(save=False)
+    e = reach_fight(6)
+    slot, b = giant(e)
+    doom_under_ward(e, slot, b, "golem", judgment, breaks=False)
+    e.pb.stop(save=False)
+
+
+def hydra():
+    def tide(hp, still):
+        for _ in range(300):
+            if not still():
+                return False
+            e.m[sym("_hb_force")] = 1
+            heal(e)
+            e.m[b + 14] = hp
+            e.tick()
+            if e.m[DOOM] == DOOM_OMEN:
+                return True
+        return False
+
+    e = reach_fight(7)
+    slot, b = giant(e)
+    check(e.m[b + 19] == 7, "fight 8 is the Hydra")
+    doom_under_ward(e, slot, b, "hydra", tide, breaks=True)
+    e.pb.stop(save=False)
 
 
 def unnamer():
-    def collapse(hp):
+    def collapse(hp, still=None):
         e.m[sym("_ub_force")] = 1
         for _ in range(900):
+            if still and not still():
+                return False
             heal(e)
             e.m[b + 14] = hp
             e.tick()
@@ -336,6 +448,11 @@ def unnamer():
           "unnamer: the ward falls with the rally's Halos, the boss's own still up")
     e.pb.stop(save=False)
 
+    e = reach_fight(8)
+    slot, b = giant(e)
+    doom_under_ward(e, slot, b, "unnamer", collapse, breaks=True)
+    e.pb.stop(save=False)
+
 
 def campaign():
     """No rush: the same HP drop never rallies or wards."""
@@ -355,7 +472,7 @@ def campaign():
 
 
 def main():
-    which = sys.argv[1:] or ["briar", "golem", "unnamer", "campaign"]
+    which = sys.argv[1:] or ["briar", "golem", "hydra", "unnamer", "campaign"]
     for name in which:
         print(f"[rush-escalation] {name}", flush=True)
         globals()[name]()
