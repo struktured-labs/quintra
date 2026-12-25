@@ -42,8 +42,14 @@
 
 #define SONG_LANES 4
 
+// A song's rows in ROM are packed (scripts/song_pack.py): a dictionary of its
+// 255 most common rows, then a byte a row: an entry, or the escape and the
+// row itself.
+#define SONG_PACK_ESCAPE 255u
+#define SONG_PACK_STREAM 1020u      // 255 entries of SONG_LANES
+
 typedef struct {
-    const u8 *rows;          // SONG_LANES bytes a row, in rows_bank
+    const u8 *rows;          // packed rows, in rows_bank
     u16 row_count;
     u16 loop_row;            // where the song continues after its last row
     u16 row_frames_q12;      // frames a row, 4.12 (< 15): the take's own tempo
@@ -87,6 +93,7 @@ extern const u8 *music_song_styles;  // 0: legacy flat envelopes/duties
 extern u8 music_song_style;          // this bar's style byte
 extern const u8 *music_song_exprs;   // 0: legacy flat velocity/pace
 extern u8 music_song_expr;           // this row's expression byte
+extern u8 music_song_expression_bank; // of row_expr, bar_arp and row_fx
 extern const u8 *music_song_arps;    // 0: no hardware chord arpeggios
 extern u8 music_song_arp;            // this bar's arp intervals (hi=iv2, lo=iv1)
 extern const u8 *music_song_fxs;     // 0: no per-row micro-phrasing
@@ -103,7 +110,7 @@ extern u8 song_wave_now[16];         // #1603: the wave RAM as last written
 // (volume 0, increase, no sweep). NRx2 = 0x00 turns the DAC off: a pop.
 #define SONG_SILENT_ENV 0x08
 
-// Start a song if this track has one (music_song.c); 0 when it has none and
+// Start a song if this track has one (music_song_start.c); 0 when it has none and
 // the caller plays its form as before.
 u8 music_song_select(u8 track_id) BANKED;
 // Play one row (music_fx.c): each voice when SFX have released it.

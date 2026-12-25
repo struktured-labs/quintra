@@ -509,6 +509,7 @@ scripts/test_jingle_once.py
 scripts/test_verify_in_ci.py
 scripts/test_facet_ram_tell_lane.py
 scripts/test_music_song_mode.py
+scripts/test_song_pack.py
 scripts/test_orc_late_windup.py
 scripts/test_tracker_rest_dac.py
 scripts/test_pilot_village_exit.py
