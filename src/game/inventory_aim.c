@@ -13,6 +13,7 @@
 #include "core/types.h"
 #include "game/inventory_aim.h"
 #include "game/player.h"
+#include "game/solmar.h"
 #include "game/pickup.h"
 #include "game/projectile.h"
 #include "render/palette.h"
@@ -286,7 +287,8 @@ void inventory_aim_enter(void) BANKED {
     attr_cells(1, 12, 18, 1, 2);
     gotoxy(1, 13); text_write("A SWITCHES MODE");
     gotoxy(1, 14); text_write("LEFT RIGHT TO PICK");
-    gotoxy(1, 16); text_write("SEL SLOTS  B PLAY");
+    gotoxy(1, 16); text_write(PLAYER_IS_SOLMAR
+        ? "SEL HEROES B PLAY" : "SEL SLOTS  B PLAY");
 
     place_icons(1);
     SHOW_SPRITES;
@@ -296,8 +298,13 @@ void inventory_aim_enter(void) BANKED {
 
 u8 inventory_aim_tick(u8 pressed) BANKED {
     extern u8 player_penta_aim;
+    if (solmar_kit_open) return solmar_kit_tick(pressed);
     if (pressed & (J_START | J_B)) return 1;
-    if (pressed & J_SELECT) return 2;
+    if (pressed & J_SELECT) {
+        if (!PLAYER_IS_SOLMAR) return 2;
+        solmar_kit_enter();
+        return 0;
+    }
     if (pressed & J_A) {
         player_penta_aim ^= 1;
         sfx_play(SFX_TICK);

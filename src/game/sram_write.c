@@ -169,7 +169,7 @@ void sram_clear_run(void) BANKED {
 // unchecked: the post-win descent wraps past nine.
 u8 sram_run_fields_ok(void) BANKED {
     if (player.class_id >= N_CLASSES
-            || (player.solmar & 0x78u) || (u8)(player.solmar & 0x07u) >= 5u
+            || (player.solmar & 0x70u) || (u8)(player.solmar & 0x07u) >= 5u
             || run_state.difficulty > DIFFICULTY_EASY
             || run_state.world_mode > 1
             || (run_state.world_mode

@@ -4,6 +4,7 @@
 // Phase 7 wires procgen to fill from biome.room_template_pool.
 
 #include "render/solmar_art.h"
+#include "game/solmar.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -1077,6 +1078,7 @@ void room_enter(void) {
         tiles_load_colossus_bg(room_stage()); // phase-specific projection atlas
     }
     tiles_load_pickup_sprites();
+    if (solmar_swap_from) solmar_swap_settle();   // #1767
     tiles_load_all_class_sprites();       // 5 × 16x16 player metasprites (slots 0..19)
     // The active hero's other two views go into the inactive heroes' slots.
     tiles_load_hero_dir_atlas(player.class_id);

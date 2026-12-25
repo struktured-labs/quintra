@@ -173,6 +173,8 @@ static void finish(void) {
     player.fire_cooldown = WOLFKIN_MAX_RECOVERY;
 }
 
+void wolfkin_max_cancel(void) BANKED { finish(); }
+
 u8 wolfkin_max_begin_spin(u8 damage) BANKED {
     u8 dmg = (u8)(damage + 2);
     if (dmg < WOLFKIN_SPIN_DMG_MIN) dmg = WOLFKIN_SPIN_DMG_MIN;

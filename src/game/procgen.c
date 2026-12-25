@@ -1878,10 +1878,11 @@ void procgen_generate_room_body(void) BANKED {
                 // every direct cardinal crossing. Its seed-pure class relic
                 // makes exploring a generated dead end a real build decision
                 // without consuming or perturbing the encounter RNG stream.
+                // Solmar's is his own: a swap must not re-roll it (#1767).
                 // Stages with a Farfold relic (#256) pay it instead.
                 u8 roll = (u8)run_state.run_seed;
                 roll = (u8)(roll + run_state.bosses_beaten
-                    + player.class_id);
+                    + (PLAYER_IS_SOLMAR ? SOLMAR_LOOK : player.class_id));
                 stage_perk_spawn_cache(roll);
                 treasure_cache_prepare();
             }
