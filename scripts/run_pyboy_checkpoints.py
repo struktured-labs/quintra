@@ -2906,10 +2906,14 @@ def track_pace(obs: dict) -> None:
 def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
     """First frame a visible shot meets the 6x6 hurtbox (x+5, y+9) along
     `poses`, or EVADE_HORIZON + 1 if none does. Shots fly straight at
-    their public velocity with a 7x7 box (one pixel of slack each side)."""
+    their public velocity with a 7x7 box (one pixel of slack each side); the
+    bullet kit's big ones are 14x14. A pearl is met, not dodged (pearl_guard)."""
     first = EVADE_HORIZON + 1
     for shot in obs["projectiles"]:
+        if shot.get("pearl"):
+            continue
         sx, sy, vx, vy = shot["x"], shot["y"], shot["vx"], shot["vy"]
+        size = shot.get("size", 7)
         rate = _pace["rate"]
         for t, (hx, hy) in enumerate(poses, 1):
             if t >= first:
@@ -2918,8 +2922,8 @@ def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
             # Wave and spiral shots wobble a pixel off their velocity now
             # and then; widen the box as the prediction ages.
             g = 1 + t // 6
-            if (x + 7 + g > hx + 5 and x - g < hx + 11
-                    and y + 7 + g > hy + 9 and y - g < hy + 15):
+            if (x + size + g > hx + 5 and x - g < hx + 11
+                    and y + size + g > hy + 9 and y - g < hy + 15):
                 first = t
                 break
     return first
@@ -3005,6 +3009,7 @@ def reset_pilot() -> None:
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
+    _pearl["held"] = 0
     _blocked_doors.clear()
     _blocked_world_edges.clear()
     _world_arrival.update(screen=None, calls=0)
@@ -3338,6 +3343,33 @@ def link_guard(obs: dict, action: int) -> int:
     if not dusk_linked(obs) or any(not h.get("giant") for h in obs["hostiles"]):
         return action
     return action & ~ACTION_A
+
+
+# #1766: the pearl (bullet_bat.c). A press swings for 8 passes and rests 20;
+# a pearl within 14 px of the hero's centre on both axes (20 on Easy) goes back.
+PEARL_REACH, PEARL_REACH_EASY = 14, 20
+PEARL_READY = 36           # stop firing this far out, so the press is an edge
+_pearl = {"held": 0}
+
+
+def pearl_guard(obs: dict, action: int) -> int:
+    """Bat a pearl that is coming in: let A go as it nears, then press once it
+    is in reach. A player reads its size and flash; the pilot its position."""
+    reach = PEARL_REACH_EASY if obs.get("difficulty") == 1 else PEARL_REACH
+    near = None
+    for s in obs["projectiles"]:
+        if not s.get("pearl"):
+            continue
+        dx, dy = s["x"] - obs["x"], s["y"] - obs["y"] - 4
+        d = max(abs(dx), abs(dy))
+        if dx * s["vx"] + dy * s["vy"] < 0 and (near is None or d < near):
+            near = d
+    if near is not None and near <= PEARL_READY:
+        action &= ~(ACTION_A | ACTION_B)
+        if near <= reach + 2 and not _pearl["held"]:
+            action |= ACTION_A
+    _pearl["held"] = action & ACTION_A
+    return action
 
 
 def harvest_guard(obs: dict, action: int) -> int:
@@ -3968,7 +4000,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pit_guard(obs, action)
     action = harvest_guard(obs, action)
     action = grid_guard(obs, action)
-    action = link_guard(obs, action)
+    action = pearl_guard(obs, link_guard(obs, action))
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the

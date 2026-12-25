@@ -1,4 +1,5 @@
 #pragma bank 32
+#include "game/bullet_kit.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "game/player.h"
@@ -23,6 +24,7 @@ static void hurt(u8 damage) {
 u8 boss_link_reflect(entity_t *boss, entity_t *shot, u8 damage) BANKED {
     if (!boss_link_active || boss->ai_data[0] != ENEMY_STONE_SENTINEL
         || !(boss->ai_data[3]&1) || boss->ai_data[2]!=5
+        || shot->ai_data[6]==KIT_BATTED      // a batted pearl passes the link
         || (shot->ai_data[4]&PROJ_PRELINK)) return 0;
     damage = damage>2 ? 2 : damage;
     // #1545: in the post-win descent the reflect is a Colossus hit like the
