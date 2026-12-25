@@ -231,12 +231,24 @@ def patch(pb, kind, live=60):
         pb.memory[BF[n]] = v
 
 
+def half_written(now):
+    """A frame can end inside the cart's 8-byte copy of the next step: the
+    first bytes are the new colours, the rest still the old ones."""
+    raw = [b for c in now for b in (c & 255, c >> 8)]
+    rows = [[b for c in row for b in (c & 255, c >> 8)] for row in [*HEAT, AMBER]]
+    return any(raw == new[:cut] + old[cut:]
+               for new in rows for old in rows if new != old for cut in range(1, 8))
+
+
 def throbs(pb, name):
     """The crack slot through one patch's life."""
     seen, tiles = [], set()
     while pb.memory[BF["kind"]]:
         tick(pb)
         now = pal(pb, CRACK)
+        if now not in [*HEAT, AMBER] and half_written(now):
+            tick(pb)                       # one frame later it is whole
+            now = pal(pb, CRACK)
         assert now in HEAT or now == AMBER, f"{name}: crack slot {[hex(c) for c in now]}"
         if now in HEAT:
             seen.append(HEAT.index(now))
