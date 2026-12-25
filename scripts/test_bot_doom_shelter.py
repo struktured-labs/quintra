@@ -248,7 +248,11 @@ def bramble_case():
                         live += 1
                         # The thorns are the twig tiles gone live. Buds, roses
                         # and the stretched neck (#1726) share the attribute.
-                        on_thorn += a == T.ATTR_LIVE and 9 <= t <= 11
+                        # Only where it can bite: the body's throw (#1785) tries
+                        # its landing spots under fresh i-frames, and one may
+                        # lie on thorn for a frame or two.
+                        on_thorn += (a == T.ATTR_LIVE and 9 <= t <= 11
+                                     and pb.memory[PL + 15] < 50)
                     if live and ph == 0:
                         break
                     if n == 60 and not live and ph == 0:

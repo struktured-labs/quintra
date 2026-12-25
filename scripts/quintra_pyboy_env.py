@@ -124,6 +124,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
+                 # #1445: Harkstone's well and open window (_harkstone).
+                 "_hk_well", "_hk_window", "_boss_act",
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
@@ -691,7 +693,8 @@ class QuintraPyBoyEnv:
             "hostiles": hostiles,
             "projectiles": projectiles,
             "pickups": pickups,
-            "hazards": self._hazards(mem) + self._wyrm_icicles(hostiles),
+            "hazards": (self._hazards(mem) + self._wyrm_icicles(hostiles)
+                        + self._harkstone(mem, hostiles)),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -1066,6 +1069,36 @@ class QuintraPyBoyEnv:
             out.append({"kind": "kiln_charge", "delay": delay,
                         "x0": min(x, gx) + 1, "x1": max(x, gx) + 15,
                         "y0": min(y, gy) + 4, "y1": max(y, gy) + 18})
+        return out
+
+    # harkstone.h: the core's anchor in each well.
+    HARK_WELLS = ((24, 48), (96, 32), (176, 72))
+
+    def _harkstone(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1766: Harkstone's shut stone costs a half-heart on every face
+        (harkstone_contact), and the pilot leaned on it: about 80% of its
+        damage, and no wins at all. A player sees the stone go blue, and blink
+        before it shuts: it is a hazard while it is shut or about to be. The
+        well it jumps to next cracks for its last 36 ticks: that one too. The
+        Choir's bodies do not hurt to touch. Boxes in hero-centre space."""
+        a = self.addrs
+        if "_hk_well" not in a or not mem[a["_procgen_current_room_is_boss"]]:
+            return []
+        core = next((h for h in hostiles if h["giant"] and h["pattern"] == 0
+                     and (h["x"], h["y"]) in self.HARK_WELLS), None)
+        well = mem[a["_hk_well"]]
+        if core is None or well > 2 or mem[a["_boss_act"]] == 2:
+            return []
+        out = []
+        for k in (well, (well + 1) % 3):
+            if k == well and mem[a["_hk_window"]] > 20:
+                continue
+            delay = 0 if k == well else core["vx"] & 0xFF
+            if k != well and delay > 36:
+                continue
+            x, y = self.HARK_WELLS[k]        # the 48x48 body is 8 px up and left
+            out.append({"kind": "harkstone", "x0": x - 15, "x1": x + 47,
+                        "y0": y - 13, "y1": y + 45, "delay": delay})
         return out
 
     def _kiln_box(self, mem):

@@ -27,6 +27,8 @@ def main():
         for stage in range(9):
             if stage == 2:
                 continue  # Cinder's bespoke attack driver is qualified separately.
+            if stage == 0:
+                continue  # #1766: Harkstone's curtains: test_harkstone_curtain.
             if stage == 5:
                 continue  # #1766: Duskharrow fires the bullet kit: test_bullet_kit.
             if stage == 7:
