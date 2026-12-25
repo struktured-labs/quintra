@@ -87,7 +87,8 @@ the first shot, and moves every kit bullet in one assembly loop.
 
 `kit_dusk_volley` takes turns between a stream and a petal burst led by a big
 shot. Every bullet deals 1.
-Every other petal burst is led by a pearl instead of the big shot below.
+Every other petal burst is a pearl down an open lane at the hero, with ten
+bullets closing the sides instead of a ring and the big shot below.
 
 | Act | Stream | Petal burst | Led by |
 |---|---|---|---|

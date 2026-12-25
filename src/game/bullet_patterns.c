@@ -38,7 +38,7 @@ static const u8 dusk_act[4][9] = {
 };
 
 u8 kit_dusk_volley(entity_t *e) BANKED {
-    u8 x = (u8)(e->x + 8), y = (u8)(e->y + 12), a, side, lead;
+    u8 x = (u8)(e->x + 8), y = (u8)(e->y + 12), a, side, n, lead;
     const u8 *d = dusk_act[boss_act & 3u];
     if (!kit_ready()) return 60;
     kit_damage = 1;
@@ -50,11 +50,12 @@ u8 kit_dusk_volley(entity_t *e) BANKED {
         return 80;
     }
     // Its gap opens to one side of the hero, never on them. Every other
-    // burst is led by a pearl to bat back.
+    // burst sends a pearl to bat back down an open lane, ten others round it.
     side = 28;
+    n = 16;
     lead = d[8];
-    if (e->ai_data[5] & 2u) { side = 4; lead = KIT_PEARL; }
-    kit_ring(x, y, (u8)(a + side), 2, 16, d[7]);
+    if (e->ai_data[5] & 2u) { side = 16; n = 10; lead = KIT_PEARL; }
+    kit_ring(x, y, (u8)(a + side), 2, n, d[7]);
     kit_shot(x, y, a, lead);
     return 60;
 }
