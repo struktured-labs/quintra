@@ -52,8 +52,8 @@ void will_bank_charge(void) BANKED {
     // the head where it read as a dark hat on Picsean (#509).
     fx_spawn(SPR_FX_IMPACT, 6, (i16)player.x + 4, (i16)player.y - 8, 10);
     // The first stored tier is the moment A becomes the MAX art (#208).
-    // The lane says so once its strobe is over (#1740); while a power-up
-    // timer covers the lane, say it now.
+    // The lane says so once the gauge is full (#1740, #1814); while a
+    // power-up timer covers the lane, say it now.
     if (player.will_level == 1) {
         if (powerup_id) hud_show_hint(NW_MAXA);
         else hud_will_hint_owed = 1;
