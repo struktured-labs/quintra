@@ -1,4 +1,4 @@
-#pragma bank 59   /* pinned: finale_acts.c's bank 32 is full */
+#pragma bank 53   /* pinned: finale_acts.c's bank 32 is full */
 // One of 32 shot angles from a direction. The Kiln King's pack uses it
 // (kiln_shot.c); the kit's bosses take kit_aim. Declared in finale_acts.h.
 #include <gb/gb.h>
