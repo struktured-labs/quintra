@@ -7,6 +7,7 @@
 #include <gb/cgb.h>
 
 #include "game/bullet_kit.h"
+#include "game/procgen.h"
 
 static const u8 needle_art[48] = {
     // needle, up
@@ -149,4 +150,5 @@ void kit_load_art(void) BANKED {
     set_sprite_data(23, 3, needle_art);
     set_sprite_data(30, 10, kit_art);
     VBK_REG = 0;
+    if (procgen_current_room_is_boss) kit_pearl_art();   // the water ride's tiles
 }
