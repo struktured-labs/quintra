@@ -16,7 +16,7 @@ Wyrm; #1505 had 15, before it opened after every bite), 40
 the Sun Golem's 68 (stage 7, #943 took it to 80, #1080 to 68), and stage 8's
 full 100 as the control that a stage-7 change leaves its neighbour alone.
 
-On stage 3 (#1480) Sauran takes 150% of the share (75), Corvin his usual
+On stage 3 (#1480) Wolfkin takes 90% of the share (45, #1753), Sauran 150% (75), Corvin his usual
 3/4 (37) and Vespine 75% of hers (27). Per hero on stage 2 (player.class_id poked before the
 shots): Corvin and
 Vespine keep 3/4 of the share (#815, #936), and on stage 2 only Corvin keeps
@@ -64,7 +64,7 @@ STAGE_SHOT_DAMAGE = {6: 4}
 HP_PCT = {4: 255, 5: 255, 6: 230, 8: 55}       # stage index -> Normal HP (#1369: 7, 9; #1575: 5)
 CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 17); #1095: Corvin 80% of 14; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
-             2: (50, 75, 37, 50, 27),            # #1480: the Kiln King; Sauran 150%, Vespine 75% of 37
+             2: (45, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37; #1753: Wolfkin 90%
              3: (32, 32, 14, 27, 20),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%, Vespine 85% of 24
              4: (24, 56, 34, 40, 18),            # #1575: Bogheart 40; per-hero swaps
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
@@ -85,7 +85,7 @@ RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
-HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 24, 5: 42, 6: 120, 7: 100, 8: 100}
+HIT_PCT = {0: 13, 1: 27, 2: 45, 3: 32, 4: 24, 5: 42, 6: 120, 7: 100, 8: 100}
 
 
 def put_fix8(pb, address, pixels):

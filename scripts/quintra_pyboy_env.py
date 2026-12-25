@@ -94,6 +94,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
                  "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
+                 # #1753: the Kilnback drills (_kiln_charges).
+                 "_cinder_pattern", "_cinder_timer", "_kp_gx", "_kp_gy",
                  "_cinder_fire_ty", "_cinder_fire_size", "_cinder_fire_delay",
                  "_cinder_fire_ttl", "_room_bg_origin_x", "_room_bg_origin_y",
                  # #839: Hexa Dragmar's limbs (_mark_hexa_target).
@@ -1020,6 +1022,42 @@ class QuintraPyBoyEnv:
     KC_SMOKE = 2
     KM_BACKDRAFT = 2
 
+    def _kiln_charges(self, mem, count: int) -> list[dict]:
+        """#1753: the ground a rattling or charging Kilnback is about to cross
+        (kiln_pack.c, cinder_chain_tick), in hero-centre space, with the
+        frames until it starts. A player reads the same from the rattle and
+        the line-up. Nothing while the pack is still forming up."""
+        a = self.addrs
+        drill, t = mem[a["_cinder_pattern"]], mem[a["_cinder_timer"]]
+        easy = mem[a["_run_state"] + 26]
+        if t >= 120 or (drill < 6 and t < 28):
+            return []
+        go = 76 if easy else 64
+        hero = mem[a["_player"] + 9]
+        out = []
+        for i in range(count):
+            x, y = mem[a["_cinder_pack_x"] + i], mem[a["_cinder_pack_y"] + i]
+            gx, gy = mem[a["_kp_gx"] + i], mem[a["_kp_gy"] + i]
+            delay = 0
+            if drill == 6:
+                u = t - 14 * i
+                if u < 24 or (easy and i == 4):
+                    continue
+                if u < 38:                       # it rattles over the column
+                    delay, gy = 38 - u, 128 - gy
+            elif t < go:
+                delay = go - t
+                if drill == 4:
+                    gx = 200 if x < hero else 8
+                else:
+                    gx = hero
+            if (x, y) == (gx, gy):
+                continue
+            out.append({"kind": "kiln_charge", "delay": delay,
+                        "x0": min(x, gx) + 1, "x1": max(x, gx) + 15,
+                        "y0": min(y, gy) + 4, "y1": max(y, gy) + 18})
+        return out
+
     def _kiln_box(self, mem):
         """The Kiln King's 64x48 body top-left (world px), or None."""
         a = self.addrs
@@ -1366,6 +1404,8 @@ class QuintraPyBoyEnv:
                     ky = mem[a["_cinder_pack_y"] + i]
                     out.append({"kind": "kilnback", "x0": kx + 1, "y0": ky + 4,
                                 "x1": kx + 15, "y1": ky + 18, "delay": 0})
+                if phase == 0 and "_kp_gx" in a and mem[a["_cinder_pattern"]] >= 4:
+                    out.extend(self._kiln_charges(mem, min(count, 5)))
         # #1575: Bogheart's Act III flood lays the same pools. Only these two
         # fights own those boss_overlay bytes (Briar's tail spans them).
         if ("_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]) or self._bog_live(mem):
