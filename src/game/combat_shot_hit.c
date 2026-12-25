@@ -37,6 +37,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/colossus_guard.h"
+#include "game/kiln_pack.h"
 #include "game/rush_escalate.h"
 #include "game/boss_rush.h"
 #include "game/claw_knock.h"
@@ -303,6 +304,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         sfx_play(SFX_TICK);
         goto spent;
     }
+    // #1753: one Kilnback takes several hits. After the test above: a hit
+    // its cap rounds to 0 still landed, and shows it.
+    if (cinder_pack_active) dmg = kiln_pack_dealt(j, dmg);
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);

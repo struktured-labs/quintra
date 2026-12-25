@@ -490,6 +490,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_ember_movement_roster.py
 	uv run --quiet --with pyboy python scripts/test_dusk_midge.py
 	uv run --quiet --with pyboy python scripts/test_cinder_kite.py
+	$(PYBOY_RUN) scripts/test_kilnback_drills.py
 	uv run --quiet --with pyboy python scripts/test_bog_toad.py
 	uv run --quiet --with pyboy python scripts/test_orc_late_windup.py
 	uv run --quiet --with pyboy python scripts/test_frost_lancer.py
