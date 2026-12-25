@@ -1,7 +1,7 @@
 #pragma bank 21
 // Lane 14 lore text that runs outside the nearly-full screen banks.
-// Lore A1: each vessel's spirit epithet (class select row 8, class accent)
-// and vow (row 15, lavender). Both are the title's own couplets.
+// Lore A1: each vessel's spirit epithet and vow, on the class
+// select kit panel's edges. Both are the title's own couplets.
 
 #include <gb/gb.h>
 #include <gbdk/console.h>
@@ -17,7 +17,7 @@
 #include "game/vignette.h"
 #include "render/text.h"
 
-BANKREF(class_select_draw_lore)
+BANKREF(class_select_lore)
 
 // Lore A3: the Colossus title card text (dialog.c draws the frame).
 // Names are lane 15's finals; the lines are lane 14's Colossus codex copy.
@@ -93,8 +93,8 @@ static const char *const cs_vows[6] = {
     "FIN REMEMBERS TIDE", "STING DEFIES ROT", "SPARK WAKES DAWN",
 };
 
-void class_select_draw_lore(void) BANKED {
+void class_select_lore(u8 vow, char *out) BANKED {
     u8 c = class_select_cursor < 6 ? class_select_cursor : 0;   // 5: Solmar
-    gotoxy(1, 8);  text_write(cs_epithets[c]);
-    gotoxy(1, 15); text_write(cs_vows[c]);
+    const char *s = vow ? cs_vows[c] : cs_epithets[c];
+    while ((*out++ = *s++) != 0) ;
 }

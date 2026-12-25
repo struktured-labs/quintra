@@ -12,8 +12,6 @@ ROM = ROOT / "rom" / "working" / "quintra.gbc"
 HEADER = ROOT / "src" / "game" / "version.h"
 README = ROOT / "README.md"
 CLASS_SELECT = (ROOT / "src" / "game" / "class_select.c").read_text()
-# The ROLE/A/B/TRAIT tips moved to bank 43 with Solmar's rows (#1302).
-CLASS_SELECT_ROWS = (ROOT / "src" / "game" / "class_select_rows.c").read_text()
 
 
 def _text_marks():
@@ -144,128 +142,25 @@ def main():
     screenshot.parent.mkdir(exist_ok=True)
     pb.screen.image.save(screenshot)
 
-    # The title owns OAM 0..19, whereas class select owns only 0..4. Leaving
+    # The title owns OAM 0..19, whereas class select owns only 0..9. Leaving
     # the remaining procession sprites live would make ghost heroes appear on
     # the selection screen, so the real START transition must park them.
     pb.button("start")
     pb.tick(20)
-    for sprite in range(5, 20):
+    for sprite in range(10, 20):
         oam = 0xFE00 + sprite * 4
         assert pb.memory[oam] == 0 and pb.memory[oam + 1] == 0, (
             f"title spirit OAM {sprite} leaked into class select"
         )
 
-    # The selector uses gold labels, a compact stat row, a blank separator
-    # at row 13 and the vessel's vow on row 15 (lore A1, CHOOSE YOUR VESSEL).
-    # Pin Wolfkin's complete initial page, including the two-space ROLE
-    # alignment and the 20-column stat line.
-    class_rows = {
-        15: " FANG GUARDS FLAME",
-        9: "ROLE  BLADE FIGHTER",
-        10: "A STAB SLASH DASH",
-        11: "B HOMING FIRE + WARD",
-        12: "TRAIT FAST MOVEMENT",
-        13: "IMMUNE BLIND",   # #1294 (was a blank separator)
-        14: "HP8 MP4 AT2 DF1 SP5",
-        16: "NORMAL  SEL FOR EASY",
-        17: " A CHOOSE   B BACK",
-    }
-    for row, label in class_rows.items():
-        expected_row = font_tiles(label)
-        rendered_row = list(pb.memory[
-            0x9800 + row * 32:0x9800 + row * 32 + len(expected_row)
-        ])
-        assert rendered_row == expected_row, (
-            f"class-select row {row} is ambiguous or clipped: {rendered_row}"
-        )
-        assert all(pb.memory[0x9800 + row * 32 + col] == 0
-                   for col in range(len(expected_row), 20)), (
-            f"class-select row {row} left stale edge glyphs"
-        )
-
-    # Class select must own its attribute map: title gold, selected name
-    # accent, ROLE label gold, role value accent, A/B/TRAIT labels gold.
-    def attrs(row, start, width):
-        return vram(pb, 1, 0x9800 + row * 32 + start,
-                    0x9800 + row * 32 + start + width)
-    title_attrs = attrs(1, 2, 16)
-    assert title_attrs == [1] * 16, f"title not gold: {title_attrs}"
-    name_attrs = attrs(3, 4, 7)
-    assert name_attrs == [2] * 7, f"Wolfkin name not accent: {name_attrs}"
-    assert attrs(9, 0, 4) == [1] * 4, "ROLE label not gold"
-    assert attrs(9, 6, 13) == [2] * 13, "role value not accent"
-    assert attrs(10, 0, 1) == [1] and attrs(11, 0, 1) == [1]
-    assert attrs(12, 0, 5) == [1] * 5, "TRAIT label not gold"
-    assert attrs(13, 0, 6) == [1] * 6, "IMMUNE label not gold"
-    # HP/MP/AT/DF/SP letters gold, digits and spaces body white.
-    stat = attrs(14, 0, 20)
-    expected_stat = []
-    for ch in "HP8 MP4 AT2 DF1 SP5".ljust(20):
-        expected_stat.append(1 if "A" <= ch <= "Z" else 0)
-    assert stat == expected_stat, f"stat attributes drifted: {stat}"
-    assert attrs(16, 8, 12) == [3] * 12, "SEL FOR EASY not lavender"
-    assert attrs(17, 1, 1) == [1] and attrs(17, 3, 6) == [3] * 6
-    assert attrs(17, 12, 1) == [1] and attrs(17, 14, 4) == [3] * 4
-
-    # Every hero page must fit the 20-column LCD, including the two
-    # former overflows (Picsean trait, Vespine trait) and Corvin's B line
-    # which can no longer rely on a missing '+' glyph.
-    # The four tip lines come from class_select_rows.c's tables, so a copy
-    # change cannot strand this test; what it pins is that every line
-    # renders exactly and fits. The stat lines stay pinned here.
-    tips = {name: re.findall(r'"([^"]*)"', re.search(
-        rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT_ROWS).group(1))
-        for name in ("role_tips", "primary_tips", "signature_tips",
-                     "trait_tips")}
-    stat_rows = ['HP8 MP4 AT2 DF1 SP5', 'HP10 MP3 AT2 DF2 SP4', 'HP6 MP8 AT2 DF1 SP4', 'HP8 MP10 AT1 DF1 SP4', 'HP8 MP5 AT4 DF1 SP7']
-    hero_pages = [
-        {
-            9: "ROLE  " + tips["role_tips"][hero],
-            10: "A " + tips["primary_tips"][hero],
-            11: "B " + tips["signature_tips"][hero],
-            12: "TRAIT " + tips["trait_tips"][hero],
-            14: stat_rows[hero],
-        }
-        for hero in range(5)
-    ]
-    for page in hero_pages:
-        for label in page.values():
-            assert len(label) <= 20, f"class-select line overflows: {label}"
-    for hero, page in enumerate(hero_pages):
-        if hero:
-            pb.button("down")
-            pb.tick(8)
-        for row, label in page.items():
-            expected_row = font_tiles(label)
-            rendered_row = vram(
-                pb, 0, 0x9800 + row * 32, 0x9800 + row * 32 + len(expected_row)
-            )
-            assert rendered_row == expected_row, (
-                f"hero {hero} row {row} clipped or drifted: {rendered_row}"
-            )
-            assert all(vram(pb, 0, 0x9800 + row * 32 + col) == 0
-                       for col in range(len(expected_row), 20)), (
-                f"hero {hero} row {row} left stale edge glyphs"
-            )
-    # Return to Wolfkin so the Easy-toggle asserts stay on a known page.
-    pb.button("down")
-    pb.tick(8)
-
-    row13_before = vram(pb, 0, 0x9800 + 13 * 32, 0x9800 + 13 * 32 + 20)
+    # The page itself is test_class_select_page.py's; here SELECT must
+    # switch the mode on the list's edge (#1748).
+    assert vram(pb, 0, 0x9800 + 9 * 32 + 2, 0x9800 + 9 * 32 + 12) == \
+        font_tiles("SEL NORMAL"), "class select does not open on NORMAL"
     pb.button("select")
     pb.tick(8)
-    easy_hint = font_tiles("EASY MORE HP FEW HEX")
-    assert vram(pb, 0, 0x9800 + 16 * 32,
-                0x9800 + 16 * 32 + len(easy_hint)) == easy_hint, (
-        "class-select SELECT did not switch the current-mode label to EASY"
-    )
-    # Row 13 is the highlighted hero's immunity line (#1294); the Easy
-    # page must leave it exactly as it was.
-    row13 = vram(pb, 0, 0x9800 + 13 * 32, 0x9800 + 13 * 32 + 20)
-    assert row13[:7] == font_tiles("IMMUNE "), f"row 13 is not an immunity line: {row13}"
-    assert row13 == row13_before, (
-        f"class-select Easy page overwrote the immunity line at row 13: {row13}"
-    )
+    assert vram(pb, 0, 0x9800 + 9 * 32 + 2, 0x9800 + 9 * 32 + 12) == \
+        font_tiles("SEL EASY  "), "SELECT did not switch the mode to EASY"
 
     # A browser emulator may retain VRAM across cartridge reloads, and real
     # CGB power-on contents are not a title-screen contract. Poison the CGB

@@ -48,12 +48,4 @@ u8 solmar_cs_input(u8 keys, u8 pressed) BANKED;
 // Class select entered: back to the list, code progress reset, his preview
 // art loaded.
 void solmar_cs_enter(void) BANKED;
-// render()'s ROLE, A, B, TRAIT and prompt rows for the cursor, plus
-// Solmar's name row once he is shown and his stat row on him
-// (class_select_rows.c).
-void class_select_draw_rows(void) BANKED;
-// The cursor star's row while on Solmar (his name, or the A/B row being
-// picked); 0 on the five heroes.
-u8 solmar_cs_star_row(void) BANKED;
-
 #endif

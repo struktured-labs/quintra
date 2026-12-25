@@ -48,14 +48,10 @@ def font_tiles(text: str) -> list[int]:
     return result
 
 
-def row_text(pb: PyBoy, row: int, width: int = 20) -> list[int]:
-    base = 0x9800 + row * 32
-    return list(pb.memory[base:base + width])
-
-
-def assert_row(pb: PyBoy, row: int, label: str) -> None:
+def assert_cells(pb: PyBoy, row: int, col: int, label: str) -> None:
     expected = font_tiles(label)
-    rendered = row_text(pb, row, len(expected))
+    base = 0x9800 + row * 32 + col
+    rendered = list(pb.memory[base:base + len(expected)])
     assert rendered == expected, (
         f"class-select row {row} was {rendered}, expected tiles for {label!r}"
     )
@@ -147,21 +143,17 @@ def run_mode(cart: Path, *, easy: bool) -> None:
             press(first, "select")
             for _ in range(16):
                 first.tick()
-            assert_row(first, 16, "EASY MORE HP FEW HEX")
-            assert_row(first, 14, "HP8 MP4 AT2 DF1 SP5")
-            # The old inverted prompt rendered as "SEL NORMAL" here.
-            assert row_text(first, 16) != font_tiles("SPEED 6 SEL NORMAL"), (
-                "Easy page still looks like the current mode is NORMAL"
-            )
-            # Row 13 is the hero's immunity line (#1294); Easy keeps it.
-            assert_row(first, 13, "IMMUNE BLIND")
+            assert_cells(first, 9, 2, "SEL EASY  ")
+            assert_cells(first, 16, 1, "MORE HP  FEWER HEX")
+            assert_cells(first, 4, 15, "HP 8")
+            # Row 15 is the hero's immunity line (#1294); Easy keeps it.
+            assert_cells(first, 15, 1, "IMMUNE BLIND")
             expected = DIFFICULTY_EASY
             hp_max = 16
         else:
-            assert_row(first, 16, "NORMAL  SEL FOR EASY")
-            assert_row(first, 14, "HP8 MP4 AT2 DF1 SP5")
-            assert_row(first, 13, "IMMUNE BLIND")
-            assert "HARD" not in "NORMAL  SEL FOR EASY"
+            assert_cells(first, 9, 2, "SEL NORMAL")
+            assert_cells(first, 4, 15, "HP 8")
+            assert_cells(first, 15, 1, "IMMUNE BLIND")
             expected = DIFFICULTY_NORMAL
             hp_max = 8
         confirm_and_settle(first)

@@ -72,3 +72,12 @@ not overwritten.
 No gameplay or timing changes. No New Game seed change (do not wait for
 VBlank inside `enter`). No new font tiles, no border tiles, no per-frame
 palette animation, and no shrink or move of the name list or preview.
+
+## Superseded by #1748 (2026-12-24)
+
+The page now has the Boss Rush build screen's frames (`render/page_panel.c`,
+shared by both): `class_select_dress.c` draws the layout once on entry behind
+the palette veil, `class_select_page.c` the cells a cursor move changes. The
+attribute-row VBlank jobs and their borrowed queue bytes are gone; only the
+palette commit remains. Redraw and entry still take the frames they took
+here, so New Game seeds do not move. TRAIT reads PERK, to fit its panel.

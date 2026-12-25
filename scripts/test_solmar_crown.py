@@ -49,7 +49,6 @@ IS_BOSS = addr("_procgen_current_room_is_boss")
 WAYGEAR_ENTER = addr("_inventory_waygear_enter")
 PL_SOLMAR = ts.PL_SOLMAR
 SOL = 23                       # the block's first byte in bank 1
-COUNT_COL = hw.COUNT_COL
 SOLMAR_ROW = 2
 
 
@@ -121,13 +120,14 @@ def class_select_row(image, wins: int, tier: int, label: str) -> None:
         check(pb.memory[CURSOR] == 5, f"{label}: cursor on him")
         row, attrs = tile_row(pb, SOLMAR_ROW), attr_row(pb, SOLMAR_ROW)
         if wins:
-            base = row[COUNT_COL] - int(str(wins)[0])
-            got = "".join(str(row[COUNT_COL + i] - base) for i in range(len(str(wins))))
+            col = hw.count_col(wins)
+            base = row[col] - int(str(wins)[0])
+            got = "".join(str(row[col + i] - base) for i in range(len(str(wins))))
             pal = hw.CS_PAL_ROYAL if tier >= 2 else hw.CS_PAL_GOLD
-            check(got == str(wins) and all((attrs[COUNT_COL + i] & 7) == pal
+            check(got == str(wins) and all((attrs[col + i] & 7) == pal
                                            for i in range(len(str(wins)))),
                   f"{label}: his row counts {got!r} in palette "
-                  f"{[a & 7 for a in attrs[COUNT_COL:COUNT_COL + 3]]} (want {wins}, {pal})")
+                  f"{[a & 7 for a in attrs[col:12]]} (want {wins}, {pal})")
             y, x, tile, prop = hw.oam(pb, hw.SPR_CROWN_OBJ)
             py, px, _, _ = hw.oam(pb, 0)
             want = hw.SPR_CROWN_NORMAL if tier >= 2 else hw.SPR_CROWN_EASY
@@ -136,8 +136,9 @@ def class_select_row(image, wins: int, tier: int, label: str) -> None:
                   f"{label}: his preview wears the tier-{tier} crown "
                   f"(tile {tile}, pal {prop & 7}, at {x},{y} for preview {px},{py})")
         else:
-            check(row[COUNT_COL] == row[19] and all((a & 7) == 0 for a in attrs),
-                  f"{label}: no count on his row ({row[COUNT_COL]}, {attrs})")
+            check(row[9:12] == [0] * 3 and not any((a & 7) in (hw.CS_PAL_ROYAL, hw.CS_PAL_GOLD)
+                                                     for a in attrs[9:12]),
+                  f"{label}: no count on his row ({row[9:12]}, {attrs})")
             y, x, _, _ = hw.oam(pb, hw.SPR_CROWN_OBJ)
             check(y == 0 or x == 0, f"{label}: no head crown ({x},{y})")
     finally:

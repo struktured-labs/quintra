@@ -106,15 +106,15 @@ def run_class(k, failures):
         for _ in range(12):
             pb.tick()
         name = NAMES[k]
-        if bg_row(pb, 1, 1, 18) != font_tiles("CHOOSE YOUR VESSEL"):
+        if bg_row(pb, 0, 1, 18) != font_tiles("CHOOSE YOUR VESSEL"):
             failures.append(f"{name}: class header not CHOOSE YOUR VESSEL")
         ep = EPITHETS[k]
-        if bg_row(pb, 8, 1, len(ep)) != font_tiles(ep):
+        if bg_row(pb, 10, 2, len(ep)) != font_tiles(ep):
             failures.append(f"{name}: epithet row != {ep}")
-        if bg_row(pb, 8, 1, len(ep), attrs=True) != bytes([2] * len(ep)):
-            failures.append(f"{name}: epithet not in the accent palette")
+        if bg_row(pb, 10, 2, len(ep), attrs=True) != bytes([7] * len(ep)):
+            failures.append(f"{name}: epithet not in the kit panel's gold")
         vow = VOWS[k]
-        if bg_row(pb, 15, 1, len(vow)) != font_tiles(vow):
+        if bg_row(pb, 16, 1 + (18 - len(vow)) // 2, len(vow)) != font_tiles(vow):
             failures.append(f"{name}: vow row != {vow}")
         class_body = obj_palette(pb, 1)
         pb.screen.image.save(OUT / f"vessel-{name}.png")

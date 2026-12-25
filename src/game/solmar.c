@@ -61,11 +61,6 @@ void solmar_cs_enter(void) BANKED {
     solmar_preview_load(SOLMAR_PREVIEW_TILE);
 }
 
-u8 solmar_cs_star_row(void) BANKED {
-    if (class_select_cursor != SOLMAR_CURSOR) return 0;
-    return solmar_focus ? (u8)(9u + solmar_focus) : SOLMAR_ROW;
-}
-
 // One code key. 1 when it completes the code.
 static u8 code_key(u8 key) {
     u8 s = (u8)(solmar_code_step & (u8)~CODE_TOGGLED);

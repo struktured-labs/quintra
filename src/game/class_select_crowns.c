@@ -1,19 +1,18 @@
 #pragma bank 27
-// CLASS_SELECT crown tiles, name-row counts, and the selected-hero head
-// sprite. Lives in a roomy bank so class-select and meta stay above the
-// 256-byte emergency floor.
+// CLASS_SELECT crown tiles, the hero list rows with win counts, and the
+// selected-hero head sprite. Lives in a roomy bank so class-select and meta
+// stay above the 256-byte emergency floor.
 
 #include <gb/gb.h>
-#include <gbdk/console.h>
 
 #include "core/types.h"
 #include "game/class_select.h"
+#include "game/solmar.h"
 #include "game/sram.h"
 #include "render/crown_tiles.h"
+#include "render/page_panel.h"
 #include "render/palette.h"
-#include "render/text.h"
 #include "content.h"
-#include <string.h>
 
 // Easy: simple 3-point gold crown (GPT Image 2.6 Sunburst, quantized 8x8).
 // Normal: jeweled crown, gold points and a ruby cluster (royal palette).
@@ -54,30 +53,6 @@ void class_select_arm_crown_pals(void) BANKED {
 void class_select_load_crowns(void) BANKED {
     set_sprite_data(SPR_CROWN_EASY, 2, crown_tiles[0]);
     sram_meta_hero_trophies(class_select_hero_wins, class_select_hero_tier);
-    // Solmar's row (#1302): his count in gold (Easy) or royal (Normal), as
-    // the heroes'. Built once here, not per redraw: class select's redraws
-    // sit at a frame edge, and a lag frame moves the run seed. Gold and royal
-    // share the body's colour 0, so the count cells stay invisible while
-    // his row (or his count) is not drawn.
-    memset(cs_row_solmar, CS_PAL_BODY, 20);
-    if (class_select_hero_wins[SOLMAR_TROPHY])
-        memset(cs_row_solmar + CS_COUNT_COL,
-               class_select_hero_tier[SOLMAR_TROPHY] >= CROWN_TIER_NORMAL
-                   ? CS_PAL_ROYAL : CS_PAL_GOLD, 3);
-}
-
-void class_select_draw_crowns(void) BANKED {
-    u8 i;
-    for (i = 0; i < HERO_TROPHY_SLOTS; ++i) {
-        if (!class_select_hero_wins[i]) continue;
-        {
-            u8 w = class_select_hero_wins[i];
-            gotoxy(CS_COUNT_COL, (u8)(3 + i));
-            if (w >= 100) text_digit((u8)(w / 100));
-            if (w >= 10) text_digit((u8)((w / 10) % 10));
-            text_digit((u8)(w % 10));
-        }
-    }
 }
 
 void class_select_hide_head_crown(void) BANKED {
@@ -105,58 +80,29 @@ void class_select_place_head_crown(u8 sx, u8 sy) BANKED {
                 (u8)(sy - crown_lift[id]));
 }
 
-
-static u8 *cs_digits(u8 *p, u8 v) {
-    *p++ = CS_PAL_BODY;
-    if (v >= 10) *p++ = CS_PAL_BODY;
-    if (v >= 100) *p++ = CS_PAL_BODY;
-    return p;
-}
-
-static u8 *cs_label(u8 *p, u8 space) {
-    if (space) *p++ = CS_PAL_BODY;
-    *p++ = CS_PAL_GOLD;
-    *p++ = CS_PAL_GOLD;
-    return p;
-}
-
-void class_select_attr_prepare(void) BANKED {
-    // Solmar (cursor 5, #1302) colours his stat row from Wolfkin's: the row
-    // depends only on each stat's digit count, and his 8/6/2/1/5 match
-    // Wolfkin's 8/4/2/1/5 (test_solmar pins it).
-    const class_def_t *c = &classes[class_select_cursor < N_CLASSES
-        ? class_select_cursor : 0];
-    u8 *p = cs_row_stats;
-    u8 i;
-    // Every name row: selected name in its accent, optional win count
-    // in gold (Easy) or royal (Normal+). The "> " cursor stays body white.
-    // The crown itself is an OBJ on the selected preview's head.
-    for (i = 0; i < HERO_TROPHY_SLOTS; ++i) {
-        memset(cs_row_name(i), CS_PAL_BODY, 20);
-        if (i == class_select_cursor)
-            memset(cs_row_name(i) + 4, CS_PAL_ACCENT, class_select_name_len);
-        if (class_select_hero_wins[i]) {
-            u8 pal = (class_select_hero_tier[i] >= CROWN_TIER_NORMAL)
-                ? CS_PAL_ROYAL : CS_PAL_GOLD;
-            u8 w = class_select_hero_wins[i];
-            u8 col = CS_COUNT_COL;
-            if (w >= 100) cs_row_name(i)[col++] = pal;
-            if (w >= 10) cs_row_name(i)[col++] = pal;
-            cs_row_name(i)[col] = pal;
-        }
+// One list row: the lit row's mark, the name, the win count flush right.
+void class_select_list_row(u8 i) BANKED {
+    u8 row[CS_LIST_X1 - 1u];
+    u8 y = i == SOLMAR_CURSOR ? SOLMAR_ROW : (u8)(3u + i);
+    u8 lit = i == class_select_cursor;
+    u8 wins = class_select_hero_wins[i];
+    u8 n = 0;
+    const char *name = i == SOLMAR_CURSOR ? "SOLMAR" : classes[i].name;
+    row[n++] = lit ? PAGE_T_GEM : 0u;
+    while (*name && n <= 7u) {
+        u8 c = (u8)*name++;
+        if (c >= 'a') c = (u8)(c - 32u);
+        row[n++] = PAGE_FONT(c);
     }
-    // Stat row, mirroring write_stats(): labels gold, digits and spaces
-    // body. Built from the numbers, not read back from VRAM.
-    memset(cs_row_stats, CS_PAL_BODY, 20);
-    p = cs_label(p, 0);
-    p = cs_digits(p, c->base_stats.hp_max);
-    p = cs_label(p, c->base_stats.mp_max < 10);
-    p = cs_digits(p, c->base_stats.mp_max);
-    p = cs_label(p, 1);
-    p = cs_digits(p, c->base_stats.atk);
-    p = cs_label(p, 1);
-    p = cs_digits(p, c->base_stats.def);
-    p = cs_label(p, 1);
-    cs_digits(p, c->base_stats.spd);
+    while (n < sizeof(row)) row[n++] = 0;
+    if (wins) {
+        if (wins >= 100) row[8] = (u8)(wins / 100u + 1u);
+        if (wins >= 10) row[9] = (u8)((wins / 10u) % 10u + 1u);
+        row[10] = (u8)(wins % 10u + 1u);
+        page_paint(9, y, 3, class_select_hero_tier[i] >= CROWN_TIER_NORMAL
+            ? CS_PAL_ROYAL : CS_PAL_GOLD);
+    }
+    page_tiles(1, y, sizeof(row), row);
+    page_paint(1, y, 1, CS_PAL_GOLD);
+    page_paint(2, y, 7u, lit ? CS_PAL_ACCENT : CS_PAL_LAVENDER);
 }
-

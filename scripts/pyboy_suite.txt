@@ -61,6 +61,7 @@ scripts/test_retro_chip_music.py
 scripts/test_soak_block_feedback.py
 scripts/test_song_gain_mutations.py
 scripts/test_menu_palettes.py
+scripts/test_class_select_page.py
 scripts/test_rush_build_screen.py
 scripts/test_rush_gift_screen.py
 scripts/test_rush_gift_tools.py

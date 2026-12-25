@@ -36,7 +36,8 @@ ROWS = {
 }
 # Files whose string literals reach the console font, and the characters
 # in them that are not text: '^' starts a dialog colour code.
-TEXT_FILES = ("class_select.c", "dialog.c", "gameover.c", "inventory.c",
+TEXT_FILES = ("class_select_rows.c", "class_select_page.c",
+              "class_select_dress.c", "dialog.c", "gameover.c", "inventory.c",
               "inventory_aim.c", "inventory_waygear.c", "secret_merchant.c",
               "shop_copy.c", "title.c", "victory.c", "dungeon_law.c",
               "dungeon_tools.c", "inventory_slots.c")

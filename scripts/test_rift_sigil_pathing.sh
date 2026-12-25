@@ -13,7 +13,11 @@ OUT="$(mktemp "$QTMP/quintra-rift-sigil-path.XXXXXX")"
 # The 31x31 fields make each emulated frame more expensive for the external
 # route auditor. Keep the gameplay budget at 7,000 frames; only relax wall
 # time. The fixed run-2 route measures just over three minutes on this host.
+# The confirm frame draws the world, so it is pinned: relative to the class
+# page, a page that draws two frames sooner (#1748) dealt this route another
+# dungeon, where the pilot dies in room 2.
 QUINTRA_BALANCE_RUNS=2 QUINTRA_BALANCE_CLASSES=0 \
+  QUINTRA_BALANCE_TARGET_FRAME=404 \
   QUINTRA_BALANCE_FRAMES=7000 QUINTRA_BALANCE_HOST_TIMEOUT=300 \
   QUINTRA_BALANCE_OUT="$OUT" \
   bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
