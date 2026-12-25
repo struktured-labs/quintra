@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""The Farfold Cache's relic lies in any corner, in a framing of its own (#1820).
+"""The Farfold Cache is another room every time (#1820).
 
 Carmelo: the guarded item always lay in the bottom right corner. Now the run
-seed and the stage pick one of four corners and one of six framings
-(src/game/cache_court.c).
+seed and the stage pick one of four corners, one of six framings, one of five
+sets of large walls and how the whole inside is turned (src/game/cache_court.c).
 
 - Over 400 seeds and nine stages each corner comes up about a quarter of the
-  time and each framing about a sixth, and no run keeps one corner.
-- The framings in the C file are the ones in the Rust reference, which tests
-  their geometry in every corner (cargo test cache_court).
+  time and each framing about a sixth; no run keeps one corner or meets the
+  same large walls in the same turn twice.
+- The framings and walls in the C file are the ones in the Rust reference,
+  which tests their geometry in every combination (cargo test cache_court).
 - On the live ROM, for every stage: the relic is where the seed says, the
-  framing is on the map unbroken, every door, the relic and every guard is
-  reached from where the hero comes in, no body stands in a wall, no guard
+  framing and the room's own large walls are on the map unbroken, every door,
+  the relic, every guard and every bit of floor a body fits on is reached from where the hero comes in, no body stands in a wall, no guard
   stands in the doorway, and the room is the same when the hero comes back,
   and after a power-off and CONTINUE.
 
@@ -85,6 +86,33 @@ def frames_from(path):
     return rows, nums(relic), nums(pocket)
 
 
+def plans_from(path):
+    """Every block of every set of large walls, as [[x, y, w, h], ...]."""
+    text = re.sub(r"//.*", "", (ROOT / path).read_text())
+    if path.endswith(".c"):
+        found = re.findall(r"plan_\w+\[\] = \{(.*?)\b0 \};", text, re.S)
+    else:
+        text = text[text.index("pub const PLAN:"):]
+        start = text.index("= [") + 3
+        text = text[start:text.index("];", start)]
+        found = re.findall(r"&\[(.*?)\]", text, re.S)
+    nums = [[int(n) for n in re.findall(r"\d+", t)] for t in found]
+    return [[tuple(n[i:i + 4]) for i in range(0, len(n), 4)] for n in nums]
+
+
+def own_walls(corner, turn, plan, plans):
+    """Tiles that must be pillars: the plan, turned, less lanes and framing."""
+    framing = {at(corner, u, v) for v in range(FRAME_H + APRON)
+               for u in range(FRAME_W + APRON)}
+    out = set()
+    for x0, y0, w, h in plans[plan - 1] if plan else ():
+        for y in range(y0, y0 + h):
+            for x in range(x0, x0 + w):
+                out.add((30 - x if turn & 1 else x, 30 - y if turn & 2 else y))
+    return {(x, y) for x, y in out - framing
+            if x not in (9, 10) and y not in (7, 8, 9)}
+
+
 def at(corner, u, v, size=1):
     far = lambda bit, k: 30 - k - size if corner & bit else 1 + k
     return far(1, u), far(2, v)
@@ -104,20 +132,27 @@ def expected_tiles(corner, frame, stage, rows):
 
 
 def shares():
-    corners, frames = Counter(), Counter()
+    corners, frames, shapes = Counter(), Counter(), Counter()
     for seed in seeds(400):
         run = [court(seed, stage) for stage in range(9)]
-        assert len({c for c, _ in run}) > 1, f"{seed:08x} keeps one corner"
-        corners.update(c for c, _ in run)
-        frames.update(f for _, f in run)
+        assert len({r[0] for r in run}) > 1, f"{seed:08x} keeps one corner"
+        shape = [r[2:] for r in run]
+        assert all(shape.count(s) == 1 for s in shape if s != (0, 0)), (
+            f"{seed:08x} repeats a plan: {shape}")
+        corners.update(r[0] for r in run)
+        frames.update(r[1] for r in run)
+        shapes.update(r[2:] for r in run)
     total = sum(corners.values())
     assert all(0.21 < corners[c] / total < 0.29 for c in range(4)), corners
     assert all(0.14 < frames[f] / total < 0.20 for f in range(6)), frames
+    assert len(shapes) == 20 and max(shapes.values()) / total < 0.17, shapes
     print("[cache-court] ok   corners "
           + ", ".join(f"{CORNERS[c]} {corners[c] / total:.1%}"
                       for c in range(4))
           + f"; framings {min(frames.values()) / total:.1%} to "
-          f"{max(frames.values()) / total:.1%} over {total} rooms")
+          f"{max(frames.values()) / total:.1%}; 20 turned plans "
+          f"{min(shapes.values()) / total:.1%} to "
+          f"{max(shapes.values()) / total:.1%} over {total} rooms")
 
 
 class Stage:
@@ -208,7 +243,7 @@ def position(body):
     return body[3] | body[4] << 8, body[7] | body[8] << 8
 
 
-def judge(shot, corner, frame, stage, rows, relic_at):
+def judge(shot, corner, frame, stage, rows, relic_at, walls=()):
     """Every rule of the finished room; a list of faults."""
     m, bad = shot["map"], []
     live = [b for b in shot["bodies"] if b[1] & 1]
@@ -222,6 +257,9 @@ def judge(shot, corner, frame, stage, rows, relic_at):
     off = [(xy, m[xy[1]][xy[0]], t) for xy, t in
            expected_tiles(corner, frame, stage, rows).items()
            if m[xy[1]][xy[0]] != t and (xy, m[xy[1]][xy[0]]) != LAW_SWITCH]
+    gone = [xy for xy in walls if m[xy[1]][xy[0]] != PILLAR]
+    if gone:
+        bad.append(f"large walls broken at {gone[:4]} ({len(gone)} tiles)")
     if off:
         bad.append(f"framing broken at {off[:4]} ({len(off)} tiles)")
 
@@ -237,6 +275,10 @@ def judge(shot, corner, frame, stage, rows, relic_at):
             continue
         seen.add((x, y))
         todo += [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+    lost = [(x, y) for y in range(1, 29) for x in range(1, 29)
+            if clear(x, y) and (x, y) not in seen]
+    if lost:
+        bad.append(f"floor cut off at {lost[:4]} ({len(lost)} places)")
     near = lambda px, py, d=1: any(
         (x, y) in seen for x in range((px >> 3) - d, (px >> 3) + d + 1)
         for y in range((py >> 3) - d, (py >> 3) + d + 1))
@@ -269,29 +311,32 @@ def judge(shot, corner, frame, stage, rows, relic_at):
 def run_stage(job):
     stage, some, returns, pictures = job
     rows, relic_at, _ = frames_from("src/game/cache_court.c")
+    plans = plans_from("src/game/cache_court.c")
     s = Stage(stage)
     out, shots = [], []
     try:
         for k, seed in enumerate(some):
-            corner, frame = court(seed, stage)
+            corner, frame, turn, plan = court(seed, stage)
+            walls = own_walls(corner, turn, plan, plans)
             shot = s.room(seed)
             assert shot, f"stage {stage + 1} {seed:08x}: the room never drew"
-            bad = judge(shot, corner, frame, stage, rows, relic_at)
+            bad = judge(shot, corner, frame, stage, rows, relic_at, walls)
             if k < pictures:
-                shots.append((stage, corner, frame, whole(s, shot)))
+                shots.append((stage, corner, frame, plan, turn,
+                              whole(s, shot)))
             if k < returns:
                 back = s.again()
                 if back["map"] != shot["map"]:
                     bad.append("another room on the way back")
                 bad += [f"return: {b}" for b in judge(
-                    back, corner, frame, stage, rows, relic_at)
-                    if "relic" in b or "framing" in b]
+                    back, corner, frame, stage, rows, relic_at, walls)
+                    if "relic" in b or "broken" in b]
             if some and k == len(some) - 1 and not pictures:
                 back = s.resumed()
                 bad += [f"CONTINUE: {b}" for b in (judge(
-                    back, corner, frame, stage, rows, relic_at)
+                    back, corner, frame, stage, rows, relic_at, walls)
                     if back else ["framing never drawn"])
-                    if "relic" in b or "framing" in b]
+                    if "relic" in b or "broken" in b]
             out.append((stage, seed, corner, frame, bad))
     finally:
         s.pb.stop(save=False)
@@ -343,7 +388,9 @@ def walk_jobs(n):
     jobs = {}
     for i, pair in enumerate(pairs):
         stage = i % 9
-        seed = next(s for s in seeds(4000) if court(s, stage) == pair)
+        # Every set of walls and every turn comes up along the way.
+        want = (*pair, i % 4, i % 5)
+        seed = next(s for s in seeds(40000) if court(s, stage) == want)
         jobs.setdefault(stage, []).append((seed, *pair))
     return sorted(jobs.items())
 
@@ -388,9 +435,15 @@ def main():
         assert (frames_from("src/game/cache_court.c") == frames_from(
             "tools/crates/quintra-procgen/src/cache_court.rs")), (
             "the C and the Rust framings differ")
-        print("[cache-court] ok   C and Rust hold the same six framings")
-    jobs = [(stage, seeds(a.seeds + stage)[stage:], a.returns,
-             2 if a.sheet else 0) for stage in range(9)]
+        assert (plans_from("src/game/cache_court.c") == plans_from(
+            "tools/crates/quintra-procgen/src/cache_court.rs")
+            and len(plans_from("src/game/cache_court.c")) == 4), (
+            "the C and the Rust large walls differ")
+        print("[cache-court] ok   C and Rust hold the same six framings and "
+              "four sets of large walls")
+    # The sheet is two whole runs, so it shows what one run meets.
+    jobs = [(stage, seeds(2) if a.sheet else seeds(a.seeds + stage)[stage:],
+             a.returns, 2 if a.sheet else 0) for stage in range(9)]
     rooms, shots = [], []
     with ProcessPoolExecutor(a.jobs) as pool:
         for out, pics in pool.map(run_stage, jobs):
@@ -406,13 +459,14 @@ def main():
                       f"{'; '.join(bad[:4])}")
     if a.sheet:
         from PIL import Image, ImageDraw
-        sheet = Image.new("RGB", (6 * 256, 3 * 266), (40, 40, 40))
-        for i, (stage, corner, frame, data) in enumerate(shots[:18]):
-            x, y = i % 6 * 256 + 4, i // 6 * 266 + 14
+        sheet = Image.new("RGB", (9 * 256, 2 * 266), (40, 40, 40))
+        for i, (stage, corner, frame, plan, turn, data) in enumerate(
+                shots[0::2] + shots[1::2]):
+            x, y = i % 9 * 256 + 4, i // 9 * 266 + 14
             sheet.paste(Image.frombytes("RGB", (248, 248), data), (x, y))
             ImageDraw.Draw(sheet).text(
                 (x, y - 12), f"stage {stage + 1}  {CORNERS[corner]}  "
-                f"framing {frame}", fill=(255, 255, 255))
+                f"framing {frame}  walls {plan}  turn {turn}", fill=(255, 255, 255))
         sheet.save(a.sheet)
         return
     assert len({r[2] for r in rooms}) == 4, "a corner never came up"

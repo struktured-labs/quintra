@@ -189,7 +189,7 @@ def main():
         # One of four corners (#1820; test_cache_court.py holds every corner
         # and framing to its place).
         rx, ry = get16(pb, relic + 3), get16(pb, relic + 7)
-        corner, _ = cache_court(seed, 0, cache)
+        corner, *_ = cache_court(seed, 0, cache)
         assert (rx > 124, ry > 124) == (bool(corner & 1), bool(corner & 2)), (
             f"relic at {rx},{ry}, not in corner {corner}")
         item_index = pb.memory[relic + 18]

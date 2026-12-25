@@ -255,22 +255,32 @@ def dungeon_cache_cell(size: int, run_seed: int, stage: int) -> int:
     return next(cell for cell in range(1, size - 3) if cell not in fixtures)
 
 
-def cache_court(run_seed: int, bosses_beaten: int, cell: int) -> tuple[int, int]:
-    """The Farfold Cache's (corner, framing), as src/game/cache_court.c picks
-    them (#1820). Corner bit 0 is east, bit 1 south. A room that may hold a
-    disguised secret keeps the north-west free for it."""
+def cache_court(run_seed: int, bosses_beaten: int, cell: int) -> tuple[int, ...]:
+    """The Farfold Cache's (corner, framing, turn, plan), as
+    src/game/cache_court.c picks them (#1820). Corner bit 0 is east, bit 1
+    south; turn bit 0 swaps the inside left to right, bit 1 top to bottom.
+    A room that may hold a disguised secret keeps the north-west free for it
+    and the usual walls."""
     mask = 0xFFFFFFFF
-    x = run_seed ^ ((0x46415246 ^ bosses_beaten) * 0x9E3779B9 & mask)
-    x ^= x >> 16
-    x = x * 0x7FEB352D & mask
-    x ^= x >> 15
-    x = x * 0x846CA68B & mask
-    x ^= x >> 16
-    corner = x & 3
+
+    def mix32(a: int, b: int) -> int:
+        x = a ^ (b * 0x9E3779B9 & mask)
+        x ^= x >> 16
+        x = x * 0x7FEB352D & mask
+        x ^= x >> 15
+        x = x * 0x846CA68B & mask
+        return x ^ x >> 16
+
+    x = mix32(run_seed, 0x46415246 ^ bosses_beaten)
+    corner, frame = x & 3, (x >> 8 & 0xFF) % 6
+    w = mix32(run_seed, 0x57414C4C)
+    step = (1, 3, 7, 9, 11, 13, 17, 19)[w >> 8 & 7]
+    shape = ((w & 0xFF) % 20 + bosses_beaten % 9 * step) % 20
+    turn, plan = shape & 3, shape % 5
     room_seed = run_seed ^ (STAGE_START[bosses_beaten] + cell) * 0x9E3779B9 & mask
-    if corner == 0 and (room_seed >> 16 & 31) <= 2:
-        corner = 1
-    return corner, (x >> 8 & 0xFF) % 6
+    if (room_seed >> 16 & 31) <= 2:
+        corner, turn, plan = max(corner, 1), 0, 0
+    return corner, frame, turn, plan
 
 
 def dungeon_direction(source: int, target: int) -> int:

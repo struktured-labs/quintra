@@ -52,11 +52,34 @@ pub const POCKET: [[(u8, u8); 3]; FRAMES] = [
     [(3, 0), (4, 5), (0, 5)],
 ];
 
+/// Large walls of a cache's own: blocks of pillars, `(x, y, width, height)`.
+/// The stage's silhouette covers columns 1..18 of rows 1..15 afterwards.
+pub const PLANS: usize = 5;
+pub const PLAN: [&[(u8, u8, u8, u8)]; PLANS - 1] = [
+    // Island: one great block, four small ones.
+    &[(14, 12, 9, 6), (24, 3, 3, 3), (25, 20, 3, 4), (14, 22, 4, 3), (3, 20, 4, 3)],
+    // Weave: long walls to walk round.
+    &[(13, 12, 2, 10), (18, 17, 2, 13), (23, 12, 2, 11), (20, 1, 2, 5), (25, 3, 2, 5),
+      (3, 19, 6, 2), (4, 25, 6, 2)],
+    // Cloister: two galleries with offset gates.
+    &[(12, 12, 7, 2), (22, 12, 8, 2), (1, 18, 6, 2), (12, 18, 3, 2), (18, 18, 12, 2),
+      (13, 23, 2, 2), (18, 23, 2, 2), (23, 23, 2, 2), (21, 3, 2, 2), (26, 3, 2, 2),
+      (4, 23, 2, 2)],
+    // Diamond: a ring of stones round an open court.
+    &[(19, 12, 3, 2), (14, 14, 3, 2), (24, 14, 3, 2), (12, 18, 2, 4), (27, 18, 3, 4),
+      (14, 24, 3, 2), (24, 24, 3, 2), (19, 26, 3, 2), (22, 1, 2, 5), (27, 3, 3, 2),
+      (3, 19, 3, 3), (5, 25, 3, 3)],
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Court {
     /// Bit 0: east, bit 1: south.
     pub corner: u8,
     pub frame: u8,
+    /// Bit 0: the inside swapped left to right, bit 1: top to bottom.
+    pub turn: u8,
+    /// 0: the walls every large room has. 1..4: `PLAN`.
+    pub plan: u8,
 }
 
 fn mix32(a: u32, b: u32) -> u32 {
@@ -68,15 +91,27 @@ fn mix32(a: u32, b: u32) -> u32 {
     x ^ (x >> 16)
 }
 
-/// The choice at the head of `cache_court_stamp`. A room that may hold a
-/// disguised secret keeps the north-west free for it.
+/// `cache_court_plan`'s choice. A room that may hold a disguised secret keeps
+/// the north-west free for it, and the walls every large room has.
 pub fn pick(run_seed: u32, bosses_beaten: u8, room_counter: u8) -> Court {
     let h = mix32(run_seed, 0x4641_5246 ^ bosses_beaten as u32);
-    let mut corner = (h & 3) as u8;
-    if corner == 0 && (room_seed(run_seed, 0, room_counter) >> 16) & 31 <= 2 {
-        corner = 1;
+    // Twenty shapes, walked in steps that share no factor with 20: a run never
+    // repeats one, and walls and turn both change from stage to stage.
+    let s = mix32(run_seed, 0x5741_4C4C);
+    let step = [1u32, 3, 7, 9, 11, 13, 17, 19][(s >> 8 & 7) as usize];
+    let shape = (((s & 0xFF) % 20 + (bosses_beaten % 9) as u32 * step) % 20) as u8;
+    let mut c = Court {
+        corner: (h & 3) as u8,
+        frame: ((h >> 8) as u8) % FRAMES as u8,
+        turn: shape & 3,
+        plan: shape % PLANS as u8,
+    };
+    if (room_seed(run_seed, 0, room_counter) >> 16) & 31 <= 2 {
+        c.corner = c.corner.max(1);
+        c.turn = 0;
+        c.plan = 0;
     }
-    Court { corner, frame: ((h >> 8) as u8) % FRAMES as u8 }
+    c
 }
 
 /// The cache room of a seeded stage.
@@ -97,6 +132,30 @@ impl Court {
     pub fn relic(&self) -> (u8, u8) {
         let (u, v) = RELIC[self.frame as usize];
         self.at(u, v, 2)
+    }
+
+    /// Pillars of the room's own large walls, turned, where neither a lane nor
+    /// the framing went over them.
+    pub fn walls(&self) -> Vec<(u8, u8)> {
+        let framing: Vec<(u8, u8)> =
+            self.tiles(0).iter().map(|&(x, y, _)| (x, y)).collect();
+        let mut out = Vec::new();
+        if self.plan == 0 {
+            return out;
+        }
+        for &(x0, y0, w, h) in PLAN[self.plan as usize - 1] {
+            for y in y0..y0 + h {
+                for x in x0..x0 + w {
+                    let x = if self.turn & 1 != 0 { SIDE + 1 - x } else { x };
+                    let y = if self.turn & 2 != 0 { SIDE + 1 - y } else { y };
+                    let lane = matches!(x, 9 | 10) || matches!(y, 7..=9);
+                    if !lane && !framing.contains(&(x, y)) {
+                        out.push((x, y));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Every tile the framing writes, apron first.
@@ -131,7 +190,9 @@ mod tests {
     use super::*;
 
     fn all() -> impl Iterator<Item = Court> {
-        (0..4).flat_map(|corner| (0..FRAMES as u8).map(move |frame| Court { corner, frame }))
+        (0..4).flat_map(|corner| {
+            (0..FRAMES as u8).map(move |frame| Court { corner, frame, turn: 0, plan: 0 })
+        })
     }
 
     /// The box alone, everything outside it floor, the outer wall solid.
@@ -142,6 +203,9 @@ mod tests {
             m[30][i] = 2;
             m[i][0] = 2;
             m[i][30] = 2;
+        }
+        for (x, y) in c.walls() {
+            m[y as usize][x as usize] = PILLAR;
         }
         for (x, y, t) in c.tiles(2) {
             m[y as usize][x as usize] = t;
@@ -178,6 +242,45 @@ mod tests {
             for &(u, v) in &POCKET[c.frame as usize] {
                 let (x, y) = c.at(u, v, 2);
                 assert!(seen[y as usize][x as usize], "{c:?}: pocket {u},{v}");
+            }
+        }
+    }
+
+    /// The new plans alone: in every corner, framing and turn all floor hangs
+    /// together, and nothing leaves a slit of its own.
+    #[test]
+    fn plans_have_no_pockets_and_no_slits() {
+        for c in all() {
+            for turn in 0..4 {
+                for plan in 1..PLANS as u8 {
+                    let c = Court { turn, plan, ..c };
+                    let m = field(c);
+                    let clear = |x: usize, y: usize| {
+                        (0..2).all(|j| (0..2).all(|i| !hard(m[y + j][x + i])))
+                    };
+                    let mut seen = vec![vec![false; 31]; 31];
+                    let mut todo = vec![(9usize, 8usize)];
+                    while let Some((x, y)) = todo.pop() {
+                        if x < 1 || y < 1 || x > 28 || y > 28 || seen[y][x] || !clear(x, y) {
+                            continue;
+                        }
+                        seen[y][x] = true;
+                        todo.extend([(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]);
+                    }
+                    for y in 1..30 {
+                        for x in 1..30 {
+                            if x < 29 && y < 29 {
+                                assert!(!clear(x, y) || seen[y][x], "{c:?}: pocket {x},{y}");
+                            }
+                            assert!(
+                                hard(m[y][x])
+                                    || !(hard(m[y][x - 1]) && hard(m[y][x + 1])
+                                        || hard(m[y - 1][x]) && hard(m[y + 1][x])),
+                                "{c:?}: slit at {x},{y}"
+                            );
+                        }
+                    }
+                }
             }
         }
     }
@@ -224,6 +327,7 @@ mod tests {
         let mut corners = [0u32; 4];
         let mut frames = [0u32; FRAMES];
         let mut pairs = std::collections::HashSet::new();
+        let mut shapes = std::collections::HashSet::new();
         for s in 0..400u32 {
             let seed = s.wrapping_mul(2_654_435_761) ^ 0x1820;
             let run: Vec<Court> = (0..9).map(|bb| of_stage(seed, bb)).collect();
@@ -232,6 +336,7 @@ mod tests {
                 corners[c.corner as usize] += 1;
                 frames[c.frame as usize] += 1;
                 pairs.insert((c.corner, c.frame));
+                shapes.insert((c.turn, c.plan));
             }
         }
         for n in corners {
@@ -241,5 +346,6 @@ mod tests {
             assert!((500..=700).contains(&n), "{frames:?}");
         }
         assert_eq!(pairs.len(), 24);
+        assert_eq!(shapes.len(), 20);
     }
 }
