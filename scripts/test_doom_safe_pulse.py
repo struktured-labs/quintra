@@ -57,6 +57,47 @@ RAMP = ramp()
 LEVELS = [[word(c) for c in row] for row in RAMP]
 
 
+def mid_copy(now, rows):
+    """`now` is one of `rows` still being copied over another.
+
+    pal() reads palette_bg_shadow, which palette_copy8 fills a byte at a time,
+    and a PyBoy tick can end inside that loop: the first bytes are the new
+    step's, the rest the old one's. Palette RAM is written later, by the main
+    loop in VBlank, from the finished shadow, so the screen never shows it.
+    """
+    raw = [[b for w in row for b in (w & 255, w >> 8)] for row in [now, *rows]]
+    now, rows = raw[0], raw[1:]
+    return any(now[:k] == new[:k] and now[k:] == old[k:]
+               for k in range(1, 8) for new in rows for old in rows)
+
+
+class Slot:
+    """Reads a slot that must always hold one of `rows`. A copy in flight is
+    let through for one tick (read() gives None); a wrong colour never is."""
+
+    def __init__(self, slot, rows, name):
+        self.slot, self.rows, self.name, self.torn = slot, rows, name, False
+
+    def read(self, pb):
+        now = pal(pb, self.slot)
+        if now in self.rows:
+            self.torn = False
+            return now
+        shown = [hex(c) for c in now]
+        assert mid_copy(now, self.rows), f"{self.name}: a wrong colour {shown}"
+        assert not self.torn, f"{self.name}: half a colour step stayed: {shown}"
+        self.torn = True
+        return None
+
+
+def settled(pb, slot, rows, name):
+    """The slot holds one of `rows`, now or once a copy in flight is done."""
+    s = Slot(slot, rows, name)
+    if s.read(pb) is None:
+        tick(pb)
+        s.read(pb)
+
+
 def check_ramp():
     """Calm by construction: cool, brighter level by level, small steps."""
     for row in RAMP:
@@ -71,11 +112,11 @@ def check_ramp():
 def breath(pb, name, step=lambda: None):
     """Watch the slot to the omen's end; return its levels in order."""
     seen, frames, last = [], 0, 0
+    slot = Slot(SAFE, LEVELS, f"{name}, the calm slot")
     while pb.memory[DOOM_STATE] == OMEN:
-        now = pal(pb, SAFE)
-        assert now in LEVELS, f"{name}: BG 2 is not a calm colour: {[hex(c) for c in now]}"
-        level = LEVELS.index(now)
-        if not seen or seen[-1] != level:
+        now = slot.read(pb)
+        level = LEVELS.index(now) if now else None
+        if level is not None and (not seen or seen[-1] != level):
             assert not seen or abs(level - seen[-1]) == 1, f"{name}: a jump {seen[-1]} -> {level}"
             assert len(seen) < 2 or frames - last >= 7, f"{name}: a step after {frames - last} frames"
             seen.append(level)
@@ -130,9 +171,14 @@ def every_arena():
 
         def danger():
             f = pal(pb, FLOOR)
-            assert all((c & 31) >= (c >> 5 & 31) for c in f[:3]) or pb.memory[DOOM_T] > 100, (
+            warm = all((c & 31) >= (c >> 5 & 31) for c in f[:3]) or pb.memory[DOOM_T] > 100
+            # One cold tick can be a copy in flight (mid_copy), two cannot.
+            danger.cold = 0 if warm else danger.cold + 1
+            assert danger.cold < 2, (
                 f"{name}: the danger floor is not warm: {[hex(c) for c in f]}")
-            glow.append(bright(f))
+            if warm:
+                glow.append(bright(f))
+        danger.cold = 0
         seen = breath(pb, name, danger)
         up = snaps(glow)
         assert 3 <= len(up) <= 7, f"{name}: the floor snapped {len(up)} times: {up}"
@@ -168,7 +214,8 @@ def real_omen():
         step.bad = step.bad + 1 if lost else 0
         # The write waits for the next VBlank: a frame or two, never more.
         assert step.bad <= 3, f"palette RAM lost the colours: {lost}"
-        level = LEVELS.index(pal(pb, SAFE))
+        now = pal(pb, SAFE)              # breath() has checked it
+        level = LEVELS.index(now) if now in LEVELS else step.level
         step.held = step.held + 1 if level == step.level else 0
         step.level = level
         if pb.memory[DOOM_T] < 120 and step.held == 5:
@@ -191,7 +238,8 @@ def real_omen():
     menu(pb)
     assert pb.memory[DOOM_STATE] == OMEN, "the Pack ended the omen"
     tick(pb, 4)
-    assert pal(pb, SAFE) in LEVELS and not model.lost([SAFE]), "no breath after the Pack"
+    settled(pb, SAFE, LEVELS, "no breath after the Pack")
+    assert not model.lost([SAFE]), "no breath after the Pack on a CGB"
     assert len(breath(pb, "after the Pack")) >= 4, "the breath stopped after the Pack"
     until(pb, lambda: pb.memory[DOOM_STATE] == IDLE_STATE, 200, "no end")
     tick(pb, 8)
@@ -234,15 +282,10 @@ def patch(pb, kind, live=60):
 def throbs(pb, name):
     """The crack slot through one patch's life."""
     seen, tiles = [], set()
+    slot = Slot(CRACK, [*HEAT, AMBER], f"{name}, the crack slot")
     while pb.memory[BF["kind"]]:
         tick(pb)
-        now = pal(pb, CRACK)
-        if now not in HEAT and now != AMBER:
-            # A PyBoy frame can end between a colour's two bytes: whole a
-            # frame later, or it is wrong.
-            tick(pb)
-            now = pal(pb, CRACK)
-        assert now in HEAT or now == AMBER, f"{name}: crack slot {[hex(c) for c in now]}"
+        now = slot.read(pb)
         if now in HEAT:
             seen.append(HEAT.index(now))
         if pb.memory[BF["painted"]] == 2:
@@ -274,7 +317,7 @@ def patches():
     tick(pb, 20)
     menu(pb)
     tick(pb, 6)
-    assert pal(pb, CRACK) in HEAT, "no throb after the Pack"
+    settled(pb, CRACK, HEAT, "no throb after the Pack")
     # A step reaches palette RAM in the next VBlank that starts on time: a
     # frame or two late is the write waiting, longer is a colour lost.
     late = worst = 0
