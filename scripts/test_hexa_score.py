@@ -6,6 +6,7 @@ the tempo knots and the first full beat after wrapping.
 from pathlib import Path
 import re
 from pyboy import PyBoy
+import song_pack
 from quintra_song_index import song_header
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ def run(low):
         r'DEF (\S+) 0x([0-9A-Fa-f]+)', ROM.with_suffix('.noi').read_text())}
     score = (SONGS / 'song_hexa_dragmar.c').read_text()
     tail = (SONGS / 'hexa_coda.inc').read_text()
-    rows = table(score, 'song_hexa_dragmar_rows')
+    rows = list(song_pack.unpack(song_pack.table(score)))
     assert len(rows) == 4 * int(re.search(r'HEXA_CODA_ROW (\d+)', tail)[1])
     rows += table(tail, 'hexa_coda')
     tempo = table(tail, 'hexa_tempo')

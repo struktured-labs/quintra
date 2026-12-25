@@ -399,6 +399,10 @@ def snag_marks():
             f.tick(hp=hp)
         snagged = m[boss + 15] == SNAG
         if snagged:
+            # briar_crown.c sets the state, then the bloom: a frame can end
+            # between the two.
+            if m[A["br_bloom"]] <= 60:
+                f.tick(hp=hp)
             assert m[A["br_bloom"]] > 60, "the snag did not open the crown"
         assert mark or not snagged, "an unmarked lunge snagged"
         right += bool(mark) == snagged
