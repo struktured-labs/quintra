@@ -232,7 +232,8 @@ Archive have been regenerated from the linked ROM.
 
 The title screen now contains a hidden controller-only stage warp for focused
 playtesting. Hold **START** for five seconds, or enter **UP, RIGHT, DOWN, LEFT,
-RIGHT, UP, LEFT, DOWN, B, A**, to open the **Rift Index**. UP/DOWN moves one stage, LEFT/RIGHT moves three, A
+RIGHT, UP, LEFT, DOWN, B, A**, to open the **Rift Index**: the nine stages as a three by three grid of their
+Colossi. LEFT/RIGHT moves one cell and goes on into the next row, UP/DOWN moves one row, A
 continues to hero selection, and B closes the index. The chosen hero and
 Normal/Easy setting still pass through the ordinary new-run flow.
 

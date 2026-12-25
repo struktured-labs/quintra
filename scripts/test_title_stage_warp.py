@@ -35,17 +35,20 @@ def press(pb, button, frames=4):
 def enter_index(pb):
     for button in CODE:
         press(pb, button)
-    # The cold renderer must own the actual LCD, not merely an internal flag.
-    # RIFT begins at column 5 of "- RIFT INDEX -" in GBDK's compact font.
-    rift = [28, 19, 16, 30]
-    row = 0x9800 + 32
-    assert list(pb.memory[row + 5:row + 9]) == rift, \
-        "title code did not reveal the rendered Rift Index"
+    # The cold renderer must own the actual LCD, not merely an internal flag:
+    # its heading, in GBDK's compact font, and the veil it draws behind down.
+    for _ in range(90):
+        if index_up(pb):
+            break
+        pb.tick()
+    else:
+        raise AssertionError("title code did not reveal the rendered Rift Index")
+    ticks(pb, 4)
 
 
 TITLE, CLASS_SELECT, INTRO, ROOM, BOSS, GAMEOVER = 1, 2, 4, 5, 7, 11
 SCREEN = symbol("loop_current_screen")
-RIFT = [28, 19, 16, 30]
+RIFT = [28, 19, 16, 30]         # at column 5 of the title row
 HOLD = 300                      # frames of START that open the index
 
 
@@ -78,7 +81,8 @@ def hold(pb, frames, button="start"):
 
 def index_up(pb):
     return pb.memory[SCREEN] == TITLE and \
-        [pb.memory[0x9800 + 32 + 5 + i] for i in range(4)] == RIFT
+        [pb.memory[0x9800 + 5 + i] for i in range(4)] == RIFT and \
+        not pb.memory[symbol("palette_veil")]
 
 
 def title_page(pb):
@@ -129,31 +133,31 @@ def test_hold():
     clean = title_page(pb)
     pb.button_press("start")
     opened = next((n for n in range(1, 400) if pb.tick() is not None and index_up(pb)), None)
-    assert opened and abs(opened - HOLD) <= 10, f"the index opened after {opened} frames"
-    assert not spirits(pb), "the title's spirits float over the index"
+    assert opened and 0 <= opened - HOLD <= 45, f"the index opened after {opened} frames"
+    assert spirits(pb) == 36, "want the index's three sprite portraits, no title spirits"
     ticks(pb, 400)
     assert index_up(pb), "START held on from the title acted on the index"
     pb.button_release("start")
     ticks(pb, 30)
     assert index_up(pb), "letting START go acted on the index"
     # Closed, the title is clean, also with a START held all the while.
-    press(pb, "b", 20)
+    press(pb, "b", 45)
     assert title_page(pb) == clean and spirits(pb) == 20, "B left a changed title"
     pb.button_press("start")
-    ticks(pb, 330)
+    ticks(pb, 350)
     assert index_up(pb), "the hold does not work a second time"
     pb.button("b")
-    ticks(pb, 340)
+    ticks(pb, 360)
     assert title_page(pb) == clean, "a START held through B opened the index again"
     pb.button_release("start")
     ticks(pb, 60)
     assert title_page(pb) == clean, "a START held through B started a run"
     enter_index(pb)                         # the old code still works after it
-    press(pb, "b", 20)
-    hold(pb, 330)
-    ticks(pb, 10)
-    press(pb, "down")
-    press(pb, "down")
+    press(pb, "b", 45)
+    hold(pb, 350)
+    ticks(pb, 40)
+    press(pb, "right", 8)
+    press(pb, "right", 8)
     press(pb, "start", 20)
     until(pb, CLASS_SELECT, 60)
     assert pb.memory[symbol("title_stage_warp")] == 2, "START did not choose stage 3"
@@ -201,7 +205,7 @@ def test_held_over():
     pb.button_press("start")
     ticks(pb, 100)
     press(pb, "select", 20)
-    press(pb, "b", 20)
+    press(pb, "b", 45)
     dead(pb, "before Records")
     pb.stop(save=False)
 
@@ -214,7 +218,7 @@ def test_held_over():
     pb.button_press("start")
     until(pb, TITLE, 60)
     ticks(pb, 30)
-    press(pb, "b", 20)
+    press(pb, "b", 45)
     dead(pb, "the intro")
     pb.stop(save=False)
 
@@ -259,10 +263,10 @@ def test_continue():
         pb = boot(bytes(ram))
         clean = title_page(pb)
         if held:
-            hold(pb, 330)
-            ticks(pb, 10)
+            hold(pb, 350)
+            ticks(pb, 40)
             assert index_up(pb), "no index with a suspended run"
-            press(pb, "b", 20)
+            press(pb, "b", 45)
             assert title_page(pb) == clean, "the CONTINUE title came back changed"
             pb.button_press("start")        # and with START down but not due
             ticks(pb, 100)
@@ -290,18 +294,18 @@ def main():
     # Cancellation returns to the untouched title rather than starting a run
     # on the terminal A or leaving the champion tableau parked.
     enter_index(pb)
-    press(pb, "b", 12)
+    press(pb, "b", 45)
     title_row = 0x9800 + 4 * 32
     assert any(pb.memory[title_row + col] for col in range(20)), \
         "closing Rift Index did not restore the title"
 
-    # UP wraps Stage 1 to Stage 9. Confirm, choose Easy and Wolfkin, then let
+    # LEFT wraps Stage 1 to Stage 9. Confirm, choose Easy and Wolfkin, then let
     # the normal RUN_INIT -> ROOM path construct the selected dungeon.
     enter_index(pb)
     screenshot = ROOT / "tmp" / "title-rift-index.png"
     screenshot.parent.mkdir(exist_ok=True)
     pb.screen.image.save(screenshot)
-    press(pb, "up")
+    press(pb, "left", 8)
     press(pb, "a", 20)
     press(pb, "select")
     press(pb, "a")
@@ -338,7 +342,7 @@ def main():
         pb.tick(240)
         enter_index(pb)
         for _ in range(stage):
-            press(pb, "down")
+            press(pb, "right", 8)
         press(pb, "a", 20)
         press(pb, "a")
         for _ in range(900):

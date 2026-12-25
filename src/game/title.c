@@ -22,6 +22,7 @@
 #include "render/text.h"
 #include "render/tiles.h"
 #include "game/boss_rush.h"
+#include "render/lcd_veil.h"
 
 BANKREF(title_enter)
 
@@ -267,9 +268,11 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         if (!pressed) return SCREEN_SELF;
         result = title_cheat_tick(pressed);
         if (result == SCREEN_TITLE) {
+            // It left the page black, in the title's colours (rift_index.c).
             showing_stage_warp = 0;
             render_title();
             title_draw_spirits();
+            lcd_veil_down_sprites();
             return SCREEN_SELF;
         }
         return result;
@@ -392,14 +395,17 @@ void title_draw(void) {
     pulse_phase = (u8)(pulse_phase + 1);
     if (pulse_phase >= 90) pulse_phase = 0;
 
+    // The Rift Index has all eight BG palettes.
+    if (showing_stage_warp) { title_cheat_draw(); return; }
+
     // OAM updates are deliberately coarse: the tableau reads as a living
     // procession at 7.5 Hz while leaving nearly all title frames untouched.
-    if (!showing_records && !showing_stage_warp && (pulse_phase & 7) == 0)
+    if (!showing_records && (pulse_phase & 7) == 0)
         title_draw_spirits();
 
     // Change the vow every three pulse cycles. The palette continues moving
     // between beats, giving the lore tableau a simple hardware-cheap animation.
-    if (pulse_phase == 0 && !showing_records && !showing_stage_warp) {
+    if (pulse_phase == 0 && !showing_records) {
         if (++lore_hold >= 3) {
             lore_hold = 0;
             lore_beat = (u8)((lore_beat + 1) % N_LORE_BEATS);

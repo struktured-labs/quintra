@@ -20,6 +20,7 @@ void        title_cheat_reset(void) BANKED;
 u8          title_cheat_code_input(u8 key) BANKED;
 u8          title_cheat_expects_b(void) BANKED;
 void        title_cheat_begin(void) BANKED;
+void        title_cheat_draw(void) BANKED;     // once a frame while it is up
 // One frame of START held on the main title: 1 when it opens the Rift Index.
 u8          title_start_held(u16 frames) BANKED;
 screen_id_t title_cheat_tick(u8 pressed) BANKED;
