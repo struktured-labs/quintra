@@ -231,7 +231,7 @@ Archive have been regenerated from the linked ROM.
 ### v0.20.16 detail — Rift Index
 
 The title screen now contains a hidden controller-only stage warp for focused
-playtesting. Hold **START** for five seconds, or enter **UP, RIGHT, DOWN, LEFT,
+playtesting. Hold **UP and B** for two seconds, or enter **UP, RIGHT, DOWN, LEFT,
 RIGHT, UP, LEFT, DOWN, B, A**, to open the **Rift Index**: the nine stages as a three by three grid of their
 Colossi. LEFT/RIGHT moves one cell and goes on into the next row, UP/DOWN moves one row, A
 continues to hero selection, and B closes the index. The chosen hero and
@@ -3459,9 +3459,8 @@ than concept art.
 | **SELECT** | Spirit Compass (dungeon/town progress; Riftwild coordinates, exits, and landmark hint) |
 | **SELECT+B** | Worldglass shift between Waking and Hollow Riftwild |
 
-For focused stage testing from the title screen, hold **START** for five seconds
-to open the hidden Rift Index; let go sooner and a new run starts. **UP, RIGHT,
-DOWN, LEFT, RIGHT, UP, LEFT, DOWN, B, A** opens it too.
+For focused stage testing from the title screen, hold **UP and B** for two
+seconds to open the hidden Rift Index (B alone is Boss Rush). **UP, RIGHT, DOWN, LEFT, RIGHT, UP, LEFT, DOWN, B, A** opens it too.
 
 Shoot glowing amber wall tiles to find secret rooms. Rarer optional caches are
 not marked at all: try shooting or walking through ordinary walls and moving a

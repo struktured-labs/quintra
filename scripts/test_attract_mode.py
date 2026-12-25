@@ -247,8 +247,8 @@ def test_exit_and_loop(save):
 
 
 def test_start_held_over(save):
-    """#1750: START held on the title for five seconds opens the Rift Index.
-    One that ended the boot intro or a demo does not, nor starts a game."""
+    """A START that ended the boot intro or a demo does not start a game,
+    however long it is held (#1750, #1817)."""
     e = Emu(save)
     boot_to_intro(e)
     for what in ("the boot intro", "a demo"):
