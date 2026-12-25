@@ -433,6 +433,9 @@ def test_grid_pillars(report):
     # hit here does. Start from none, whatever the fight did before.
     m[SOAK_CARRY] = 0
     m[IFRAMES] = 0
+    # Stage 7 costs 120% of a hit and carries the fraction: a carry of 60 or
+    # more from an earlier hit makes this one 3.
+    m[addr("_colossus_soak_carry")] = 0
     place_feet(pb, hot[0] * 8 + 4, hot[1] * 8 + 4)
     run(pb, 2, lambda pb: put16(pb, SUN + SS["SINCE"], 0))
     assert m[PLAYER_HP] == 6, f"the burn took {8 - m[PLAYER_HP]} (want 2)"
