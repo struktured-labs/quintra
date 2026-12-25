@@ -9,6 +9,7 @@
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
+#include "game/bullet_kit.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -71,6 +72,7 @@ static void fresh(void) {
     boss_floor_reset();
     ub_room = run_state.room_counter;
     ub_act = boss_act;
+    kit_stream.left = 0;
     ub_dooms = ub_collapses = ub_owns = 0;
     ub_star_t = ub_rift_t = 0;
 }
@@ -123,6 +125,7 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     if (DOOM_STATE == DOOM_OMEN) {
         u8 i;
         // The omen is the only thing to read: no other shot lives.
+        kit_stream.left = 0;
         for (i = 0; i < MAX_ENTITIES; ++i)
             if (entities[i].type == ENT_PROJECTILE
                 && (entities[i].flags & EF_ACTIVE)
@@ -138,6 +141,7 @@ void unnamer_bar_tick(entity_t *e) BANKED {
         return;
     }
     boss_floor_tick();
+    kit_stream_tick((u8)(e->x + 12), (u8)(e->y + 12));
     if (ub_force == 0xFF || !boss_act) return;
     if (++ub_star_t >= (boss_act >= 3 ? UB_STARS_EVERY - 40 : UB_STARS_EVERY)) {
         ub_star_t = 0;

@@ -76,7 +76,7 @@ void boss_volley_tick(entity_t *e) BANKED {
         e->ai_data[1] = hydra_volley(e);
         return;
     }
-    if (boss_act && finale_volley(e)) return;
+    if (finale_volley(e)) return;
 
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);
@@ -108,10 +108,16 @@ void boss_volley_tick(entity_t *e) BANKED {
                 e->ai_data[5] = (player.x >= (ROOM_COLOSSUS_W_PX >> 1)) ? 1 : 0;
                 e->ai_data[5] |= (u8)(rng_next_u8() & 2);
                 cadence = 132;
-                // #1585: once an act it is the Doom Strike; the blast lands
-                // on the omen's last frame.
-                if (unnamer_bar_collapse(e, e->ai_data[5] & 3))
-                    cadence = (u8)(boss_doom_left() + 1);
+                // #1585: once an act it is the Doom Strike.
+                if (unnamer_bar_collapse(e, e->ai_data[5] & 3)) {
+                    // Past the half-health cut below, which fired the blast
+                    // 18 ticks early (#1766). The omen kills every bullet and
+                    // the reel after it stops this clock: the ring goes up on
+                    // the omen's last tick.
+                    e->ai_data[1] = (u8)(boss_doom_left() - 2);
+                    boss_projectile_batch(0);
+                    return;
+                }
             } else {
                 static const u8 safe_x[4] = { 20,188,20,188 };
                 static const u8 safe_y[4] = { 20,20,100,100 };
@@ -121,7 +127,11 @@ void boss_volley_tick(entity_t *e) BANKED {
                 if (dx < 0) dx = -dx;
                 if (dy < 0) dy = -dy;
                 room_shake(3, 40);
-                for (d = 0; d < 8; ++d) volley_shot(cx, cy, d, 3, damage);
+                // The blast's ring, its gap on the hero (#1766).
+                if (kit_ready()) {
+                    kit_damage = UB_BULLET;
+                    kit_ring((u8)cx, (u8)cy, kit_aim((u8)cx, (u8)cy), 2, 16, KIT_BOLT);
+                }
                 if (unnamer_bar_owns_blast()) {
                     // The Doom Strike dealt it (or a broken Collapse).
                 } else if ((u16)(dx + dy) > 20 && !player.shield_timer) {
@@ -132,8 +142,8 @@ void boss_volley_tick(entity_t *e) BANKED {
                     fight_hurt_feedback(blast, SFX_DEATH);   // #1645
                 } else sfx_play(SFX_CLEAR);
                 e->ai_data[4] = 0;
-                // Acts II-IV fit a rift volley before the next Collapse.
-                cadence = boss_act ? 72 : 150;
+                // finale_acts.c's curtains before the next Collapse.
+                cadence = 26;
             }
             break;
         case 0:

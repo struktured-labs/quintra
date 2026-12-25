@@ -2,19 +2,28 @@
 
 #include <gb/gb.h>
 
+#include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_phase.h"
-#include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
 #include "game/entity.h"
 #include "game/finale_acts.h"
 #include "game/player.h"
+#include "game/unnamer_bar.h"
 #include "render/tiles.h"
 
-// The Stage 9 Void Lord is a four-act fight (#318). boss_phase.c adds an act
-// at 3/4 health; acts 1..3 replace or interleave the base volley with a
-// pattern of their own. The Blood Hydra's are in hydra_volley.c (#1766).
-// Spec: docs/superpowers/specs/2026-12-07-finale-acts.md
+// The Unnamer's (Void Lord's) curtains between World Collapses (#318), on the
+// bullet kit since #1766. It unmakes the room round the hero, so most of them
+// do not come out of its body: lances out of the anchors it left, and a ring
+// of stars that appears round the hero, falls in on them through its one
+// gap and blooms out of the far side. boss_phase.c adds an act at 3/4 health.
+// Spec: docs/superpowers/specs/2026-12-25-bullet-kit.md
+
+// Its warp anchors (enemy_boss_motion.c), as the body's centre. 1 and 3 sit
+// 8 px apart, so 3 counts only while the body holds 1.
+static const u8 anchor_x[4] = { 52, 116, 172, 116 };
+static const u8 anchor_y[4] = { 44, 44, 76, 52 };
 
 // tan() band edges for 11.25-degree steps, as minor*64/major.
 u8 aim32(i16 dx, i16 dy) BANKED {
@@ -34,68 +43,110 @@ u8 aim32(i16 dx, i16 dy) BANKED {
     return a;
 }
 
-static void shot(i16 x, i16 y, u8 angle, u8 pattern, u8 speed, u8 damage) {
-    u8 slot = boss_projectile_spawn(x, y, angle, pattern, 0, damage);
-    if (slot != 0xFF) entities[slot].state = speed;
+static u8 vacant(entity_t *e, u8 k) {
+    u8 at = e->state & 3;
+    return k != at && (k != 3 || at == 1);
 }
 
-// Rift Lances: the body anchors the weak point is not on fire one aimed
-// lance each. Anchors 1 and 3 sit 8 px apart, so 3 fires only while the
-// weak point holds 1; two lances never share a line.
-static void void_lances(entity_t *e, u8 damage) {
-    static const u8 anchor_x[4] = { 40, 104, 160, 104 };
-    static const u8 anchor_y[4] = { 32, 32, 64, 40 };
-    i16 px = (i16)player.x + 8, py = (i16)player.y + 12;
-    u8 k, ax, ay;
+// Rift Lances: a fast needle at the hero out of every anchor left behind,
+// between two crescents that shut the easy way round. RIFTS shows where.
+static void lances(entity_t *e, u8 fire) {
+    u8 k, a;
     for (k = 0; k < 4; ++k) {
-        if (k == (e->state & 3) || (k == 3 && (e->state & 3) != 1)) continue;
-        ax = anchor_x[k] + 12; ay = anchor_y[k] + 12;
-        fx_spawn(SPR_FX_IMPACT, 2, ax, ay, 10);
-        shot(ax, ay, aim32(px - ax, py - ay), BOSS_SHOT_LANE, 2, damage);
+        if (!vacant(e, k)) continue;
+        if (!fire) {
+            fx_spawn(SPR_FX_IMPACT, 5, anchor_x[k], anchor_y[k], 22);
+            continue;
+        }
+        a = kit_aim(anchor_x[k], anchor_y[k]);
+        kit_shot(anchor_x[k], anchor_y[k], a, KIT_NEEDLE);
+        kit_shot(anchor_x[k], anchor_y[k], (u8)(a + 4u), KIT_SHARD);
+        kit_shot(anchor_x[k], anchor_y[k], (u8)(a + 28u), KIT_SHARD);
     }
 }
 
-// Gravity Well: six slow shots appear on a ring around the hero and fall
-// inward. Two neighbouring points stay open as the marked way out.
-static void void_well(u8 damage) {
-    static const i8 ring_x[8] = { 0, 34, 48, 34, 0, -34, -48, -34 };
-    static const i8 ring_y[8] = { -48, -34, 0, 34, 48, 34, 0, -34 };
-    i16 px = (i16)player.x + 8, py = (i16)player.y + 12;
-    u8 gap = rng_range(8), k;
-    for (k = 0; k < 8; ++k) {
-        if (k == gap || k == ((gap + 1) & 7)) continue;
-        shot(px + ring_x[k], py + ring_y[k], (u8)((k << 2) + 16) & 31,
-            BOSS_SHOT_LANE, 1, damage);
+// Gravity Well: sixteen places on a ring 52 px round the hero, four of them
+// open. Each star falls in, crosses and flies out the other side.
+static void well(void) {
+    static const i8 off[16] = {
+        0, 20, 37, 48, 52, 48, 37, 20, 0, -20, -37, -48, -52, -48, -37, -20 };
+    u8 gap = rng_range(16), k, i;
+    i16 x, y;
+    for (k = 2; k < 14; ++k) {
+        i = (u8)((gap + k) & 15u);
+        x = (i16)player.x + 8 + off[i];
+        y = (i16)player.y + 12 - off[(u8)((i + 4u) & 15u)];
+        if (x < 14 || x > 208 || y < 14 || y > 118) continue;
+        kit_shot((u8)x, (u8)y, (u8)((i << 1) + 16u), KIT_STAR);
     }
 }
+
+// The beats of one cycle, by act: {what, pause}. 0 hands over to the next
+// Collapse. A helix or a spiral runs for about 135 ticks, on through the
+// beats after it. The cycles stay as short as before #1766: with longer ones
+// the hero spent less of the fight running to a corner and won more often.
+#define RIFTS   1u
+#define LANCES  2u
+#define WELL    3u
+#define HELIX   4u               // two woven arms of diamonds
+#define SPIRAL  5u               // two arms of stars
+#define PETALS  6u               // a petal burst led by a carrier
+static const u8 cycle[4][5][2] = {
+    { { HELIX, 134 }, { 0, 0 } },
+    { { HELIX, 56 }, { RIFTS, 22 }, { LANCES, 58 }, { 0, 0 } },
+    { { SPIRAL, 72 }, { WELL, 66 }, { 0, 0 } },
+    { { RIFTS, 18 }, { LANCES, 40 }, { WELL, 50 }, { PETALS, 74 }, { 0, 0 } },
+};
 
 u8 finale_volley(entity_t *e) BANKED {
-    u8 damage = e->damage > 3 ? 3 : e->damage;
-    u8 state;
-    if (!damage) damage = 1;
-    if (!boss_act) return 0;
-
-    if (e->ai_data[2] != 8) return 0;
-    // ai_data[4]: 0 idle, 1 World Collapse charging, 2 lances done,
-    // 3 rift done. A blast clears it to 0, so every cycle runs one rift
-    // (two in Act IV) before the next Collapse is announced.
-    state = e->ai_data[4];
-    if (state == 1) return 0;
-    if (state == 0) {
-        if (boss_act == 2) { void_well(damage); state = 3; }
-        else {
-            void_lances(e, damage);
-            state = boss_act >= 3 ? 2 : 3;
-        }
-        e->ai_data[1] = boss_act >= 3 ? 48 : 64;
-    } else if (state == 2) {
-        void_well(damage);
-        state = 3;
-        e->ai_data[1] = 56;
-    } else {
+    u8 x = (u8)(e->x + 12), y = (u8)(e->y + 12), a;
+    // ai_data[4]: 0 the cycle begins, 1 World Collapse is charging, 2 on the
+    // beats done. A blast clears it to 0.
+    u8 state = e->ai_data[4];
+    const u8 *b;
+    if (e->ai_data[2] != 8 || state == 1) return 0;
+    if (state) state--;
+    b = cycle[boss_act & 3u][state];
+    if (!b[0] || !kit_ready()) {
+        kit_stream.left = 0;             // a charge has no bullets
         e->ai_data[4] = 0;
         return 0;
     }
-    e->ai_data[4] = state;
+    kit_damage = UB_BULLET;
+    a = kit_aim(x, y);
+    switch (b[0]) {
+    case RIFTS:
+    case LANCES:
+        lances(e, (u8)(b[0] == LANCES));
+        break;
+    case WELL:
+        well();
+        break;
+    case PETALS:
+        // The carrier first: the ring takes what the cap leaves. Its gap opens
+        // to one side of the hero.
+        kit_shot(x, y, a, KIT_CARRIER);
+        kit_ring(x, y, (u8)(a + 4u), 2, 16, KIT_BLADE | KIT_PETAL);
+        break;
+    default:
+        kit_stream.arms = 2;
+        kit_stream.t = 24;               // the warning
+        kit_stream.angle = (u8)(a + 8u);
+        if (b[0] == HELIX) {
+            kit_stream.left = 12;
+            kit_stream.period = 9;
+            kit_stream.turn = 3;
+            kit_stream.style = KIT_DIAMOND | KIT_WEAVE;
+        } else {
+            kit_stream.left = 16;
+            kit_stream.period = 7;
+            kit_stream.turn = 5;
+            kit_stream.style = KIT_STAR;
+        }
+        fx_spawn(SPR_FX_IMPACT, 5, x, y, 20);
+    }
+    if (b[0] == RIFTS) sfx_play(SFX_TICK);
+    e->ai_data[4] = (u8)(state + 2u);
+    e->ai_data[1] = b[1];
     return 1;
 }

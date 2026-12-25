@@ -13,6 +13,11 @@
 #define UB_CORNER 5              // the safe corner's side (tiles)
 #define UB_STARS_EVERY 200       // Falling Stars, Acts II-IV
 #define UB_RIFT_EVERY 255        // a Void Rift, Acts III-IV
+// What each of its bullets deals (#1766). The old shots dealt up to 3; at 1
+// the average tier won 18 of 40 (13 before the curtains).
+#ifndef UB_BULLET
+#define UB_BULLET 3
+#endif
 #define UB_ADDS 2                // Void Halos alive at once
 
 extern u8 ub_force;              // tests: 1 the next Collapse is the doom; 0xFF none, no tiles or adds
