@@ -13,6 +13,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/bullet_kit.h"
 #include "game/hero_clones.h"
 #include "game/hexa_boss.h"
 #include "game/late_miniboss.h"
@@ -686,6 +687,9 @@ void picsean_vortex_draw(void) BANKED {
 // room_draw tail: OBJ overlays drawn after the entity pass and the champion.
 // Lives here rather than in room.c so bank 1 stays above its 256-byte floor.
 void room_draw_overlays(void) BANKED {
+    // #1766: every 32 counts. A hit-stop draws twice a frame, so this can
+    // miss any one count: look for the bit's change, not for a multiple.
+    if ((u8)(entity_anim_counter ^ kit_clock) & 32u) kit_volley();
     if (hero_clones_n) hero_clones_draw();   // #1743: before the fixed cells
     if (serpent_tail_active) serpent_draw();
     if (cinder_pack_active) cinder_draw();

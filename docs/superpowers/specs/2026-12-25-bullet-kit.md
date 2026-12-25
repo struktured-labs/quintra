@@ -222,6 +222,45 @@ With pearls (same pilots, which bat them; 40 fights a tier): nonexpert 0 of 40
 before and after, average 1 and 2, skilled 5 and 6, bot 27 and 23. None of
 these differences is larger than the noise of 40 fights.
 
+## The ordinary rooms (step 3)
+
+This takes Shadow Keep's rule (step 1, above) to every stage.
+
+Two sources, on Normal, for a room's own monsters only: never in a puzzle
+room, a mini-boss's or Colossus's, from a wave, split or summoned body, or on
+Easy. No bullet deals more than the shot it follows.
+
+**Company** (`bullet_stage.c`): a monster's shot brings its stage's bullets,
+two rows a stage, each on its own beat.
+
+**The room volley** (`bullet_volley.c`): every few seconds one monster on
+screen, whatever it is, sparks and ticks, and half a second later throws a
+fan. Most monsters shoot rarely or never (main shows 0.5 to 3 shots on
+average), so company alone could not fill a room. None in a room's first two
+seconds or from a body within 40 px; each bullet deals half the body's
+damage.
+
+| Stage | Company | Volley | Every |
+|---|---|---|---|
+| 1 Crystal | a slow gem behind every 3rd aimed shot | 2 diamonds | 8.5 s |
+| 2 Verdant | 2 stars, wide, every 2nd | 4 stars | 7.5 s |
+| 3 Ember | 2 bolts every 2nd; a needle every 5th | 6 bolts, two speeds | 6.5 s |
+| 4 Frost | 2 diamonds; a needle every 4th | 6 diamonds | 6.5 s |
+| 5 Mire | 4 stars, two speeds, every 2nd; 2 diamonds every 4th | 6 stars, two speeds | 6 s |
+| 6 Shadow | 2 shards (step 1); a needle every 3rd | 6 shards | 5 s |
+| 7 Golden | 2 bolts; 6 stars every 4th | 10 stars | 5 s |
+| 8 Bloodmoon | 2 blades; 4 shards, two speeds, every 3rd | 8 blades, two speeds | 4.5 s |
+| 9 Void | 2 shards; 6 diamonds, two speeds, every 3rd | 14 shards, two speeds | 4 s |
+
+**Fair.** Neighbours in a curtain fly at least 20 degrees apart. The fans have
+an even count, so the lane is on the hero or right beside them; a closed ring
+with `kit_ring`'s gap left 50 to 80 degrees there and nobody had to move. A
+lone bullet flies down the hero's line only behind a shot that was itself going
+to pass within 14 px, so never down the gap of a monster's own ring.
+
+`scripts/test_bullet_rooms.py` reads both tables and checks all of this on the
+cart. A room with a Basilisk's art in shows none of it (the tiles are taken).
+
 ## Cost
 
 Frames a loop pass with N live shots, straight shots before and kit bullets
