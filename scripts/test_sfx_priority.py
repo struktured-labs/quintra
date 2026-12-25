@@ -80,11 +80,45 @@ def live_coin_collision():
     pb.stop(save=False)
 
 
+def live_weapon_handoff():
+    """The starter attack must still claim both voices, then yield promptly."""
+    import test_music as tm
+
+    pb, track = tm.runtime_track(3, True, keep_emulator=True)
+    calls = []
+
+    def start(_):
+        calls.append([])
+
+    def claim(_):
+        if calls:
+            # SDCC passes the two byte arguments in A and E.
+            calls[-1].append((pb.register_file.A, pb.register_file.E))
+
+    try:
+        for symbol, hook in (("_sfx_play_weapon", start), ("_sfx_claim_channels", claim)):
+            address = tm.addr(symbol)
+            pb.hook_register(address >> 16, address & 0xFFFF, hook, None)
+        pb.tick(90, False)  # Let the boss entrance melody release the channels.
+        pb.button_press("a")
+        for _ in range(240):
+            pb.tick(1, False)
+            if len(calls) >= 3:
+                break
+        assert pb.memory[tm.MUSIC] == track
+        assert len(calls) >= 3, f"missing repeated weapon effects: {calls}"
+        for shot in calls[:2]:
+            assert shot[:2] == [(4, 0), (0, 4)], f"weapon channel reservations: {shot}"
+    finally:
+        pb.stop(save=False)
+
+
 def main():
     structural_contract()
     live_coin_collision()
+    live_weapon_handoff()
     print("[sfx-priority] PASS live coin collected under intact secret figure; "
-          "major Sigil fanfare + clear/core/reward/weapon/equip/rune locks")
+          "major Sigil fanfare + locks + four-tick weapon handoff")
 
 
 if __name__ == "__main__":
