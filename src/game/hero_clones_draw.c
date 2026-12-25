@@ -1,4 +1,4 @@
-#pragma bank 60
+#pragma bank 32
 // Hero Clones (#1743): drawing (see hero_clones.h).
 #include <gb/gb.h>
 #include "core/types.h"

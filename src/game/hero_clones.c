@@ -1,4 +1,4 @@
-#pragma bank 50
+#pragma bank 25
 // Hero Clones (#1743): the state, where each copy decides to go, and the end.
 // hero_clones_begin.c, _move.c and _draw.c hold the rest: no bank has room
 // for all of it.
