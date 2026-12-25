@@ -22,7 +22,7 @@
 u8 boss_floor_live;
 // bf_* live in boss_overlay (boss_overlay.h, the FLOOR guest).
 static u8 bf_water_t;            // ticks to the next chill in deep water
-static u8 bf_safe_x, bf_safe_y;  // the hero's last tile clear of every patch
+static u8 bf_safe_x, bf_safe_y;  // the hero's last pose clear of every patch, px
 
 #define EASY RUN_IS_EASY()
 #define LIVE  2
@@ -235,11 +235,15 @@ static u8 hurt(u8 damage, u8 iframes) {
     return 1;
 }
 
-// Back to the last tile clear of every patch (a void fall, a lava stumble).
+// Back to the last pose clear of every patch (a void fall, a lava stumble).
+// The exact pixels, never the middle of that pose's tile: against a side wall
+// the middle is inside the wall, and the hero could not move again (#1825).
+// If a body or a wall stands there by now, the hero stays: they walked to
+// where they are, so they can walk away.
 static void climb_out(void) {
-    if (!bf_safe_x) return;
-    player.x = (i16)bf_safe_x * 8 - 4;
-    player.y = (i16)bf_safe_y * 8 - 8;
+    if (!bf_safe_x || !room_player_position_clear(bf_safe_x, bf_safe_y)) return;
+    player.x = (ppos_t)bf_safe_x;
+    player.y = (ppos_t)bf_safe_y;
 }
 
 u8 boss_floor_tick(void) BANKED {
@@ -284,8 +288,8 @@ u8 boss_floor_tick(void) BANKED {
     }
     heat_tick();
     if (under == 0xFF) {
-        bf_safe_x = px;
-        bf_safe_y = py;
+        bf_safe_x = (u8)player.x;
+        bf_safe_y = (u8)player.y;
         bf_water_t = 0;
         return hit;
     }
