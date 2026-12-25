@@ -15,10 +15,15 @@ controls. Over several seeds this checks that:
   hardware drops), and the page is up within ten frames;
 - the option rows (#1727) change hero and mode, and SELECT rerolls, in place:
   after each the page is as whole, and the dealt hero gets the dealt kit back;
-- the HERO row opens on RANDOM (#1734): rerolls there deal a new hero untagged.
+- the HERO row opens on RANDOM (#1734): rerolls there deal a new hero untagged;
+- B with no option changed goes back to the title (#1749): the same title, to
+  the pixel and in a real CGB's palette RAM, with the save banks untouched. A
+  B that resets never leaves too, and a held B does not act on the title.
+  START, CONTINUE and a second rush then start as if no rush had been opened.
 
   uv run --with pyboy python scripts/test_rush_build_screen.py
 """
+import io
 import os
 import re
 import sys
@@ -27,9 +32,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import quintra_rush_page as page  # noqa: E402
 import test_boss_rush as tb  # noqa: E402
-from test_boss_rush import BOSS, NOI, PL, ROOT, TITLE, Emu, check, sym  # noqa: E402
+from test_boss_rush import (  # noqa: E402
+    BOSS, NOI, PL, ROOM, ROOT, RS, RUSH_STATE, TITLE, Emu, check, sym)
 import gen_gear_art  # noqa: E402
 from cgb_palette_model import PaletteModel  # noqa: E402
+from quintra_sram import suspend_complete  # noqa: E402
 from test_title_version import font_tiles  # noqa: E402
 
 TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL, ARROW = range(96, 108)
@@ -134,7 +141,7 @@ def frames(e, tag):
     check(e.row(0, 0, 3) == [RULE, RULE, GEM] and e.shows(0, 5, "BOSS  RUSH")
           and attr(e, 5, 0) == P_GOLD, f"{tag}: ruled gold title")
     changed = page.rush(e.m, page.R_PICKED) or page.rush(e.m, page.R_FIRST) or easy(e)
-    check(e.shows(17, 1, "A FIGHT  B RESET  " if changed else "A FIGHT  PAD PICKS")
+    check(e.shows(17, 1, "A FIGHT  B RESET  " if changed else "A FIGHT  B BACK   ")
           and attr(e, 1, 17) == P_GOLD and attr(e, 3, 17) == 0
           and all(attr(e, x, 11) == P_SLOT for x in range(3, 9)),
           f"{tag}: controls, button names gold")
@@ -283,7 +290,166 @@ def in_place(e, model):
           "B: RANDOM, the first boss and Normal; the reroll tag stays")
 
 
+CLASS_SELECT = 2
+TITLE_FRAMES = 120
+CLOCK = sym("_loop_frame_counter")     # a new run's seed is this alone
+_AT = int(re.search(r"DEF _run_init_enter 0x([0-9A-F]+)", NOI).group(1), 16)
+RUN_INIT = _AT >> 16, _AT & 0xFFFF
+RUN_STATE = 56                         # run_state through the mission cells
+
+
+def picture(e):
+    return e.pb.screen.image.convert("RGB").tobytes()
+
+
+def saves(e):
+    """All of SRAM banks 0 (the suspended run) and 1 (the records)."""
+    return [e.sram_bytes(bank, 0x2000) for bank in (0, 1)]
+
+
+def open_page(e):
+    e.tap("b")
+    ok = e.until(lambda: e.scr() == BOSS, 600) >= 0
+    e.tick(30)
+    return ok
+
+
+def back(e, hold=3):
+    """B until `hold` frames are over; the pictures from the title's entry."""
+    e.pb.button_press("b")
+    shots, left = [], hold
+    for _ in range(TITLE_FRAMES + 30):
+        e.tick()
+        left -= 1
+        if left == 0:
+            e.pb.button_release("b")
+        if e.scr() == TITLE:
+            shots.append(picture(e))
+    return shots
+
+
+def same_title(fresh, shots):
+    """Entry animates from its start, so frame n is frame n of a fresh title,
+    give or take the frame the switch landed on."""
+    return any(all(fresh[i] == shots[i + lag] for i in range(20, 100))
+               for lag in (-2, -1, 0, 1, 2)) if len(shots) >= 102 else False
+
+
+def steady(model):
+    """(port, slot, colour) -> what a real CGB holds, but for the colour the
+    title pulses (2 of BG 0 and 7)."""
+    return {(port, i // 8, (i & 7) // 2, i & 1): v
+            for port, ram in model.ram.items() for i, v in enumerate(ram)
+            if not (port == 0x69 and i // 8 in (0, 7) and (i & 7) // 2 == 2)}
+
+
+def back_out(suspended):
+    """#1749: B leaves the page, and the title is as it was."""
+    tag = "with a suspended run" if suspended else "no save"
+    e = Emu()
+    model = PaletteModel(e.pb, NOI)
+
+    def same_seed(_):
+        for i, b in enumerate((0x21, 0x43, 0, 0)):
+            e.m[CLOCK + i] = b
+    e.pb.hook_register(*RUN_INIT, same_seed, None)
+    if suspended:
+        # A real run's own save, then the reset chord back to the title.
+        check(e.until(lambda: e.scr() == TITLE, 3000) >= 0, "title")
+        e.tick(20)
+        start_run(e)
+        chord = ("start", "select", "a", "b")
+        for key in chord:
+            e.pb.button_press(key)
+        e.tick(20)
+        for key in chord:
+            e.pb.button_release(key)
+        check(suspend_complete(e.sram_bytes(0, 0x200)), "the run left a suspend save")
+    check(e.until(lambda: e.scr() == TITLE, 3000) >= 0, f"{tag}: title")
+    fresh = []
+    for _ in range(TITLE_FRAMES):
+        fresh.append(picture(e))
+        e.tick()
+    check(e.shows(11 if suspended else 12, 4, "A     CONTINUE" if suspended else "PRESS  START"),
+          f"{tag}: the title's offer")
+    before, hardware = saves(e), steady(model)
+    start = io.BytesIO()
+    e.pb.save_state(start)
+
+    check(open_page(e) and e.m[RUSH_STATE], f"{tag}: the page is up, a rush is live")
+    # One press never does both: the B that resets stays, however long.
+    page.to_row(e.pb, page.OPT_BOSS)
+    page.tap(e.pb, "right")
+    check(page.rush(e.m, page.R_FIRST) == 1 and e.shows(17, 1, "A FIGHT  B RESET  "),
+          f"{tag}: an option changed: B RESET")
+    e.pb.button_press("b")
+    e.tick(60)
+    e.pb.button_release("b")
+    e.tick(10)
+    check(e.scr() == BOSS and page.rush(e.m, page.R_FIRST) == 0
+          and e.shows(17, 1, "A FIGHT  B BACK   "),
+          f"{tag}: the held B resets and stays, and now reads B BACK")
+    for hold in (3, 60):
+        shots = back(e, hold)
+        check(e.scr() == TITLE and len(shots) > TITLE_FRAMES and not e.m[RUSH_STATE],
+              f"{tag}: B ({hold} frames) leaves for the title and stays there, rush off "
+              f"(screen {e.scr()}, {len(shots)} frames)")
+        check(same_title(fresh, shots), f"{tag}: every frame of the title is a fresh one's")
+        lost = sorted(k for k, v in steady(model).items() if v != hardware[k])
+        check(not lost, f"{tag}: a real CGB's palette RAM is a fresh title's (not: {lost})")
+        check(saves(e) == before, f"{tag}: SRAM banks 0 and 1 are byte-identical")
+        if hold == 3:
+            check(open_page(e) and e.m[RUSH_STATE], f"{tag}: a second Boss Rush opens")
+            frames(e, f"{tag}, second")
+            content(e, f"{tag}, second")
+    after = io.BytesIO()
+    e.pb.save_state(after)
+
+    # The two ways on, from here and from the title no rush had touched.
+    ways = [("START", start_run)] + ([("CONTINUE", resume)] if suspended else [])
+    for name, go in ways:
+        got = []
+        for state in (start, after):
+            state.seek(0)
+            e.pb.load_state(state)
+            got.append(go(e))
+        check(got[0] == got[1], f"{tag}: {name} starts as it does without a rush")
+    after.seek(0)
+    e.pb.load_state(after)
+    check(open_page(e), f"{tag}: a third Boss Rush opens")
+    e.tap("a")
+    check(e.until(lambda: e.scr() == ROOM and e.m[tb.IS_BOSS], 1200) >= 0 and e.m[RUSH_STATE],
+          f"{tag}: and its first fight starts")
+    e.pb.stop(save=False)
+
+
+def in_room(e):
+    """The run as it stands: the hero, and the run's whole state."""
+    ok = e.until(lambda: e.scr() == ROOM and not e.m[VEIL], 1500) >= 0
+    e.tick(60)
+    return ok, e.m[RUSH_STATE], struct(e), bytes(e.m[RS:RS + RUN_STATE])
+
+
+def start_run(e):
+    e.tap("start")
+    ok = e.until(lambda: e.scr() == CLASS_SELECT, 600) >= 0
+    e.tick(40)
+    e.tap("a")
+    room = in_room(e)
+    check(ok and room[0] and not room[1], "START -> class select -> a normal run")
+    return room
+
+
+def resume(e):
+    e.tap("a")
+    room = in_room(e)
+    check(room[0] and not room[1], "CONTINUE -> the suspended run")
+    return room
+
+
 def main():
+    back_out(False)
+    back_out(True)
     longest = max(list(CARDS.values()) + STARTERS, key=len)
     check(len(CARDS) >= 20 and len(STARTERS) == 5 and len(longest) <= 13,
           f"every kit name fits the panel (longest {longest!r})")

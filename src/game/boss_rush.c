@@ -746,7 +746,7 @@ static void render_options(void) {
         put_padded(3, 0, "  BOSS  RUSH", 14);
     }
     put_padded(1, RUSH_BUILD_HINT_Y,
-        opt_changed() ? "A FIGHT  B RESET" : "A FIGHT  PAD PICKS", 18);
+        opt_changed() ? "A FIGHT  B RESET" : "A FIGHT  B BACK", 18);
 }
 
 // The dealt hero and kit. rush_build.c draws the stats, icons and portrait;
@@ -904,8 +904,15 @@ static screen_id_t tick_body(u8 pressed) {
             render_options();
             return SCREEN_SELF;
         }
-        if ((pressed & J_B) && opt_changed()) {
-            u8 again = R->picked || class_select_easy_mode;
+        if (pressed & J_B) {
+            u8 again;
+            // B undoes the options first; with none changed it leaves (#1749).
+            if (!opt_changed()) {
+                sfx_play_cue(SFX_CUE_CANCEL);
+                rush_state = RUSH_OFF;
+                return SCREEN_TITLE;
+            }
+            again = R->picked || class_select_easy_mode;
             R->picked = R->first = class_select_easy_mode = 0;
             if (again) redeal();
             sfx_play_cue(SFX_CUE_CANCEL);
