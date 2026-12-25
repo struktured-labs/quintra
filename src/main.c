@@ -47,6 +47,10 @@ void main(void) {
 
     // The lore intro plays once per power-on, then hands to the title.
     // CUTSCENES OFF (and a muted test harness) boot straight to the title.
+#ifdef QUINTRA_SHIFT_FRAMES
+    // scripts/shifted_suite.sh: the same game, about this many frames later.
+    delay(QUINTRA_SHIFT_FRAMES * 17u);
+#endif
     loop_init(intro_boot_screen());
     loop_run();
     // unreachable

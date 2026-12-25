@@ -154,10 +154,14 @@ def main():
         assert flips <= strikes, f"a striking head was not open-mouthed on {flips} frames ({strikes} strikes)"
 
         # Markers over the hatchlings on screen, and the heart's answer.
-        checked = 0
+        checked = still = 0
         for _ in range(1500):
             h.hold_safe(pb)
+            view = m[h.CAM_X], m[h.CAM_Y]
             pb.tick()
+            still = still + 1 if view == (m[h.CAM_X], m[h.CAM_Y]) else 0
+            if still < 4:
+                continue            # scrolling (a lag frame pauses it): a marker trails
             live = [m[h.BROOD_SLOT + k] for k in range(h.CAP) if m[h.BROOD_SLOT + k] != 0xFF]
             if not live:
                 continue
@@ -165,7 +169,8 @@ def main():
             bx, by = m[e + 3], m[e + 7]
             if checked == 0:
                 look_at(pb, min(bx, 220), min(by + 28, 224), 50)
-                bx, by = m[e + 3], m[e + 7]
+                checked, still = 0.5, 0       # looked: judge once the view rests
+                continue
             if not m[e + 1] & 1 or not m[e + 1] & 4:
                 continue
             # Over it, or under it where the view has no room above. A pass
@@ -184,7 +189,7 @@ def main():
                 raise AssertionError(f"no marker over the hatchling at {bx, by}: {got}")
             if not found:
                 continue
-            checked += 1
+            checked = int(checked) + 1
             if checked == 6:
                 pb.screen.image.save(shots / "hexa-readable-brood.png")
             if checked >= 40:

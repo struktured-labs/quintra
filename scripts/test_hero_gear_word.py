@@ -64,7 +64,7 @@ def pickup(pb, idx, **state):
     prep(pb, **state)
     spawn_on_player(pb, PICKUP_ITEM, idx)
     # Queued notices chain without an idle frame, so this sees them all.
-    seen, pals, last = [], [], 0
+    seen, pals, last, due = [], [], 0, 0
     envelopes = []
     for f in range(1500):
         pb.tick()
@@ -75,7 +75,11 @@ def pickup(pb, idx, **state):
                 envelopes.append(env)
         t = pb.memory[TICKS]
         if t > last:
-            seen.append(hud_text(pb))
+            due = 3                 # its letters may come up in the next frame
+        if due:
+            due -= 1
+            if not due:
+                seen.append(hud_text(pb))
         last = t
         if not t and seen and f >= 60:
             break

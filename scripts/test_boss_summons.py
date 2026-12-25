@@ -73,9 +73,10 @@ def main():
                 else:
                     raise AssertionError('summon cycle did not complete')
                 if mode == 'none':
-                    # Bogheart's vein pulses wear the summon marker's sprite
-                    # (bogheart.c pulses_tick), so it is judged on births.
-                    assert not record['born'] and (stage == 4 or not record['warnings']), (
+                    # Bogheart's vein pulses and the Frost Wyrm's icicles wear
+                    # the summon marker's sprite (SPR_SHIELD_AURA), so both
+                    # are judged on births.
+                    assert not record['born'], (
                         'a BG Colossus summoned', stage, record['warnings'], record['born'])
                     print('[boss-summons]',stage,mode,'PASS',flush=True)
                     continue

@@ -36,6 +36,9 @@ STATE = ROOT / "tmp/stage-states/quintra-stage-05-court-sauran.pyboy"
 # their knockback), so the walk gets room to spare; the scan limits below
 # are what this test measures.
 FRAMES = 2000
+# The walk is one pilot run, and a frame's difference can cost it a fight on
+# the way. Later starts are other runs; the first that gets there is timed.
+STARTS = (0, 1, 3, 7, 13, 29)
 WARDEN_BOON_BIT = 1 << 3   # run_state.h RUN_WARDEN_BOON_BIT, in run_state.dungeon_puzzles (+27)
 MAX_LINES = 600            # ~4 frames; main took ~1,970-2,080 lines a call, this ~320-410
 
@@ -71,8 +74,12 @@ def main() -> int:
 
     pb.hook_register(scan >> 16, scan & 0xFFFF, on_scan, None)
     pb.hook_register(spawn >> 16, spawn & 0xFFFF, on_spawn, None)
-    try:
+
+    def walk(wait: int) -> None:
+        """The pilot's walk from the checkpoint, begun `wait` frames later."""
         env.load_state(STATE)
+        env._held = 0
+        pb.tick(wait, render=False, sound=False)
         # The court checkpoint starts with room 91's Warden already beaten
         # (dungeon_puzzles bit 3). Since #1516 a beaten Warden's cell stays
         # empty, so clear the bit: this test times the placement scans of a
@@ -88,12 +95,22 @@ def main() -> int:
             clock["frame"] += 1
             if len(calls) >= 3:
                 break
+
+    tried = 0
+    try:
+        for wait in STARTS:
+            calls.clear()
+            pending.clear()
+            tried += 1
+            walk(wait)
+            if len(calls) >= 3:
+                break
     finally:
         pb.stop(save=False)
-    print(f"  {len(calls)} scans, scanlines each {calls}")
+    print(f"  {len(calls)} scans, scanlines each {calls} (start {tried} of {len(STARTS)})")
     fails = []
     if len(calls) < 3:
-        fails.append(f"only {len(calls)} placements: the pilot no longer reaches the "
+        fails.append(f"only {len(calls)} placements: no start reaches the "
                      "stage-5 mini-boss room")
     slow = [c for c in calls if c > MAX_LINES]
     if slow:

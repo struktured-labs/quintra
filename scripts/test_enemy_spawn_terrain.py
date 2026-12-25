@@ -2,6 +2,9 @@
 """Live-ROM invariant: final terrain never embeds a generated monster."""
 
 from quintra_topology import dungeon_size
+# The cart's own rule: test_pilot_walkable.py keeps this copy equal to it. A
+# separate list here called Riftwild marsh a wall.
+from run_pyboy_checkpoints import WALKABLE  # noqa: F401  (test_enemy_wall_samples)
 from test_pickup_reachability import world_tiles
 from test_stage_archetypes import EN, generated_room
 
@@ -9,10 +12,6 @@ from test_stage_archetypes import EN, generated_room
 ENTITY_SIZE = 28
 ENT_ENEMY = 2
 EF_ACTIVE = 0x01
-# Note plates (111..121) are walkable to the cart (room_tile_walkable);
-# mirrored Rune rows can put one under a generated spawn.
-WALKABLE = {1, 3, 7, *range(9, 21), 23, 26, 27, 31, 33, 34,
-            *range(55, 64), *range(111, 122)}
 FULL_BODY_SOLID = {21, 25, 28, 29, 30}
 
 

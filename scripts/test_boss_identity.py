@@ -64,12 +64,17 @@ def authored_fight(pb, boss=None, stage=None):
         pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
-def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False,
+MENU_CLOCK = object()
+
+
+def enter_boss(stage, keep_open=False, clock=MENU_CLOCK, authored_hp=None, easy=False,
                beaten=None, hero=0):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
     fight (HP, the latched max in ai_data[6] and full damage) for mechanics
-    tests; see authored_fight(). `clock` pins loop_frame_counter before the
-    confirming A (#572 seed drift). `easy` switches the run to Easy before the
+    tests; see authored_fight(). `clock` is loop_frame_counter at the
+    confirming A, and so the run seed (#572 seed drift): by default what it
+    was on Dec 25, so a slower boot does not deal every test a new dungeon.
+    None leaves it alone. `easy` switches the run to Easy before the
     arena spawns (#1369's Easy HP pins). `beaten` overrides bosses_beaten
     (stage 8's arena with beaten >= 9 is the post-win descent, #1523)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
@@ -86,6 +91,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False,
     lfc = addr("_loop_frame_counter")
     if os.environ.get("QUINTRA_PRINT_CLOCK"):
         print("[enter_boss] clock at A", pb.memory[lfc] | (pb.memory[lfc + 1] << 8))
+    if clock is MENU_CLOCK:
+        clock = 179 + 14 * hero
     if clock is not None:
         pb.memory[lfc] = clock & 0xFF
         pb.memory[lfc + 1] = (clock >> 8) & 0xFF

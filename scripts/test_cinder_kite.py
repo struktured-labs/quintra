@@ -2,6 +2,8 @@
 """ROM contract: Ember's Cinder Kite is a live procedural harrier."""
 
 from test_enemy_identity import generated_sprite, wait_for_obj_tile
+from loop_sync import LoopSync
+from test_boss_identity import NOI
 from test_stage_archetypes import EN, PL, TM, generated_room
 
 
@@ -54,21 +56,26 @@ def main():
         # Exercise the real generated entity on an open board. Its fast body
         # drifts east every four ticks and its three normal-speed fan leaves
         # a readable center lane rather than Cinder Maw's fast bullet flood.
-        for i in range(32):
-            ep = EN + i * ENTITY_SIZE
-            if ep != kite:
-                pb.memory[ep] = pb.memory[ep + 1] = 0
-        for i in range(20 * 17):
-            pb.memory[TM + i] = 1
-        put_fix8(pb, kite + 2, 64)
-        put_fix8(pb, kite + 6, 64)
-        pb.memory[kite + 1] |= 4
-        pb.memory[kite + 15] = 2  # state: east
-        pb.memory[kite + 16] = 0  # body divider: move this update
-        pb.memory[kite + 18] = 0  # Shooter ai_data[1]: fire this update
-        put16(pb, PL + 9, 112)
-        put16(pb, PL + 11, 64)
-        pb.tick()
+        def place(_pb):
+            for i in range(32):
+                ep = EN + i * ENTITY_SIZE
+                if ep != kite:
+                    pb.memory[ep] = pb.memory[ep + 1] = 0
+            for i in range(20 * 17):
+                pb.memory[TM + i] = 1
+            put_fix8(pb, kite + 2, 64)
+            put_fix8(pb, kite + 6, 64)
+            pb.memory[kite + 1] |= 4
+            pb.memory[kite + 15] = 2  # state: east
+            pb.memory[kite + 16] = 0  # body divider: move this update
+            pb.memory[kite + 18] = 0  # Shooter ai_data[1]: fire this update
+            put16(pb, PL + 9, 112)
+            put16(pb, PL + 11, 64)
+
+        # In game updates, not frames: a pass can lag (loop_sync.py).
+        sync = LoopSync(pb, NOI)
+        sync.read(place)
+        sync.run(1)
 
         hostile = []
         for i in range(32):
@@ -84,10 +91,11 @@ def main():
         assert max(max(abs(vx), abs(vy)) for vx, vy in hostile) == 2, (
             f"Cinder Kite bullets are not normal-speed lane prompts: {hostile}")
 
-        for _ in range(7):
-            pb.tick()
-        assert pb.memory[kite + 3] == 66, (
-            f"Cinder Kite lost its authored fast drift: x={pb.memory[kite + 3]}")
+        # Steps on updates 1 and 5: 66 by the seventh. A slow body's second
+        # step is its ninth.
+        sync.run(5)
+        x = sync.read(lambda _pb: pb.memory[kite + 3])
+        assert x == 66, f"Cinder Kite lost its authored fast drift: x={x}"
 
     # Fixed seeds retain reproducibility while allowing its 12% pool weight
     # to demonstrate that this is reachable procedural content, not dead data.

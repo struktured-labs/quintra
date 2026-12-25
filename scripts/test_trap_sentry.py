@@ -39,7 +39,7 @@ S = REACH + 627
 COUNT = addr("_trap_sentry_count")
 BAS_ART = addr("_bas_art_have")
 CAM_X, CAM_Y = addr("_room_camera_x"), addr("_room_camera_y")
-OAM = addr("_shadow_OAM")
+OAM = 0xFE00
 BGT_SENTRY = 8
 DOOR = 3
 FLOORS = {1, 19, 20}
@@ -101,7 +101,8 @@ def hero(pb, cx, cy):
 
 
 def sprites(pb):
-    """(tile, palette-and-bank bits) of every shown sentry OBJ."""
+    """(tile, palette-and-bank bits) of every shown sentry OBJ: the hardware's
+    table. The shadow one can be half built when a frame ends."""
     out = []
     for k in range(40):
         y, x, t, p = (pb.memory[OAM + k * 4 + j] for j in range(4))
