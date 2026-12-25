@@ -1,4 +1,4 @@
-#pragma bank 57   // pinned: banks 1-31 are full (CLAUDE.md)
+#pragma bank 4   // pinned: beside palette_vblank.c
 // See page_panel.h. Moved out of rush_build.c (#1748).
 #include <gb/gb.h>
 #include <gb/cgb.h>

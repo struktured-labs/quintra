@@ -1,4 +1,4 @@
-#pragma bank 50   // pinned: banks 1-31 are full (CLAUDE.md)
+#pragma bank 44   // pinned: beside class_select.c
 // CHOOSE YOUR VESSEL's page (#1748), in the Boss Rush build screen's frames
 // (page_panel.h): the hero list with win counts and the mode on its edge, the
 // portrait over five stats with icons, and the kit panel in the hero's own
