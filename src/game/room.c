@@ -16,6 +16,7 @@
 #include "core/rng.h"
 #include "game/stage_pal.h"
 #include "game/boss_rush.h"
+#include "game/rush_swap.h"
 #include "game/stage_perk.h"
 #include "render/lcd_veil.h"
 #include "game/combat.h"
@@ -1389,7 +1390,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // Consume active-room wall time before any route can leave this screen.
     // This preserves the fraction earned before START/SELECT was pressed.
     room_clock_consume();
-    // ---- START opens PACK; SELECT opens the generated field compass.
+    // ---- START opens PACK; SELECT opens the generated field compass (in Boss
+    // Rush it swaps the B tool).
     // Worldglass owns SELECT+B before either single-button screen action.
     // Its cold bank performs the complete frozen counterpart transition,
     // in the Riftwild and (#1535, unannounced) in a village.
@@ -1406,8 +1408,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         return SCREEN_INVENTORY;
     }
     if ((pressed & J_SELECT) && !hexa_fall_t) {
-        return SCREEN_MAP;
+        if (!rush_active) return SCREEN_MAP;
+        rush_swap();   // one arena, no map: swap the B tool instead (#1758)
     }
+    if (rush_swap_ticks) rush_swap_tick();
     // Screen controls stay trustworthy; only in-world movement/actions are
     // slowed, stopped, or adaptively remapped by an active condition.
     // The filter itself ignores every status but Slow, Stop, Confusion and

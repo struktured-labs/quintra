@@ -69,6 +69,7 @@ scripts/test_lcd_on_transitions.py
 scripts/test_rush_escalation.py
 scripts/test_mid_litter.py
 scripts/test_rush_hero_hp.py
+scripts/test_rush_select_swap.py
 scripts/test_boss_shot_facing.py
 scripts/test_boss_summons.py
 scripts/test_boss_threshold.py
