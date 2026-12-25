@@ -36,7 +36,7 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     [ "$FAILED" = 0 ] || { echo "build failed; log $LOG"; exit 1; }
 fi
 PY=(uv run --quiet --with pyboy==2.7.0 --with numpy --with pillow python)
-for t in test_splash_credits test_ending test_victory test_watch_intro test_attract_mode test_hexa_dragmar test_new_game_start; do
+for t in test_splash_credits test_splash_sting test_ending test_victory test_watch_intro test_attract_mode test_hexa_dragmar test_new_game_start; do
     run "$t" cap "${PY[@]}" "scripts/$t.py"
 done
 echo "log: $LOG"
