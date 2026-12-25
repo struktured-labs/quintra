@@ -115,6 +115,24 @@ first one's gaps. Every bullet deals 1.
 - Bloodtide's omen has none, and cuts a running hose.
 - `scripts/test_hydra_volley.py` walks a hero through every curtain.
 
+## The Unnamer (step 2, `finale_acts.c`)
+
+Each cycle is a World Collapse, then the act's curtains. A cycle lasts as long
+as before: with longer ones the hero ran to a corner less often and won more.
+Every bullet deals 3, as the old shots did (`UB_BULLET`).
+
+| Act | Curtains between Collapses |
+|---|---|
+| I | a helix: two woven arms of diamonds |
+| II | a helix, and Rift Lances out of the anchors it left: a needle between two crescents |
+| III | a spiral: two arms of stars; the Gravity Well: 12 of 16 stars on a ring, falling in |
+| IV | Rift Lances, the Well, then a carrier and a petal burst of blades |
+
+- The Collapse's blast throws a ring with its gap on the hero.
+- No bullet is born while a Collapse charges.
+- The Doom Strike's omen has none. The blast's ring goes up on its last tick.
+- `scripts/test_unnamer_volley.py` checks all of it.
+
 ## Shadow Keep
 
 On Normal an enemy's shot brings a shard on each side of its line to the

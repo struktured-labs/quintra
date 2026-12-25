@@ -155,12 +155,19 @@ def main():
         pb.tick()
         pb.tick()
         assert pb.memory[DOOM] != 1, "a torn Unnamer kept its Collapse"
+        pb.memory[FORCE] = 0xFF            # the blast alone: no star, no rift,
+        blast = 0                          # and no curtain after it (#1766)
         for _ in range(200):
             hero_at_tile(pb, *spot)
             pb.memory[IFRAMES] = 0
             pb.memory[boss + 14] = cut
             calm(pb, boss)
             pb.tick()
+            blast += pb.memory[boss + 21] != 1
+            if blast > 20:
+                break
+        assert blast > 20, "the broken Collapse never went off"
+        pb.memory[FORCE] = 0
         assert pb.memory[HP] == 10, f"the broken Collapse still hit: hp {pb.memory[HP]}"
 
         # 5. Void Rifts in Act III.

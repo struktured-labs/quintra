@@ -65,7 +65,9 @@ def main():
                                 picture=True
                         record['trace'].append([frame,advanced,escorts,shots,effects,
                             pb.memory[addr('_boss_phase_clock')],pb.memory[boss+3],pb.memory[boss+7],sprites])
-                        assert sprites<=12, ('summons bypassed hostile sprite budget',stage,phase,frame,shots,sprites)
+                        # The bullet kit's cap on Normal (#1766, bullet_kit.h): 18
+                        # shots, and a carrier among them is four sprites.
+                        assert shots<=18 and sprites<=21, ('summons bypassed hostile sprite budget',stage,phase,frame,shots,sprites)
                         assert pb.memory[addr('_loop_current_screen')]==5
                     record.update(updates=updates,dense_frames=dense_frames,dense_updates=dense_updates,
                         longest_stall=longest_stall,max_shots=max_shots,elapsed_s=time.monotonic()-started)

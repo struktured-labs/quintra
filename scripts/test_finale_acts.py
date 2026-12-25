@@ -4,11 +4,8 @@
 Live ROM. For each act the boss HP is set to the act's threshold
 (full, 3/4, 1/2, 1/4). The test checks that the phase byte reaches
 act + 1, that boss_act / boss_phase hold the right values, and that the
-act's own volley shows up:
-
-  Hydra  the bullet kit's curtains (#1766): test_hydra_volley.py
-  Void   I: World Collapse only II: Rift Lances (fast lanes)
-         III: Gravity Well (slow lanes)  IV: lances and well per cycle
+old lanes and arcs stay gone. Both bosses throw the bullet kit's curtains
+(#1766): test_hydra_volley.py and test_unnamer_volley.py check those.
 """
 from test_boss_identity import EN, PL, addr, enter_boss
 
@@ -64,15 +61,8 @@ def main():
             s = set(r['shots'])
             lanes = {speed for pattern, speed in s if pattern == SHOT_LANE}
             arcs = {speed for pattern, speed in s if pattern == SHOT_ARC}
-            if stage == 7:
-                assert not lanes and not arcs, ('the old volleys are back', act, s)
-            else:
-                if act == 0:
-                    assert not lanes, (stage, act, s)
-                if act in (1, 3):
-                    assert 2 in lanes, ('Rift Lances missing', act, s)
-                if act >= 2:
-                    assert 1 in lanes, ('Gravity Well missing', act, s)
+            # Falling Stars and Blood Rain are arcs of speed 0.
+            assert not lanes and 1 not in arcs, ('the old volleys are back', stage, act, s)
             print(f'[finale-acts] stage {stage + 1} act {act + 1} PASS {sorted(s)}', flush=True)
     print('[finale-acts] PASS')
 

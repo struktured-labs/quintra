@@ -31,6 +31,8 @@ def main():
                 continue  # #1766: Duskharrow fires the bullet kit: test_bullet_kit.
             if stage == 7:
                 continue  # and so does the Blood Hydra: test_hydra_volley.
+            if stage == 8:
+                continue  # and so does The Unnamer: test_unnamer_volley.
             if stage in (3, 4):
                 # #1505: the Frost Wyrm holds the shared volley off; its bite,
                 # breath and icicles are test_frost_wyrm's and the breath
@@ -53,7 +55,7 @@ def main():
                     families=set()
                     visible_beats={}
                     pictured=set()
-                    for frame in range(1200 if stage == 8 else 720):
+                    for frame in range(720):
                         pb.memory[pl+2]=pb.memory[pl+1]
                         pb.tick()
                         shots=[]
