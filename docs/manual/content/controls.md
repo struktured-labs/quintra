@@ -30,7 +30,7 @@ Caption: Hold Aim keeps all eight directions. The boxed mark is the one that sta
 
 - START, SELECT, A, and B held together return you to the title from anywhere.
 
-On the Boss Rush build screen, Up and Down choose an option and Left and Right change it. **HERO** starts on RANDOM, which deals you one of the five; name a hero to keep that one. **BOSS** picks a later boss to practice against, and **MODE** switches between Normal and Easy. SELECT rerolls the weapon, tool and relics, and on RANDOM the hero too. B goes back to RANDOM, the first boss and Normal. A starts the fight. Starting at a later boss grants the gifts you would have earned, and practice never changes your records. A picked hero or a rerolled kit is marked on the record.
+On the Boss Rush build screen, Up and Down choose an option and Left and Right change it. **HERO** starts on RANDOM, which deals you one of the five; name a hero to keep that one. **BOSS** picks a later boss to practice against, and **MODE** switches between Normal and Easy. SELECT rerolls the weapon, tool and relics, and on RANDOM the hero too. B goes back to RANDOM, the first boss and Normal; with nothing changed, it returns to the title. A starts the fight. Starting at a later boss grants the gifts you would have earned, and practice never changes your records. A picked hero or a rerolled kit is marked on the record.
 
 The title’s help compresses that cycle. It prints Pack, Gear, and Status, and leaves Aim and Combat to the longer path above.
 

@@ -1,7 +1,8 @@
 """Drive the Boss Rush build screen's option rows (#1727) in PyBoy.
 
 UP / DOWN move the cursor, LEFT / RIGHT change the lit row, SELECT rerolls,
-B puts back what the rush was dealt. The live block is cart SRAM bank 3
+B puts back what the rush was dealt, or with nothing changed leaves for the
+title (#1749). The live block is cart SRAM bank 3
 (rush_sav_t in src/game/boss_rush.c).
 """
 from __future__ import annotations

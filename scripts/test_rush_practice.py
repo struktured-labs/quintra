@@ -18,7 +18,7 @@ def shows_foe(e, k):
     assert e.shows(14, 2, "BOSS") and e.row(14, 7, 11) == font_tiles(foe.ljust(11)), (k, e.row(14))
     line = f"{k} GIFT{'S' if k > 1 else ''} ADDED" if k else f"SEED {e.live_seed():08X}"
     assert e.row(16, 3, 13) == font_tiles(line.ljust(13)), (k, line, e.row(16))
-    assert e.shows(17, 1, "A FIGHT  B RESET  " if k else "A FIGHT  PAD PICKS")
+    assert e.shows(17, 1, "A FIGHT  B RESET  " if k else "A FIGHT  B BACK   ")
     if k:
         # The slash is a mark, not a font tile.
         assert e.shows(0, 3, "PRACTICE") and e.row(0, 12, 2) == font_tiles(f"{k + 1:2d}")
