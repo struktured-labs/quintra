@@ -18,7 +18,8 @@
 //   34 bullet_stage.c     the dungeon rooms
 //   38 render/bullet_kit_art.c
 //   16 bullet_bat.c       the pearl: the swing that bats it
-//   56 bullet_pearl.c     its tiles, and what a bat does to it
+//   36 bullet_pearl.c     its tiles
+//   39 bullet_strike.c    what a bat does to it
 //    6 bullet_return.c    its flight home
 #include <gb/gb.h>
 #include "core/types.h"
