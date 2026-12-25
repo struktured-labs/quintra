@@ -1,4 +1,4 @@
-#pragma bank 30   /* moved off bank 37 to free room for caster_ai.c, which had spilled to bank 64 (2 MiB image) */
+#pragma bank 3   /* moved off bank 37 to free room for caster_ai.c, which had spilled to bank 64 (2 MiB image) */
 // Bank 37 (#572): main now pins the ending and fold-star files to bank 36.
 // Title records page (SELECT on the title). Its strings and layout used to
 // live in title.c, but title.c's bank 12 sits at the layout floor; one banked

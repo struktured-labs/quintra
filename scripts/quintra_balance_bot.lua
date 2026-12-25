@@ -1623,6 +1623,7 @@ DoomPilot = {
     BOSS = tonumber(os.getenv("QUINTRA_BOSS_ROOM_ADDR") or "") or 0,
     HEXA = tonumber(os.getenv("QUINTRA_HEXA_ACTIVE_ADDR") or "") or 0,
     LARGE = tonumber(os.getenv("QUINTRA_LARGE_BOSS_ADDR") or "") or 0,
+    SUN = tonumber(os.getenv("QUINTRA_SUN_STATE_ADDR") or "") or 0,
     BB_PHASE = tonumber(os.getenv("QUINTRA_BB_PHASE_ADDR") or "") or 0,
     BB_SIDE = tonumber(os.getenv("QUINTRA_BB_SIDE_ADDR") or "") or 0,
     TAIL = tonumber(os.getenv("QUINTRA_SERPENT_TAIL_ADDR") or "") or 0,
@@ -1703,14 +1704,26 @@ function DoomPilot.statue_box()
     return {emu:read8(g + 15) * 8, emu:read8(g + 16) * 8, w * 8, h * 8}
 end
 
+-- #1741: the Sun Golem's standing pillars are walls beside its statue, drawn
+-- to VRAM too (sun_golem.h SG_PIL_X0 / X1 / Y; sun_state + 36 == 2: standing).
+function DoomPilot.in_pillar(x, y)
+    local S, R = DoomPilot.SUN, DoomPilot.REACH
+    if S == 0 or R == 0 or y + 15 < 96 or y + 8 >= 112 then return false end
+    if not ((x + 13 >= 64 and x + 2 < 80) or (x + 13 >= 144 and x + 2 < 160)) then
+        return false
+    end
+    return DoomPilot.statue_box() ~= nil and emu:read8(R + 646 + 14) == 6
+        and emu:read8(S + 36) == 2
+end
+
 -- The hero's pose (player.x, y) for feet cell (cx, cy), and back.
 function DoomPilot.pose(cx, cy) return cx * 8 - 2, cy * 8 - 8 end
 function DoomPilot.feet(px, py)
     return math.floor(((px + 8) % 256) / 8), math.floor(((py + 12) % 256) / 8)
 end
 
--- A pose the cart lets the hero stand on: the walls, the statue and the
--- Kiln King's hot brick.
+-- A pose the cart lets the hero stand on: the walls, the statue, the Sun
+-- Golem's pillars and the Kiln King's hot brick.
 function DoomPilot.pose_free(x, y, box)
     if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16 or y > QUINTRA_ARENA_H - 16 then
         return false
@@ -1720,7 +1733,7 @@ function DoomPilot.pose_free(x, y, box)
         and y + 15 >= box[2] and y + 8 < box[2] + box[4] then
         return false
     end
-    return not kiln_hot(x, y)
+    return not kiln_hot(x, y) and not DoomPilot.in_pillar(x, y)
 end
 
 -- Breadth-first over feet cells from the hero's nearest cell. A step between

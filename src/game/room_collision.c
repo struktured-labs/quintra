@@ -15,6 +15,7 @@
 #include "game/puzzle.h"
 #include "game/run_state.h"
 #include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/procgen.h"
 #include "game/trap_hazards.h"
 #include "zelda_overworld.h"
@@ -153,8 +154,10 @@ u8 room_player_push_clear(i16 x, i16 y) BANKED {
 }
 
 // #1306: out of line on purpose (golem_huge.h, GOLEM_STATUE_FLAG).
+// #1741: the Sun Golem's standing pillars are walls beside it.
 static u8 golem_statue_box(i16 x, i16 y) {
-    return GOLEM_STATUE_BOX(x, y) ? 1 : 0;
+    if (GOLEM_STATUE_BOX(x, y)) return 1;
+    return SUN_PILLAR_NEAR(y) ? sun_pillar_blocks(x, y) : 0;
 }
 
 u8 room_player_position_clear(i16 x, i16 y) BANKED {

@@ -115,6 +115,7 @@ if [ -n "$REACH_QUEUE" ]; then DOOM_ADDR=$(printf '0x%X' $((REACH_QUEUE + 614)))
 BOSS_ROOM=$(awk '/DEF _procgen_current_room_is_boss / {print $3}' "$NOI")
 HEXA_ACTIVE=$(awk '/DEF _hexa_boss_active / {print $3}' "$NOI")
 LARGE_BOSS=$(awk '/DEF _large_boss_index / {print $3}' "$NOI")
+SUN_STATE=$(awk '/DEF _sun_state / {print $3}' "$NOI")
 BB_PHASE=$(awk '/DEF _bb_phase / {print $3}' "$NOI")
 BB_SIDE=$(awk '/DEF _bb_side / {print $3}' "$NOI")
 SERPENT_TAIL=$(awk '/DEF _serpent_tail_active / {print $3}' "$NOI")
@@ -256,6 +257,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_DOOM_ADDR="$DOOM_ADDR" \
         QUINTRA_REACH_QUEUE_ADDR="$REACH_QUEUE" QUINTRA_BOSS_ROOM_ADDR="$BOSS_ROOM" \
         QUINTRA_HEXA_ACTIVE_ADDR="$HEXA_ACTIVE" QUINTRA_LARGE_BOSS_ADDR="$LARGE_BOSS" \
+        QUINTRA_SUN_STATE_ADDR="$SUN_STATE" \
         QUINTRA_BB_PHASE_ADDR="$BB_PHASE" QUINTRA_BB_SIDE_ADDR="$BB_SIDE" \
         QUINTRA_SERPENT_TAIL_ADDR="$SERPENT_TAIL" \
         QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \

@@ -143,6 +143,11 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
     GOLEM_STATUE_BOX does, and no body probe."""
     ids = _DUNGEON_TILE_IDS if overlays and not obs.get("world_mode") else _TILE_IDS
     tiles, width, height = raw_grid(obs, ids)
+    # #1741: the Sun Golem's pillars are walls the hero's own shots pass.
+    for bx, by, bw, bh in obs.get("pillar_boxes", ()):
+        for cy in range(by, min(by + bh, height)):
+            for cx in range(bx, min(bx + bw, width)):
+                tiles[cy * width + cx] = KILN_BODY_AS if overlays else STATUE_WALL_AS
     if not overlays:
         box = obs.get("statue_box")
         if box:
