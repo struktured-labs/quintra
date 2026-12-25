@@ -226,7 +226,10 @@ def budget(s):
                 s.tick()
                 seen.add(s.crate_colour())
             assert (crack in seen) == (left <= WARN) and wall in seen, (left, seen)
-            if left == WARN - 1:
+            if left == WARN - 1 and SHOTS:
+                while s.crate_colour() != crack:
+                    s.tick()
+                s.tick(3)                     # the change is on the screen too
                 s.shot(f"stage{s.stage}-warning")
         else:
             assert "tone_miss" in heard and "buzz" not in heard, heard

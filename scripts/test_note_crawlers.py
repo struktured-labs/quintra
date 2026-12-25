@@ -188,6 +188,11 @@ def check_sight(pb, stage):
 
 def check_contact(pb, stage):
     ep = crawlers(pb)[0]
+    # The crawler alone: a rune room's source keeps sending others (#1771).
+    pb.memory[tp.SPAWNER_STATE] = 0
+    for i in tp.active_hostiles(pb):
+        if tp.EN + i * 28 != ep:
+            pb.memory[tp.EN + i * 28] = pb.memory[tp.EN + i * 28 + 1] = 0
     pb.memory[tp.PL + 6] = 9          # high DEF: a normal 2-damage body would deal 1
     pb.memory[tp.PL + 2] = 10
     pb.memory[STATUS_KIND] = 0
