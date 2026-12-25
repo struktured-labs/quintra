@@ -66,6 +66,26 @@ Only these places read the byte:
 with the byte at 0, which means one of the five heroes. `sram_write.c` accepts
 the old size and refuses a byte with stray bits or a magic hero above 4.
 
+## Swapping mid-run (#1767)
+
+The Pack's KIT page (`solmar_kit.c`, after B ITEMS, Solmar only) changes either
+hero. Class select's picks are only the start.
+
+- **Magic** changes at once: the byte's low bits, and `active_item` unless a B
+  tool is in hand. Live wards and spells carry their own kind.
+- **Attack** changes `class_id`, his weapon (a found one stays) and Wolfkin's
+  +1 SPD at once. `solmar_swap_settle` runs as the room redraws: it plays the
+  old hero for one call so that hero's own code ends a live MAX, then drops his
+  shots. Each MAX art cleans up only for its own hero, so this cannot wait.
+- **SPD:** bit 3 of the byte (`SOLMAR_SPD_CAPPED`) says the +1 found SPD at its
+  cap, so there is none to take off. Records written before this have it 0,
+  which is what they mean. `sram_run_fields_ok` refuses bits 4 to 6 as before.
+- **Footing:** a hero who could not stand on a tile Solmar is standing on is
+  skipped (Corvin over a pit, Picsean in water).
+- **Farfold cache:** its relic was rolled from `class_id`. Solmar rolls as
+  himself, or a swap and a re-entry would re-roll it.
+- The swap is saved like everything else, at the next room entry.
+
 ## Art
 
 The Spark A 7-pose set (`assets/solmar/spark_a_frames.json`, from

@@ -49,5 +49,7 @@ void wolfkin_max_begin_dive(u8 dir, u8 damage) BANKED;
 // not called while idle). Returns nonzero
 // while the dive owns the hero's position (ordinary movement is skipped).
 u8 wolfkin_max_tick(u8 keys) BANKED;
+// End a live dive or whirlwind now, as if it had landed (solmar_swap.c).
+void wolfkin_max_cancel(void) BANKED;
 
 #endif

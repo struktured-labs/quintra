@@ -87,6 +87,8 @@ typedef struct {
 } player_state_t;
 
 #define SOLMAR_BIT          0x80u
+// His attack is Wolfkin's but SPD was at its cap when the +1 came on (#1767).
+#define SOLMAR_SPD_CAPPED   0x08u
 #define SOLMAR_LOOK         5u      // class palettes' id for Solmar's colours
 #define PLAYER_IS_SOLMAR    ((u8)(player.solmar & SOLMAR_BIT))
 // The hero whose B spell the player casts: Solmar's pick, else the class.

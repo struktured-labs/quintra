@@ -48,4 +48,17 @@ u8 solmar_cs_input(u8 keys, u8 pressed) BANKED;
 // Class select entered: back to the list, code progress reset, his preview
 // art loaded.
 void solmar_cs_enter(void) BANKED;
+// Mid-run swap (#1767). The Pack's KIT page (solmar_kit.c), after B ITEMS.
+extern u8 solmar_kit_open;
+extern u8 solmar_kit_row;                // 0 the attack hero, 1 the magic hero
+void solmar_kit_draw(void) BANKED;       // the two picks and their copy
+void solmar_kit_enter(void) BANKED;
+u8 solmar_kit_tick(u8 pressed) BANKED;   // 0 stay, 1 to the room, 2 next page
+// The next (or, with back, previous) hero for his A attack.
+// 0: no other hero's attack can stand where he is.
+u8 solmar_swap(u8 back) BANKED;
+void solmar_trait(u8 on) BANKED;         // his SPD for Wolfkin's attack
+extern u8 solmar_swap_from;              // attack hero to settle, +1; 0 none
+void solmar_swap_settle(void) BANKED;    // room_enter, before the hero's art
+
 #endif

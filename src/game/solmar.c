@@ -46,6 +46,17 @@ void player_init_solmar(u8 atk, u8 mag) BANKED {
     player.active_item = (u8)(10u + mag);
 }
 
+// Wolfkin's +1 SPD goes on and comes off with his attack. At the cap it could
+// not go on, so SOLMAR_SPD_CAPPED remembers there is nothing to take off.
+void solmar_trait(u8 on) BANKED {
+    if (!on) {
+        if (player.solmar & SOLMAR_SPD_CAPPED)
+            player.solmar &= (u8)~SOLMAR_SPD_CAPPED;
+        else if (player.spd) player.spd--;
+    } else if (player.spd < PLAYER_SPD_MAX) player.spd++;
+    else player.solmar |= SOLMAR_SPD_CAPPED;
+}
+
 u8 solmar_unlocked(void) BANKED {
     u8 i;
     if (solmar_session_unlock) return 1;

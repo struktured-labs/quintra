@@ -176,6 +176,7 @@ scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
 scripts/test_solmar.py
+scripts/test_solmar_swap.py
 scripts/test_solmar_views.py
 scripts/test_solmar_crown.py
 scripts/test_stage_looks.py
