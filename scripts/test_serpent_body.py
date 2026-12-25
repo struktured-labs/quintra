@@ -204,6 +204,14 @@ def main():
                 pb.memory[a['_serpent_tail_x']+i] = 80
                 pb.memory[a['_serpent_tail_y']+i] = 64
             pb.memory[a['_serpent_body_dirty']] = 1
+            # A pass may be under way, and the last probe's hit throws the
+            # hero: let both end on i-frames, then place them.
+            pb.memory[pl+15] = 60
+            pb.tick(2)
+            for i in range(32):          # a snakelet can have hatched here
+                e = a['_entities']+i*28
+                if e != boss and pb.memory[e] == 2:
+                    pb.memory[e] = pb.memory[e+1] = 0
             put16(pb, pl+9, 84+offset-8)
             put16(pb, pl+11, 68-12)
             pb.memory[pl+2] = 10

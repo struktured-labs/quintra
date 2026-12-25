@@ -39,6 +39,13 @@ boot-scripted run got a different seed. The per-frame writes now wait for
 the main() hook (registered even under QUINTRA_KEEP_INTRO=1); load_state
 opens the gate too, since a snapshot is past crt0. Without a _main symbol
 the gate starts open, as before.
+
+A slower boot deals the same dungeon. The run seed is loop_frame_counter at
+the class-select A, and crt0 clears more WRAM for every new variable, so a
+harmless change moved the counter by a frame or two and gave every
+boot-scripted test another seed. TITLE_CLOCK_AT frames after power-on, with
+the title idle, the counter is set to what it read on Dec 25 2026. On that
+ROM this writes the value already there. QUINTRA_RAW_CLOCK=1 opts out.
 """
 import os
 import re
@@ -50,6 +57,8 @@ except Exception:
     _pyboy_mod = None
 
 _SVBK = 0xFF70
+TITLE_CLOCK_AT, TITLE_CLOCK = 200, 120
+_SCREEN_TITLE = 1
 
 
 class _BankOneView:
@@ -139,6 +148,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             self._quintra_rom = str(rom) if rom else None
             # Open until a main() hook is in place (#1117).
             self._quintra_ready = True
+            self._quintra_frames = 0
             self._quintra_hook_main()
 
         def _quintra_main_entered(self):
@@ -196,6 +206,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 "pending": sym("_room_start_vignette"),
                 "mute": sym("_attract_mute"),
                 "main": sym("_main"),
+                "clock": sym("_loop_frame_counter"),
             }
             return self._quintra_syms
 
@@ -267,15 +278,29 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
         def load_state(self, *args, **kwargs):
             self._quintra_svbk = None
             result = super().load_state(*args, **kwargs)
-            # A snapshot is past crt0's WRAM clear (#1117).
+            # A snapshot is past crt0's WRAM clear (#1117), and has a clock
+            # of its own.
             self._quintra_ready = True
+            self._quintra_frames = TITLE_CLOCK_AT
             self._quintra_svbk_bank1()
             return result
+
+        def _quintra_title_clock(self):
+            if not self._quintra_ready or os.environ.get("QUINTRA_RAW_CLOCK") == "1":
+                return
+            syms = self._quintra_load_syms()
+            if (syms and syms.get("clock") and syms.get("screen")
+                    and self.memory[syms["screen"]] == _SCREEN_TITLE):
+                self.memory[syms["clock"]] = TITLE_CLOCK & 0xFF
+                self.memory[syms["clock"] + 1] = TITLE_CLOCK >> 8
 
         def _quintra_tick1(self, *rest, **kwargs):
             self._quintra_svbk_restore()
             result = super().tick(1, *rest, **kwargs)
             self._quintra_svbk_bank1()
+            self._quintra_frames += 1
+            if self._quintra_frames == TITLE_CLOCK_AT:
+                self._quintra_title_clock()
             return result
 
         def tick(self, *args, **kwargs):

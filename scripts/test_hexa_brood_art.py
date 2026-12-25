@@ -113,6 +113,7 @@ def test_looks_and_hurt():
                 if limb not in seen:
                     seen.add(limb)
                     pb.memory[b + 14] = 60        # tough enough to be hit and live
+                    last_hp[b] = 60               # a hit this frame is a drop from it
                 if f % 60 == 0:
                     x = pb.memory[b + 3] | pb.memory[b + 4] << 8
                     y = pb.memory[b + 7] | pb.memory[b + 8] << 8

@@ -15,6 +15,10 @@ worst place any layout could put them, since crt0 never clears it again.
 After 300 frames both boots must agree on all of WRAM, which includes
 _attract_demo and _loop_frame_counter (the run seed).
 
+A boot that takes a few frames more or less must deal the same seed too: the
+shim holds loop_frame_counter to one timeline (TITLE_CLOCK). Here the counter
+is moved behind its back early on the title, as a longer crt0 clear would.
+
 Run: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_shim_waits_for_main.py
 """
@@ -100,6 +104,23 @@ def boot(hostile, demo=None):
     return state, main_frame, st["early"]
 
 
+def title_clock(late, raw=False):
+    """loop_frame_counter 240 frames after power-on, on a boot whose title
+    came up `late` frames later."""
+    os.environ["QUINTRA_RAW_CLOCK"] = "1" if raw else "0"
+    try:
+        pb = PyBoy(str(ROM), window="null", sound_emulated=False)
+        at = symbols()["_loop_frame_counter"]
+        pb.tick(150, False)
+        pb.memory[at] = pb.memory[at] - late
+        pb.tick(90, False)
+        got = pb.memory[at] | pb.memory[at + 1] << 8
+        pb.stop()
+        return got
+    finally:
+        del os.environ["QUINTRA_RAW_CLOCK"]
+
+
 def main() -> int:
     s = symbols()
     if None in s.values():
@@ -126,6 +147,12 @@ def main() -> int:
             bad.append(f"#1117 layout: {name} {ref[a]} -> {replay[a]}")
     if ref[s["_attract_demo"] - 0xC000] != 0:
         bad.append(f"reference _attract_demo is {ref[s['_attract_demo'] - 0xC000]}, want 0")
+    clocks = [title_clock(late) for late in (0, 1, 3, 7)]
+    if len(set(clocks)) != 1:
+        bad.append(f"boots 0, 1, 3 and 7 frames late read clocks {clocks}")
+    raw = [title_clock(late, raw=True) for late in (0, 7)]
+    if raw[0] - raw[1] != 7:
+        bad.append(f"control: without the shim 7 late frames should show ({raw})")
     print(f"[shim-main] main() hook wrote at frame {main_frame}; {len(early)} writes before it")
     if bad:
         print(f"[shim-main] FAIL {bad}")

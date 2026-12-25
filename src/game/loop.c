@@ -193,6 +193,13 @@ void loop_run(void) {
         if (screens[cur].draw) { screen_map(cur); screens[cur].draw(); }
 
         audio_tick();
+#ifdef QUINTRA_SHIFT_LOOP
+        // scripts/shifted_suite.sh: every pass takes a little longer.
+        {
+            u8 n;
+            for (n = QUINTRA_SHIFT_LOOP; n; --n) ;
+        }
+#endif
 
         // If this iteration already crossed VBlank, skip a second wait so
         // a tiny overrun stays at 60 Hz. Pending palette heals / Leybeam
