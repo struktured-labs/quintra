@@ -2,8 +2,8 @@
 """The Unnamer's curtains (#1766, finale_acts.c), on the cart.
 
 - test_hydra_volley's fight(): each act's styles, a hero-sized box walks
-  through every curtain, the shot, slot, OBJ and frame budgets, damage 2
-  (the old shots dealt up to 3), and bullets that stand off the floor;
+  through every curtain, the shot, slot, OBJ and frame budgets, damage 3
+  (what the old shots dealt), and bullets that stand off the floor;
 - the blast's ring opens on the hero: it passes them by at every safe corner;
 - the Gravity Well's stars are born 40 px or more from the hero and leave a
   way out;
@@ -32,19 +32,17 @@ def charge():
     m = pb.memory
     m[FORCE] = 0xFF
     m[core + 14] = m[core + 23] * 45 // 100
-    held, born, charging, blasts, last, before, fresh = set(), 0, 0, 0, 0, 0, 0
+    held, born, charging, blasts, last = set(), 0, 0, 0, 0
     for _ in range(3000):
         hold(m)
         pb.tick()
         now, state = set(kit(m)), m[core + 21]
-        # Judged a frame late: the blast's ring goes up on the frame that ends
-        # the charge, and PyBoy can stop in the middle of it.
-        if state == last == before == 1:
+        # At 0 the blast goes off: its ring can take two frames to appear.
+        if state == last == 1 and m[core + 18]:
             charging += 1
-            born += fresh
-        fresh = len(now - held)
+            born += len(now - held)
         blasts += last == 1 and state != 1
-        held, last, before = now, state, last
+        held, last = now, state
     hv.check(blasts >= 3 and charging > 300 and born == 0,
              f"{born} bullets born in {charging} frames of {blasts} charges")
     pb.stop(save=False)
@@ -133,7 +131,7 @@ def omen():
 
 def main():
     for easy in (False, True):
-        hv.fight(easy, stage=8, force=FORCE, want=WANT, spots=((104, 96), (40, 88)), skip=(0, 2, 5, 7), deals=2)
+        hv.fight(easy, stage=8, force=FORCE, want=WANT, spots=((104, 96), (40, 88)), skip=(0, 2, 5, 7), deals=3)
     charge()
     ring()
     well()

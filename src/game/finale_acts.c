@@ -150,3 +150,13 @@ u8 finale_volley(entity_t *e) BANKED {
     e->ai_data[1] = b[1];
     return 1;
 }
+
+void finale_quiet(void) BANKED {
+    u8 i;
+    entity_t *o = entities;
+    kit_stream.left = 0;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++o)
+        if (o->type == ENT_PROJECTILE && (o->flags & EF_ACTIVE)
+            && !(o->flags & EF_PLAYER_PROJ))
+            entity_kill(i);
+}
