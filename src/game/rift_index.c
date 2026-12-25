@@ -23,9 +23,9 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "content.h"
-#include "game/loop.h"
 #include "game/lore_text.h"
 #include "game/title.h"
+#include "input/input.h"
 #include "render/lcd_veil.h"
 #include "render/page_panel.h"
 #include "render/palette.h"
@@ -55,7 +55,7 @@ static const u8 slot_of[9] = { SPR | 1u, 1, 2, 3, 4, SPR | 2u, 5, 6, SPR | 3u };
 static const u8 boss_x[9] = { 5, 4, 5, 5, 6, 5, 5, 4, 4 };   // centred names
 
 static u8 cursor;
-static u8 step_at;               // g_vbl_epoch of the last move
+static u8 still;                 // passes with no direction down, up to 2
 static u8 pulse;
 
 static u8 cell_x(u8 s) { return (u8)(GRID_X + 1u + (u8)(s % 3u) * 5u); }
@@ -183,11 +183,13 @@ void title_cheat_begin(void) BANKED {
     frame(0, PAL_GOLD);
     names();
     lcd_veil_down_sprites();
-    step_at = g_vbl_epoch;
+    still = 0;                           // an UP held on from the way in
 }
 
 // Once a frame from title_draw: the chosen frame breathes.
 void title_cheat_draw(void) BANKED {
+    if (input_keys & (J_UP | J_DOWN | J_LEFT | J_RIGHT)) still = 0;
+    else if (still < 2u) ++still;
     ++pulse;
     if (!(pulse & 15u)) palette_bg_load(PAL_GOLD, gold_pal[(pulse >> 4) & 1u]);
 }
@@ -229,8 +231,9 @@ static void leave(void) {
 }
 
 // LEFT and RIGHT go through all nine in order, round from 9 to 1. UP and DOWN
-// stay in their column. `pressed` is edges, so a held direction moves once;
-// a contact that bounces within three frames is the same press.
+// stay in their column. `pressed` is edges, so a held direction moves once. A
+// contact that opens for a frame, going down or coming up, is the same press:
+// a new one needs two passes with every direction up.
 screen_id_t title_cheat_tick(u8 pressed) BANKED {
     u8 to = cursor;
     if (pressed & J_RIGHT) to = to == 8u ? 0u : (u8)(to + 1u);
@@ -249,8 +252,7 @@ screen_id_t title_cheat_tick(u8 pressed) BANKED {
         leave();
         return SCREEN_CLASS_SELECT;
     } else return SCREEN_SELF;
-    if ((u8)(g_vbl_epoch - step_at) < 3u) return SCREEN_SELF;
-    step_at = g_vbl_epoch;
+    if (still < 2u) return SCREEN_SELF;
     move_to(to);
     return SCREEN_SELF;
 }

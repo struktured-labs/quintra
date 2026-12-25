@@ -131,11 +131,27 @@ def steps():
         ticks(pb, 8)
         pb.button_release(key)
         ticks(pb, 8)
-        check(lit(m) == [STEP[key](4)], f"{key.upper()} bouncing moves once")
+        check(lit(m) == [STEP[key](4)], f"{key.upper()} bouncing as it goes down moves once")
+        go(pb, 4)
+        pb.button_press(key)
+        ticks(pb, 10)
+        for down in (0, 1, 0, 1, 0):            # and as it comes up
+            (pb.button_press if down else pb.button_release)(key)
+            ticks(pb, 1)
+        ticks(pb, 8)
+        check(lit(m) == [STEP[key](4)], f"{key.upper()} bouncing as it comes up moves once")
     go(pb, 4)
     press(pb, "right", 8)
     press(pb, "right", 8)
     check(lit(m) == [6], "two presses move twice")
+    lost = []
+    for wait in (254, 255, 256, 257, 258, 259, 512):     # a u8 frame count wraps
+        at = lit(m)[0]
+        ticks(pb, wait)
+        press(pb, "right", 8)
+        if lit(m) != [STEP["right"](at)]:
+            lost.append(wait)
+    check(not lost, f"a press after any pause moves {lost or ''}")
     pb.stop(save=False)
 
 

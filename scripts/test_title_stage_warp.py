@@ -138,7 +138,9 @@ def test_hold():
         both(pb, 24)
         assert title_page(pb) == clean and not cues, "the hold's cue came before half a second"
         ticks(pb, 76)
-        assert title_page(pb) != clean, "no sign on the screen that the buttons are held"
+        words = [0 if c == " " else ord(c) - 54 for c in "KEEP HOLDING"]
+        assert list(pb.memory[0x9800 + 14 * 32 + 4:0x9800 + 14 * 32 + 16]) == words, \
+            "no KEEP HOLDING on the screen while the buttons are held"
         gaps = [f - began for f in cues]
         assert len(gaps) == 3 and all(abs(g - 30 * (n + 1)) <= 3 for n, g in enumerate(gaps)), \
             f"ticks at {gaps}, want one each half second"
@@ -175,6 +177,23 @@ def test_hold():
     until(pb, CLASS_SELECT, 60)
     assert pb.memory[symbol("title_stage_warp")] == 2, "START did not choose stage 3"
     pb.stop(save=False)
+    # The attract timer: 40 frames short of a demo, a hold keeps the title.
+    limit = int(re.search(r"define ATTRACT_TITLE_IDLE\s+(\d+)", "".join(
+        p.read_text() for p in (ROOT / "src/game").glob("*.h")))[1])
+    for held in (True, False):
+        pb = boot()
+        mute, demo = symbol("attract_mute"), symbol("attract_demo")
+        press(pb, "left", 1)                    # starts the count again
+        began = False
+        for n in range(limit + 60):
+            if held and n == limit - 40:
+                pb.button_press("up")
+                pb.button_press("b")
+            pb.memory[mute] = 0
+            pb.tick()
+            began |= pb.memory[demo] != 0 or pb.memory[SCREEN] != TITLE
+        assert began != held, f"held {held}: demo {began}"
+        pb.stop(save=False)
     print("[title-stage-warp] hold: both orders, 0 to 8 frames apart, 119 no, 120 yes, dropped, again")
 
 
@@ -199,9 +218,9 @@ def test_b_alone():
     assert pb.memory[SCREEN] != TITLE, "a held B waits longer than its grace"
     until(pb, BOSS, 120)
     pb.stop(save=False)
-    # Nine frames before UP is too long.
+    # Ten frames before UP is too long.
     pb = boot()
-    both(pb, 130, "b", 12)
+    both(pb, 130, "b", 10)
     assert not index_up(pb) and pb.memory[SCREEN] != TITLE, "a late UP took B's Boss Rush away"
     pb.stop(save=False)
     print("[title-stage-warp] B alone is still Boss Rush, at once for a tap")
