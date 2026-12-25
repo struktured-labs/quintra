@@ -70,7 +70,8 @@ def warp_stage2(title_wait):
     pb.tick(240 + title_wait)
     for button in CODE:
         press(pb, button)
-    press(pb, "down")
+    pb.tick(60)                  # the grid is drawn behind its veil (#1815)
+    press(pb, "right", 10)
     press(pb, "a", 20)
     press(pb, "a")
     return pb
