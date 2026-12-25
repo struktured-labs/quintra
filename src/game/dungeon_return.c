@@ -99,14 +99,25 @@ static void choose_reaper_hunt(void) {
     room_roster_kind = ROOM_ROSTER_MIXED;
 }
 
+static void apply_return_echo(u8 variant);
+
 void dungeon_director_choose_return(u8 eligible, u8 was_seen) BANKED {
     u8 phase;
     u8 variant;
     if (!eligible || (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT))
         return;
+    if (RUN_VISIT_RESUMING()) {
+        // CONTINUE: what this visit's build chose, nothing new (#1819).
+        phase = run_state.chart_flags;
+        if (phase & RUN_VISIT_CLEARED_BIT) return;
+        phase = (u8)((phase & RUN_VISIT_ECHO_MASK) >> RUN_VISIT_ECHO_SHIFT);
+        if (phase == 5) choose_reaper_hunt();
+        else if (phase && phase < 5) apply_return_echo((u8)(phase - 1));
+        return;
+    }
     phase = return_echo_phase();
-    // A suspended hunt regenerates in the same visited room. Before it has
-    // begun, the first eligible progressed return leg springs it; reaching
+    // Once begun, the hunt waits in every visited room. Before that, the
+    // first eligible progressed return leg springs it; reaching
     // the deep court remains a guarantee for a route that never doubled back.
     // A named signature encounter should not be hidden behind a 25% miss that
     // can make an entire playthrough appear not to contain it.
@@ -124,6 +135,10 @@ void dungeon_director_choose_return(u8 eligible, u8 was_seen) BANKED {
     run_state.return_echo_flags |= phase;
     variant = (u8)(((u8)(run_state.run_seed >> 8)
         + run_state.room_counter + run_state.bosses_beaten + phase) & 3);
+    apply_return_echo(variant);
+}
+
+static void apply_return_echo(u8 variant) {
     room_return_echo_kind = (u8)(variant + 1);
     if (variant == 0) {
         if (room_roster_kind == ROOM_ROSTER_BROOD)

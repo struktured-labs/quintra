@@ -1409,7 +1409,7 @@ u8 pickup_check_player_collision(void) BANKED {
                                     run_state.dungeon_seen_xhi = 0xFF;
                                     run_state.dungeon_seen_xxhi = 0x3F;
                                     run_state.chart_flags
-                                        = RUN_CHART_ACTIVE_BIT;
+                                        |= RUN_CHART_ACTIVE_BIT;
                                 }
                                 hud_show_word(NW_CHART);
                                 break;

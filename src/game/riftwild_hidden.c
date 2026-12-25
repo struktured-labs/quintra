@@ -665,6 +665,7 @@ u8 riftwild_take_portal(u8 tx, u8 ty) BANKED {
 // runs the shared procgen body.
 void procgen_generate_current_room(void) BANKED {
     law_switch_x = 0xFF;   // #1092: dungeon_law_apply_room sets it again
+    room_visit_open();     // #1819
     if (in_hidden()) riftwild_hidden_build_room();
     else if (run_state.world_mode
         && run_state.world_screen >= SECRET_CAVE_SCREEN_BASE)
@@ -686,8 +687,11 @@ void procgen_generate_current_room(void) BANKED {
     if (!room_respawn_bypass) {
         u8 cooled = run_state_room_on_cooldown();
         if (cooled) run_state_despawn_cooled_enemies(cooled);
-        run_state_note_room_visit();
+        // A CONTINUE is the same visit: counting it refilled a cleared room
+        // after four of them (#1819).
+        if (!RUN_VISIT_RESUMING()) run_state_note_room_visit();
     }
+    room_visit_close();
     // #1087: tag the bodies this room generated; only their deaths count.
     run_state_mark_room_bodies();
 }

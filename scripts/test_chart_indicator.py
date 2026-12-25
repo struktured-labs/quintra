@@ -57,7 +57,7 @@ RS_SEEN = (20, 29, 31, 33)
 RS_QUEUED = (25, 30, 32, 34)
 FULL = (0xFF, 0xFF, 0xFF, 0x3F)
 OLD_RUN_SIZE = 93          # run_state before chart_flags
-RS_CHART_FLAGS = 93        # appended byte
+RS_CHART_FLAGS = 93        # appended byte; bit 0 (the rest: #1819)
 CURRENT_RUN_SIZE = 98      # + village_dusk (#1535)
 PRE_DUSK_RUN_SIZE = 97
 RS_VILLAGE_DUSK = 97
@@ -273,13 +273,13 @@ def chart_flow(shots):
     pb = boot_new_run()
     try:
         # No Chart: nothing in the corner of the dungeon map.
-        assert pb.memory[RS + RS_CHART_FLAGS] == 0
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 0
         open_compass(pb)
         assert_no_tag(pb, "new run")
         close_compass(pb)
 
         ware = enter_village(pb)
-        assert pb.memory[RS + RS_CHART_FLAGS] == 0
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 0
         open_compass(pb)
         assert_no_tag(pb, "village before buying")
         capture(pb, shots, "after-village-no-chart.png")
@@ -292,13 +292,13 @@ def chart_flow(shots):
         close_compass(pb)
 
         enter_dungeon(pb)
-        assert pb.memory[RS + RS_CHART_FLAGS] == 1, \
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 1, \
             "entering the charted dungeon did not set chart_flags"
         assert tuple(pb.memory[RS + off] for off in RS_SEEN) == FULL
         assert tuple(pb.memory[RS + off] for off in RS_QUEUED) == (0,) * 4
         size, data = saved_run(pb)
         assert size == CURRENT_RUN_SIZE, f"suspend run size {size}"
-        assert data[RS_CHART_FLAGS] == 1, "chart_flags missing from the save"
+        assert data[RS_CHART_FLAGS] & 1 == 1, "chart_flags missing from the save"
 
         tick(pb, 60)
         hud_before = pb.screen.image.convert("RGB").crop((0, 0, 160, 16))
@@ -315,7 +315,7 @@ def chart_flow(shots):
 
         # The dungeon ends: the flag and the tag go with it.
         leave_defeated_boss(pb)
-        assert pb.memory[RS + RS_CHART_FLAGS] == 0, \
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 0, \
             "chart_flags survived the end of the dungeon"
         open_compass(pb)
         assert_no_tag(pb, "Riftwild after the dungeon")
@@ -376,12 +376,12 @@ def suspend_flow(shots):
     # Old format: one byte shorter, written before chart_flags existed.
     pb = resume(OLD_RUN_SIZE, 0)
     try:
-        assert pb.memory[RS + RS_CHART_FLAGS] == 0, \
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 0, \
             "old suspend loaded with a Chart flag it never had"
         assert tuple(pb.memory[RS + off] for off in RS_SEEN) == FULL, \
             "old suspend lost its seen map"
         size, data = saved_run(pb)
-        assert size == CURRENT_RUN_SIZE and data[RS_CHART_FLAGS] == 0, \
+        assert size == CURRENT_RUN_SIZE and data[RS_CHART_FLAGS] & 1 == 0, \
             "old suspend was not rewritten in the current format"
         open_compass(pb)
         assert_no_tag(pb, "old suspend, fully seen map")
@@ -391,7 +391,7 @@ def suspend_flow(shots):
     # Current format: the flag comes back with the run.
     pb = resume(CURRENT_RUN_SIZE, 1)
     try:
-        assert pb.memory[RS + RS_CHART_FLAGS] == 1
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 1
         open_compass(pb)
         assert_tag(pb, TAG_Y, PAL_ACTIVE, "resumed charted dungeon")
     finally:
@@ -400,7 +400,7 @@ def suspend_flow(shots):
     # keeps its Chart flag, and is rewritten in the current format.
     pb = resume(PRE_DUSK_RUN_SIZE, 1)
     try:
-        assert pb.memory[RS + RS_CHART_FLAGS] == 1
+        assert pb.memory[RS + RS_CHART_FLAGS] & 1 == 1
         assert pb.memory[RS + RS_VILLAGE_DUSK] == 0, \
             "a pre-Duskwild suspend loaded a Duskwild byte it never had"
         size, data = saved_run(pb)

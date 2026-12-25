@@ -200,6 +200,8 @@ typedef struct {
     // a Chart from rooms the hero walked. Set when a full queued Chart is
     // consumed at the dungeon door or one is bought inside; cleared when
     // the dungeon ends. Appended so older suspends (size 93) load as 0.
+    // Bits 1..7: the visit record (#1819), RUN_VISIT_* below. Set or clear
+    // bit 0 alone while a room is live.
     u8  chart_flags;
     // Hidden-secret vaults (#443). Bits 0..3: this dungeon's vault slot was
     // actually looted (a hoard piece picked up). Opening a mouth, or entering
@@ -264,6 +266,17 @@ typedef struct {
 #define RUN_VAULT_SLOT_BIT(v)  ((u8)(1u << (((v) >> RUN_VAULT_SLOT_SHIFT) & 3)))
 
 #define RUN_CHART_ACTIVE_BIT 0x01u
+// The visit record (#1819, room_visit.c), in chart_flags: what the room's
+// build saw as the hero walked in. The build itself marks the cell visited
+// and spends return surprises, so without this a CONTINUE took a first visit
+// for a return leg. All zero, as in every older suspend, means "not known".
+#define RUN_VISIT_RESUME_BIT  0x02u   // set by sram_load_run, spent by the build
+#define RUN_VISIT_KNOWN_BIT   0x04u
+#define RUN_VISIT_FRESH_BIT   0x08u   // the hero's first visit
+#define RUN_VISIT_ECHO_MASK   0x70u   // room_return_echo_kind, 0..5
+#define RUN_VISIT_ECHO_SHIFT  4
+#define RUN_VISIT_CLEARED_BIT 0x80u   // the pack fell on this visit
+#define RUN_VISIT_RESUMING()  (run_state.chart_flags & RUN_VISIT_RESUME_BIT)
 
 #define ROOM_RESPAWN_COOLDOWN 4
 #define ROOM_RESPAWN_SLOTS    6
@@ -275,6 +288,8 @@ extern u8 room_respawn_kills;
 
 u8   run_state_room_on_cooldown(void) BANKED;
 void run_state_note_room_visit(void) BANKED;
+void room_visit_open(void) BANKED;    // before a room is built
+void room_visit_close(void) BANKED;   // after
 void run_state_record_room_clear(void) BANKED;
 void run_state_record_room_kills(u8 n) BANKED;
 void run_state_mark_room_bodies(void) BANKED;

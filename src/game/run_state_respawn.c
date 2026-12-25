@@ -87,6 +87,8 @@ u8 run_state_room_on_cooldown(void) BANKED {
     i = room_respawn_find(room_respawn_tag(), run_state.room_counter);
     if (i == 0xFF) return 0;
     delta = (u8)(run_state.room_visit_seq - run_state.room_clear_seq[i]);
+    // #1819: this visit was already counted when the hero walked in.
+    if (RUN_VISIT_RESUMING() && delta) delta--;
     if (delta >= ROOM_RESPAWN_COOLDOWN) {
         run_state.room_clear_tag[i] = 0;
         return 0;
@@ -101,6 +103,7 @@ void run_state_note_room_visit(void) BANKED {
 
 void run_state_record_room_clear(void) BANKED {
     u8 i, tag;
+    run_state.chart_flags |= RUN_VISIT_CLEARED_BIT;   // #1819
     if (room_respawn_excluded()) return;
     tag = room_respawn_tag();
     i = room_respawn_slot(tag, run_state.room_counter);

@@ -5,6 +5,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/bomb_wall.h"
 #include "game/entity.h"
 #include "game/note_crawler.h"
 #include "game/player.h"
@@ -81,6 +82,9 @@ void puzzle_prepare_room_role(void) BANKED {
     note_crawler_room_prepare();
     // #1280: and an unsolved puzzle room can get spawn crystals.
     puzzle_spawner_prepare();
+    // Every way in (#1819): only room_enter asked, so these walls stood after
+    // a CONTINUE and never after a door.
+    bomb_wall_prepare_room();
 }
 
 u8 puzzle_combat_seal_policy(void) BANKED {

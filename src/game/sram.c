@@ -101,6 +101,9 @@ u8 sram_load_run(void) BANKED {
     // A mid-fight suspend must not resume inside a half-resolved boss kill
     run_state.pending_unseal = 0;
     run_state.victory = 0;
+    // The room is built again: as the hero walked in, if the record says how.
+    if (run_state.chart_flags & RUN_VISIT_KNOWN_BIT)
+        run_state.chart_flags |= RUN_VISIT_RESUME_BIT;
     if (saved_rs == PRE_MISSION_RS_SIZE) {
         // The former fixed room-one Trial occupied puzzle bit one. Preserve
         // its completion while moving the generated Trial to a stable bit.
