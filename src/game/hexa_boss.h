@@ -8,6 +8,12 @@
 #include "game/entity.h"
 
 #define HEXA_STAGE 9
+/* OAM 4..: threat cues and target markers, six at most. The bar, the
+   hatchlings and the bullets have the rest (#1765: until then 4..23 was kept
+   for the limb quads, which became background art in #1300 step 4). The death
+   beat still draws its debris in 4..23, with nothing else on screen. */
+#define HEXA_OAM_END 10
+#define HEXA_FALL_OAM_END 24
 /* Before #1300 step 4 the limbs were OBJ quads at bank-1 OBJ 88..127. They
    are the sanctum's BG art now (render/hexa_bg.c); the core entity keeps this
    id as its sprite tile but is never drawn. */

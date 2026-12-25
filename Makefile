@@ -468,6 +468,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_hexa_fall.py
 	$(PYBOY_RUN) scripts/test_hexa_readable.py
 	$(PYBOY_RUN) scripts/test_hexa_breath.py
+	$(PYBOY_RUN) scripts/test_hexa_curtains.py
 	$(PYBOY_RUN) scripts/test_hexa_sauran_share.py
 	python3 scripts/gen_ending_art.py --check
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_ending.py

@@ -117,7 +117,13 @@ u8 hexa_tell_draw(u8 oam) BANKED {
         const entity_t *b;
         if (hexa_brood_slot[k] == 0xFF) continue;
         b = &entities[hexa_brood_slot[k]];
-        if (b->flags & EF_ON_SCREEN) oam = marker(oam, (i16)b->x + 4, (i16)b->y - 11);
+        if (!(b->flags & EF_ON_SCREEN)) continue;
+        if ((u8)((u8)b->y - room_camera_y) < 12) {
+            // At the top of the view there is no room above: from below.
+            u8 at = oam;
+            oam = marker(oam, (i16)b->x + 4, (i16)b->y + 13);
+            if (oam != at) set_sprite_prop(at, 7 | S_FLIPY);
+        } else oam = marker(oam, (i16)b->x + 4, (i16)b->y - 11);
     }
     return oam;
 }

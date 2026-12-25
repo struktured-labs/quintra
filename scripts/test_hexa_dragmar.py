@@ -366,6 +366,7 @@ def test_fixture_is_the_runs_room():
 def test_limbs_spotlight_and_shunt():
     pb = qualified_sanctum()
     try:
+        pb.memory[addr("_hexa_curtain_force")] = 0xFF   # the heads alone (#1765)
         visits = [{IDLE: 1, TELEGRAPH: 0, ACTIVE: 0, RECOVERY: 0} for _ in range(5)]
         prev = limb_states(pb)
         both_active = 0
@@ -512,9 +513,9 @@ def test_budget_and_stalls():
             assert len(live) <= 40, f"frame {frame} used {len(live)} sprites"
             for i in range(4):
                 assert sprites[i][0] not in (0,), f"player sprite {i} hidden"
-            # The limbs are BG art (#1300 step 4): OAM 4..23 holds only the
+            # The limbs are BG art (#1300 step 4): OAM 4..9 holds only the
             # cue arrows (tile 255) or parked cells.
-            stray = [s for s in sprites[4:24] if s[0] and s[2] != 255]
+            stray = [s for s in sprites[4:10] if s[0] and s[2] != 255]
             assert not stray, f"limb-like OBJ cells on frame {frame}: {stray[:3]}"
             tops = [s[0] - 16 for s in sprites if s[0]]
             for scan in range(144):
@@ -689,6 +690,15 @@ def test_fight_rules():
             pb.tick()
             n = live_enemies(pb)
             assert n <= CAP and live_broods(pb) <= CAP, f"frame {frame}: {n} live broods"
+            if pb.memory[HEART]:
+                break
+            # A PyBoy frame can end inside the boss tick, between the count
+            # and the bar: they agree again within the pass.
+            for _ in range(3):
+                if pb.memory[HEART] or pb.memory[core + 14] == bar_expected(pb):
+                    break
+                hold_safe(pb)
+                pb.tick()
             if pb.memory[HEART]:
                 break
             assert pb.memory[core + 14] == bar_expected(pb), (
@@ -1064,6 +1074,7 @@ def test_breath_sweep():
     engine's cap and the 10-a-line sprite limit all the while."""
     pb = qualified_sanctum()
     try:
+        pb.memory[addr("_hexa_curtain_force")] = 0xFF   # the heads' own shots (#1765)
         for _ in range(1500):
             hold_safe(pb)
             pb.tick()

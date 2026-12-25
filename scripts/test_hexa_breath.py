@@ -45,6 +45,7 @@ X0, Y0, SIDE, OMEN = const("HD_X0"), const("HD_Y0"), const("HD_SIDE"), const("HD
 HEAD_X, HEAD_Y = limbs("X"), limbs("Y")
 FORCE, LANE = h.addr("_hexa_doom_force"), h.addr("_hexa_lane_hp")
 COIL = h.addr("_hexa_coil_phase")
+CURTAIN = h.addr("_hexa_curtain_force")
 DOOM = h.addr("_reach_queue") + 614
 HP, IFRAMES, EASY = h.PL + 2, h.PL + 15, h.RS + 26
 N = 31
@@ -83,8 +84,9 @@ def run(pb, n, cell=None, hp=None):
 
 def begin(pb, cell=IN_LOOP):
     """Force one; it waits for an area attack to burn out."""
+    pb.memory[CURTAIN] = 0xFF               # a curtain would end first (#1765)
     pb.memory[FORCE] = 1
-    for _ in range(400):
+    for _ in range(900):
         if pb.memory[DOOM] == 1:
             return
         run(pb, 1, cell)
@@ -249,7 +251,8 @@ def main():
         strike(pb, IN_LOOP, 5)
         sanctum_restored(pb, "the walk")
         # 7. By itself in the third phase and with the heart open.
-        m[FORCE] = 0
+        # Curtains fall between, and must not starve it.
+        m[FORCE] = m[CURTAIN] = 0
         came = []
         for phase in (2, 3):
             h.clear_to_phase(pb, phase)

@@ -1,9 +1,8 @@
 #pragma bank 15
 // Hexa Dragmar's sprites. Since #1300 step 4 the limbs are the sanctum's BG
-// art (hexa_bg.c), so OAM 4..23, which the limb quads owned, holds only the
-// arena's off-screen threat cues and the target markers (hexa_tell.c), and is
-// parked otherwise (step 5's bullet
-// patterns can take the rest).
+// art (hexa_bg.c), so OAM 4..9 holds only the arena's off-screen threat cues
+// and the target markers (hexa_tell.c), and is parked otherwise. The bullets
+// have the rest (#1765).
 
 #include <gb/gb.h>
 
@@ -17,16 +16,14 @@
 
 u8 hexa_draw_stamp;
 
-#define HEXA_OAM_END 24   // OAM 4..23 (entity_draw_core.h)
-
 u8 hexa_boss_draw(u8 oam) BANKED {
     if (!hexa_boss_active) return oam;
     if (hexa_fall_t) {
         // The death beat keeps the sanctum until it ends (and then lets it
         // go itself: the kill's rewards can take the core's slot). Its
         // debris has the slots the cues had.
-        oam = hexa_fall_draw(oam, HEXA_OAM_END);
-        while (oam < HEXA_OAM_END) move_sprite(oam++, 0, 0);
+        oam = hexa_fall_draw(oam, HEXA_FALL_OAM_END);
+        while (oam < HEXA_FALL_OAM_END) move_sprite(oam++, 0, 0);
         return oam;
     }
     if (hexa_core_entity >= MAX_ENTITIES

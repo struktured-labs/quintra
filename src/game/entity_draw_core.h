@@ -16,9 +16,10 @@ entity_oam_cap = cinder_pack_active ? cinder_oam_limit : entity_oam_top;
 if (!(entity_anim_counter & 15) && entity_enemy_count && !hexa_boss_active)
     enemy_anim_tick();
 if (large_boss_index != 255) oam = large_boss_draw(oam);
-/* Limb quads own OAM 4..23. Projectiles start after them, and the quads are
-   written again after this pass so a projectile hide cannot punch a hole. */
-if (hexa_boss_active && oam < 24) oam = 24;
+/* Hexa's cues and markers own OAM 4..9 (hexa_boss.h), her death beat's debris
+   4..23. They are written after this pass, so a projectile hide cannot punch
+   a hole. */
+if (hexa_boss_active && oam < HEXA_OAM_END) oam = hexa_fall_t ? HEXA_FALL_OAM_END : HEXA_OAM_END;
 // The (mini)boss HP overlay (#314) takes the first generic cells, so a
 // crowded frame rotates bullets, never the bar.
 if (boss_bar_on) oam = boss_bar_draw(oam);

@@ -1,4 +1,4 @@
-#pragma bank 46   /* pinned: enemy_hexa.c's bank has no room */
+#pragma bank 41   /* pinned: enemy_hexa.c's bank has no room */
 // Hexa Dragmar's fairness shunt (enemy_hexa.c).
 #include <gb/gb.h>
 

@@ -15,6 +15,7 @@
 #include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/hexa_brood_art.h"
+#include "game/hexa_curtain.h"
 #include "game/hexa_doom.h"
 #include "game/hexa_fall.h"
 #include "game/player.h"
@@ -409,6 +410,7 @@ void hexa_sanctum_enter(void) BANKED {
     hexa_boss_active = 1;
     hexa_tell_reset();
     hexa_doom_reset();
+    hexa_curtain_reset();
     load_body_pals();
     attack_noise(1);
 }
@@ -997,11 +999,15 @@ void hexa_boss_tick(entity_t *e) BANKED {
         tail_state = 0;
         tail_timer = 60;
     } else {
+        // #1765: while a curtain gathers and falls, what is under way ends
+        // and nothing else starts.
+        u8 hold = hexa_curtain_tick();
         hexa_shunt();
-        for (i = 0; i < 5; ++i) limb_tick(i);
-        tail_tick();
-        coil_tick();
-        converge_tick();
+        for (i = 0; i < 5; ++i)
+            if (!hold || hexa_limb_state[i] || hexa_limb_timer[i]) limb_tick(i);
+        if (!hold || tail_state || tail_timer) tail_tick();
+        if (!hold || hexa_coil_phase || coil_timer) coil_tick();
+        if (!hold) converge_tick();
     }
     hexa_tell_tick();
     hexa_bg_tick();

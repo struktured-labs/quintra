@@ -30,6 +30,7 @@ void new_monsters_draw(void) BANKED;
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_fall.h"
 #include "content.h"
 #include "game/oam_cap.h"
 #include "game/oam_guard.h"

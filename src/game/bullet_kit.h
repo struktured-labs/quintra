@@ -39,6 +39,7 @@
 // Live hostile shots at most, and the slots always left to everything else.
 #define KIT_CAP      18u
 #define KIT_CAP_EASY 12u
+#define KIT_CAP_HEXA 24u        // her body is background: the OBJs are free (#1765)
 #define KIT_SPARE     6u
 
 extern u8 kit_live;              // kit bullets after the last pass
