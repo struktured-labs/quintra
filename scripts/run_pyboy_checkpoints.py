@@ -2553,6 +2553,11 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  # env (the cart's own hit boxes in hero-centre space), so
                  # they need no margin.
                  "fault": 0, "thorn_bloom": 0,
+                 # #1693: exact too, and 12 frames of the swing deep.
+                 "pendulum": 0,
+                 # The feet's own tile. The sink pulls at half walking speed,
+                 # so its core is left early.
+                 "wheel": 0, "sink": 6,
                  # #1630: an immortal Bubble or note crawler (bubble_hazard).
                  # Kept tight: two crawlers charging the hero along a column
                  # stall under the next note's plate (plates are walls to
@@ -2863,7 +2868,7 @@ def dash_into_strike(obs: dict, bit: int) -> bool:
 # #1495: room traps (env _room_trap_cells). Never in a boss room. evade_filter
 # breaks its ties by the frames a move spends in one of these; another
 # floor hazard that should weigh the same is one more kind here (#1673).
-ROOM_TRAP_KINDS = frozenset({"fault", "thorn_bloom"})
+ROOM_TRAP_KINDS = frozenset({"fault", "thorn_bloom", "pendulum", "wheel", "sink"})
 
 
 def trap_exposure(obs: dict, poses: list[tuple[int, int]]) -> int:
@@ -2950,17 +2955,23 @@ def track_pace(obs: dict) -> None:
             _pace["rate"] += (min(step, 1) - _pace["rate"]) * 0.05
 
 
+def shot_box(shot: dict) -> tuple[int, int]:
+    """The box the cart tests a shot with (entity_t.hitbox): a needle is 5x5,
+    a bolt 4x4, an old boss wave or a kit sun 14x14 (#1693)."""
+    return shot.get("w", 6), shot.get("h", 6)
+
+
 def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
     """First frame a visible shot meets the 6x6 hurtbox (x+5, y+9) along
     `poses`, or EVADE_HORIZON + 1 if none does. Shots fly straight at
-    their public velocity with a 7x7 box (one pixel of slack each side); the
-    bullet kit's big ones are 14x14. A pearl is met, not dodged (pearl_guard)."""
+    their public velocity, each with its own box (shot_box) and a pixel or
+    more of slack. A pearl is met, not dodged (pearl_guard)."""
     first = EVADE_HORIZON + 1
     for shot in obs["projectiles"]:
         if shot.get("pearl"):
             continue
         sx, sy, vx, vy = shot["x"], shot["y"], shot["vx"], shot["vy"]
-        size = shot.get("size", 7)
+        w, h = shot_box(shot)
         rate = _pace["rate"]
         for t, (hx, hy) in enumerate(poses, 1):
             if t >= first:
@@ -2969,8 +2980,8 @@ def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
             # Wave and spiral shots wobble a pixel off their velocity now
             # and then; widen the box as the prediction ages.
             g = 1 + t // 6
-            if (x + size + g > hx + 5 and x - g < hx + 11
-                    and y + size + g > hy + 9 and y - g < hy + 15):
+            if (x + w + g > hx + 5 and x - g < hx + 11
+                    and y + h + g > hy + 9 and y - g < hy + 15):
                 first = t
                 break
     return first
@@ -4001,10 +4012,11 @@ def shot_eta(obs: dict, horizon: int) -> int | None:
     px, py = obs["x"], obs["y"]
     best = None
     for shot in obs["projectiles"]:
+        w, h = shot_box(shot)
         for eta in range(1, horizon + 1):
             sx = shot["x"] + shot["vx"] * eta
             sy = shot["y"] + shot["vy"] * eta
-            if sx + 6 > px + 4 and sx < px + 12 and sy + 6 > py + 8 and sy < py + 16:
+            if sx + w > px + 4 and sx < px + 12 and sy + h > py + 8 and sy < py + 16:
                 if best is None or eta < best:
                     best = eta
                 break
@@ -4398,11 +4410,12 @@ def _controller_action(obs: dict, elapsed: int) -> int:
         for shot in obs["projectiles"]:
             if shot.get("kit") and walks_curtain(obs):
                 continue
+            w, h = shot_box(shot)
             for eta in range(1, 31):
                 sx = shot["x"] + shot["vx"] * eta
                 sy = shot["y"] + shot["vy"] * eta
-                if (sx + 6 > px + 4 and sx < px + 12
-                        and sy + 6 > py + 5 and sy < py + 13):
+                if (sx + w > px + 4 and sx < px + 12
+                        and sy + h > py + 5 and sy < py + 13):
                     threats.append((eta, shot))
                     break
         if threats:

@@ -89,14 +89,16 @@ def main():
         env.pb.memory[shot + 11] = 3
         env.pb.memory[shot + 14] = 2
         env.pb.memory[shot + 18] = 40
+        env.pb.memory[shot + 25] = 0xE6     # hitbox: 14 wide, 6 high (#1693)
         assert {"x": 24, "y": 32, "vx": -2, "vy": 3, "damage": 2, "ttl": 40,
-                "size": 7, "kit": False, "pearl": False} \
+                "w": 14, "h": 6, "kit": False, "pearl": False} \
             in env.observe()["projectiles"], "hostile projectile observation lost live state"
         # #1766: a bullet-kit pearl is 16x16 and can be batted back.
         env.pb.memory[shot + 15], env.pb.memory[shot + 23] = 8, 0xD1
+        env.pb.memory[shot + 25] = 0xEE
         seen = [p for p in env.observe()["projectiles"] if (p["x"], p["y"]) == (24, 32)]
-        assert [(p["size"], p["kit"], p["pearl"]) for p in seen] == [(15, True, True)], seen
-        env.pb.memory[shot + 15] = env.pb.memory[shot + 23] = 0
+        assert [(p["w"], p["h"], p["kit"], p["pearl"]) for p in seen] == [(14, 14, True, True)], seen
+        env.pb.memory[shot + 15] = env.pb.memory[shot + 23] = env.pb.memory[shot + 25] = 0
         env.pb.memory[shot] = env.pb.memory[shot + 1] = 0
 
         # A predicted horizontal lane should make Sauran press B alone. The

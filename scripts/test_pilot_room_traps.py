@@ -20,13 +20,21 @@ trap_thorn.c's feet-tile test) brute-forced over hero poses:
   6. the grid makes a dungeon thorn HAZARD_FLOOR and leaves Riftwild snow;
   7. a hero standing on a drawn ring, routed along it, steps off it;
   8. mid-lane in an erupting fault, every routed pad leaves by the nearer
-     side (no shuttle).
+     side (no shuttle);
+  9. a pendulum's boxes hold every pose its blade hits in the next 24 frames,
+     and no pose it misses in all of them; a retired one is silent (#1693);
+ 10. a shot is dodged by the box the cart tests it with, whatever its size:
+     never let through, never more than the slack too early (#1693);
+ 11. the wheel's balls and their next place, and a sink's core, hold exactly
+     the poses the cart hurts; a resting seal is silent (#1693).
 """
+import re
+from pathlib import Path
 
 import run_pyboy_checkpoints as pilot
 from quintra_pyboy_env import ACTION_LEFT, QuintraPyBoyEnv
 
-RQ, BOSS, RS = 0xC800, 0xCA32, 0xC000
+RQ, BOSS, RS, PEND, SINK = 0xC800, 0xCA32, 0xC000, 0xCA33, 0xCA40
 T, TH = RQ + QuintraPyBoyEnv.TRAP_OFS, RQ + QuintraPyBoyEnv.THORN_OFS
 WORLD_W = 20
 
@@ -44,7 +52,7 @@ def check(ok: bool, label: str) -> None:
 def env_with(mem: bytearray) -> QuintraPyBoyEnv:
     env = QuintraPyBoyEnv.__new__(QuintraPyBoyEnv)
     env.addrs = {"_reach_queue": RQ, "_procgen_current_room_is_boss": BOSS,
-                 "_run_state": RS}
+                 "_run_state": RS, "_trap_pend_live": PEND, "_trap_sink": SINK}
     return env
 
 
@@ -224,6 +232,118 @@ check(bool(bloom) and all(b["kind"] == "thorn_bloom" for b in bloom)
       and "thorn" not in pilot.ROOM_TRAP_KINDS and "thorn_bloom" in pilot.ROOM_TRAP_KINDS
       and pilot.HAZARD_MARGIN["thorn"] == 1 and pilot.HAZARD_MARGIN["thorn_bloom"] == 0,
       "a room bloom is thorn_bloom, never Briar's thorn band")
+
+# 9. A pendulum on each axis, at every beat of its swing.
+SRC = Path(__file__).resolve().parent.parent / "src/game"
+pend_c = (SRC / "trap_pendulum.c").read_text()
+sine = [int(v) for v in re.search(r"pend_sine\[PEND_HALF\] = \{([^}]*)\}", pend_c).group(1).replace(",", " ").split()]
+check(tuple(sine) == QuintraPyBoyEnv.PEND_SINE and len(sine) == 60, "the pendulum's sine is the cart's")
+
+
+def pend_hits(px: int, py: int, hx: int, hy: int) -> bool:
+    """trap_pendulum.c pend_hit's box test."""
+    return not (px + 12 < hx - 6 or px + 3 >= hx + 6
+                or py + 15 < hy - 6 or py + 4 >= hy + 6)
+
+
+NEAR = [(px, py) for px in range(28, 100, 1) for py in range(16, 90, 1)]
+held = tight = True
+for axis in (0, 4):
+    for beat in range(0, 120, 7):
+        mem = bytearray(0x10000)
+        mem[PEND], mem[T + 5] = 1, 1
+        mem[T + 6], mem[T + 10], mem[T + 14], mem[T + 18] = 8, 6, 0x30 | axis, beat
+        boxes = env_with(mem)._pendulum_cells(mem)
+        heads = [(72 + (o if axis else 0), 56 + (0 if axis else o))
+                 for o in (QuintraPyBoyEnv._pendulum_offset(beat + k) for k in range(1, 25))]
+        for px, py in NEAR:
+            for box, lot in zip(boxes, (heads[:12], heads[12:])):
+                hit, said = any(pend_hits(px, py, *h) for h in lot), inside([box], px + 8, py + 12)
+                held &= said or not hit
+                # The head steps up to 2 px: the box may fill such a step.
+                tight &= hit or not said or any(pend_hits(px + d * (axis > 0), py + d * (axis == 0), *h)
+                                                for h in lot for d in (-1, 1))
+check(held, "a pendulum's boxes hold every pose its blade hits")
+check(tight, "and nothing its blade does not sweep")
+mem[PEND] = 0
+check(env_with(mem)._pendulum_cells(mem) == [], "a retired pendulum is silent")
+
+# 10. entity.c aabb_overlap_player: the hero's 6x6 at (x+5, y+9) against the
+# shot's own hitbox byte. A shot standing still: the pilot reports it whenever
+# the cart would, and never from further off than its slack.
+sure = near = True
+for hb in (0x44, 0x55, 0x66, 0x77, 0xE6, 0x6E, 0xEE, 0xAA):
+    w, h = hb >> 4, hb & 15
+    shot = {"x": 60, "y": 60, "vx": 0, "vy": 0, "w": w, "h": h}
+    for px in range(36, 86):
+        for py in range(32, 86):
+            cart = px + 11 > 60 and 60 + w > px + 5 and py + 15 > 60 and 60 + h > py + 9
+            said = pilot._first_hit({"projectiles": [shot]}, [(px, py)]) == 1
+            sure &= said or not cart
+            near &= not said or (px + 12 > 60 and 61 + w > px + 5 and py + 16 > 60 and 61 + h > py + 9)
+check(sure, "no shot box is read smaller than the cart's")
+check(near, "nor more than a pixel larger")
+env_src = (Path(__file__).resolve().parent / "quintra_pyboy_env.py").read_text()
+check('"w": mem[base + 25] >> 4, "h": mem[base + 25] & 15' in env_src
+      and '"hitbox": mem[base + 25]' in env_src, "the env reads each shot's own hitbox byte")
+
+# 11. The wheel, the sink. A pose is hurt by the tile under its feet
+# centre (x+8, y+12), or by the seal's core.
+ALL = [(px, py) for px in range(0, 160) for py in range(0, 130)]
+
+
+def exact(boxes, hurts) -> bool:
+    return all(inside(boxes, px + 8, py + 12) == hurts(px + 8, py + 12) for px, py in ALL)
+
+
+def floor_mem(count: int, state) -> bytearray:
+    mem = bytearray(0x10000)
+    mem[RQ + QuintraPyBoyEnv.MAGMA_COUNT_OFS] = count
+    for k, v in enumerate(state):
+        mem[TH + k] = v
+    return mem
+
+
+# One swell: neither a wheel nor a thorn.
+mem = floor_mem(1, (4, 0, 0, 4, 0, 0, 4, 0, 0, 2, 0, 0, 2, 0, 0, 9, 0, 0))
+check(env_with(mem)._wheel_cells(mem) == [] and env_with(mem)._thorn_cells(mem) == [],
+      "a magma room is not read as a wheel")
+
+wheel_c = (SRC / "trap_wheel.c").read_text()
+
+
+def c_table(name: str) -> list[list[int]]:
+    body = re.search(name + r"\[8\](?:\[3\])? = \{(.*?)\};", wheel_c, re.S).group(1)
+    return [int(v) for v in re.findall(r"-?\d+", body)]
+
+
+lens, adx, ady = c_table("arm_len"), c_table("arm_dx"), c_table("arm_dy")
+arms_ok = True
+for angle in range(8):
+    for arms, turn in ((1, 1), (2, 7)):
+        def balls(a):
+            return {(9 + adx[q * 3 + k], 8 + ady[q * 3 + k])
+                    for q in ((a + 4 * n) & 7 for n in range(arms)) for k in range(lens[q])}
+        for timer in (40, 10):
+            mem = floor_mem(0x80, (9, 8, angle, timer, turn, arms))
+            boxes = env_with(mem)._wheel_cells(mem)
+            now, nxt = balls(angle), balls((angle + turn) & 7) if timer <= 24 else set()
+            arms_ok &= exact([b for b in boxes if b["delay"] == 0], lambda x, y: (x >> 3, y >> 3) in now)
+            arms_ok &= exact([b for b in boxes if b["delay"] == timer], lambda x, y: (x >> 3, y >> 3) in nxt)
+check(arms_ok, "the wheel's balls, and its shadow's place with the passes left")
+
+mem = bytearray(0x10000)
+sink_ok = True
+for phase, timer, delay in ((1, 33, 33), (2, 70, 0)):
+    for k, v in enumerate((11, 7, phase, timer)):
+        mem[SINK + k] = v
+    boxes = env_with(mem)._sink_cells(mem)
+    sink_ok &= [b["delay"] for b in boxes] == [delay]
+    sink_ok &= exact(boxes, lambda x, y: abs(((11 - 1) << 3) + 8 - x) <= 4 and abs((7 << 3) + 8 - y) <= 4)
+mem[SINK + 2] = 0
+check(sink_ok and env_with(mem)._sink_cells(mem) == []
+      and "#define SINK_CORE_PX        4" in (SRC / "trap_sink.h").read_text(),
+      "a sink's core while it pulses and pulls, not at rest")
 
 print(f"[pilot-room-traps] {'FAIL' if failures else 'PASS'} "
       f"{len(checks) - len(failures)}/{len(checks)}")
