@@ -1,4 +1,4 @@
-#pragma bank 60   /* pinned: golem_fuse.c's bank has no room */
+#pragma bank 20   /* pinned: golem_fuse.c's bank has no room */
 // The giant fist's charge into the wall (#1742), from golem_fuse.c.
 #include <gb/gb.h>
 
@@ -75,25 +75,4 @@ void golem_fuse_charge(void) BANKED {
         player.iframes = 75;             // out of the corner, past the fist
         fight_hurt_feedback(d, SFX_HURT);
     }
-}
-
-// ------------------------------------------------------------ the fists
-
-static u8 *fist_at(u8 i) {
-    u8 *f = i < 2 ? SCRATCH_GOLEM : sun_state + SS_FIST2;
-    return (i & 1) ? f + GH_FIST_BYTES : f;
-}
-
-// Two of golem_fists.c's, here for the room.
-u8 golem_fists_rest(void) BANKED {
-    u8 k;
-    for (k = 0; k < sg_fists; ++k)
-        if ((fist_at(k)[GH_FS] & 0x7F) != GH_REST) return 0;
-    return 1;
-}
-
-void golem_fists_tremble(u8 low) BANKED {
-    u8 k;
-    for (k = 0; k < sg_fists; ++k)
-        fist_at(k)[GH_FH] = (u8)((k < 2 ? SG_FIST_RISE : SG_FIST_RISE_2) - low);
 }

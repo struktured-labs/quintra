@@ -81,7 +81,7 @@ OWNERS = {
     # #1583: only while sg_live. #1742: the third and fourth fists and the
     # fusion, reached from the Golem's own draw, tick and contact.
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
-            "game/golem_charge", "game/golem_fuse_draw"),
+            "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise"),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
