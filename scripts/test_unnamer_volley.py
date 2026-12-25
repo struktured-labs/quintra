@@ -12,6 +12,7 @@
 
   uv run --with pyboy python scripts/test_unnamer_volley.py
 """
+import math
 import sys
 from pathlib import Path
 
@@ -83,24 +84,36 @@ def ring():
 
 
 def well():
+    """The Well alone: with the spiral up, the shot cap leaves half of it."""
     pb, core = enter_boss(8, keep_open=True, clock=777)
     m = pb.memory
     m[FORCE] = 0xFF
     m[core + 14] = m[core + 23] * 45 // 100
-    held, near, counts = set(), [], []
+    held, near, counts, gaps = set(), [], [], []
     for _ in range(2600):
         hold(m)
         put(m, PL + 9, 100)
-        put(m, PL + 11, 72)
+        put(m, PL + 11, 54)
+        m[STREAM] = 0
         pb.tick()
         now = kit(m)
-        fresh = [now[i] for i in set(now) - held if now[i][2] == 5]
-        if len(fresh) >= 5:                # the ring appears at once
-            counts.append(len(fresh))
-            near += [max(abs(v[0] + 3 - 108), abs(v[1] + 3 - 84)) for v in fresh]
+        if len(set(now) - held) >= 5:      # the ring appears at once
+            for _ in range(2):             # all of it, and drawn in place
+                hold(m)
+                pb.tick()
+            stars = [v for v in kit(m).values() if v[2] == 5]
+            if len(stars) >= 5:
+                counts.append(len(stars))
+                off = [(v[0] + 3 - 108, v[1] + 3 - 66) for v in stars]
+                near.append(min(max(abs(x), abs(y)) for x, y in off))
+                at = sorted(math.degrees(math.atan2(y, x)) % 360 for x, y in off)
+                gaps.append(round(max((b - a) % 360 for a, b in zip(at, at[1:] + at[:1]))))
+            now = kit(m)
         held = set(now)
-    hv.check(len(counts) >= 2 and min(near) >= 34 and max(counts) <= 12,
-             f"{len(counts)} wells of {counts} stars, none born nearer than {min(near, default=0):.0f} px")
+    del counts[:1], gaps[:1]               # the first shares the cap with old bullets
+    hv.check(len(counts) >= 2 and min(near) >= 32 and min(counts) >= 9 and min(gaps) >= 80,
+             f"{len(counts)} wells of {counts} stars, open for {gaps} degrees, "
+             f"none born nearer than {min(near, default=0):.0f} px")
     pb.stop(save=False)
 
 
