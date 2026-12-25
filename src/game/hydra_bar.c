@@ -10,6 +10,7 @@
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
+#include "game/bullet_kit.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hydra_bar.h"
@@ -73,6 +74,7 @@ static void fresh(void) {
     boss_floor_reset();
     hb_room = run_state.room_counter;
     hb_act = boss_act;
+    kit_stream.left = 0;
     hb_t = 0;
     hb_dooms = 0;
     hb_rain_t = hb_vent_t = 0;
@@ -89,6 +91,7 @@ static void act_change(entity_t *core) {
     boss_doom_cancel();
     boss_floor_clear_all();
     clear_adds();
+    kit_stream.left = 0;
     hb_act = boss_act;
     hb_t = 0;
     hb_dooms = 0;
@@ -169,6 +172,7 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
     }
     if (DOOM_STATE == DOOM_OMEN) {
         u8 i;
+        kit_stream.left = 0;
         for (i = 0; i < MAX_ENTITIES; ++i)
             if (entities[i].type == ENT_PROJECTILE
                 && (entities[i].flags & EF_ACTIVE)
@@ -183,6 +187,7 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         return 1;
     }
     boss_floor_tick();
+    kit_stream_tick((u8)(core->x + 12), (u8)(core->y + 12));
     if (hb_force == 0xFF || !boss_act) return 0;
     if (hb_force == 1
         || (hb_dooms < (boss_act >= 3 ? 2 : 1)

@@ -19,6 +19,7 @@
 #include "game/boss_rush.h"
 
 #include "game/finale_acts.h"
+#include "game/hydra_bar.h"
 #include "game/boss_doom.h"
 #include "game/unnamer_bar.h"
 #include "game/room.h"
@@ -39,7 +40,7 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
-    // Row 5 (Duskharrow) is unused: its volleys are the bullet kit's (#1766).
+    // Rows 5 and 7 (Duskharrow, the Hydra) are unused: the bullet kit's (#1766).
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
         {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
@@ -67,11 +68,15 @@ void boss_volley_tick(entity_t *e) BANKED {
     volley_stage = e->ai_data[2];
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
-    if (boss_act && finale_volley(e)) return;
     if (volley_stage == 5) {              // #1766: Duskharrow's bullet kit
         e->ai_data[1] = kit_dusk_volley(e);
         return;
     }
+    if (volley_stage == 7) {              // and the Blood Hydra's
+        e->ai_data[1] = hydra_volley(e);
+        return;
+    }
+    if (boss_act && finale_volley(e)) return;
 
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);
@@ -96,22 +101,6 @@ void boss_volley_tick(entity_t *e) BANKED {
             for (d = 0; d < 8; ++d)
                 if (d != k) volley_shot(cx, cy, d, 1, damage);
             cadence = 58;
-            break;
-        case 7: // Hydra: five streams stacked at three distinct speeds.
-            d = volley_aim(cx, cy);
-            volley_shot(cx, cy, d, 1, damage);
-            volley_shot(cx, cy, d, 2, damage);
-            volley_shot(cx, cy, d, 3, damage);
-#ifdef HY_KEEP_PRESSURE
-            volley_shot(cx, cy, (u8)((d + 1) & 7), 2, damage);
-            volley_shot(cx, cy, (u8)((d + 7) & 7), 2, damage);
-            cadence = 30;
-#else
-            // #1659: three streams, not five, at 160 frames, not 30: that
-            // was sized for a 67-HP fight over in 18 s; at 255 HP with an
-            // act refill the heads carry the pressure.
-            cadence = 160;
-#endif
             break;
         case 8: // Void Lord: World Collapse, one announced safe pocket.
             if (!e->ai_data[4]) {

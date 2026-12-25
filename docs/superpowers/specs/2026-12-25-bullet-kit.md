@@ -72,6 +72,24 @@ shot. Every bullet deals 1.
 | III | a double helix of diamonds | stars | an orb |
 | IV | a layered spiral of stars | blades | a carrier |
 
+## Blood Hydra (step 2, `hydra_volley.c`)
+
+The coil lies under the north wall, so the heart throws fans down the arena,
+never rings. A fan goes out in two staggered waves, the second through the
+first one's gaps. Every bullet deals 1.
+
+| Act | Heads | Beats |
+|---|---|---|
+| I | 3 | each head spits a bolt; a fan of shards; bolts; a fan of stars |
+| II | 2 | bolts; two staggered waves of diamonds; a fan of shards |
+| III | 1 | a hose of shards swings from side to side; an orb; two waves of stars |
+| IV | 1 | two waves of blades, the first a petal burst; a carrier; a hose of stars |
+
+- A head within 40 px of the hero does not spit.
+- The heads and necks take 21 OBJ in Act I, so it has the fewest bullets.
+- Bloodtide's omen has none, and cuts a running hose.
+- `scripts/test_hydra_volley.py` walks a hero through every curtain.
+
 ## Shadow Keep
 
 On Normal an enemy's shot brings a shard on each side of its line to the

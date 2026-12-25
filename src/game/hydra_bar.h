@@ -32,12 +32,6 @@
 #define HY_PHASE_HP 128      // 255 left skilled 7/40, bot 10/40 (gate: ~1 in 3)
 #endif
 
-// #1659: Three Heads' cadence (finale_acts.c), Act II; Acts III and IV
-// take 10 and 30 off. It was 40 / 36 / 34, sized for an 18 s fight.
-#ifndef HB_SPIT_GAP
-#define HB_SPIT_GAP 150
-#endif
-
 extern u8 hb_force;              // tests: 1 erupt now; 0xFF no doom, tiles, adds or act refill
 extern u8 hb_close;              // #1659: heads within 40 px of the hero
 extern u8 hb_dooms;
@@ -45,6 +39,8 @@ extern u8 hb_dooms;
 // Every Hydra tick, from hydra_huge_tick. Returns 1 while the omen runs
 // (the heads start no strike).
 u8 hydra_bar_tick(entity_t *core) BANKED;
+// The volley beat (enemy_boss_volley.c): fires and returns its pause.
+u8 hydra_volley(entity_t *e) BANKED;
 // At spawn (colossus_body_spawn): the campaign HP above.
 void hydra_bar_hp(entity_t *core) BANKED;
 
