@@ -93,6 +93,8 @@ u8 jingle_state;
 // Frames played (step = jingle_t / STEP_FRAMES); under JINGLE_WAITING the
 // frames waited, under JINGLE_HOLD the VBlank epoch it started in.
 u8 jingle_t;
+// Frame the next start picks up from: 0, or where a skipped picture stopped.
+static u8 jingle_from;
 
 static void pulse(u8 ch, u8 duty, u8 env, u16 freq) {
     if (ch == 2) {
@@ -142,7 +144,8 @@ static void start(void) {
     // the DAC on (#1618): a retrigger cannot revive a DAC that 0x00 turned off.
     NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
     // Keep the music's generated CH1/CH4 voices off the ditty.
-    sfx_claim_channels(JINGLE_FRAMES, JINGLE_FRAMES);
+    sfx_claim_channels((u8)(JINGLE_FRAMES - jingle_from),
+                       (u8)(JINGLE_FRAMES - jingle_from));
     // audio_tick catches up after a long frame (a room load) by calling
     // jingle_tick once per missed VBlank. Hold step 0 until the next real
     // VBlank so that backlog cannot fast-forward the pickup notes.
@@ -150,23 +153,45 @@ static void start(void) {
     jingle_state = JINGLE_HOLD;
 }
 
+static void silence(void) {
+    NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
+    NR32_REG = 0x00;
+}
+
+static void wait_for_room(void) {
+    silence();
+    jingle_state = JINGLE_WAITING;
+    jingle_t = 0;
+}
+
 void jingle_play(void) BANKED {
+    jingle_from = 0;
     start();
 }
 
 void jingle_queue(void) BANKED {
-    // Also restarts a ditty cut short by a vignette skip: the room load
-    // turns the LCD off, which stops VBlank and would stall it mid-tune.
-    NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
-    NR32_REG = 0x00;
-    jingle_state = JINGLE_WAITING;
-    jingle_t = 0;
+    jingle_from = 0;
+    wait_for_room();
+}
+
+void jingle_carry(void) BANKED {
+    if (jingle_state == JINGLE_PLAYING) jingle_from = jingle_t;
+    else if (jingle_state != JINGLE_HOLD) return;   // over, or never begun
+    wait_for_room();
 }
 
 void jingle_tick(void) BANKED {
     // Hold the music on its row while the ditty waits or plays; it
     // resumes there (or from the top of a track chosen meanwhile).
     music_frame_div = 0;
+    // The run it announced is gone (the reset chord): leave the title alone.
+    // A fresh Continue is WAITING for a frame before its room is current.
+    if (loop_current_screen == SCREEN_TITLE
+        && (jingle_state != JINGLE_WAITING || jingle_t > 30)) {
+        silence();
+        jingle_state = JINGLE_IDLE;
+        return;
+    }
     if (jingle_state == JINGLE_WAITING) {
         // Start on the room reveal: room screen, LCD back on after the load.
         if ((loop_current_screen == SCREEN_ROOM && (LCDC_REG & LCDCF_ON))
@@ -177,7 +202,7 @@ void jingle_tick(void) BANKED {
     if (jingle_state == JINGLE_HOLD) {
         if (g_vbl_epoch == jingle_t) return;
         jingle_state = JINGLE_PLAYING;
-        jingle_t = 0;
+        jingle_t = jingle_from;
     }
     if ((u8)(jingle_t % STEP_FRAMES) == 0) {
         u8 i, step = (u8)(jingle_t / STEP_FRAMES);

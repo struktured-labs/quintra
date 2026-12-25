@@ -186,7 +186,7 @@ def main():
     e.pb.stop(save=False)
 
     # A player mashing A skips the vignette on its first skippable frame,
-    # the same frame the ditty starts: it must still play in full.
+    # the same frame the ditty starts: none of it may be lost.
     e = Emu()
     check(e.to_title(), "skip: reached the title")
     e.tap("start")
@@ -207,9 +207,17 @@ def main():
     e.pb.button_release("a")
     check(e.m[SCR] == ROOM and began,
           "skip: vignette skipped after the ditty began")
-    # The room load blanks the LCD (no VBlank, no audio): the cut ditty
-    # waits and replays in full on the room reveal.
-    watch(e, "skip", ROOM)
+    # The room load blanks the LCD (no VBlank, no audio): the cut ditty waits
+    # and goes on from there (#1769; test_jingle_once.py counts its notes).
+    loud = 0
+    for _ in range(400):
+        if e.m[JSTATE] == IDLE:
+            break
+        e.tick()
+        loud = max(loud, e.loudness())
+    check(e.m[JSTATE] == IDLE and e.m[JT] == JINGLE_END * STEP_FRAMES
+          and loud >= 35, f"skip: the rest of the ditty sounds in the room "
+          f"(frame {e.m[JT]}, peak {loud})")
     music_running(e, "skip")
     e.pb.stop(save=False)
 

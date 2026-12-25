@@ -20,9 +20,13 @@ extern u8 jingle_t;         // frames played (6 per step, 144 at the end)
 
 // Start the ditty now (the walk is on screen).
 void jingle_play(void) BANKED;
-// Continue, or a skipped vignette: freeze music (silencing the ditty if it
-// is playing) and start the ditty from the top when the room reveals.
+// Continue: freeze music and start the ditty when the room reveals.
 void jingle_queue(void) BANKED;
+// A skipped walk-in picture (#1769). The room load turns the LCD off, which
+// stops VBlank and would stall the ditty mid-note, so it falls silent and goes
+// on from the same frame when the room reveals: every note once. Nothing to do
+// when it is over or never began.
+void jingle_carry(void) BANKED;
 // Per hardware frame from audio_tick, only while jingle_state != IDLE.
 void jingle_tick(void) BANKED;
 
