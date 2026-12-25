@@ -18,6 +18,12 @@
 
 // Ticks the crown stays open.
 extern u8 br_bloom;
+// Winded (#1726): an attack that ends with the crown shut for WIND_GAP
+// seconds leaves it panting in place; after a tell it hangs open by itself.
+// Nonzero through the tell: br_lunge_t at which it opens.
+extern u8 br_wind;
+extern u8 br_shut_at, br_lunge_t;
+extern u8 br_auto_open;        // tests, telemetry: this opening was its own
 // 1 on the tick after a braced one (a ripe bud halves the hedge's pace).
 extern u8 br_brace;
 

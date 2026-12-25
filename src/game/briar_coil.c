@@ -12,6 +12,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/room.h"
+#include "game/run_state.h"
 #include "render/tiles.h"
 
 #define COIL_TICKS 120      // the constrict: most of a ring round the hero
@@ -65,6 +66,30 @@ u8 briar_snake_coil(entity_t *e) BANKED {
     if (!((u8)e->vx & 15)) { e->ai_data[7] = 6; briar_sound(BRS_BUMP); }
     if ((u8)e->vx > 1) { e->vx--; return 0; }
     e->state_timer = 0;
+    return 1;
+}
+
+// ------------------------------------------------------------ winded
+
+// Winded (#1726): seconds shut before an attack tires it, the tell, the open.
+#ifndef WIND_GAP
+#define WIND_GAP     12
+#endif
+#define WIND_TELL    30
+#ifndef WIND_OPEN
+#define WIND_OPEN    90
+#endif
+
+// Shut for long enough, an attack leaves it winded: it stops where it is,
+// panting (the snag's state: no wall, no darts), then hangs open. Asked as an
+// attack ends, not on a clock of its own: this arena has no tick to spare.
+u8 briar_wind(entity_t *e) BANKED {
+    if ((u8)((u8)run_state.run_timer - br_shut_at) < WIND_GAP) return 0;
+    br_wind = RUN_IS_EASY() ? WIND_OPEN + WIND_OPEN / 2 : WIND_OPEN;
+    br_lunge_t = (u8)(br_wind + WIND_TELL);
+    e->vx = e->vy = 0;
+    e->ai_data[7] = WIND_TELL;
+    briar_sound(BRS_WINDED);
     return 1;
 }
 

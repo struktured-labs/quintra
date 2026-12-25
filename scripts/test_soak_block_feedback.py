@@ -82,7 +82,9 @@ def source_contract() -> None:
             ok = (fed >= 0 or blocked >= 0) and (
                 hurt < 0 or hurt > max(fed, blocked))
             check(ok, f"{where}: a soaked 0 gets block feedback, never SFX_HURT")
-    check(callers == 16, f"found every soak caller ({callers})")
+    # 15: the Briar hedge's lash left in #1751 (it always costs its half-heart),
+    # the Golem's fists joined in #1774.
+    check(callers == 15, f"found every soak caller ({callers})")
     sfx = (ROOT / "src/audio/sfx.c").read_text()
     check("case SFX_BLOCK:" in sfx, "sfx.c voices SFX_BLOCK")
     room = (ROOT / "src/game/room.c").read_text()

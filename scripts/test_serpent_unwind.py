@@ -58,10 +58,11 @@ def main():
             x, y = pb.memory[boss+3], pb.memory[boss+7]
             trace.append([frame, state, length, x, y, pb.memory[boss+21], pb.memory[boss+11]])
             # A burst's stretched tip may give back up to six segments; an
-            # attack spends the tail to 33 at the least.
+            # attack spends the tail to 33 at the least, and no closer than
+            # 16 segments behind a ripe bud (which ripens as it pants, #1726).
             if longest == 48:
                 shortest = min(shortest, length)
-                regrown = regrown or (shortest <= 40 and length == 48)
+                regrown = regrown or (shortest <= 44 and length == 48)
             else:
                 assert length >= longest - 6, (frame, 'earned tail shrank', longest, length)
             longest = max(longest, length)
@@ -75,7 +76,7 @@ def main():
             if cycles >= 2:
                 break
         assert longest == 48, ('never grew full body', longest)
-        assert 30 <= shortest <= 40, ('an attack did not spend the tail', shortest)
+        assert 30 <= shortest <= 44, ('an attack did not spend the tail', shortest)
         assert regrown, 'it never ate its length back'
         assert cycles >= 2, ('did not complete two unwind cycles', cycles, 'game frames', game_frames)
         assert len(unwinding_positions) >= 250, ('stationary recovery', len(unwinding_positions))

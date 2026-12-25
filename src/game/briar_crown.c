@@ -77,14 +77,19 @@
 #define BLOOM_ICE    140
 #define BLOOM_POISON 200
 #define BLOOM_SHADOW 240
+// Lightning (Sauran) races down the hedge but opens it the least: it lit
+// nothing at all until #1726, and pruning alone left him 0 wins (#1724).
+#define BLOOM_LIGHTNING 100
+#define BURN_STEP_LIGHTNING 3
 #define ELEM_FIRE    0x01
+#define ELEM_LIGHTNING 0x04
 // #1481: the elements whose hit lights a creep. Every hero's primary carries
 // its class element (room.c), and fire alone lit one: 43 of Wolfkin's 70
 // openings in 6 fights were burns, while the shooters (ice, shadow, poison)
 // had only pruning. Now each element's front creeps the same way; only fire
 // burns the crown on arrival.
 #ifndef BRIAR_CREEP_ELEMS
-#define BRIAR_CREEP_ELEMS 0x1B      // fire 1, ice 2, shadow 8, poison 16 (not lightning 4)
+#define BRIAR_CREEP_ELEMS 0x1F      // fire 1, ice 2, lightning 4, shadow 8, poison 16
 #endif
 
 u8 br_bloom;
@@ -113,7 +118,9 @@ static u8 bloom_len(u8 t);
 static void to_unwind(entity_t *e);
 static u8 br_ready;
 u8 br_burn_seg;                     // the burn front's segment, 0 none
-static u8 burn_t, burn_from, burn_cool, burn_fire, burn_pal, burn_bloom;
+static u8 burn_t, burn_from, burn_cool, burn_fire, burn_pal, burn_bloom, burn_step;
+u8 br_wind, br_auto_open;
+u8 br_shut_at;                      // run_timer (low byte) as it last shut
 #define BURN_TAIL 5                 // lit segments behind the front
 static u8 chime_t;                  // the opening chime, after a crash
 u8 br_dead;
@@ -178,7 +185,9 @@ void briar_reset(void) BANKED {
     br_clank_cool = 0;
     br_wither = 0xFF;
     br_rose = 0;
+    burn_step = BURN_STEP;
     chime_t = 0;
+    br_wind = br_auto_open = 0;
     briar_snake_reset();
     last_act = br_rose_dir = 0;
     rose_t = 0;
@@ -208,6 +217,7 @@ void briar_upload_tiles(void) BANKED {
 static void setup(entity_t *e) {
     br_ready = 1;
     br_bloom = 0;
+    br_shut_at = (u8)run_state.run_timer;
     // Its br_volleys and body hit for 1 (the design doc's §5).
     e->damage = BR_HIT;
     // Easy shares the Normal stage share (procgen.c); scale it down here.
@@ -410,10 +420,11 @@ u8 briar_burn_shot(u8 tx, u8 ty, u8 element) BANKED {
         burn_fire = element & ELEM_FIRE;
         // The front glows in its element's OBJ palette (magic.c's): fire 4,
         // shadow and ice 1, poison 7.
-        burn_pal = burn_fire ? 4 : (element & 0x10) ? 7 : 1;
+        burn_pal = burn_fire ? 4 : (element & 0x10) ? 7 : (element & ELEM_LIGHTNING) ? 5 : 1;
         burn_bloom = burn_fire ? BLOOM_BURN : (element & 0x10) ? BLOOM_POISON
-            : (element & 0x08) ? BLOOM_SHADOW : BLOOM_ICE;
-        burn_t = BURN_STEP;
+            : (element & 0x08) ? BLOOM_SHADOW
+            : (element & ELEM_LIGHTNING) ? BLOOM_LIGHTNING : BLOOM_ICE;
+        burn_t = burn_step = (element & ELEM_LIGHTNING) ? BURN_STEP_LIGHTNING : BURN_STEP;
         // It catches: a flash of its element and a rising roar.
         briar_sparks((u8)((tx << 3) + 4), (u8)((ty << 3) + 4), 8, SPR_FX_IMPACT, burn_pal);
         briar_sound(BRS_IGNITE);
@@ -451,7 +462,7 @@ static void burn_tick(entity_t *e) {
         }
     }
     if (--burn_t) return;
-    burn_t = BURN_STEP;
+    burn_t = burn_step;
     if (!(seg & 1)) briar_crackle(seg);
     if (--seg) {
         br_burn_seg = seg;
@@ -559,6 +570,12 @@ static void to_unwind(entity_t *e) {
     e->state_timer = 0;
 }
 
+static void attack_over(entity_t *e) {
+    if (br_bloom || !briar_wind(e)) { to_unwind(e); return; }
+    briar_snag_unmark();
+    e->state = ST_SNAG;
+}
+
 // A live hedge segment more than SNAG_BEHIND behind the crown, under it.
 static u8 snag_seg(entity_t *e) {
     u8 i, lim, x = (u8)FIX8_TO_INT(e->x), y = (u8)FIX8_TO_INT(e->y);
@@ -615,7 +632,7 @@ static void dash_tick(entity_t *e) {
     }
     if (moved && --br_lunge_t) return;
     room_shake(1, 10);
-    to_unwind(e);
+    attack_over(e);
 }
 
 static void ring_fire(entity_t *e) {
@@ -686,6 +703,12 @@ void briar_motion(entity_t *e) BANKED {
             if (!(br_lunge_t & 7))
                 fx_spawn(SPR_SHIELD_AURA, BR_FX_PAL, e->x + ((br_lunge_t & 8) ? -6 : 30),
                     e->y + ((br_lunge_t & 16) ? 4 : 14), 7);
+            if (br_lunge_t == br_wind) {
+                if (br_bloom < br_wind) br_bloom = br_wind;
+                br_wind = 0;
+                br_auto_open = 1;
+                open_up(e);
+            }
             if (!--br_lunge_t) to_unwind(e);
         }
         else last_tick(e);
@@ -708,7 +731,7 @@ void briar_motion(entity_t *e) BANKED {
             return;
         }
         if (boss_act >= ACT_HEDGE) lunge_start(e);
-        else to_unwind(e);
+        else attack_over(e);
         return;
     }
     // A ripe bud braces the hedge: it crawls at half pace so the bud's
@@ -805,7 +828,10 @@ void briar_tick(entity_t *e) BANKED {
     // An act change freezes the crown (boss_phase.c x_pad) while its open
     // window would run on: hold the window too, or a snag or prune spent
     // it frozen in place (#1467 review).
-    if (br_bloom && !e->x_pad) br_bloom--;
+    if (br_bloom && !e->x_pad && !--br_bloom) {
+        br_shut_at = (u8)run_state.run_timer;
+        br_auto_open = 0;
+    }
     act_tick(e);
     // Act I has no eruption, creep or adds: no call (the S2 fps floor).
     if (boss_act || e->state == ST_DOOM) {
