@@ -1,4 +1,4 @@
-#pragma bank 30   /* pinned: hexa_doom.c's bank has no room */
+#pragma bank 10   /* pinned: hexa_doom.c's bank has no room */
 // The Six-fold Breath's answer (#1586): fell the spotlit head and its lane
 // shuts. See hexa_doom.h.
 #include <gb/gb.h>

@@ -1,4 +1,4 @@
-#pragma bank 30   /* pinned: boss_doom.c's bank has no room */
+#pragma bank 56   /* pinned: boss_doom.c's bank has no room */
 // What a Doom Strike does to a hero outside the safe cells (#1577). See
 // boss_doom.h, "The hit".
 #include <gb/gb.h>

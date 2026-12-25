@@ -1,4 +1,4 @@
-#pragma bank 34   /* pinned: banks 1-31 are full; enemy_hexa.c's 47 is promised */
+#pragma bank 3   /* pinned: enemy_hexa.c's 47 is promised */
 // Hexa Dragmar's Six-fold Breath (#1586): its clock. See hexa_doom.h.
 #include <gb/gb.h>
 
