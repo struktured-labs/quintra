@@ -83,7 +83,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
     for name in (# #1659: the Hydra's tell shortens in Act IV's rage, and
                  # each head's strike depth is locked at its tell.
-                 "_boss_act", "_hh_depth",
+                 "_boss_act", "_boss_phase_clock", "_hh_depth",
                  # #1659: boss bar v2 floor patches (boss_floor.h).
                  "_boss_floor_live", "_procgen_current_room_is_boss", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
                  "_bf_kind", "_bf_painted",
@@ -737,7 +737,12 @@ class QuintraPyBoyEnv:
         # linked reaper comes back at the hero (boss_link_reflect).
         link = bool(mem[self.addrs["_boss_link_active"]]) if "_boss_link_active" in self.addrs else False
         if mode != 2:
-            return {"mode": mode, "rects": [], "link": link}
+            # The HUD's LINK warning: from Act II the link comes on at tick
+            # 128 of a 256-tick clock, warned from tick 96 (boss_phase.c).
+            clock = mem[self.addrs["_boss_phase_clock"]] if "_boss_phase_clock" in self.addrs else 0
+            act = mem[self.addrs["_boss_act"]] if "_boss_act" in self.addrs else 0
+            soon = 128 - clock if act and 96 <= clock < 128 else 255
+            return {"mode": mode, "rects": [], "link": link, "link_in": soon}
         n = min(mem[base + 3], 3)
         return {"mode": mode, "link": link,
                 "rects": [tuple(mem[base + 4 + i * 4 + k] for k in range(4)) for i in range(n)]}

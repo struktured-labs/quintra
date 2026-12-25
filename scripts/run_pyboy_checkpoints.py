@@ -3330,12 +3330,88 @@ def dusk_linked(obs: dict) -> bool:
         h.get("giant") and h.get("pattern") == DUSK_SKIN for h in obs["hostiles"])
 
 
+# #1788: the Claw Sword in hero space (wolfkin_sword.c): a stab is 8 px boxes
+# from the body's edge (4 on a cardinal heading, 3 on a diagonal, 6 px apart),
+# a spin 10 px boxes on all eight headings out to 28 px.
+LINK_BLADE_SLACK = 5       # px the hero and the reaper may move in a swing
+
+
+def blade_boxes(x: int, y: int, pad: int) -> list[tuple[int, int, int, int]]:
+    """(x0, y0, x1, y1) of every blade segment for A with `pad` held."""
+    dx, dy = pad_delta(pad)
+    if dx or dy:
+        n, step = (3, 6) if dx and dy else (4, 8)
+        bx = x + (16 if dx > 0 else -8 if dx < 0 else 4)
+        by = y + (16 if dy > 0 else -8 if dy < 0 else 4)
+        return [(bx + dx * step * k, by + dy * step * k,
+                 bx + dx * step * k + 8, by + dy * step * k + 8) for k in range(n)]
+    out = []
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for off in ((8, 14, 20) if dx and dy else (12, 20, 28) if dx or dy else ()):
+                bx, by = x + 3 + dx * off, y + 3 + dy * off
+                out.append((bx, by, bx + 10, by + 10))
+    return out
+
+
+def blade_on_reaper(obs: dict, x: int, y: int, pad: int) -> bool:
+    """#1788: would Wolfkin's blade from (x, y) touch the reaper's 40x24 hit
+    box (combat.c boss_box_test)? Its wisps circle 28 px from its middle:
+    level with it they are inside that box, above and below it they are not."""
+    m = LINK_BLADE_SLACK
+    boxes = blade_boxes(x, y, pad)
+    return any(x1 > g["x"] - 4 - m and x0 < g["x"] + 36 + m
+               and y1 > g["y"] + 4 - m and y0 < g["y"] + 28 + m
+               for g in obs["hostiles"] if g.get("giant") for x0, y0, x1, y1 in boxes)
+
+
+LINK_SWING = 24            # ticks before the link to stop swinging and back off
+LINK_STAND_OFF = 40        # px kept from the linked reaper's hit box
+
+
+def reaper_gap(obs: dict, x: int, y: int) -> int:
+    """Px from the hero's middle at pose (x, y) to the reaper's hit box."""
+    cx, cy = x + 8, y + 12
+    return min((max(g["x"] - 4 - cx, cx - g["x"] - 36, g["y"] + 4 - cy, cy - g["y"] - 28)
+                for g in obs["hostiles"] if g.get("giant")), default=255)
+
+
+def linked_blade_action(obs: dict) -> int:
+    """#1788: Wolfkin while the Soul Link holds, and from the late part of
+    its LINK warning on the HUD. A stab at a wisp only from a pose whose
+    blade misses the reaper (above or below it); else stand off and wait, as
+    a player does: the link holds 96 ticks in 256. The distance matters as
+    much as the blade: his Flame Ward (3 s) sears any body it circles into,
+    and a swing already out when the link comes on is turned back too."""
+    for wisp in sorted((h for h in obs["hostiles"] if not h.get("giant")),
+                       key=lambda h: abs(h["x"] - obs["x"]) + abs(h["y"] - obs["y"])):
+        lane = hostile_firing_action(obs, wisp, FIRE_RANGES[0])
+        if lane and not blade_on_reaper(obs, obs["x"], obs["y"], lane):
+            return lane | ACTION_A
+    if reaper_gap(obs, obs["x"], obs["y"]) >= LINK_STAND_OFF:
+        return 0
+    return max(_CANDIDATES, key=lambda pad: reaper_gap(obs, *_path(obs, pad)[7]))
+
+
+def dusk_link_soon(obs: dict) -> bool:
+    """The HUD's LINK warning has run long enough that a swing begun now
+    (up to 21 ticks) would still be out when the link comes on."""
+    dusk = obs.get("dusk")
+    return bool(dusk and dusk.get("link_in", 255) <= LINK_SWING)
+
+
 def link_guard(obs: dict, action: int) -> int:
     """#1582: no attack while the Soul Link holds and only the reaper is left
     to hit: a player who sees the link holds fire and keeps moving. With a
-    wisp alive the pilot targets it (pick_target) and fires on. B is kept:
-    held, it is the ward, and the barriers dodge with it."""
-    if not dusk_linked(obs) or any(not h.get("giant") for h in obs["hostiles"]):
+    wisp alive the pilot targets it (pick_target) and fires on; #1788: but
+    Wolfkin's blade passes through a wisp, so he holds a swing that would
+    reach the reaper too. B is kept: held, it is the ward, and the barriers
+    dodge with it."""
+    if not action & ACTION_A or not dusk_linked(obs):
+        return action
+    if any(not h.get("giant") for h in obs["hostiles"]) and not (
+            obs["class_id"] == 0
+            and blade_on_reaper(obs, obs["x"], obs["y"], action & 0x0F)):
         return action
     return action & ~ACTION_A
 
@@ -4245,6 +4321,8 @@ def _controller_action(obs: dict, elapsed: int) -> int:
         step = route_world(obs)
         if step:
             return step | ACTION_A
+    if class_id == 0 and (dusk_linked(obs) or dusk_link_soon(obs)):
+        return linked_blade_action(obs)
     if obs["hostiles"]:
         enemy = pick_target(obs, elapsed)
         if enemy.get("hexa_target"):
