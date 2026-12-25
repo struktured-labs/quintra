@@ -251,6 +251,7 @@ scripts/test_pickup_reachability.py
 scripts/test_reward_linger.py
 scripts/test_playtest_report.py
 scripts/test_portal_sfx.py
+scripts/test_splash_sting.py
 scripts/test_powerup_ceremony.py
 scripts/test_powerup_phase2.py
 scripts/test_powerup_roulette.py

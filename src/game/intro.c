@@ -13,6 +13,7 @@
 #include <gb/cgb.h>
 
 #include "audio/music.h"
+#include "audio/splash_sting.h"
 #include "core/types.h"
 #include "game/splash.h"
 #include "game/spawn_reach.h"
@@ -381,6 +382,7 @@ screen_id_t intro_tick(u8 keys, u8 pressed) {
         if (pressed & J_START) {
             // As begin_intro() would have: attract opens on a demo.
             attract_next_demo = 1;
+            splash_sting(0);
             return intro_finish();
         }
         if (splash_step(pressed)) {

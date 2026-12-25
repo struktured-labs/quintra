@@ -20,6 +20,11 @@ monogram over chunky STRUKTURED LABS lettering.
 - **Upload:** `splash_begin()` uploads the tiles to BG ids 0..43 in VRAM
   bank 0 (tile 0 is the blank ground), clears the map and writes the
   lockup at `SPLASH_WM_X/Y` (2, 6).
+- **Sound (#1762):** the splash was silent. `audio/splash_sting.c` (bank 63)
+  now plays an original bass drop on all four channels: a riser over the
+  fade-in, a one-frame gap, the drop on splash frame 16 (full brightness), a
+  wobble, and silence by frame 90. `splash_step()` drives it from `splash_t`;
+  every way out calls `splash_sting(0)`. `test_splash_sting.py` pins it.
 - **Unchanged:** the one palette (`splash_full`, faded by `splash_level`),
   `SPLASH_FRAMES`, the fade, the A/B/START handling and the muted-boot
   path.

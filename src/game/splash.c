@@ -2,7 +2,8 @@
 // Studio splash at power-on (#1277): "struktured labs" for about two
 // seconds, faded in and out, before the lore intro. A or B skips it; START
 // skips to the title (intro.c), as it does in the lore intro.
-// Silent: no new music track.
+// A bass drop plays under it (#1762, audio/splash_sting.c), landing when the
+// logo reaches full brightness; every way out silences it.
 //
 // intro.c runs it as a phase of the power-on intro, after the boot settle
 // frames, so a muted harness or CUTSCENES OFF (which leave the intro at the
@@ -15,6 +16,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
+#include "audio/splash_sting.h"
 #include "core/types.h"
 #include "game/splash.h"
 #include "game/splash_wordmark_gen.h"
@@ -73,8 +75,12 @@ void splash_begin(void) BANKED {
 
 u8 splash_step(u8 pressed) BANKED {
     u8 t = splash_t;
-    if (pressed & (J_A | J_B)) { splash_t = SPLASH_DONE; return 1; }
-    if (t >= SPLASH_FRAMES) { splash_t = SPLASH_DONE; return 1; }
+    if ((pressed & (J_A | J_B)) || t >= SPLASH_FRAMES) {
+        splash_t = SPLASH_DONE;
+        splash_sting(0);
+        return 1;
+    }
+    splash_sting(t);
     if (t < SPLASH_FADE) splash_level((u8)(t >> 2));
     else if (t == SPLASH_FADE) splash_level(4);
     else if (t >= (u8)(SPLASH_FRAMES - SPLASH_FADE))
