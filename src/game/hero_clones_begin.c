@@ -1,5 +1,6 @@
-#pragma bank 42
+#pragma bank 8
 // Hero Clones (#1743): calling them up (see hero_clones.h).
+// Bank 8: 42 went under its floor once #1774 and #1781 were in.
 #include <gb/gb.h>
 #include "core/rng.h"
 #include "core/types.h"
