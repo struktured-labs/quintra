@@ -127,11 +127,14 @@ def run(capped: bool) -> dict:
             # them) equal the art's copy byte for byte (#1655: Corvin's
             # ward filled the Will meter in the stage-6 Colossus fight).
             art_owned = range(0)
-            if mem[MAXFX_LIVE] and all(
-                    (mem[HID_Y + MAXFX_LO + k // 4] or mem[SHADOW + MAXFX_LO * 4 + k]
-                     if k % 4 == 0 else mem[SHADOW + MAXFX_LO * 4 + k])
-                    == mem[MAXFX_OAM + k] for k in range(16)):
-                art_owned = range(MAXFX_LO, MAXFX_LO + 4)
+            # An unlit cel leaves its cell to the body (#1736), so only the lit
+            # ones count, and only they are the art's.
+            lit = [c for c in range(4) if mem[MAXFX_OAM + c * 4]]
+            if mem[MAXFX_LIVE] and lit and all(
+                    (mem[HID_Y + MAXFX_LO + c] or mem[SHADOW + (MAXFX_LO + c) * 4]
+                     if k == 0 else mem[SHADOW + (MAXFX_LO + c) * 4 + k])
+                    == mem[MAXFX_OAM + c * 4 + k] for c in lit for k in range(4)):
+                art_owned = [MAXFX_LO + c for c in lit]
             shown_tag_bands = set()
             hid_bands = set()
             for i in range(40):

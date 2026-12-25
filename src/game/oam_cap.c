@@ -697,6 +697,11 @@ static void hole_take(u8 a, u8 b, u8 blo, u8 bhi) {
     u8 y, *band;
     for (; a < b; ++a) {
         if (a >= blo && a < bhi) continue;
+        // An unlit cel leaves its cell to what the entity pass drew (#1736):
+        // a Colossus body's cell there is still body, never hidden.
+        if (will_maxfx_live && a >= WILL_MAXFX_OAM_LO
+            && a >= oam_cap_boss_lo && a < oam_cap_boss_hi
+            && !will_maxfx_oam[(u8)((u8)(a - WILL_MAXFX_OAM_LO) << 2)]) continue;
         y = shadow_OAM[a].y;
         if ((u8)(y - 1) >= 159) continue;               // off screen
         oc_low[oc_low_n++] = (u8)(a << 2);
