@@ -141,7 +141,7 @@ static void band_job(u8 k, u8 i, u8 phase) {
 
 // What bites is what shows (#1726): the tail repaints cells as it passes, so
 // ask the screen, once, for the hero's own cell.
-static u8 thorn_shown(void) {
+u8 briar_on_thorn(void) BANKED {
     u8 x = (u8)((player.x + 8) >> 3), y = (u8)((player.y + 12) >> 3);
     u8 t = peek(0, x, y);
     return t >= BR_T_DEAD && t <= BR_T_DEAD + 2 && peek(1, x, y) == ATTR_LIVE;
@@ -234,7 +234,7 @@ static void creep_tick(void) {
         if (ph == BBC_GROW || ph == BBC_HOLD) {
             i = hero_in_band(k);
             if (i != 0xFF && mask_get(k, i) && (ph == BBC_HOLD || i < bb_cur[k])
-                && !player.iframes && thorn_shown()) hurt();
+                && !player.iframes && briar_on_thorn()) hurt();
         }
     }
 }

@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/briar_bar.h"
 #include "game/briar_crown.h"
 #include "game/briar_snake.h"
 #include <gb/gb.h>
@@ -10,6 +11,7 @@
 #include "game/enemy_ai.h"
 #include "game/player.h"
 #include "game/room.h"
+#include "game/run_state.h"
 #include "render/hud.h"
 
 // #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
@@ -56,38 +58,103 @@ void serpent_tail_update(entity_t *e) BANKED {
     serpent_tail_shield_tick(e);
 }
 
+// #1751: a touch always costs a half-heart and throws the hero clear. The
+// stage's soak (27%, Corvin 13%) turned most lashes into blocks, each block
+// still gave 24 i-frames and nothing moved the hero: 21 lashes in ten
+// seconds on the body cost two to five half-hearts, and it shielded them
+// from everything else.
+// 60 i-frames, not 40: at 40 one mistake was two lashes (balance_arena:
+// skilled 0 wins of 40, against 7 of 25 at 60 with the crown's own touch
+// left under the soak; main 15 of 40).
+#define LASH_IFRAMES      60
+#define LASH_IFRAMES_EASY 120
+
+void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
+
+// The neighbours' offsets cancel on a straight run and point into a corner.
+static i8 away(const u8 *p) {
+    i8 d = (i8)((u8)(p[-1] - p[0]) + (u8)(p[1] - p[0]));
+    return d > 3 ? -1 : d < -3 ? 1 : 0;
+}
+
+// Off the hedge (#1751), by the Bane Brute's shove: sideways from a straight
+// run, to the side the hero is on, and out from the outside of a corner. A
+// landing on live thorn or another strand, or none to speak of (rock), is no
+// throw: put back, and try the next way.
+static void fling(u8 seg) {
+    const u8 *x, *y;
+    u8 px = (u8)player.x, py = (u8)player.y, cx, cy, way;
+    i8 fx, fy, t;
+    // The tip has no segment behind it: it lies as the one before it does.
+    if (seg >= SERPENT_TAIL_MAX) seg = SERPENT_TAIL_MAX - 1;
+    x = serpent_tail_x + seg;
+    y = serpent_tail_y + seg;
+    fx = away(x);
+    fy = away(y);
+    if (!(fx | fy)) {
+        if (x[-1] == *x) fx = (u8)(px + 8) < *x ? -1 : 1;
+        else fy = (u8)(py + 12) < *y ? -1 : 1;
+    }
+    for (way = 0; way < 4; ++way) {
+        bane_brute_apply_knockback(fx, fy);
+        cx = (u8)((u8)player.x - px + 7);
+        cy = (u8)((u8)player.y - py + 7);
+        if (cx >= 15 || cy >= 15) {
+            cx = (u8)((u8)player.x + 8) >> 3;
+            cy = (u8)((u8)player.y + 12) >> 3;
+            if (!(serpent_body_live[(u8)((cy << 2) + (cx >> 3))] & (u8)(1 << (cx & 7)))
+                && !briar_on_thorn()) return;
+        }
+        if (way == 3) return;               // boxed in: here as well as anywhere
+        player.x = px;
+        player.y = py;
+        fx = (i8)-fx;                       // the other way...
+        fy = (i8)-fy;
+        if (way == 1) {                     // ...then across
+            t = fx;
+            fx = (i8)-fy;
+            fy = t;
+        }
+    }
+}
+
 void serpent_tail_contact(void) BANKED {
-    u8 i, count, cx, cy, dx, dy, tx, ty;
-    u8 *xs = serpent_tail_x + 1, *ys = serpent_tail_y + 1;
+    u8 i, seg, lo, span, dy;
+    const u8 *xs;
     if (!serpent_tail_active) return;
     if (player.iframes || player.shield_timer) return;
     if (serpent_head_index >= MAX_ENTITIES
         || entities[serpent_head_index].type != ENT_ENEMY
         || !(entities[serpent_head_index].flags & EF_ACTIVE)) return;
-    cx = (u8)(player.x + 8);
-    cy = (u8)(player.y + 12);
-    count = serpent_tail_visible;
-    if (count >= serpent_tail_count) count = serpent_tail_count - 1;
+    i = serpent_tail_visible;
+    if (i >= serpent_tail_count) i = serpent_tail_count - 1;
     // #1467: withered segments are dry twigs and never lash.
-    if (count >= br_wither) count = (u8)(br_wither - 1);
+    if (i >= br_wither) i = (u8)(br_wither - 1);
     // The stretched neck (#1726) is a gap: neither wall nor lash.
-    if (count <= br_stretch) return;
-    count = (u8)(count - br_stretch);
-    xs += br_stretch;
-    ys += br_stretch;
-    for (i = count; i; --i, ++xs, ++ys) {
-        tx = (*xs & 0xF8) + 4;
-        dx = (u8)(cx - tx + 7);
-        if (dx >= 15) continue;
-        ty = (*ys & 0xF8) + 4;
-        dy = (u8)(cy - ty + 7);
-        if (dy < 15) {
-            u8 lash = fight_colossus_soak(1);   // #661: Normal stages 1-3
-            player.hp = (player.hp > lash) ? (u8)(player.hp - lash) : 0;
-            player.iframes = 24;
-            if (fight_hurt_feedback(lash, SFX_HURT))   // #1645: 0 is a block
-                room_shake(1, 10);
-            return;
-        }
-    }
+    if (i <= br_stretch) return;
+    // A segment lashes when its cell's middle is within 7 px of the hero's
+    // feet point (x + 8, y + 12) on both axes. Cells are 8 px apart, so only
+    // one or two columns can be: one subtract and one compare a segment
+    // instead of a mask and a distance, on every tick without i-frames
+    // (#1726: this room is at its frame floor).
+    lo = (u8)(player.x + 4) & 0xF8;             // the first such column
+    span = (u8)(lo + 8) <= (u8)(player.x + 11) ? 16 : 8;
+    xs = serpent_tail_x + br_stretch + 1;
+    i = (u8)(i - br_stretch);
+    do {
+        if ((u8)(*xs++ - lo) >= span) continue;
+        seg = (u8)(xs - serpent_tail_x - 1);
+        // y + 12, less the cell's middle (its top + 4), plus 7. In two steps:
+        // as one expression SDCC 4.5.1 folded the constants and added the
+        // row it should subtract, and the hedge never lashed.
+        dy = (u8)(player.y + 15);
+        dy = (u8)(dy - (u8)(serpent_tail_y[seg] & 0xF8));
+        if (dy >= 15) continue;
+        if (player.hp) player.hp--;
+        player.iframes = RUN_IS_EASY() ? LASH_IFRAMES_EASY : LASH_IFRAMES;
+        fight_hurt_feedback(1, SFX_HURT);
+        room_shake(1, 10);
+        fling(seg);
+        return;
+    } while (--i);
 }

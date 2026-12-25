@@ -14,7 +14,7 @@ sits on a known cell):
    to the crown and opens it for that element's own bloom (BLOOM_ICE,
    BLOOM_SHADOW, BLOOM_POISON, Normal ticks), with no burn status; the
    creep withers the hedge behind it, as a burn does.
-2. A lightning shot lights nothing. A fire shot still burns: a short bloom
+2. A lightning shot creeps too since #1726, no burn. A fire shot burns: a short bloom
    (BLOOM_BURN) and the burn status on the crown.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
@@ -31,7 +31,7 @@ ELEM_FIRE, ELEM_ICE, ELEM_LIGHTNING, ELEM_SHADOW, ELEM_POISON = 1, 2, 4, 8, 16
 # briar_crown.c BLOOM_ICE / BLOOM_SHADOW / BLOOM_POISON, Normal ticks.
 _SRC = (Path(__file__).resolve().parent.parent / "src/game/briar_crown.c").read_text()
 BLOOM = {k: int(re.search(rf"#define BLOOM_{k.upper()}\s+(\d+)", _SRC).group(1))
-         for k in ("ice", "shadow", "poison")}
+         for k in ("ice", "lightning", "shadow", "poison")}
 
 
 def shot_at(pb, px, py, element=0):
@@ -110,7 +110,7 @@ def main():
     j = (boss - EN) // 28
 
     # 1. Ice, shadow and poison each creep to their own bloom, no burn.
-    for name, elem in (("ice", ELEM_ICE), ("shadow", ELEM_SHADOW), ("poison", ELEM_POISON)):
+    for name, elem in (("ice", ELEM_ICE), ("lightning", ELEM_LIGHTNING), ("shadow", ELEM_SHADOW), ("poison", ELEM_POISON)):
         pb.memory[STATUS_KIND + j] = 0
         lit, bloom = creep(pb, boss, elem)
         assert lit in (19, 20), f"{name}: lit segment {lit}, not 20"
@@ -120,13 +120,11 @@ def main():
         assert pb.memory[WITHER] == 20, f"{name}: withered from {pb.memory[WITHER]}"
         print(f"  ok  {name} creeps to the crown: bloom {bloom}, no burn, withered from 20")
 
-    # 2. Lightning lights nothing; fire still burns, short.
-    lit, _ = creep(pb, boss, ELEM_LIGHTNING)
-    assert lit == 0, f"a lightning shot lit segment {lit}"
+    # 2. Fire still burns, short.
     lit, bloom = creep(pb, boss, ELEM_FIRE)
     assert lit in (19, 20) and 25 < bloom <= 60, f"fire: lit {lit}, bloom {bloom}"
     assert pb.memory[STATUS_KIND + j] == QSTATUS_BURN, "fire: the crown caught no burn"
-    print(f"  ok  lightning lights nothing; fire burns (bloom {bloom}, burn status)")
+    print(f"  ok  fire burns (bloom {bloom}, burn status)")
     pb.stop(save=False)
     print("[briar-reach] PASS")
 

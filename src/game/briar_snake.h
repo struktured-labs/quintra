@@ -45,6 +45,8 @@ void briar_snake_eat(entity_t *e, u8 n) BANKED;
 void briar_snake_shift(void) BANKED;
 // The constrict: it runs a ring of tail round the hero. 1 when it is done.
 u8 briar_snake_coil(entity_t *e) BANKED;
+// An attack is over: 1 if it has been shut long enough to be winded.
+u8 briar_wind(entity_t *e) BANKED;
 // The hedge withered from a segment: the twigs crumble after a beat.
 void briar_snake_cut(void) BANKED;
 // The attack is over: the tail has spent its length.
@@ -70,7 +72,7 @@ void serpent_body_harden(u8 hard) BANKED;
 // ---- briar_fx.c
 enum {
     BRS_BUD1 = 0, BRS_BUD2, BRS_POP, BRS_IGNITE, BRS_SNAG, BRS_ARMED,
-    BRS_GULP, BRS_HARD, BRS_SOFT, BRS_BURST, BRS_BUMP
+    BRS_GULP, BRS_HARD, BRS_SOFT, BRS_BURST, BRS_BUMP, BRS_WINDED
 };
 void briar_sound(u8 id) BANKED;
 // The burn front's crackle, higher as segment `seg` nears the crown.

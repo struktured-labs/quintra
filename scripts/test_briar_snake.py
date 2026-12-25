@@ -345,12 +345,17 @@ def triggers():
     assert m[A["br_bloom"]] > 60, "the creep did not open the crown"
     run(pb, boss, 4)
     assert vram_cell(pb, cell_of(3))[0] not in (T_LIT, T_HEAD), "the fuse stayed lit"
-    # Lightning is armour, and says so.
+    # While one burns or has just burnt, a second hit is armour, and says so.
     m[A["br_bloom"]] = 0
     m[A["br_wither"]] = 0xFF
-    run(pb, boss, 130)
-    fire(pb, boss, e_cell, frames=2, element=4)
-    assert not m[BURN_SEG] and m[A["serpent_tail_flash"]], "a lightning hit did not clink"
+    m[addr("_serpent_body_dirty")] = 1      # live hedge again, in its map too
+    run(pb, boss, 6)
+    clinked = 0
+    for _ in range(6):                      # a lag frame can hold the hit back
+        fire(pb, boss, e_cell, frames=1, element=4)
+        clinked = max(clinked, m[A["serpent_tail_flash"]])
+        assert not m[BURN_SEG], "a second creep lit in the cooldown"
+    assert clinked, "a hit in the cooldown did not clink"
     pb.stop(save=False)
 
 

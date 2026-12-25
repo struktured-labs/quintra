@@ -47,6 +47,7 @@ scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_briar_reach.py
+scripts/test_briar_open.py
 scripts/test_briar_snake.py
 scripts/test_briar_rose_reach.py
 scripts/test_caster_fx_art.py

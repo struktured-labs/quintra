@@ -517,7 +517,7 @@ was the only element that lit the hedge, so the shooters had pruning alone.
   front a burn uses (8 ticks a segment, withers the hedge behind it, 120-tick
   cooldown). On arrival it opens the crown for that element's bloom: ice
   140, poison 200, shadow 240. Fire keeps its 40-tick burn plus the burn
-  status. Lightning (Sauran) lights nothing; his route is snag and prune.
+  status. Lightning (Sauran) lit nothing until #1726; see §16.
   The front glows in the element's OBJ palette.
 - Normal Briar HP share 36 → 42 (86 → 100 HP), so parity stays in the
   0–10% band. Easy and Boss Rush keep 36.
@@ -633,3 +633,35 @@ obsidian, emerald and gold. The 8x8 tiles are hand-made to match.
 The wall alone does not move it. The snakelets do: at 4 HP they ate the
 shots meant for the crown. The pilot now takes an opening over an add more
 than 24 px away, in every row that is not marked "older pilot".
+
+## 16. It opens by itself, and the body hurts (#1726, #1751, 2026-12-24)
+
+- **Winded.** An attack (the constrict in Act I, the lunge after) that ends
+  with the crown shut for 12 s or more leaves the snake winded: it stops,
+  sighs and flashes for 30 ticks, then hangs open for 90 (Easy 135). It is the
+  snag's state, so the wall is slack and no darts fly. It is asked as an attack
+  ends, not every tick: the arena sits at its frame floor.
+- **Lightning creeps** like the other elements: 3 ticks a segment against 8,
+  and 100 ticks open, the least of any but fire. Every hero's A now opens it.
+- **A touch on the hedge always costs one half-heart** and throws the hero off:
+  sideways from a straight run, outward from a corner, through to the other
+  side against rock. 60 i-frames, Easy 120. Before, the stage's soak (27%,
+  Corvin 13%) turned most lashes into blocks, a block still gave 24 i-frames,
+  and nothing moved the hero: ten seconds on the body were 21 lashes, 2 to 5
+  half-hearts, and near-immunity to everything else.
+- The crown's own touch stays under the soak. Unsoaked too, with 40 i-frames,
+  the fight was unwinnable (`balance_arena`, skilled: 0 of 40).
+
+Measured with `balance_arena` (stage 2, Normal, 8 seeds a hero, 40 fights a
+tier):
+
+| | main | now |
+|---|---|---|
+| wins: non-expert / average / skilled | 0 / 7 / 15 | 0 / 3 / 15 |
+| Sauran, average and skilled | 0 of 16 | 3 of 16 |
+| openings a minute, Acts I / II / III / IV | 2.9 / 5.0 / 4.4 / 2.5 | 5.0 / 5.7 / 4.9 / 3.2 |
+| time shut before an opening, median / 90th percentile | 8 / 25 s | 7 / 17 s |
+
+Boss HP and the soak did not move. The body walk (`serpent_tail_contact`) got
+cheaper to pay for it: stage 2 runs at 50.1 fps on `test_perf_survey` with the
+Will bar in, against 49.8 on main.

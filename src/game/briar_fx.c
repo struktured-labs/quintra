@@ -41,6 +41,7 @@ static const voice_t voices[] = {
     { 0x00, 0x00, 0x00, NOTE(0u),    0x72, 0x65,  0, 9 },    // SOFT
     { 0x14, 0x40, 0xA2, NOTE(1500u), 0x83, 0x37, 12, 12 },   // BURST
     { 0x00, 0x00, 0x00, NOTE(0u),    0x61, 0x63,  0, 5 },    // BUMP
+    { 0x3C, 0x80, 0xD3, NOTE(1780u), 0x73, 0x55, 26, 16 },   // WINDED: a sigh, down
 };
 
 void briar_sound(u8 id) BANKED {
@@ -122,8 +123,7 @@ static void bud_pulse(u8 beat) {
     u8 k, h, done = 0;
     for (k = 0; k < BR_BUDS; ++k) {
         if (br_bud_phase[k] != BR_BUD_RIPE) continue;
-        h = br_bud_hits[k];
-        if (h > 2) h = 2;
+        h = br_bud_hits[k];                 // 0..2: the third hit pops it
         if (!(done & (1 << h))) {
             done |= (u8)(1 << h);
             VBK_REG = 1;
