@@ -23,19 +23,20 @@
 #define HOSE  2u   // a stream that swings (`step` = its period)
 #define SPIT  3u   // every living head, not point-blank
 #define SPEW  4u   // the heart: a big slow one, straight at the hero
-static const u8 beats[4][4][5] = {
-    { { SPIT, KIT_BOLT,    0, 0, 74 }, { FAN,  KIT_SHARD,   6, 3, 96 },
-      { SPIT, KIT_BOLT,    0, 0, 74 }, { FAN,  KIT_STAR,    6, 3, 96 } },
-    { { SPIT, KIT_BOLT,    0, 0, 60 }, { FAN,  KIT_DIAMOND, 8, 2, 30 },
-      { FAN,  KIT_DIAMOND, 7, 2, 96 }, { FAN,  KIT_SHARD,   6, 3, 80 } },
-    { { HOSE, KIT_SHARD,  24, 5, 150 }, { SPEW, KIT_ORB,    0, 0, 70 },
-      { FAN,  KIT_STAR,    8, 2, 32 }, { FAN,  KIT_STAR,    7, 2, 100 } },
-    { { FAN,  KIT_BLADE | KIT_PETAL, 8, 2, 28 }, { FAN,  KIT_BLADE, 7, 2, 90 },
-      { SPEW, KIT_CARRIER, 0, 0, 90 }, { HOSE, KIT_STAR,   24, 5, 190 } },
+// Four to an act. Flat: one small multiply (bank 32 is nearly full).
+static const u8 beats[16][5] = {
+    { SPIT, KIT_BOLT,    0, 0, 74 }, { FAN,  KIT_SHARD,   6, 3, 96 },
+    { SPIT, KIT_BOLT,    0, 0, 74 }, { FAN,  KIT_STAR,    6, 3, 96 },
+    { SPIT, KIT_BOLT,    0, 0, 60 }, { FAN,  KIT_DIAMOND, 8, 2, 30 },
+    { FAN,  KIT_DIAMOND, 7, 2, 96 }, { FAN,  KIT_SHARD,   6, 3, 80 },
+    { HOSE, KIT_SHARD,  24, 5, 150 }, { SPEW, KIT_ORB,    0, 0, 70 },
+    { FAN,  KIT_STAR,    8, 2, 32 }, { FAN,  KIT_STAR,    7, 2, 100 },
+    { FAN,  KIT_BLADE | KIT_PETAL, 8, 2, 28 }, { FAN,  KIT_BLADE, 7, 2, 90 },
+    { SPEW, KIT_CARRIER, 0, 0, 90 }, { HOSE, KIT_STAR,   24, 5, 190 },
 };
 
 u8 hydra_volley(entity_t *e) BANKED {
-    const u8 *b = beats[boss_act & 3u][e->ai_data[5] & 3u];
+    const u8 *b = beats[(u8)((u8)(boss_act << 2) | (e->ai_data[5] & 3u)) & 15u];
     u8 x = (u8)(e->x + 12), y = (u8)(e->y + 12), a, i, hx, hy;
     const u8 *h;
     // Bloodtide's omen has no bullets.
