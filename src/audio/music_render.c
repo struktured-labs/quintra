@@ -1,4 +1,4 @@
-#pragma bank 55   /* a cold bank with room (#1670) */
+#pragma bank 57   /* the render build only; bank 55 is full */
 // #1431: the music-only render ROM's loop (make music-render). Nothing but
 // the sequencer runs: no screen, no gameplay, no SFX driver, so a capture is
 // the score alone. scripts/render_boss_music.py writes the theme to play into
