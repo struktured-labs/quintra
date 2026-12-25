@@ -1747,6 +1747,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                             && nox <= 12 && (u8)(nox + 1) >= 7)))) {
                     open = 0;
                 }
+                // The hero always fits behind a Push Seal's crate (#1770).
+                if (room_puzzle_kind == PUZZLE_PUSH_SEAL
+                    && (nox < PUSH_SEAL_MIN || nox > PUSH_SEAL_MAX_X
+                        || noy < PUSH_SEAL_MIN || noy > PUSH_SEAL_MAX_Y))
+                    open = 0;
                 // Never entomb a live enemy under the sliding crate
                 if (open) {
                     u8 k;

@@ -421,24 +421,27 @@ def push_seal_contract():
         assert pb.memory[TM + sy * 20 + bx] == 20, "missing turn cue"
         first, second = vertical, horizontal
 
-    # Turning early used to solve via another shortest path.
+    # Turning early is allowed, and pays nothing (#1770, test_push_seal_free).
     shove(first[0])
+    corner = cairn()
     shove(second[0])
-    assert cairn() == (bx, by) and pb.memory[LOCKED], "miss did not rewind"
+    assert cairn() not in (corner, (bx, by)) and pb.memory[LOCKED], "a detour was refused"
     assert not pb.memory[RS + 27] & 1, "wrong path paid the reward"
-    shoves = 0
-    for direction in first + second:
+    shove({"right": "left", "left": "right", "up": "down", "down": "up"}[second[0]])
+    assert cairn() == corner
+    shoves = 1
+    for direction in first[1:] + second:
         shove(direction)
         shoves += 1
         if shoves < len(first + second):
             assert pb.memory[LOCKED], "a partial melody released the seal"
-        if shoves == 1:
+        if shoves == 2:
             frames.append(pb.screen.image.copy())
             frames[-1].save(out / "push-seal-mid.png")
     assert cairn() == (sx, sy)
     for _ in range(30):
         pb.tick()
-    assert shoves >= 4, f"socket route was trivial ({shoves} shoves)"
+    assert shoves >= 8, f"socket route was trivial ({shoves} shoves)"
     assert pb.memory[LOCKED] == 0, "seating the cairn on the socket did not release seal"
     frames.append(pb.screen.image.copy())
     frames[-1].save(out / "push-seal-solved.png")

@@ -142,7 +142,7 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
     if (g_hitstop < 2 && !(i < MAX_ENTITIES && claw_is_whirlwind(&entities[i])))
         g_hitstop = 2;
     {
-        if (eid < N_ENEMIES) {
+        if (eid < N_ENEMIES && !PUZZLE_SPAWNED(&entities[j])) {
             // Endless descent pays double
             enemy_def_t edef;
             u16 pts;
@@ -160,7 +160,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
         // Vampiric Sigil (item id 29): slow dungeon sustain.
         // Multiple copies keep their stat boosts but do not
         // multiply the heal, avoiding runaway immortality.
-        if (!STATUS_PLAYER_HEALING_BLOCKED()
+        if (!PUZZLE_SPAWNED(&entities[j])
+            && !STATUS_PLAYER_HEALING_BLOCKED()
             && (run_state_enemies_killed_total() % 5) == 0
             && player.hp < player.hp_max) {
             u8 vi;

@@ -144,55 +144,38 @@ static void floor_rect(u8 x0, u8 y0, u8 w, u8 h) {
             room_tilemap[y][x] = BGT_FLOOR;
 }
 
-void push_seal_hint(const u8 *route) BANKED;
-u8 push_seal_step(u8 *route, u8 *bx, u8 *by) BANKED;
-
-// Push Seal: the crate must be shoved onto a 2x2 gold socket along an
-// L-shaped route (two legs of 2-3 shoves). The Rust mirror
-// (quintra-procgen push_seal.rs) proves every variant solvable from any
-// tile of the cleared apron under the push rules in room.c. Wrong shoves rewind the phrase.
-static void prepare_push(u32 seed) {
-    u8 sel = (u8)(seed >> 4) & 3;
-    u8 sx = (sel & 1) ? 10 : 8;
-    u8 sy = (sel & 2) ? 8 : 6;
-    u8 hx = (u8)(2 + ((seed >> 2) & 1));
-    u8 vy = (u8)(2 + ((seed >> 3) & 1));
-    u8 x, y, x0, x1, y0, y1;
-    if ((seed & 2) && sy == 6) vy = 2;
-    x = (seed & 1) ? (u8)(sx - hx) : (u8)(sx + hx);
-    y = (seed & 2) ? (u8)(sy - vy) : (u8)(sy + vy);
-    // x is 5..13 and y is 4..11, so no clamp here can fire. SDCC had already
-    // dropped the x0, x1 and y1 ones (#737); the y0 one still has code.
-    x0 = (u8)(((x < sx) ? x : sx) - 3);
-    x1 = (u8)(((x > sx) ? x : sx) + 4);
-    y0 = (u8)(((y < sy) ? y : sy) - 3); if (y0 < 1) y0 = 1;
-    y1 = (u8)(((y > sy) ? y : sy) + 4);
-    clear_all_cairns();
-    floor_rect(x0, y0, (u8)(x1 - x0 + 1), (u8)(y1 - y0 + 1));
+// Push Seal (push_seal.c has the rules): the core cleared to floor, the crate,
+// the pebbled turn mark and the gold socket. The Rust mirror
+// (quintra-procgen push_seal.rs) proves every variant solvable. State shares
+// rune_order's five bytes: start x, y, the turn mark's x, y, notes played.
+static void prepare_push(u8 s) {
+    // The crate starts by one corner of its field, the socket lies 5-6 tiles
+    // across and 3-4 up or down from it.
+    u8 x = 4 + ((s >> 4) & 1), y = 4 + ((s >> 5) & 1);
+    u8 sx = x + 5 + ((s >> 2) & 1), sy = y + 3 + ((s >> 3) & 1);
+    u8 i, j, t;
+    if (!(s & 1)) { x = 18 - x; sx = 18 - sx; }
+    if (!(s & 2)) { y = 15 - y; sy = 15 - sy; }
+    for (j = 1; j < ROOM_H - 1; ++j)
+        for (i = 1; i < ROOM_W - 1; ++i) {
+            t = room_tilemap[j][i] & 0x7F;
+            if (t != BGT_FLOOR && t != BGT_FLOOR2) room_tilemap[j][i] = BGT_FLOOR;
+        }
     room_socket_x = sx;
     room_socket_y = sy;
-    // Plain stone, not the pebbled FLOOR3 variant: gold + pebble reads as
-    // a sand patch on the cavern floor. The door palette still paints a
-    // solid 2x2 metal dais the hero can walk and shove onto.
-    room_tilemap[sy][sx] = room_tilemap[sy][sx + 1] = BGT_FLOOR;
-    room_tilemap[sy + 1][sx] = room_tilemap[sy + 1][sx + 1] = BGT_FLOOR;
-    room_tilemap[y][x] = BGT_BLOCK;
-    room_tilemap[y][x + 1] = BGT_BLOCK_TR;
-    room_tilemap[y + 1][x] = BGT_BLOCK_BL;
-    room_tilemap[y + 1][x + 1] = BGT_BLOCK_BR;
-    // The pebbled square marks the turn. Both legs are at least two
-    // tiles long so it never overlaps the starting stone or gold socket.
-    rune_order[0] = x;
-    rune_order[1] = y;
-    rune_order[2] = (seed & 64) ? x : sx;
-    rune_order[3] = (seed & 64) ? sy : y;
+    rune_order[0] = puzzle_block_x = x;
+    rune_order[1] = puzzle_block_y = y;
+    rune_order[2] = (s & 64) ? x : sx;
+    rune_order[3] = (s & 64) ? sy : y;
     rune_order[4] = 0;
-    for (x0 = rune_order[2]; x0 < rune_order[2] + 2; ++x0)
-        for (y0 = rune_order[3]; y0 < rune_order[3] + 2; ++y0)
-            room_tilemap[y0][x0] = BGT_FLOOR3;
-    puzzle_block_x = x;
-    puzzle_block_y = y;
+    PUSH_SEAL_SHOVES = 0;
     room_puzzle_locked = 1;
+    for (i = 0; i < 4; ++i) {
+        // Plain stone under the gold: a pebbled FLOOR2 reads as sand.
+        room_tilemap[sy + (i >> 1)][sx + (i & 1)] = BGT_FLOOR;
+        room_tilemap[rune_order[3] + (i >> 1)][rune_order[2] + (i & 1)] = BGT_FLOOR3;
+        room_tilemap[y + (i >> 1)][x + (i & 1)] = i ? (u8)(BGT_BLOCK_TR - 1 + i) : BGT_BLOCK;
+    }
 }
 
 // Rune Sequence courts are mirrored left-right and top-bottom by two seed
@@ -491,7 +474,7 @@ void puzzle_prepare_room(void) BANKED {
     // but their smaller procgen guard pack remains alive around the fixture.
 
     if (room_puzzle_kind == PUZZLE_PUSH_SEAL) {
-        if (!puzzle_solved()) prepare_push(seed);
+        if (!puzzle_solved()) prepare_push((u8)seed);
     } else if (room_puzzle_kind == PUZZLE_RUNE_SEQUENCE) {
         if (!puzzle_solved()) {
             prepare_sequence(seed);
@@ -654,7 +637,8 @@ u8 puzzle_update_player(void) BANKED {
     u8 tx = (u8)((player.x + 8) >> 3);
     u8 ty = (u8)((player.y + 12) >> 3);
     if (room_puzzle_kind == PUZZLE_PUSH_SEAL && room_puzzle_locked
-        && !(entity_anim_counter & 7)) push_seal_hint(rune_order);
+        && !(entity_anim_counter & 7)) 
+        push_seal_hint(rune_order, puzzle_block_x, puzzle_block_y);
     puzzle_spawner_tick();
     tick_rune_flash();
     rune_echo_tick();

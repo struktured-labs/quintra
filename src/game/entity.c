@@ -22,6 +22,7 @@ void new_monsters_draw(void) BANKED;
 #include "game/cinder_big.h"
 #include "game/pickup.h"
 #include "game/powerup.h"
+#include "game/puzzle_spawner.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/status.h"
@@ -194,6 +195,7 @@ void entity_update_nonprojectile(u8 idx) {
                 // On camera first: the common case, so a body never pays the
                 // off-screen exceptions below (#1298).
                 || (e->flags & EF_ON_SCREEN)
+                || PUZZLE_SPAWNED(e)
                 // A Colossus owns the complete scrolling arena. Its pattern
                 // cannot freeze merely because a blink, weave, or player
                 // camera move puts its body beyond the current viewport.

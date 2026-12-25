@@ -36,3 +36,18 @@ void sfx_play_tone_miss(void) BANKED {
     sfx_claim_channels(24, 0);
     sfx_arm_tone_miss_note2();
 }
+
+void sfx_play_buzz(void) BANKED {
+    // CH1's thinnest duty at 110 Hz, swept down, over CH4's metallic noise.
+    sfx_will_active = 0;
+    NR10_REG = 0x3E;
+    NR11_REG = 0x00;
+    NR12_REG = 0xF4;
+    NR13_REG = 0x59;
+    NR14_REG = 0x83;
+    NR41_REG = 0x00;
+    NR42_REG = 0x93;
+    NR43_REG = 0x6C;
+    NR44_REG = 0x80;
+    sfx_claim_channels(40, 24);
+}

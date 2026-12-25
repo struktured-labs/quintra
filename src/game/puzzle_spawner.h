@@ -13,13 +13,20 @@
 // (puzzle_spawner.c). A Prism chamber keeps its own burrows
 // (prism_spawner.c): count 3 marks it, bits 0-5 name them.
 // puzzle_spawner_clock counts
-// 4-frame steps to the next body, its bit 7 the next source's turn. A
+// 4-frame steps to the next body, its bit 7 the source that sends it. A
 // spawned body carries PUZZLE_SPAWN_TAG in its otherwise unused x_frac
 // byte (entity_spawn zeroes it), so its kill can be told apart.
 extern u8 puzzle_spawner_state;
 extern u8 puzzle_spawner_clock;
 
 #define PUZZLE_SPAWN_TAG 0xA5
+// A Colossus's summons share its drop rule (a coin at most) and no more.
+#define SUMMON_COIN_TAG  0xA4
+// A body from a puzzle's source. There is no end to them, so they pay no
+// score and feed no Vampiric Sigil (combat.c), and they tick off camera too
+// (entity.c): the sources stand beyond the first screen, and a body frozen
+// there never came for the hero (#1771).
+#define PUZZLE_SPAWNED(e) ((e)->x_frac == PUZZLE_SPAWN_TAG)
 #define PUZZLE_SPAWNER_N() ((u8)(puzzle_spawner_state >> 6))
 #define PUZZLE_SPAWNER_SITE(i) \
     ((u8)((i) ? (puzzle_spawner_state >> 3) & 7 : puzzle_spawner_state & 7))
@@ -28,6 +35,8 @@ extern u8 puzzle_spawner_clock;
 void puzzle_spawner_prepare(void) BANKED;
 // Every room frame while a puzzle room is up (puzzle_update_player).
 void puzzle_spawner_tick(void) BANKED;
+// 1 while no more bodies may come (puzzle_spawner_rules.c).
+u8 puzzle_spawner_full(void) BANKED;
 // An ordinary (not elite, alpha or rare) kill's drop, for combat.c: a
 // spawned body drops at most a coin; anything else tries the Antidote and
 // then the ordinary roll. Here rather than in bank 3, which is at its floor.

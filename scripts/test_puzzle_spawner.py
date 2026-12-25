@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """Puzzle-room spawn sources (#1280).
 
-A locked puzzle room from stage 2 on may carry one or two crystal sources
-that keep sending stage enemies until the puzzle is solved:
+Every unsolved puzzle room carries one or two sources that keep sending stage
+enemies until the puzzle is solved, on every stage (#1771):
+
+* every kind (push seal, rune sequence, Sun Lattice, switch row) on several
+  stages, Normal and Easy: with the hero at the puzzle and killing whatever
+  comes, bodies keep arriving, reach the hero, and never pass the room's cap;
+  Easy sends fewer. A prism chamber has its own burrows (test_prism_burrows);
 
 * stage 5: a source is placed on a 5x5 floor apron, telegraphs every body
   (a muzzle flash on the crystal), sends bodies tagged in x_frac, never
-  lands one within 28 px of the hero on both axes, and keeps the alive
-  count at the stage cap while the hero kills them;
+  lands one within 28 px of the hero on both axes, and stops while the
+  stage's cap of bodies is near the hero;
 * a source is its own tile (#1337): BGT_SPAWN_LIVE drawn from VRAM bank 1 in
   the door palette with the generated art, solid to the hero, untouched by a
   point-blank volley (a crystal would shatter), and its art comes back after
   the Pack overwrites it;
 * solving the puzzle seals it to the walkable BGT_SPAWN_DORMANT (floor
   palette, bank 1), clears the state, and no further body arrives;
-* stage 1 never has a source;
 * a Trial already solved when the room is entered never has one.
 
 Run: uv run --with pyboy python scripts/test_puzzle_spawner.py
@@ -40,12 +44,22 @@ ATTR_LIVE, ATTR_DORMANT = 0x08 | 3, 0x08 | 0     # bank 1 | BGPAL_DOOR / FLOOR
 ROOT = Path(__file__).resolve().parent.parent
 SCREEN_ROOM = 5
 VEIL = tp.addr("_palette_veil")
-CAP = (0, 2, 2, 3, 3, 3, 3, 4, 4)       # stat_curve.h SPAWNER_CAP
+CURVE = (ROOT / "src/game/stat_curve.h").read_text()
+
+
+def curve(name):
+    row = re.search(rf"#define {name}\s+(.*)", CURVE).group(1)
+    nums = [int(v) for v in re.findall(r"\d+", row)]
+    return nums if "{" in row else nums[0]
+
+
+CAP, PERIOD = curve("SPAWNER_CAP"), curve("SPAWNER_PERIOD")
+NEAR, FAR = curve("SPAWNER_NEAR"), curve("SPAWNER_FAR")
 # puzzle_spawner.c site_x / site_y: one screen, then a 31x31 court (outer
 # strips, each apron touching a cardinal lane).
 SITES = (
     ((3, 3), (16, 3), (3, 13), (16, 13), (6, 4), (13, 4), (6, 12), (13, 12)),
-    ((24, 6), (12, 22), (27, 11), (7, 26), (24, 11), (12, 26), (27, 6), (7, 22)),
+    ((6, 18), (3, 13), (16, 13), (16, 3), (3, 3), (7, 26), (24, 11), (12, 22)),
 )
 COUNT = tp.addr("_entity_enemy_count")
 EXT = tp.addr("_room_world_extension")       # rows 0..16, columns 20..30
@@ -242,7 +256,7 @@ def live_stage5():
         cap = CAP[4]
         seen, told, peak, frame = set(), 0, 0, 0
         sent = []
-        while frame < 3600 and len(sent) < 6:
+        while frame < 4800 and len(sent) < 6:
             park(pb)
             pb.tick()
             frame += 1
@@ -264,13 +278,13 @@ def live_stage5():
                 sent.append(frame)
                 if len(sent) == 1:
                     shot(pb, "before_solve_first_body")
-            # The hero kills the oldest body once the room is at the cap, so
+            # The hero kills the oldest body once the cap is round them, so
             # the source has to keep the room topped up.
-            if len(live) >= cap:
+            if len(close_by(pb)) >= cap or len(live) >= cap + FAR:
                 kill(pb, live[0][0])
                 seen.discard(live[0][0])
         assert len(sent) >= 6, f"only {len(sent)} bodies in {frame} frames: {sent}"
-        assert peak <= cap, f"{peak} alive over the cap {cap}"
+        assert peak <= cap + FAR, f"{peak} alive over the room's cap {cap + FAR}"
         print(f"  stage 5: {len(src)} source(s), bodies at {sent}, peak {peak}")
 
         # #1337: unkillable, solid, and its art survives the Pack.
@@ -319,12 +333,157 @@ def live_stage5():
         pb.stop(save=False)
 
 
-def stage1_quiet():
-    pb = tp.load(1)
+def close_by(pb):
+    hx, hy = hero_px(pb)
+    return [e for e in enemies(pb) if abs(e[2] - hx) < NEAR and abs(e[3] - hy) < NEAR]
+
+
+def cap_holds(stage, easy=False):
+    """With the cap standing by the hero, nothing more comes; one fewer, and
+    the next body does."""
+    pb = tp.load(stage + 1)
     try:
-        assert pb.memory[ST] == 0, f"stage 1 state {pb.memory[ST]:#x}"
-        print("  stage 1: no source")
+        pb.memory[tp.RS + 26] = int(easy)
+        cap = max(1, CAP[stage] - easy)
+        pen = []
+        for slot, *_ in enemies(pb)[cap:]:
+            kill(pb, slot)
+        pen = [e[0] for e in enemies(pb)]
+        assert len(pen) == cap, f"stage {stage + 1} needs {cap} guards, has {len(pen)}"
+
+        def stand(n):
+            park(pb)
+            pb.memory[tp.PL + 15] = 60
+            for k, slot in enumerate(pen[:n]):
+                ep = tp.EN + slot * 28
+                tp.put16(pb, ep + 3, 36 + 24 * k)
+                tp.put16(pb, ep + 7, 20)
+        for _ in range(3 * PERIOD[stage]):
+            stand(cap)
+            pb.tick()
+            assert not [e for e in enemies(pb) if e[1]], "a body came over the cap"
+        kill(pb, pen.pop())
+        for _ in range(3 * PERIOD[stage]):
+            stand(cap - 1)
+            pb.tick()
+            if [e for e in enemies(pb) if e[1]]:
+                break
+        else:
+            raise AssertionError("no body came with room under the cap")
+        print(f"  stage {stage + 1}{' Easy' if easy else ''}: {cap} near the hero hold the next")
     finally:
+        pb.stop(save=False)
+
+
+def enter_kind(stage, kind):
+    """A real entry into a room of that puzzle, on any seed that has one."""
+    if kind == SWITCH_ROW:
+        addrs = tp.symbol_addresses(tp.ROM)
+        tp.select_rom_topology(tp.ROM)
+        pb, _ram, _entry = tp.boot_to_stage(tp.ROM, addrs, stage, "normal", 0)
+        seed = sum(pb.memory[tp.RS + 2 + i] << (8 * i) for i in range(4))
+        cell = tp.mission_graph(tp.dungeon_size(stage), seed, stage)["deep_switch"]
+        tp.enter_cell(pb, addrs, stage, seed, cell)
+        for _ in range(90):
+            pb.tick()
+        return pb
+    return tp.enter_mission_cell(stage + 1, "trial", want_kind=kind)
+
+
+def pressure(stage, kind, name, easy=False, frames=3600, need_source=True):
+    """The hero works at the puzzle and kills what comes within 24 px. Bodies
+    sent, how many came that close, and the percentage of the time that one
+    was within SPAWNER_NEAR px."""
+    pb = enter_kind(stage, kind)
+    try:
+        m = pb.memory
+        assert m[tp.KIND] == kind, f"{name}: kind {m[tp.KIND]}"
+        if need_source:
+            assert m[ST] >> 6 in (1, 2), f"{name}: no source on stage {stage + 1} ({m[ST]:#x})"
+        m[tp.RS + 26] = int(easy)
+        for slot, *_ in enemies(pb):
+            kill(pb, slot)
+        sent = reached = peak = busy = 0
+        alive = set()
+        for frame in range(frames):
+            park(pb)
+            m[tp.PL + 15] = 60
+            pb.tick()
+            hx, hy = hero_px(pb)
+            live = enemies(pb)
+            peak = max(peak, len(live))
+            now = {e[0] for e in live if e[1]}
+            sent += len(now - alive)
+            busy += any(abs(x - hx) < NEAR and abs(y - hy) < NEAR for _, _, x, y in live)
+            for slot, tagged, x, y in live:
+                if abs(x - hx) < 24 and abs(y - hy) < 24:
+                    reached += tagged
+                    kill(pb, slot)
+                    now.discard(slot)
+            alive = now
+            if frame == 1200:
+                shot(pb, f"{name}-stage{stage + 1}")
+        assert m[ST] or not need_source, f"{name}: the source ended by itself"
+        assert peak <= CAP[stage] + FAR, f"{name}: {peak} bodies"
+        return sent, reached, 100 * busy // frames
+    finally:
+        pb.stop(save=False)
+
+
+PUSH, RUNES, SWITCH_ROW, LATTICE = 1, 2, 3, 5
+
+
+def every_kind():
+    for stage, kind, name in ((0, PUSH, "push seal"), (0, RUNES, "runes"),
+                              (0, SWITCH_ROW, "switch row"), (1, PUSH, "push seal"),
+                              (1, RUNES, "runes"), (2, LATTICE, "lattice"),
+                              (3, SWITCH_ROW, "switch row"), (4, RUNES, "runes"),
+                              (8, LATTICE, "lattice")):
+        sent, reached, busy = pressure(stage, kind, name)
+        want = 5
+        print(f"  stage {stage + 1} {name}: {sent} bodies a minute, {reached} touched the hero, "
+              f"one within {NEAR} px {busy}% of the time",
+              flush=True)
+        assert sent >= want, f"stage {stage + 1} {name}: only {sent} bodies a minute"
+        assert busy >= 25, f"stage {stage + 1} {name}: a body near the hero {busy}% of the time"
+    normal, easy = pressure(0, PUSH, "push seal"), pressure(0, PUSH, "push seal", easy=True)
+    assert 0 < easy[0] < normal[0], f"Easy {easy} is no slower than Normal {normal}"
+    print(f"  stage 1 push seal, Easy: {easy[0]} bodies a minute (Normal {normal[0]})")
+
+
+def pays_nothing():
+    """The fifth kill heals through a Vampiric Sigil and scores; a source's
+    body, of which there is no end, does neither and drops no heart."""
+    import test_vampiric_sigil as vs
+    pb = tp.load(1)
+    clear = vs.clear_entities
+    try:
+        m = pb.memory
+        m[ST] = 0
+        m[tp.PL + 24] = vs.ITEM_VAMPIRIC_SIGIL
+        got = {}
+        for tag in (0, TAG):
+            def tagged(pb_, tag=tag):
+                clear(pb_)
+                pb_.memory[tp.EN + 2] = tag
+            vs.clear_entities = tagged
+            healed = scored = hearts = 0
+            for _ in range(24):
+                m[tp.RS + 16], m[tp.RS + 35] = 4, 0       # this kill is the fifth
+                m[tp.PL + 1], m[tp.PL + 2] = 14, 5
+                m[tp.PL + 15] = 200
+                score = m[tp.RS + 14] | m[tp.RS + 15] << 8
+                vs.lethal_crawler(pb)
+                healed += m[tp.PL + 2] > 5
+                scored += (m[tp.RS + 14] | m[tp.RS + 15] << 8) != score
+                hearts += sum(m[tp.EN + i * 28] == 3 and m[tp.EN + i * 28 + 17] == 0
+                              for i in range(32))
+            got[tag] = healed, scored, hearts
+        assert got[0][:2] == (24, 24), f"the control kills did not pay: {got}"
+        assert got[TAG] == (0, 0, 0), f"a source's bodies pay: {got}"
+        print(f"  24 fifth kills (healed, scored, hearts): ordinary {got[0]}, a source's {got[TAG]}")
+    finally:
+        vs.clear_entities = clear
         pb.stop(save=False)
 
 
@@ -354,7 +513,11 @@ def main():
     art_fresh()
     attr_tables()
     live_stage5()
-    stage1_quiet()
+    cap_holds(0)
+    cap_holds(4)
+    cap_holds(4, easy=True)
+    every_kind()
+    pays_nothing()
     solved_before_entry()
     print("test_puzzle_spawner: PASS")
 

@@ -267,6 +267,7 @@ scripts/test_pilot_rune_route.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_puzzle_spawner.py
+scripts/test_push_seal_free.py
 scripts/test_spawner_body_site.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py

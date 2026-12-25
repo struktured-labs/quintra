@@ -190,7 +190,7 @@ static void brood_tick(u8 beat) {
         m->palette = 6;
         m->hp = 1;                                 // any hit: they press, never wall
         m->damage = BR_HIT;
-        m->x_frac = PUZZLE_SPAWN_TAG;              // a coin at most, no hearts
+        m->x_frac = SUMMON_COIN_TAG;               // a coin at most, no hearts
         set_sprite_data(SPR_BRIAR_SNAKELET, 1, fx_snakelet_tiles);
         briar_sparks(x, y, 4, SPR_FX_IMPACT, BR_FX_PAL);
         brood_t = EASY ? 30 : 20;                  // in 8-tick beats

@@ -2,32 +2,32 @@
 // Banks 1-31 are full; new files live in bank 32 and up.
 //
 // Puzzle-room spawn sources (#1280). Clearing a puzzle room first used to
-// make its puzzle free: nothing came back while the hero worked it. An
-// unsolved Trial or Waystone puzzle room (push seal, rune sequence, Sun
-// Lattice; a Prism chamber's burrows are in prism_spawner.c) can now hold
-// one or two spawn sources: a burrow tile of its
-// own (#1337, BGT_SPAWN_LIVE), solid to bodies and unkillable (it is not a
-// BGT_CRYSTAL, so no shot or bomb shatters it; shots pass over it), drawn
-// in the door palette from VRAM bank 1. While the puzzle is unsolved each one sends a
-// stage enemy every so often, as long as fewer than the stage's cap are
-// alive (the room's own bodies count). Every spawn is told twice (a muzzle
-// flash and a tick) and lands beside its crystal, never within 28 px of the
-// hero. The moment the puzzle solves, the sources seal to a walkable
-// dormant tile (BGT_SPAWN_DORMANT, floor palette) and no more come; the bodies already out stay. A solved room is entered with
-// room_puzzle_locked clear, so it gets no crystals at all. Spawned bodies
-// drop at most a coin, so the source cannot be farmed.
+// make its puzzle free: nothing came back while the hero worked it. Every
+// unsolved one (push seal, rune sequence, Sun Lattice, the switch row; a
+// Prism chamber's burrows are in prism_spawner.c) now holds up to two spawn
+// sources, on every stage (#1771): a burrow tile of its own (#1337,
+// BGT_SPAWN_LIVE), solid to bodies and unkillable (it is not a BGT_CRYSTAL,
+// so no shot or bomb shatters it; shots pass over it), drawn in the door
+// palette from VRAM bank 1. While the puzzle is unsolved a stage enemy comes
+// out every so often, from the source nearest the hero that has room, as long
+// as fewer than the stage's cap are near the hero. Every spawn is told twice
+// (a muzzle flash and a tick) and lands beside its source, never within 28 px
+// of the hero. The moment the puzzle solves, the sources seal to a walkable
+// dormant tile (BGT_SPAWN_DORMANT, floor palette) and no more come; the
+// bodies already out stay. A solved room gets no sources at all. Spawned
+// bodies drop at most a coin, so the source cannot be farmed.
 //
 // Placement draws no rng: it follows the run seed, the dungeon cell and the
 // stage, and the room as it is prepared (the hero's entry tile, pickups and
 // the bodies' spawn tiles, #1633), so the procgen RNG order is untouched. The rates live in stat_curve.h, beside the
-// #1268 enemy curve they ramp with.
+// #1268 enemy curve they ramp with. The cap and the drops are in
+// puzzle_spawner_rules.c (bank 50).
 
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
-#include "game/antidote.h"
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_curve.h"
@@ -67,17 +67,20 @@ static u8 layout(void) {
 // on them for 6,000-8,000 frames).
 // One screen: two tiles in from the walls, clear of the door lanes
 // (columns 8-11, rows 7-9); reachability is the hero's flood (below).
-// A 31x31 court: its compact 20x17 plane holds the puzzle, so the cells sit
-// in the outer strips, each with its 5x5 floor apron touching a cardinal
-// lane (columns 9-10, rows 8-9), which room_generate_dungeon_court carves
-// end to end, last, from door to door: reachable by construction.
+// A 31x31 court (every puzzle room in play): as near the puzzle as it
+// allows, since it is worked in the compact 20x17 plane at the top left. The
+// first four, tried first, are just south of that plane and in its corners;
+// the rest are further out. None lies where the Dungeon Law moves its walls
+// (trap_hazards.c law_cell) or on the door lanes. A cell inside the plane
+// needs the flood's mark; the outer strips touch a cardinal lane, which
+// room_generate_dungeon_court carves from door to door.
 static const u8 site_x[2][8] = {
     { 3, 16, 3, 16, 6, 13, 6, 13 },
-    { 24, 12, 27, 7, 24, 12, 27, 7 },
+    { 6, 3, 16, 16, 3, 7, 24, 12 },
 };
 static const u8 site_y[2][8] = {
     { 3, 3, 13, 13, 4, 4, 12, 12 },
-    { 6, 22, 11, 26, 11, 26, 6, 22 },
+    { 18, 13, 13, 3, 3, 26, 11, 22 },
 };
 
 static u8 sx(u8 c) { return site_x[layout()][c]; }
@@ -103,24 +106,20 @@ static u8 stage_index(void) {
     return (s > 8) ? 8 : s;
 }
 
-// The stage's period in 4-frame steps (Easy: half again) and alive cap
-// (Easy: one fewer).
+// The stage's period in 4-frame steps (Easy: half again).
 static u8 period_steps(void) {
     static const u16 period[9] = SPAWNER_PERIOD;
     u16 f = period[stage_index()];
     if (RUN_IS_EASY()) f = (u16)(f + (f >> 1));
     f >>= 2;
-    return (f > 127) ? 127 : (u8)f;     // bit 7 of the clock is the turn
-}
-
-static u8 alive_cap(void) {
-    static const u8 cap[9] = SPAWNER_CAP;
-    u8 c = cap[stage_index()];
-    return (RUN_IS_EASY() && c > 1) ? (u8)(c - 1) : c;
+    return (f > 127) ? 127 : (u8)f;     // bit 7 of the clock names the source
 }
 
 static u8 puzzle_open(void) {
     u8 k = room_puzzle_kind;
+    // A switch row locks no door: it is unsolved until its gate opens.
+    if (k == PUZZLE_PHASE_SWITCH)
+        return !(run_state.dungeon_phase & room_puzzle_phase_bit);
     return room_puzzle_locked
         && (k == PUZZLE_PUSH_SEAL || k == PUZZLE_RUNE_SEQUENCE
             || k == PUZZLE_SUN_LATTICE);
@@ -205,44 +204,30 @@ static u8 site_ok(u8 x, u8 y) {
     return 1;
 }
 
-// A crystal is solid, so it must never stand where the puzzle needs room.
+// A source is solid, so it must never stand where the puzzle needs room.
 // Sun Lattice beams run along rows and columns and turn only at fixtures,
-// so every beam cell shares a row or a column with a fixture: a crystal on
-// none of them cannot cut a beam. A Push Seal is proven solvable from any
-// tile of its cleared apron (prepare_push, quintra-procgen push_seal.rs),
-// the box round the crate and the socket plus 3-4 tiles: a crystal outside
-// that box, with a tile to spare, leaves the proof intact. Rune plates and
+// so every beam cell shares a row or a column with a fixture: a source on
+// none of them cannot cut a beam. A Push Seal's crate may go anywhere in the
+// 20x17 core (push_seal.c), so its sources stand outside it. Rune plates and
 // Prism chambers are only walked, and the 5x5 floor apron round a single
 // tile always leaves a way past it.
 static u8 mechanism_clear(u8 x, u8 y) {
-    u8 i, bx = 0xFF, by = 0, lo, hi;
+    u8 i;
     if (room_puzzle_kind == PUZZLE_SUN_LATTICE) {
         for (i = 0; i < sl_n; ++i)
             if (x == sl_x[i] || y == sl_y[i]) return 0;
-    } else if (room_puzzle_kind == PUZZLE_PUSH_SEAL) {
-        for (by = 0; by < ROOM_H && bx == 0xFF; ++by)
-            for (i = 0; i < ROOM_W; ++i)
-                if ((room_tilemap[by][i] & 0x7F) == BGT_BLOCK) { bx = i; break; }
-        if (bx == 0xFF) return 0;
-        by--;
-        lo = (bx < room_socket_x) ? bx : room_socket_x;
-        hi = (bx > room_socket_x) ? bx : room_socket_x;
-        if ((u8)(x + 5) >= lo && x <= (u8)(hi + 6)) {
-            lo = (by < room_socket_y) ? by : room_socket_y;
-            hi = (by > room_socket_y) ? by : room_socket_y;
-            if ((u8)(y + 5) >= lo && y <= (u8)(hi + 6)) return 0;
-        }
-    }
+    } else if (room_puzzle_kind == PUZZLE_PUSH_SEAL)
+        return x >= ROOM_W || y >= ROOM_H;
     return 1;
 }
 
-// The hero's body can reach a body cell beside the crystal (the flood's
-// mark sits on a 2x2 origin; all four sides lie in the crystal's floor
+// The hero's body can reach a body cell beside the source (the flood's
+// mark sits on a 2x2 origin; all four sides lie in the source's floor
 // apron, so one marked side means every side its bodies land on is
-// reachable too). A court's cells are reachable by construction (above).
+// reachable too). The flood knows the compact plane only.
 #define MARKED(x, y) (room_tilemap[(y)][(x)] & 0x80)
 static u8 reachable(u8 x, u8 y) {
-    if (layout()) return 1;
+    if (x >= ROOM_W || y >= ROOM_H - 2) return 1;
     return MARKED((u8)(x + 1), y) || MARKED((u8)(x - 2), y)
         || MARKED(x, (u8)(y + 1)) || MARKED(x, (u8)(y - 2));
 }
@@ -279,9 +264,7 @@ void puzzle_spawner_resume_art(void) BANKED {
 }
 
 void puzzle_spawner_prepare(void) BANKED {
-    static const u8 odds[9] = SPAWNER_ODDS16;
-    static const u8 sources[9] = SPAWNER_SOURCES;
-    u8 s, i, n = 0, want, start, first = 0;
+    u8 i, n = 0, start, first = 0;
     puzzle_spawner_state = 0;
     if (run_state.world_mode || layout() > 1) return;
     if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) {
@@ -290,17 +273,15 @@ void puzzle_spawner_prepare(void) BANKED {
         return;
     }
     if (!puzzle_open()) return;
-    s = stage_index();
-    if ((u8)(mix(0x5A) & 15) >= odds[s]) return;
-    want = sources[s];
     start = (u8)(mix(0xC3) & 7);
     mark_enemy_spawn_reachable();
-    for (i = 0; i < 8 && n < want; ++i) {
-        u8 c = (u8)((start + i) & 7);
+    for (i = 0; i < 8 && n < 2; ++i) {
+        // The four sites by the puzzle first.
+        u8 c = (u8)(((start + i) & 3) | (i & 4));
         u8 x = sx(c), y = sy(c);
         if (!site_ok(x, y) || !mechanism_clear(x, y) || !reachable(x, y))
             continue;
-        if (n && near(x, sx(first), 8) && near(y, sy(first), 8)) continue;
+        if (n && near(x, sx(first), 5) && near(y, sy(first), 5)) continue;
         if (n) puzzle_spawner_state |= (u8)(c << 3);
         else { puzzle_spawner_state |= c; first = c; }
         n++;
@@ -347,7 +328,9 @@ static u8 spawnable(u8 id) {
         && id != ENEMY_RIFT_CANTOR && id != ENEMY_RIFT_WARDEN
         && id != ENEMY_VAULT_HAND && id != ENEMY_DREAD_BELL
         && id != ENEMY_VEIL_MAGUS && id != ENEMY_BANE_BRUTE
-        && id != ENEMY_RUNE_LANTERN;
+        && id != ENEMY_RUNE_LANTERN
+        // Its two halves would drop like any enemy: hearts without end.
+        && id != ENEMY_RIFT_OOZE;
 }
 
 static u8 cell_clear(i16 tx, i16 ty) {
@@ -378,14 +361,29 @@ static u8 cell_clear(i16 tx, i16 ty) {
 static const i8 beside_x[8] = { 1, -2, 0, 0, 1, -2, 1, -2 };
 static const i8 beside_y[8] = { 0, 0, 1, -2, 1, -2, -2, 1 };
 
-// The source that tells and sends the next body: with two, they take turns,
-// kept in bit 7 of the clock (no state byte to spare).
+// Bit 7 of the clock names the source that tells and sends the next body (no
+// state byte to spare). choose_source picks it at the first warning.
 #define CLOCK_TURN 0x80
 #define CLOCK_STEPS() ((u8)(puzzle_spawner_clock & 0x7F))
+#define CLOCK_SITE() PUZZLE_SPAWNER_SITE(puzzle_spawner_clock & CLOCK_TURN)
 
-static u8 next_source(void) {
-    return (PUZZLE_SPAWNER_N() > 1 && (puzzle_spawner_clock & CLOCK_TURN))
-        ? 1 : 0;
+static u8 apart(u8 a, u8 b) { return (u8)(a > b ? a - b : b - a); }
+
+static u8 hero_steps(u8 c) {
+    return (u8)(apart(sx(c), (u8)((player.x + 8) >> 3))
+        + apart(sy(c), (u8)((player.y + 12) >> 3)));
+}
+
+// The source nearest the hero, or the other when that one has no clear cell
+// (the hero stands on it).
+static void choose_source(void) {
+    u8 a = PUZZLE_SPAWNER_SITE(0), b = PUZZLE_SPAWNER_SITE(1);
+    puzzle_spawner_clock &= 0x7F;
+    if (PUZZLE_SPAWNER_N() < 2) return;
+    if (hero_steps(b) < hero_steps(a)) {
+        if (!puzzle_spawner_send(sx(b), sy(b), 1)) return;
+    } else if (puzzle_spawner_send(sx(a), sy(a), 1)) return;
+    puzzle_spawner_clock |= CLOCK_TURN;
 }
 
 u8 puzzle_spawner_send(u8 x, u8 y, u8 dry) BANKED {
@@ -414,28 +412,22 @@ u8 puzzle_spawner_send(u8 x, u8 y, u8 dry) BANKED {
 }
 
 void puzzle_spawner_tick(void) BANKED {
-    u8 i, alive = 0;
     if (!puzzle_spawner_state) return;
     if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) { prism_spawner_tick(); return; }
     if (!puzzle_open()) { go_dormant(); return; }
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if ((e->flags & EF_ACTIVE) && e->type == ENT_ENEMY
-            && !ENEMY_IS_CLEAR_HAZARD(e)) alive++;
-    }
-    if (alive >= alive_cap() || entity_enemy_count >= 10) {
+    if ((u8)sys_time & 3) return;      // the clock steps every 4th frame
+    if (CLOCK_STEPS() <= SPAWN_TELL + 1
+        && puzzle_spawner_full()) {
         // Full: wait with the next body untold.
-        if (CLOCK_STEPS() <= SPAWN_TELL)
-            puzzle_spawner_clock = (u8)((puzzle_spawner_clock & CLOCK_TURN)
-                | (SPAWN_TELL + 1));
+        puzzle_spawner_clock = SPAWN_TELL + 1;
         return;
     }
-    if ((u8)sys_time & 3) return;      // the clock steps every 4th frame
     if (CLOCK_STEPS()) {
         puzzle_spawner_clock--;
-        if (CLOCK_STEPS() == SPAWN_TELL
-            || CLOCK_STEPS() == (SPAWN_TELL >> 1)) {
-            u8 c = PUZZLE_SPAWNER_SITE(next_source());
+        if (CLOCK_STEPS() == SPAWN_TELL) choose_source();
+        else if (CLOCK_STEPS() != (SPAWN_TELL >> 1)) return;
+        {
+            u8 c = CLOCK_SITE();
             sfx_play(SFX_TICK);
             (void)fx_spawn(SPR_FX_MUZZLE, 2,
                 (i16)sx(c) << 3, (i16)sy(c) << 3, 12);
@@ -443,21 +435,8 @@ void puzzle_spawner_tick(void) BANKED {
         return;
     }
     {
-        u8 turn = (u8)(puzzle_spawner_clock & CLOCK_TURN);
-        u8 c = PUZZLE_SPAWNER_SITE(next_source());
-        if (puzzle_spawner_send(sx(c), sy(c), 0))
-            puzzle_spawner_clock = (u8)((turn ^ CLOCK_TURN) | period_steps());
-        else
-            puzzle_spawner_clock = (u8)(turn | (SPAWN_RETRY + SPAWN_TELL));
+        u8 c = CLOCK_SITE();
+        puzzle_spawner_clock = puzzle_spawner_send(sx(c), sy(c), 0)
+            ? period_steps() : (u8)(SPAWN_RETRY + SPAWN_TELL);
     }
-}
-
-void puzzle_spawner_kill_drop(u8 j, u8 eid) BANKED {
-    fix8_t x = entities[j].x, y = entities[j].y;
-    if (entities[j].x_frac == PUZZLE_SPAWN_TAG) {
-        // One in four leaves a single coin; never a heart, item or tool.
-        if ((rng_next_u8() & 3) == 0) pickup_spawn(PICKUP_COIN_1, x, y);
-        return;
-    }
-    if (!antidote_try_drop(eid, x, y)) pickup_roll_drop(x, y);
 }

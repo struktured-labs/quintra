@@ -474,6 +474,27 @@ DOOR-gold and repaints after the crate passes over it.
 `quintra-procgen::push_seal` mirrors the layout and runs a sokoban BFS from
 every apron start; the live test seats the crate with real pushes.
 
+**Update (#1770, 2026-12-24).** The crate is free and its route is a tune:
+
+- The 20x17 core is cleared. The crate starts by a corner of its field, the
+  gold lies 5-6 tiles across and 3-4 up or down: 8-10 shoves, one pebbled turn.
+- Any shove inside the field (x 3-15, y 3-12, off the door approaches) is
+  allowed. Reaching the route's next tile plays its next note. Other shoves
+  play nothing and the tune waits.
+- The room opens when the crate reaches the gold with the whole tune played.
+  Reaching it any other way buzzes and puts the crate back.
+- Twice the route's shoves put it back too; the last four tick and the crate
+  blinks amber. Leaving the room resets it.
+- The field keeps two tiles between the crate and every wall, so the hero
+  always fits behind it. `push_seal.rs` searches every state and proves that
+  no shove wedges it and that every variant solves from any hero position.
+
+**Spawn sources (#1280, #1771).** Every unsolved Push Seal, Rune Sequence,
+Sun Lattice and switch-row room has one or two, on every stage; Prism chambers
+have their burrows. The numbers are in `stat_curve.h` (`SPAWNER_*`). Before
+#1771 stage 1 had none, stages 2-3 a quarter of the rooms, and the bodies stood
+frozen: an enemy ticks only on camera and the sources are off it.
+
 ### 8.4 Law Lock as built (`src/game/law_lock.c` bank 18, `law_lock_gen.c` bank 19)
 
 - Stage 1 is Law-free. Stages 2–3 try 1 gate, Stages 4–6 try 2, Stages 7–9
