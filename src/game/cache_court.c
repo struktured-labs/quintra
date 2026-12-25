@@ -329,7 +329,7 @@ static u8 open_at(u8 x, u8 y) {
 
 // Can the hero come to this body? Every spot his 16 px body fits on hangs
 // together, so ask for one that covers this tile of the body. A small
-// body also fits an 8 px gap between two walls, where nothing reaches it.
+// body also fits an 8 px gap between two walls, out of his way.
 static u8 in_a_gap(u8 x, u8 y) {
     u8 i, j;
     for (j = (u8)(y - 1); j != (u8)(y + 1); ++j)
@@ -342,8 +342,8 @@ static u8 in_a_gap(u8 x, u8 y) {
 
 // Runs once every body is in (some join after the pockets are filled). Nobody
 // waits in the doorway: whoever does goes to the far end of the room. Nobody
-// stands where the hero cannot come: the relic waits for every guard. Those
-// go to the middle of the open lane.
+// stands in a gap the hero cannot enter: he could hit them from beside it, but
+// it looks wrong. Those go to the middle of the open lane.
 void cache_court_clear_doorway(void) BANKED {
     u8 i;
     u32 placed = 0;

@@ -14,7 +14,8 @@ sets of large walls and how the whole inside is turned (src/game/cache_court.c).
   framing and the room's own large walls are on the map unbroken, every door,
   the relic, every guard and every bit of floor a body fits on is reached from where the hero comes in, no body stands in a wall, no guard
   stands in the doorway, and the room is the same when the hero comes back,
-  and after a power-off and CONTINUE.
+  and after a power-off and CONTINUE. The same holds for a run that starts in
+  this room, with the hero in its middle.
 
   python scripts/test_cache_court.py [--seeds N] [--jobs N] [--sheet out.png]
 """
@@ -395,6 +396,43 @@ def walk_jobs(n):
     return sorted(jobs.items())
 
 
+def first_room(clock):
+    """A new run, when it begins in its relic room (one in five does): there
+    the hero stands in the middle of the room, not at a door."""
+    from pyboy import PyBoy
+    import test_stage_archetypes as A
+    from quintra_vignettes import reach_title
+    from test_will_max import press
+    s = Stage.__new__(Stage)
+    s.A, s.stage, s.shot = A, 0, None
+    pb = s.pb = PyBoy(str(A.ROM), window="null", cgb=True)
+    try:
+        reach_title(pb, A.ROM)
+        press(pb, "start")
+        pb.tick(30)
+        s.watch()
+        counter = A.addr("_loop_frame_counter")
+        pb.memory[counter], pb.memory[counter + 1] = clock & 255, clock >> 8
+        press(pb, "a")
+        for f in range(900):
+            pb.tick()
+            if s.shot:
+                break
+            if f % 40 == 20:
+                press(pb, "start", 2, 2)
+        assert s.shot, f"clock {clock}: the first room never drew"
+        seed = sum(pb.memory[A.RS + 2 + i] << 8 * i for i in range(4))
+        if pb.memory[A.RS + 1] != dungeon_cache_cell(dungeon_size(0), seed, 0):
+            return None
+        corner, frame, turn, plan = court(seed, 0)
+        rows, relic_at, _ = frames_from("src/game/cache_court.c")
+        return seed, (turn, plan), judge(
+            s.shot, corner, frame, 0, rows, relic_at, own_walls(
+                corner, turn, plan, plans_from("src/game/cache_court.c")))
+    finally:
+        pb.stop(save=False)
+
+
 def whole(s, shot):
     """The full 248 x 248 room, from the tiles and the live palettes."""
     from PIL import Image
@@ -428,6 +466,7 @@ def main():
     ap.add_argument("--returns", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--walks", type=int, default=8)
+    ap.add_argument("--starts", type=int, default=24)
     ap.add_argument("--sheet")
     a = ap.parse_args()
     if not a.sheet:
@@ -481,6 +520,13 @@ def main():
     print(f"[cache-court] ok   the pilot walks to the relic in {len(walks)} "
           f"rooms, {min(w[4] for w in walks)} to {max(w[4] for w in walks)} "
           "frames")
+    with ProcessPoolExecutor(a.jobs) as pool:
+        firsts = [r for r in pool.map(
+            first_room, range(3, 3 + 37 * a.starts, 37)) if r]
+    wrong = [(hex(seed), bad) for seed, _, bad in firsts if bad]
+    assert firsts and not wrong, f"a run that starts in the relic room: {wrong}"
+    print(f"[cache-court] ok   {len(firsts)} of {a.starts} new runs start in "
+          f"the relic room, on {len({t for _, t, _ in firsts})} of the 20 plans")
     print(f"[cache-court] PASS {len(rooms)} rooms: the relic lies in every "
           "corner, reached, framed and guarded")
 

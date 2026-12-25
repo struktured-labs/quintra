@@ -39,8 +39,10 @@ and the room feels too predictable.
   the north-east, and the walls stay as every large room has them, unturned.
   Every corner stands clear of all four doors, so nothing else moves it.
 - The Dungeon Law's two walls (`dungeon_law.c`) are left out.
-- A small body fits an 8 px gap the hero cannot enter. The relic waits for
-  every guard, so one that stands in such a gap moves to the open lane.
+- A small body fits an 8 px gap the hero cannot enter. He could still hit it
+  from beside the gap, but it looks wrong: it moves to the open lane.
+- About one new run in five starts in this room, the hero at (72, 60), where
+  the two lanes cross. They are always open.
 
 ## Where
 

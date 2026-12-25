@@ -9,7 +9,8 @@ palette_bg_defer and let the VBlank heal write the slots.
 
 Each authored art (Sauran, Vespine, Corvin, Wolfkin) is cast in a cleared
 arena. A field row "changed" when its most common colour differs from the
-same row before the cast (sprites cover too little of a row to move it).
+same row and its neighbours before the cast (sprites cover too little of a
+row to move it).
 No frame may show a split: some rows changed and some not.
 
     uv run --with "pyboy==2.7.0" --with pillow python scripts/test_will_wash_frame.py
@@ -55,7 +56,10 @@ def cast(cid):
             if frames == 30 and not fired:
                 raise AssertionError(f"{name} MAX did not fire")
             rows = row_colours(pb)
-            changed = sum(1 for a, b in zip(rows, base) if a != b)
+            # The art shakes the screen a pixel or two, and a wall's edge with
+            # it: a row is washed when its colour is not beside it either.
+            changed = sum(1 for i, a in enumerate(rows)
+                          if a not in base[max(0, i - 2):i + 3])
             if changed >= len(base) - MARGIN:
                 washed += 1
             elif changed > MARGIN:

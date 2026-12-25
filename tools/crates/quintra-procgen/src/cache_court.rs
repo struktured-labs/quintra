@@ -258,6 +258,10 @@ mod tests {
                     let clear = |x: usize, y: usize| {
                         (0..2).all(|j| (0..2).all(|i| !hard(m[y + j][x + i])))
                     };
+                    // A stage may begin in this room, the hero at (72, 60).
+                    for (x, y) in [(9, 7), (10, 7), (9, 8), (10, 8), (9, 9), (10, 9)] {
+                        assert!(!hard(m[y][x]), "{c:?}: the start is walled in");
+                    }
                     let mut seen = vec![vec![false; 31]; 31];
                     let mut todo = vec![(9usize, 8usize)];
                     while let Some((x, y)) = todo.pop() {
