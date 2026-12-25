@@ -8,8 +8,7 @@ from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_b
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / 'rom/working/quintra.gbc'
-# Stage 2 is Briar Crown (#1467): Thorn Darts are straight lanes (6) in every
-# act; its Pollen Storm grains are seeds (2) and need the Act III bloom.
+# Stage 2 (Briar Crown) is skipped below: its row is the old Thorn Darts'.
 # Stage 6 is Duskharrow (#1582): the hunt fires plain bolts (5), not the old
 # boomerangs (4); the spiral (3) stays for the late fight.
 PATTERNS = ((0,5,3),(6,6,6),(5,0,3),(3,1,3),(1,2,3),(5,5,3),(5,5,4),(1,3,1),(3,4,3))
@@ -29,6 +28,8 @@ def main():
                 continue  # Cinder's bespoke attack driver is qualified separately.
             if stage == 0:
                 continue  # #1766: Harkstone's curtains: test_harkstone_curtain.
+            if stage == 1:
+                continue  # #1766: Briar Crown fires the bullet kit: test_briar_volley.
             if stage == 5:
                 continue  # #1766: Duskharrow fires the bullet kit: test_bullet_kit.
             if stage == 7:

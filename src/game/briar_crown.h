@@ -45,6 +45,8 @@ extern u8 br_bud_y[BR_BUDS];
 // (#1726, briar_snake.c). In Act IV (BR_ACT_WITHER) they stay.
 extern u8 br_wither;
 #define BR_ACT_WITHER 3
+#define BR_LAST_EVERY 4             // every 4th Act IV unwind is a Last Bloom
+extern u8 br_unwinds;
 
 // VRAM bank-1 BG tiles (boss rooms upload their own art there, as the
 // huge Golem and Harkstone do): two bud frames, three dead-twig variants.
@@ -89,9 +91,12 @@ extern u8 br_bud_hits[BR_BUDS];
 // feed, constrict and unwind (enemy_serpent.c), plus Briar's lunge, snag
 // and Last Bloom (states 3..6), and the Act IV thorn ring.
 void briar_motion(entity_t *e) BANKED;
-// Its volley (enemy_boss_volley.c): Thorn Darts, or in Act III's bloom a
-// Pollen Storm every third. Returns the cadence.
+// Its volley (enemy_boss_volley.c): thorns and petals, or in Act III's bloom
+// a Pollen Storm every third. Returns the cadence.
 u8 briar_volley(entity_t *e) BANKED;
+// briar_volley.c (#1766): the act's next beat; returns its pause.
+u8 briar_beat(entity_t *e) BANKED;
+extern u8 br_beat;
 
 // The wreck (#1443, design doc §8): 1 after the kill. The dead hedge stays
 // where it fell as dry bramble, and the wilted crown lies where the crown

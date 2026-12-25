@@ -97,6 +97,30 @@ bullets closing the sides instead of a ring and the big shot below.
 | III | a double helix of diamonds | stars | an orb |
 | IV | a layered spiral of stars | blades | a carrier |
 
+## Briar Crown (step 2, `briar_volley.c`)
+
+A swap: her aimed three-dart fan, corner ring and Last Bloom spirals now fly as
+kit bullets. Needles are thorns, stars are rose petals. Every bullet deals 1.
+
+| Act | Beats |
+|---|---|
+| I | 3 thorns; 6 petals; 3 thorns; 8 petals at two speeds |
+| II | 5 crescents; 8 petals at two speeds; 3 thorns; 6 blades |
+| III | a ring of petals; 3 thorns; a rosebud (orb) that bursts; 5 crescents; the Pollen Storm every third volley |
+| IV | 8 blades at two speeds; 5 thorns; a carrier; a ring of petals; a ring of blades at each corner |
+
+- **Her rests stay rests.** No volley from the lunge's tell to the end of the
+  snag, winded, in the Last Bloom's walk or in the Doom's omen. As the crown
+  opens, by whatever way, a flying rosebud or carrier, a corner's ring and a
+  storm that has not fallen are called off, and one volley is skipped.
+- A rosebud or carrier never flies while she coils (the lunge follows) or on
+  the way to the Last Bloom: its burst would land there.
+- The storm's grains are kit bolts, 2 px a tick as before: the old seeds took
+  four OBJs of the shot budget each, and the petals starved them.
+- Easy: the fans' lanes are a third wider, with two bullets fewer.
+- `scripts/test_briar_volley.py` walks a hero through every curtain and checks
+  the rests, the storm and the lanes.
+
 ## Blood Hydra (step 2, `hydra_volley.c`)
 
 The coil lies under the north wall, so the heart throws fans down the arena,
