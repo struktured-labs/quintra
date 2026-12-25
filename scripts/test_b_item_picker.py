@@ -59,6 +59,7 @@ ENTITIES = addr("_entities")
 ACTIVE = PLAYER + 18
 INV0 = PLAYER + 24
 AIM_MODE = addr("_player_penta_aim")
+NOTICE_TICKS = addr("_hud_notice_ticks")
 
 
 def press(pb, button, held=5, released=8):
@@ -305,8 +306,12 @@ def main():
             for _ in range(6):
                 pb.tick()
         press(pb, "b")
-        for _ in range(50):
+        # The A MAX words cover the box when a gauge has just filled.
+        for frame in range(400):
             pb.tick()
+            if frame >= 50 and not pb.memory[NOTICE_TICKS]:
+                break
+        pb.tick(2)
         assert pb.memory[SCREEN] == SCREEN_ROOM
         win = list(pb.memory[0x9C00 + 10:0x9C00 + 12])
         assert win == [HUD_B_LETTER, HUD_B_ICON], f"HUD B box {win}"
