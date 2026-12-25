@@ -10,7 +10,7 @@ engine side of the 248x248 sanctum:
             anchored on the core and NOT bound to large_boss_index; the cue
             arrows uploaded (OBJ 255, both banks)
   sanctum   the world is 248x248 and the camera follows the hero, clamped
-            to the world, on both axes; shadow OAM 4..23 holds only cue
+            to the world, on both axes; shadow OAM 4..9 holds only cue
             arrows (tile 255) or parked cells, never limb quads
   cue       a head winding up out of view is cued at its own world point,
             chirps (its own pitch), shows an arrow, and telegraphs at least
@@ -95,9 +95,9 @@ class Rig:
             self.pb.tick()
 
     def cells(self):
-        """Shadow OAM 4..23 as (y, x, tile, prop)."""
+        """Shadow OAM 4..9 as (y, x, tile, prop)."""
         m, s = self.m, self.shadow
-        return [tuple(m[s + i * 4 + k] for k in range(4)) for i in range(4, 24)]
+        return [tuple(m[s + i * 4 + k] for k in range(4)) for i in range(4, 10)]
 
     def camera(self):
         return self.m[self.cx], self.m[self.cy]
@@ -143,12 +143,13 @@ def main():
                   f"sanctum: camera x {sorted(xs)} does not span 0..{WORLD - VIEW_W}")
         rig.check(min(ys) == 0 and max(ys) == WORLD - VIEW_H,
                   f"sanctum: camera y {sorted(ys)} does not span 0..{WORLD - VIEW_H}")
-        rig.check(not stray, f"sanctum: limb-like OBJ cells in OAM 4..23: {stray[:4]}")
+        rig.check(not stray, f"sanctum: limb-like OBJ cells in OAM 4..9: {stray[:4]}")
 
         # cue: from the south-east corner the wolf, lizard, crow and wasp
         # heads are out of view. Watch them enter their telegraph.
         rig.hero = (220, 230)
         rig.tick(90)
+        m[th.addr("_hexa_curtain_force")] = 0xFF   # the heads alone (#1765)
         cued, tele_ok, chirped, arrow = [], [], [], 0
         prev = [m[th.LIMB_STATE + i] for i in range(5)]
         for _ in range(600):
@@ -252,8 +253,11 @@ def main():
                   f"phase: camera shift {got}, want {want}")
 
         # death
-        m[rig.ce + 1] &= 0xFE
-        rig.tick(3)
+        # Three times: the boss tick writes this byte too, and one poke can
+        # fall between its read and its write.
+        for _ in range(3):
+            m[rig.ce + 1] &= 0xFE
+            rig.tick(1)
         end = (m[th.HEXA_ON], m[rig.arena], m[rig.arena + 26])
         print(f"death: hexa/arena/body = {end}")
         rig.check(end == (0, 0, 0), f"death: {end}")

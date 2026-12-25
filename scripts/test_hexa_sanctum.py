@@ -265,7 +265,9 @@ def main():
                 elif not struck:
                     struck = (m[rig.coil] == HOT and m[kind_at] == 2) or any(
                         m[th.EN + e * 28] == 1 and m[th.EN + e * 28 + 1] & 1
-                        and m[th.EN + e * 28 + 22] & 0x87 == 0x85 for e in range(32))
+                        and m[th.EN + e * 28 + 22] & 0x87 == 0x85
+                        # A wave: the heart's own volley of bolts has the same tag.
+                        and m[th.EN + e * 28 + 18] == 1 for e in range(32))
                 for i in range(6):
                     st = m[th.LIMB_STATE + i] if i < 5 else (
                         ATTACK if struck else m[rig.want + 5])

@@ -237,6 +237,11 @@ def throbs(pb, name):
     while pb.memory[BF["kind"]]:
         tick(pb)
         now = pal(pb, CRACK)
+        if now not in HEAT and now != AMBER:
+            # A PyBoy frame can end between a colour's two bytes: whole a
+            # frame later, or it is wrong.
+            tick(pb)
+            now = pal(pb, CRACK)
         assert now in HEAT or now == AMBER, f"{name}: crack slot {[hex(c) for c in now]}"
         if now in HEAT:
             seen.append(HEAT.index(now))

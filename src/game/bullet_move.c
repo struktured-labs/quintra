@@ -5,6 +5,7 @@
 
 #include "game/boss_projectile.h"
 #include "game/bullet_kit.h"
+#include "game/hexa_boss.h"
 #include "game/procgen.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -155,5 +156,6 @@ u8 kit_room(void) BANKED {
     boss_projectile_batch(1);
     boss_projectile_batch(0);
     return SCRATCH_BOSS_BATCH[0] > KIT_SPARE
-        && SCRATCH_BOSS_BATCH[1] < (RUN_IS_EASY() ? KIT_CAP_EASY : KIT_CAP);
+        && SCRATCH_BOSS_BATCH[1] < (RUN_IS_EASY() ? KIT_CAP_EASY
+            : hexa_boss_active ? KIT_CAP_HEXA : KIT_CAP);
 }

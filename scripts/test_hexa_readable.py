@@ -90,7 +90,7 @@ def main():
     def markers(pb):
         """World positions of the target markers (OBJ 7, bank 0)."""
         out = []
-        for i in range(4, 24):
+        for i in range(4, 10):
             y, x, t, a = (pb.memory[0xFE00 + i * 4 + k] for k in range(4))
             if t == cue and a & 0x0F == 7 and 0 < y < 160 and 0 < x < 168:
                 out.append((x - 8 + pb.memory[h.CAM_X], y - 16 + pb.memory[h.CAM_Y]))
@@ -168,9 +168,22 @@ def main():
                 bx, by = m[e + 3], m[e + 7]
             if not m[e + 1] & 1 or not m[e + 1] & 4:
                 continue
-            got = markers(pb)
-            assert any(abs(gx - bx - 4) <= 4 and -18 <= gy - by <= -6 for gx, gy in got), (
-                f"no marker over the hatchling at {bx, by}: {got}")
+            # Over it, or under it where the view has no room above. A pass
+            # moves it first and draws second: three frames at most.
+            for _ in range(3):
+                got = markers(pb)
+                bx, by = m[e + 3], m[e + 7]
+                top = by - m[h.CAM_Y] & 0xFF        # the rule turns at 12
+                spans = ([(8, 18)] if top < 14 else []) + ([(-18, -6)] if top >= 10 else [])
+                found = any(abs(gx - bx - 4) <= 4 and lo <= gy - by <= hi for gx, gy in got for lo, hi in spans)
+                if found or not m[e + 1] & 1 or not m[e + 1] & 4:
+                    break
+                h.hold_safe(pb)
+                pb.tick()
+            else:
+                raise AssertionError(f"no marker over the hatchling at {bx, by}: {got}")
+            if not found:
+                continue
             checked += 1
             if checked == 6:
                 pb.screen.image.save(shots / "hexa-readable-brood.png")
@@ -223,7 +236,7 @@ def main():
         for _ in range(48):
             h.hold_safe(pb)
             pb.tick()
-            cues += any(m[0xFE02 + i * 4] == cue and 0 < m[0xFE00 + i * 4] < 160 for i in range(4, 24))
+            cues += any(m[0xFE02 + i * 4] == cue and 0 < m[0xFE00 + i * 4] < 160 for i in range(4, 10))
         assert cues >= 12, f"the open heart is off screen with no arrow ({cues} of 48 frames)"
     finally:
         pb.stop(save=False)

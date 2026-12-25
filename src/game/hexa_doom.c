@@ -7,6 +7,7 @@
 #include "game/boss_arena.h"
 #include "game/boss_doom.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_curtain.h"
 #include "game/hexa_doom.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
@@ -55,9 +56,9 @@ u8 hexa_doom_tick(void) BANKED {
     }
     if (wait_t) --wait_t;
     if (hexa_doom_force == 0xFF) return 0;
-    // An area attack burns out first: it shares the calm's palette.
+    // A curtain ends first, and an area attack burns out: it shares the calm's palette.
     if (((!used && !wait_t) || hexa_doom_force)
-        && hexa_coil_phase == HEXA_COIL_OFF && hexa_bg_coil_state() == HEXA_COIL_OFF) {
+        && !hexa_curtain_on && hexa_coil_phase == HEXA_COIL_OFF && hexa_bg_coil_state() == HEXA_COIL_OFF) {
         hexa_doom_force = 0;
         used = 1;
         wait_t = HD_GAP;
