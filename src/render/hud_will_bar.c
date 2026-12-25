@@ -1,0 +1,60 @@
+#pragma bank 41   /* pinned: banks 1-31 are full (CLAUDE.md) */
+
+// The Will bar's three cells (#1740). hud_will.c decides what to show; this
+// composes it and uploads the cells whose pixels changed.
+
+#include <gb/gb.h>
+
+#include "core/types.h"
+#include "game/powerup.h"
+#include "render/hud.h"
+#include "render/tiles.h"
+
+static u8 cell_lo[3], cell_hi[3];   // interior rows now in each cell
+
+// The bar is 23 pixels wide: a frame on columns 0 and 22, HUD_BAR_STEPS between.
+static const u8 bar_tile[3] = { HUD_WILL_BAR_L, HUD_WILL_BAR_M, HUD_WILL_BAR_R };
+static const u8 bar_side[3]  = { 0x80, 0x00, 0x02 };
+static const u8 bar_inner[3] = { 0x7F, 0xFF, 0xFC };
+static const u8 left_bits[8] = { 0, 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE };
+
+// The first n of the bar's columns, as cell c's byte.
+static u8 columns(u8 n, u8 c) {
+    c <<= 3;
+    if (n <= c) return 0;
+    n -= c;
+    return n > 7 ? 0xFF : left_bits[n];
+}
+
+void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED {
+    u8 buf[16];
+    u8 c, k, lo, hi, lit, white;
+    VBK_REG = 0;
+    for (c = 0; c < 3; ++c) {
+        lit = columns((u8)(fill + 1), c);
+        lo = lit | bar_side[c];
+        hi = bar_inner[c];
+        if (look & HUD_BAR_LOCKED) hi &= lit;
+        white = 0;
+        if (glint != HUD_BAR_NO_GLINT)
+            white = columns((u8)(glint + 3), c) & (u8)~columns(glint, c) & lit;
+        // The leading edge, while there is still room to grow.
+        if (fill && fill < HUD_BAR_STEPS && (fill >> 3) == c)
+            white |= (u8)(0x80 >> (fill & 7));
+        hi &= (u8)~white;
+        if (!all && lo == cell_lo[c] && hi == cell_hi[c]) continue;
+        cell_lo[c] = lo;
+        cell_hi[c] = hi;
+        if (look & HUD_BAR_SOLID) {
+            lo = bar_side[c] | bar_inner[c];
+            for (k = 0; k < 16; k += 2) { buf[k] = lo; buf[k + 1] = 0; }
+        } else {
+            buf[0] = buf[12] = bar_inner[c];   // rounded frame, rows 0 and 6
+            buf[1] = buf[13] = buf[14] = buf[15] = 0;
+            for (k = 2; k < 12; k += 2) { buf[k] = lo; buf[k + 1] = hi; }
+        }
+        set_bkg_data(bar_tile[c], 1, buf);
+        // The right cell shares its tile with the Aegis charge pips.
+        if (c == 2) powerup_pips_loaded = 0xFF;
+    }
+}

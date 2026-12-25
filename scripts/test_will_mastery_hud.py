@@ -14,7 +14,7 @@ level (player.maxwill_level). Checks on the live ROM:
 - in the Harkstone arena, whose body owns the lane's palette, the padlock and
   the pips still read, and the lock never repaints that palette;
 - the lock does not come back when the 16-bit frame counter wraps;
-- an idle lane uploads the tile zero times, and the strip owns no OAM;
+- a lane with no tier stored uploads the tile zero times, and the strip owns no OAM;
 - the strip survives SELECT (the Compass overwrites its tile slot).
 
   QUINTRA_SHOT_DIR=dir python scripts/test_will_mastery_hud.py
@@ -64,12 +64,20 @@ def tile(pb):
     return tuple(pb.memory[0, TILE_DATA + i] for i in range(16))
 
 
-def expect(tier, pips):
+def expect(tier, pips, style="plain"):
+    """The digit cell. A stored tier hops a pixel up over a glowing line and
+    a bank inverts it (#1740); the pips never move."""
     out = []
     rows = PADLOCK if tier == LOCKED else [r << 1 for r in DIGIT[tier]]
     for y, row in enumerate(rows):
+        lo = hi = row
+        if style == "hop":
+            hi = rows[y + 1] if y < 7 else 0
+            lo = 0xF8 if y == 7 else hi
+        elif style == "invert":
+            lo = hi = row ^ 0xF8
         pip = 3 if y in (6, 4, 2, 0) and (6 - y) // 2 < pips else 0
-        out += [row | (0 if tier == LOCKED else pip), row | pip]
+        out += [lo | (0 if tier == LOCKED else pip), hi | pip]
     return tuple(out)
 
 
@@ -80,7 +88,8 @@ def shown(pb):
     t = tile(pb)
     for tier in range(6):
         for pips in range(5):
-            if t == expect(tier, pips):
+            if t == expect(tier, pips) or tier != LOCKED and t in (
+                    expect(tier, pips, "hop"), expect(tier, pips, "invert")):
                 return tier, pips
     return None
 
@@ -333,16 +342,21 @@ def idle_cost():
     pb = boot(3, maxwill=3)
     calls = []
     try:
-        quiet(pb, tier=1, charge=90)
-        settle(pb, (1, 3))
-        hold(pb, 70)     # the fixture's own L1 -> L3 poke blinks 48 ticks
+        # Nothing stored and nothing charging: a stored tier hops (#1740).
+        def still(n):
+            for _ in range(n):
+                pb.memory[PLAYER + WILL_OFFSET] = 0
+                hold(pb)
+        quiet(pb)
+        settle(pb, (0, 3))
+        still(70)        # the fixture's own L1 -> L3 poke blinks 48 ticks
         pb.hook_register(full >> 16, full & 0xFFFF,
                          lambda _: calls.append(1), None)
-        hold(pb, 180)
-        check("an idle lane uploads no tile in 180 frames", not calls,
+        still(180)
+        check("an idle empty lane uploads no tile in 180 frames", not calls,
               f"{len(calls)}")
         pb.memory[LEVEL] = 4
-        hold(pb, 70)
+        still(70)
         # 48 ticks from an unlit phase (same tile as before): on, off, on,
         # off, on.
         check("control: a new pip uploads the tile once per blink edge",

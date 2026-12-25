@@ -390,6 +390,7 @@ scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
 scripts/test_pack_slots.py
 scripts/test_will_max.py
+scripts/test_will_bar.py
 scripts/test_will_mastery_hud.py
 scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py

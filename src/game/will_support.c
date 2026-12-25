@@ -8,6 +8,7 @@
 #include "game/will.h"
 #include "game/will_levels.h"
 #include "game/magic.h"
+#include "game/powerup.h"
 #include "render/tiles.h"
 #include "audio/sfx.h"
 #include "render/hud.h"
@@ -44,17 +45,19 @@ void will_bank_charge(void) BANKED {
     if (player.will_level >= WILL_LEVEL_CAP) return;
     player.will_level++;
     player.will_charge = player.will_level >= WILL_LEVEL_CAP ? WILL_MAX : 0;
-    // Cap is the rising power-up. A tier that still has room above it gets
-    // its own short rising zip, never the coin blip (#268). Landscape
-    // secrets keep their own figure, and victories keep the victory theme.
-    sfx_play(player.will_level >= WILL_LEVEL_CAP ? SFX_WILL : SFX_WILL_TIER);
+    // Its own rising arpeggio, a step higher per tier (#1740), never the coin
+    // blip (#268). SFX_WILL stays the mastery cap-up's.
+    sfx_play_will_bank();
     // The burst sits fully above the 16 px hero, not on the top rows of
     // the head where it read as a dark hat on Picsean (#509).
     fx_spawn(SPR_FX_IMPACT, 6, (i16)player.x + 4, (i16)player.y - 8, 10);
     // The first stored tier is the moment A becomes the MAX art (#208).
-    // Say so in the Will's violet as a hint any real notice replaces;
-    // later tiers keep their sound only.
-    if (player.will_level == 1) hud_show_hint(NW_MAXA);
+    // The lane says so once its strobe is over (#1740); while a power-up
+    // timer covers the lane, say it now.
+    if (player.will_level == 1) {
+        if (powerup_id) hud_show_hint(NW_MAXA);
+        else hud_will_hint_owed = 1;
+    }
 }
 
 void will_begin_signature(void) BANKED {

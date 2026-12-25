@@ -20,8 +20,6 @@ const u8 hud_tiles[15][16] = {
     {0,0,0x38,0x38,0x44,0x44,0x38,0x38,0x44,0x44,0x44,0x44,0x38,0x38,0,0},
     {0,0,0x38,0x38,0x44,0x44,0x44,0x44,0x3C,0x3C,0x04,0x04,0x18,0x18,0,0},
 };
-static const u8 hud_bar_full[16] = {0,0,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0x7E,0,0};
-static const u8 hud_bar_empty[16] = {0,0,0x7E,0,0x42,0,0x42,0,0x42,0,0x42,0,0x7E,0,0,0};
 
 void tiles_load_hud(void) BANKED {
     static const u8 offer_heal[16] = {
@@ -88,8 +86,6 @@ void tiles_load_hud(void) BANKED {
     u8 i;
     for (i = 0; i < HUD_TILE_COUNT; ++i)
         set_bkg_data((u8)(HUD_HEART_FULL + i), 1, hud_tiles[i]);
-    set_bkg_data(HUD_BAR_FULL, 1, hud_bar_full);
-    set_bkg_data(HUD_BAR_EMPTY, 1, hud_bar_empty);
     set_bkg_data(HUD_OFFER_HEAL,  1, offer_heal);
     set_bkg_data(HUD_OFFER_RELIC, 1, offer_relic);
     set_bkg_data(HUD_OFFER_VITAL, 1, offer_vital);

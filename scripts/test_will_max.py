@@ -279,7 +279,7 @@ def main():
         pb.stop(save=False)
 
     # Will owns a purple spirit palette, distinct from red hearts/boss HP and
-    # blue MP. The complete meter brightens toward lavender for MAX readiness.
+    # blue MP. A stored tier recolours it for MAX readiness: pink for the first (#1740).
     pb = boot(0)
     pb.memory[PLAYER + WILL_OFFSET] = 45
     pb.memory[PLAYER + LEVEL_OFFSET] = 0
@@ -293,8 +293,8 @@ def main():
     pb.memory[PLAYER + LEVEL_OFFSET] = 1
     pb.tick(16)
     colors = set(pb.screen.image.crop((96, 136, 128, 144)).getdata())
-    assert (248, 184, 248, 255) in colors, \
-        f"full Will bar lacks its lavender MAX cue: {colors}"
+    assert (248, 80, 200, 255) in colors, \
+        f"full Will bar lacks its pink MAX cue: {colors}"
     pb.stop(save=False)
 
     # Found A weapons still change ordinary fire, but the champion MAX

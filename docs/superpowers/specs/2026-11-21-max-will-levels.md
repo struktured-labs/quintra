@@ -261,6 +261,16 @@ dark, except the pips, because a cap-up often lands during the MAX that
 armed the lock. The padlock is a shape because the BG-tile Colossi and Hexa
 own BG palette 5; in boss rooms the lane is not dimmed at all.
 
+**Bar and bank show (#1740).** The three bar segments are one composed bar of
+21 one-pixel steps (`hud_will.c`, `hud_will_bar.c`, `hud_will_pal.c`; tiles 26, 27 and 124, the
+last shared with the Aegis pips). The fill eases a pixel a beat (a beat is
+every second room tick). A bank strobes bar and digit for 14 beats and plays
+`sfx_play_will_bank`; the A MAX hint waits for the strobe. A stored tier hops
+the digit and runs a glint along the fill, faster per tier. All of it is shape,
+because the BG-tile Colossi own palette 5; elsewhere the palette also climbs
+violet, pink, orange, gold, mint. Once a boss body has replaced palette 5 the
+lane never writes it again in that room.
+
 ### 3.6 Recast lock (Picsean cooldown, and the shared MAX lock)
 
 Every starter MAX already shares Tide Vortex's 360-frame recast lock

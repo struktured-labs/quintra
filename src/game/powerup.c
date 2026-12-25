@@ -394,6 +394,7 @@ u8 powerup_pack_line(void) BANKED {
     return 1;
 }
 
+u8 powerup_pips_loaded;   // 0xFF: the Will bar has drawn over the tile
 void powerup_hud(void) BANKED {
     u8 secs, hits;
     if (!powerup_id || powerup_id >= POWERUP_COUNT) return;
@@ -408,11 +409,10 @@ void powerup_hud(void) BANKED {
             {0,0,0,0,0xD8,0xD8,0xD8,0xD8,0xD8,0xD8,0,0,0,0,0,0},
             {0,0,0,0,0xDB,0xDB,0xDB,0xDB,0xDB,0xDB,0,0,0,0,0,0},
         };
-        static u8 loaded = 0xFF;
         u8 n = hits > 3 ? 3 : hits;
-        if (n != loaded) {
+        if (n != powerup_pips_loaded) {
             set_bkg_data(HUD_AEGIS_PIPS, 1, pips[n]);
-            loaded = n;
+            powerup_pips_loaded = n;
         }
     }
     hud_show_powerup(pu_hud_icon[powerup_id], secs, hits,
