@@ -5,10 +5,10 @@ Carmelo, on hardware, could not tell whether he was hurting the stage 3
 boss. Its one weak point is the firebox door, and only while it is open.
 This locks the feedback for both outcomes:
 
-  * Open-door hit: HP drops, SFX_HIT plays, no armour clink, and the
+  * Open-door hit: HP drops, the impact plays (#1738), no armour clink, and the
     kiln's brick flashes white (BG palette 5, colour 1) for a beat.
   * Brick hit, or a hit on the shut door: HP holds, the armour clink plays
-    instead of SFX_HIT, a spark is counted, and the brick never flashes.
+    instead of a hit sound, a spark is counted, and the brick never flashes.
   * The open door glows (palette 6 burns brighter than the brick's 5).
   * The boss HP bar (the top-right overlay since #522) shows during the
     kiln's acts.
@@ -24,6 +24,7 @@ SFX_PLAY = addr("_sfx_play")
 CLINKS = addr("_cinder_clink_count")
 SPARKS = addr("_cinder_armor_sparks")
 WHITE = 0x7FFF
+IMPACT = "impact"
 
 
 def bg_pal(pb, slot):
@@ -44,6 +45,8 @@ def hook_sfx(pb):
     seen = []
     pb.hook_register(SFX_PLAY >> 16, SFX_PLAY & 0xFFFF,
                      lambda _ctx: seen.append(pb.register_file.A), None)
+    a = addr("_sfx_play_boss_hit")       # #1738: every Colossus's hit
+    pb.hook_register(a >> 16, a & 0xFFFF, lambda _ctx: seen.append(IMPACT), None)
     return seen
 
 
@@ -61,7 +64,7 @@ def shoot(pb, boss, seen, x, y, hero, frames=14):
     pb.memory[e] = pb.memory[e + 1] = 0
     return {"dhp": hp0 - pb.memory[boss + 14], "clinks": pb.memory[CLINKS] - cl0,
             "sparks": pb.memory[SPARKS] - sp0, "white": white, "live": bool(live),
-            "hit_sfx": seen.count(SFX["SFX_HIT"])}
+            "hit_sfx": seen.count(SFX["SFX_HIT"]) + seen.count(IMPACT)}
 
 
 def main():
@@ -87,7 +90,7 @@ def main():
             r = shoot(pb, boss, seen, *where, hero)
             print("  armour", where, r)
             assert r["dhp"] == 0 and not r["live"], r
-            assert r["hit_sfx"] == 0, f"an armoured hit played SFX_HIT: {r}"
+            assert r["hit_sfx"] == 0, f"an armoured hit sounded like damage: {r}"
             assert r["clinks"] == 1, f"an armoured hit did not clink once: {r}"
             assert r["sparks"] >= 1, f"an armoured hit made no spark: {r}"
             assert r["white"] == 0, f"an armoured hit flashed like damage: {r}"
@@ -104,7 +107,7 @@ def main():
         r = shoot(pb, boss, seen, bx + 31, by + 31, hero)
         print("  open door", r)
         assert r["dhp"] > 0, f"an open-door hit did no damage: {r}"
-        assert r["hit_sfx"] >= 1, f"a damaging hit played no SFX_HIT: {r}"
+        assert r["hit_sfx"] >= 1, f"a damaging hit played no impact: {r}"
         assert r["clinks"] == 0, f"a damaging hit also clinked: {r}"
         assert r["white"] >= 2, f"a damaging hit did not flash the kiln: {r}"
 

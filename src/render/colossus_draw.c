@@ -1,6 +1,7 @@
 #pragma bank 36
 #include "render/oam_grid.h"
 #include <gb/gb.h>
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "render/reaper_anim.h"
 
@@ -59,6 +60,8 @@ u8 colossus_oam_draw(u8 oam, u8 sx, u8 sy, u8 tile, u8 pal, u8 side,
     // cell at 0,0 exactly as the old per-cell loop did.
     og_ptr = (u8 *)it;
     og_w = side; og_h = rows; og_tile = tile; og_prop = pal;
+    // ai_data[7]'s blink is a tell's; a hit flashes white in place (#1738).
+    if (boss_flash_t) hide = 0;
     if (hide) { og_y = og_x = og_dx = og_dy = 0; }
     else { og_y = sy; og_x = sx; og_dx = og_dy = 8; }
     oam_grid();

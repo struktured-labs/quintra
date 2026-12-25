@@ -13,6 +13,7 @@
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "game/cinder_big.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/boss_doom.h"
 #include "game/fight_relief.h"
@@ -46,8 +47,6 @@ static u8 charge_dir;                // 0 E, 1 W, 2 S, 3 N
 static u8 clink_cool;
 static u8 dead_room;
 static u8 anchor_j;                  // the Colossus anchor's slot
-static u8 last_hp;
-static u8 hurt_flash;
 static u8 doom_d;                    // kiln_bar_tick's answer this frame
 // The pack's armour counters (enemy_cinder.c), kept by the kiln's armour
 // too: headless tests tell a clink from SFX_HIT by them.
@@ -122,9 +121,6 @@ static void load_palettes(void) {
         body[1] = BGR555(11, 7, 6);
         body[2] = BGR555(3, 1, 1);
         body[3] = BGR555(20, 18, 14);
-    } else if (hurt_flash & 2) {
-        body[1] = door[1] = BGR555(31, 31, 31);
-        body[3] = door[3] = BGR555(31, 31, 31);
     }
     if (kiln_door) {
         door[1] = BGR555(31, 26, 8);
@@ -689,7 +685,6 @@ void kiln_start(entity_t *e) BANKED {
     kset = 0;
     kiln_heat = 0;
     kiln_door = 0;
-    hurt_flash = 0;
     clink_cool = 0;
     next_chim = 0;
     beat = 0;
@@ -707,7 +702,6 @@ void kiln_start(entity_t *e) BANKED {
     load_palettes();
     draw_all();
     place_anchor(e);
-    last_hp = e->hp;
     e->state = 0;
 }
 
@@ -715,12 +709,8 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
     (void)damage;
     if (!kiln_on) return;
     if (boss_act != act_seen) act_change(e);
-    if (e->hp < last_hp) { hurt_flash = 8; }
-    last_hp = e->hp;
-    if (hurt_flash) {
-        hurt_flash--;
-        if (!(hurt_flash & 1)) load_palettes();
-    } else if ((kiln_door && (sys_time & 3) == 0) || (sys_time & 15) == 0) {
+    if (!boss_flash_t
+        && ((kiln_door && (sys_time & 3) == 0) || (sys_time & 15) == 0)) {
         // Also every 16 frames: a room-wide palette restore (the act
         // change's flash) may have put another slot 5/6 back.
         load_palettes();

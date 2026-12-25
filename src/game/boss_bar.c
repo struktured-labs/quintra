@@ -9,6 +9,8 @@
 
 #include "core/types.h"
 #include "game/boss_bar.h"
+#include "game/boss_flash.h"
+#include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "render/boss_bar_art.h"
 
@@ -19,6 +21,7 @@ u8 boss_bar_y = BOSS_BAR_OAM_Y;
 static u8 bar_max;
 u8 boss_bar_prop = BOSS_BAR_PROP;
 static u8 jolt;
+static u8 seen_i = 0xFF, seen_hp;     // #1738: the body polled last frame
 
 // #1657: a hit that lands jolts the bar down 2 px and back, twice.
 void boss_bar_jolt_start(void) BANKED {
@@ -56,10 +59,20 @@ static void show(u8 cur, u8 max) {
 }
 
 void boss_bar_track(u8 idx, u8 max) BANKED {
-    if (idx == 0xFF || !entities[idx].hp) {
+    u8 hp;
+    if (idx == 0xFF || !(hp = entities[idx].hp)) {
         boss_bar_on = 0;
+        seen_i = 0xFF;
+        if (boss_flash_t) boss_flash_off();
         return;
     }
+    // #1738: a Colossus that lost HP since the last frame flashes, whatever
+    // took it. A shot its armour turned, or a hit cut to 0, took none.
+    if (hp < seen_hp && idx == seen_i && ENEMY_IS_COLOSSUS(&entities[idx]))
+        boss_flash_start(idx);
+    seen_i = idx;
+    seen_hp = hp;
+    if (boss_flash_t | boss_flash_rest) boss_flash_tick();
     // #1657: settle a hit's jolt, only while a (mini)boss is tracked: this
     // runs every room frame, and a busy Fold Star room has no cycles to
     // spare (test_fold_bloom_busy lost a loop in 180 even to an idle test).

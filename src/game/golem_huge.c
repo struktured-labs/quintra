@@ -14,6 +14,7 @@
 #include "core/types.h"
 #include "game/briar_crown.h"
 #include "game/boss_phase.h"
+#include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "generated/enemies.h"
@@ -378,7 +379,7 @@ void golem_huge_tick(entity_t *core, u8 busy) BANKED {
         fist_tick(0, busy);
         fist_tick(1, busy);
     }
-    if (!(++gh_glow & 7)) load_palettes((u8)((gh_glow >> 3) & 1));
+    if (!(++gh_glow & 7) && !boss_flash_t) load_palettes((u8)((gh_glow >> 3) & 1));
 }
 
 // #1306: a huge Golem fist that hurts on touch: dropping onto its mark,

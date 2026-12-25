@@ -497,6 +497,7 @@ scripts/test_pilot_village_exit.py
 scripts/test_bot_push_route.py
 scripts/test_gear_art.py
 scripts/test_harkstone_feedback.py
+scripts/test_boss_hit_flash.py
 scripts/test_rush_practice.py
 scripts/test_rush_volleys.py
 scripts/test_wyrm_counter.py

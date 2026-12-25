@@ -22,6 +22,7 @@
 #include "game/wolfkin_sword.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
+#include "game/boss_flash.h"
 #include "render/tiles.h"
 #include "generated/stages.h"
 
@@ -272,7 +273,7 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     }
     // The arena's fades restore the stage palettes over BG 5 and 6; the
     // Golem's glow re-asserts its own every 8 ticks, and so does the coil.
-    if (!(++gh_glow & 7)) load_palette();
+    if (!(++gh_glow & 7) && !boss_flash_t) load_palette();
     // Acts II and III each take a head: the left, then the right. The
     // middle one rages through Act IV.
     if (boss_act >= 1) wither(0);
@@ -435,7 +436,7 @@ u8 hydra_huge_draw(u8 oam) BANKED {
     // The hit-flash / volley-tell counter counts down in the boss draw (the
     // tell in enemy_ai.c re-arms only at 0); odd counts blink white, as the
     // sprite Colossi do.
-    if (e->ai_data[7]) { --e->ai_data[7]; if (e->ai_data[7] & 1) prop = 8; }
+    if (e->ai_data[7]) { --e->ai_data[7]; if ((e->ai_data[7] & 1) && !boss_flash_t) prop = 8; }
     for (i = 0; i < 3; ++i) {
         h = hh_head(i);
         if (h[HH_HS] == HH_DEAD) continue;
