@@ -37,9 +37,9 @@ BOSSES = (
     "Void Lord",
 )
 SAMPLE_RATE = 48_000
-# --frantic (#1283): the hero's HP during the take; None keeps full health.
+# --low-hp (#1283): the hero's HP during the take; None keeps full health.
 HERO_HP: int | None = None
-FRANTIC_HP = 4      # MUSIC_FRANTIC_HP: two hearts
+LOW_HP = 4      # MUSIC_LOW_HP: two hearts
 
 
 def slug(text: str) -> str:
@@ -88,39 +88,39 @@ def capture(pb, track: int, form_step: int, seconds: float) -> np.ndarray:
     return np.concatenate(chunks, axis=0)
 
 
-def capture_frantic(pb, track: int, seconds: float) -> tuple[np.ndarray, list]:
+def capture_low_hp(pb, track: int, seconds: float) -> tuple[np.ndarray, list]:
     """One unbroken take of a boss theme: healthy, then at two hearts (the
-    frantic layer), then healed. The song is never repositioned between the
+    heartbeat), then healed. The song is never repositioned between the
     phases, so the file is exactly what a player hears as HP falls and
     returns (#1283)."""
     global HERO_HP
     pb.memory[music_test.MUSIC_FORM_STEP] = 0
     pb.memory[music_test.MUSIC_PATTERN_ROW] = 0
     pb.memory[music_test.MUSIC_ROW] = 0
-    frantic = music_test.addr("_music_layers")
+    heart = music_test.addr("_music_layers")
     chunks, phases = [], []
     try:
         for label, hp, length in (("healthy", None, seconds),
-                                  ("frantic", FRANTIC_HP, seconds),
+                                  ("low", LOW_HP, seconds),
                                   ("healed", None, seconds / 2)):
             HERO_HP = hp
             on = 0
             start = sum(len(c) for c in chunks)
             for _ in range(round(length * 60)):
                 frame = tick_mix(pb, track)
-                on += pb.memory[frantic] >> 7
+                on += pb.memory[heart] >> 7
                 if frame is not None:
                     chunks.append(frame)
             frames = round(length * 60)
             phases.append({"phase": label, "start_s": round(start / SAMPLE_RATE, 3),
-                           "frantic_frames": on, "frames": frames})
+                           "heart_frames": on, "frames": frames})
     finally:
         HERO_HP = None
     healthy, low, healed = phases
-    if healthy["frantic_frames"] or healed["frantic_frames"] > 60:
-        raise RuntimeError(f"track {track} frantic outside low HP: {phases}")
-    if low["frantic_frames"] < low["frames"] - 60:
-        raise RuntimeError(f"track {track} frantic layer never held at low HP: {phases}")
+    if healthy["heart_frames"] or healed["heart_frames"] > 420:
+        raise RuntimeError(f"track {track} heartbeat outside low HP: {phases}")
+    if low["heart_frames"] < low["frames"] - 130:
+        raise RuntimeError(f"track {track} the heartbeat never held at low HP: {phases}")
     return np.concatenate(chunks, axis=0), phases
 
 
@@ -196,13 +196,13 @@ def main() -> int:
                         help="stage number 1..9; repeatable (default: all)")
     parser.add_argument("--stage-only", action="store_true")
     parser.add_argument("--boss-only", action="store_true")
-    parser.add_argument("--frantic", action="store_true",
+    parser.add_argument("--low-hp", action="store_true",
                         help="boss takes only: healthy, two hearts, then healed, "
                              "one unbroken take each (#1283)")
     args = parser.parse_args()
-    if args.frantic:
+    if args.low_hp:
         if args.full_form or args.stage_only:
-            parser.error("--frantic records boss takes; not with --full-form/--stage-only")
+            parser.error("--low-hp records boss takes; not with --full-form/--stage-only")
         args.boss_only = True
     if args.stage_only and args.boss_only:
         parser.error("--stage-only and --boss-only are mutually exclusive")
@@ -218,7 +218,7 @@ def main() -> int:
     records = []
     album_chunks = []
     prefix = ("music-full" if args.full_form else
-              "boss-frantic" if args.frantic else "music-preview")
+              "boss-low-hp" if args.low_hp else "music-preview")
     for stage_number in stages:
         stage = stage_number - 1
         kinds = (False, True)
@@ -232,10 +232,10 @@ def main() -> int:
                 phases = None
                 if args.full_form:
                     pcm = capture_full_form(pb, track)
-                elif args.frantic:
+                elif args.low_hp:
                     for _ in range(60):
                         tick_mix(pb, track)
-                    pcm, phases = capture_frantic(pb, track, args.seconds)
+                    pcm, phases = capture_low_hp(pb, track, args.seconds)
                 else:
                     opening = capture(pb, track, 2, args.seconds)
                     development = capture(pb, track, 17, args.seconds)
@@ -351,7 +351,7 @@ def main() -> int:
         album_cursor += len(pcm)
     album_pcm = np.concatenate(album_parts, axis=0)
     collection = ("quintra-music-full" if args.full_form else
-                  "quintra-boss-themes" if args.frantic else "quintra-music-preview")
+                  "quintra-boss-themes" if args.low_hp else "quintra-music-preview")
     album_wave = args.out / f"{collection}.wav"
     write_wave(album_wave, album_pcm)
     album = {
@@ -386,9 +386,9 @@ def main() -> int:
     album["cue_file"] = cue.name
     manifest = {
         "format": ("Quintra cartridge-authentic complete forms" if args.full_form else
-                   "Quintra boss themes: healthy, two hearts, healed" if args.frantic else
+                   "Quintra boss themes: healthy, two hearts, healed" if args.low_hp else
                    "Quintra cartridge-authentic opening+development previews"),
-        "mode": ("full_form" if args.full_form else "boss_frantic" if args.frantic
+        "mode": ("full_form" if args.full_form else "boss_low_hp" if args.low_hp
                  else "opening_and_development"),
         "rom_sha256": sha256(music_test.ROM),
         "sample_rate": SAMPLE_RATE,

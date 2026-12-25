@@ -10,7 +10,7 @@
 
 // music_layers bits private to the sequencer (music.c) and its voices.
 #define LAYER_LONG        0x01
-#define LAYER_FRANTIC_OK  0x02
+#define LAYER_HEART_OK  0x02
 #define LAYER_DRIVE       0x04
 
 // The sequencer state the effects read (music.c).
@@ -29,11 +29,13 @@ u8 music_fx_lift_bass(u8 code) BANKED;
 // the caller) an octave below. A tie sustains, a rest cuts. Called only when
 // SFX have released CH1.
 void music_fx_lead_ch1(u8 code) BANKED;
-// Once a frame in a TAP section: every third frame (every second in the
-// frantic layer) one tap of the bar's chord on CH1, under the CH2 lead, in
+// Once a frame in a TAP section: every third frame one tap of the bar's chord on CH1, under the CH2 lead, in
 // root, third, fifth, octave, fifth, third order, lifted with the section.
 // restart (a section's first row) starts the figure again from its root.
-void music_fx_tap(u8 restart, u8 frantic) BANKED;
+void music_fx_tap(u8 restart) BANKED;
+// Once a bar of a boss theme: step the heartbeat's level towards what the
+// hero's health asks for (#1827), one of three steps a bar.
+void music_fx_heart(void) BANKED;
 // One score row's generated voices: CH1 harmony (the lead an octave below in
 // a DOUBLE section, nothing in a TAP section, whose CH1 is the tap) and CH4
 // percussion, each when SFX have released it.

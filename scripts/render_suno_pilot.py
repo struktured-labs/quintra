@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Music-only renders of one Colossus theme, normal + frantic (Suno pilot).
+"""Music-only renders of one Colossus theme, normal + low HP (Suno pilot).
 
 The capture follows lane6's scripts/render_boss_page.py (#1431): the boss
 room is entered by test_music.runtime_track and one full 32-section form is
 recorded by render_music_preview.capture_full_form, at full health and then
-at two hearts (the frantic layer). #1431's driver-level SFX mute is not on
+at two hearts (the heartbeat, #1827). #1431's driver-level SFX mute is not on
 main yet, so this render silences SFX at their entry points instead: a hook
 on every sfx_play*/boss_voice/jingle/sfx_claim_channels entry points PC at a
 RET, so the call returns at once and nothing reaches the APU. The cartridge
@@ -14,7 +14,7 @@ script fails if music ever borrowed a channel back for an effect.
     PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
       uv run --with "pyboy==2.7.0" --with numpy python scripts/render_suno_pilot.py OUTDIR [STAGE]
 
-STAGE counts from 0 (7 = Blood Hydra). Writes <OUTDIR>/<slug>-{normal,frantic}.wav
+STAGE counts from 0 (7 = Blood Hydra). Writes <OUTDIR>/<slug>-{normal,low-hp}.wav
 and manifest.json.
 """
 from __future__ import annotations
@@ -71,9 +71,9 @@ def main() -> int:
     stage = int(sys.argv[2]) if len(sys.argv) > 2 else 7
     out.mkdir(parents=True, exist_ok=True)
     name = rmp.BOSSES[stage]
-    frantic = music_test.addr("_music_layers")
+    heart = music_test.addr("_music_layers")
     records = []
-    for variant in ("normal", "frantic"):
+    for variant in ("normal", "low-hp"):
         pb, track = music_test.runtime_track(stage, True, keep_emulator=True)
         counts: dict = {}
         try:
@@ -83,11 +83,11 @@ def main() -> int:
 
             def tick(pb_, track_):
                 f = orig(pb_, track_)
-                on[0] += pb_.memory[frantic] >> 7
+                on[0] += pb_.memory[heart] >> 7
                 on[1] += 1
                 return f
             rmp.tick_mix = tick
-            rmp.HERO_HP = rmp.FRANTIC_HP if variant == "frantic" else None
+            rmp.HERO_HP = rmp.LOW_HP if variant == "low-hp" else None
             try:
                 pcm = rmp.capture_full_form(pb, track)
             finally:
@@ -95,17 +95,17 @@ def main() -> int:
                 rmp.HERO_HP = None
         finally:
             pb.stop(save=False)
-        if variant == "frantic" and on[0] < on[1] - 120:
-            raise SystemExit(f"frantic layer held only {on[0]}/{on[1]} frames")
+        if variant == "low-hp" and on[0] < on[1] - 120:
+            raise SystemExit(f"heartbeat held only {on[0]}/{on[1]} frames")
         if variant == "normal" and on[0]:
-            raise SystemExit(f"frantic layer on in the normal take ({on[0]} frames)")
+            raise SystemExit(f"heartbeat on in the normal take ({on[0]} frames)")
         path = out / f"{rmp.slug(name)}-{variant}.wav"
         rmp.write_wave(path, pcm)
         rec = dict(stage=stage + 1, name=name, variant=variant, track_id=int(track),
                    seconds=round(len(pcm) / rmp.SAMPLE_RATE, 2),
                    peak_int8=int(np.max(np.abs(pcm.astype(np.int16)))),
                    silence_ratio=round(float(np.mean(np.all(pcm == 0, axis=1))), 4),
-                   frantic_frames=on, sfx_suppressed={k: v for k, v in counts.items() if v},
+                   heart_frames=on, sfx_suppressed={k: v for k, v in counts.items() if v},
                    file=path.name)
         records.append(rec)
         print(rec, flush=True)

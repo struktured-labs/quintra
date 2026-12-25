@@ -65,9 +65,13 @@ def check(ok: bool, what: str) -> None:
 def programs() -> dict[str, list[int]]:
     names = re.search(r"enum \{\s*(DR_KICK_PUNCH.*?)DR_COUNT", FX, re.S).group(1)
     names = [n.strip() for n in names.replace("\n", " ").split(",") if n.strip()]
-    body = re.search(r"drum_program\[DR_COUNT\]\[DR_LEN\] = \{(.*?)\n\};", FX, re.S).group(1)
+    body = re.search(r"drum_program\[DR_COUNT \+ 1\]\[DR_LEN\] = \{(.*?)\n\};", FX, re.S).group(1)
     body = re.sub(r"//[^\n]*", "", body)
     rows = re.findall(r"\{([^}]*)\}", body)
+    # The last one is the low-HP heartbeat (#1827): no score can name it, and
+    # heart_play sets its first step. It must still cut itself off.
+    rows, heart = rows[:-1], rows[-1]
+    assert "DR_CUT" in heart, heart
     consts = {"DR_KEEP": 0xFF, "DR_CUT": 0x00, "DR_END": 0xFE}
     out = {}
     for name, row in zip(names, rows):

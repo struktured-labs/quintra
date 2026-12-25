@@ -20,8 +20,8 @@ eight-bar acts, using the sequencer's section effects (music_compose.py):
          over dense drums, the peak, ending on the turnaround; the loop then
          drops home
 
-The frantic low-HP layer (two hearts) goes further on top: a faster tempo,
-dense drums and hats everywhere, and every doubled section taps.
+At two hearts a soft heartbeat joins on the empty sixteenths (#1827); the
+theme itself does not change.
 """
 
 

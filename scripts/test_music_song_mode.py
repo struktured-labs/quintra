@@ -21,7 +21,8 @@ title screen (the room tilemap is unused there), so it needs no song in ROM:
     CH1 and CH3; a hold row leaves them ringing;
   * pitch, audible: a held lead A4 (MIDI 69) sounds at 440 Hz in the APU's
     own output, and A5 at 880 Hz;
-  * LOW HP: two hearts or less plays the same rows an eighth faster.
+  * LOW HP: two hearts or less leaves the tempo alone and adds a soft
+    heartbeat on rows the take leaves empty (#1827).
 
 usage: python3 scripts/test_music_song_mode.py [rom]
 """
@@ -42,7 +43,7 @@ ROM = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "rom/working/quintra.gb
 NOI = ROM.with_suffix(".noi").read_text()
 FX = (ROOT / "src/audio/music_fx.c").read_text()
 RATE = 48_000
-LAYER_SONG, LAYER_FRANTIC_OK, LAYER_FRANTIC = 0x08, 0x02, 0x80
+LAYER_SONG, LAYER_HEART_OK, LAYER_HEART = 0x08, 0x02, 0x80
 REST, HOLD = 0, 1
 DR_KICK_PUNCH, DR_SNARE_CRISP = 0, 4
 NR12, NR22, NR30, NR32, NR42 = 0xFF12, 0xFF17, 0xFF1A, 0xFF1C, 0xFF21
@@ -221,7 +222,7 @@ class Rig:
         for k, v in enumerate(voice):
             self.w8("_music_song_voice", v, k)
         self.w8("_music_track_id", 0x7E)
-        self.w8("_music_layers", LAYER_SONG | LAYER_FRANTIC_OK)
+        self.w8("_music_layers", LAYER_SONG | LAYER_HEART_OK)
         self.w8("_music_playing", 1)
 
     def row(self) -> int:
@@ -253,17 +254,23 @@ def tempo_and_loop(rig: Rig) -> None:
     after7 = seen[seen.index(7) + 1] if 7 in seen[:-1] else None
     check(after7 == 2, f"after row 7 the song continues at loop row 2 ({seen[:14]})")
 
-    rig.pb.memory[rig.a["_player"] + 2] = 0   # hp 0 reads as no run: not frantic
+    rig.pb.memory[rig.a["_player"] + 2] = 0   # hp 0 reads as no run: no heartbeat
     rig.play([(HOLD, HOLD, HOLD, 0)] * 64, q8=0x0800)
     rig.until_row(1)
     hp = rig.a["_player"] + 2
-    rig.pb.memory[hp] = 4                # two hearts: MUSIC_FRANTIC_HP
-    rig.until_row(9)                     # the layer is re-read every 8 rows
+    rig.pb.memory[hp] = 4                # two hearts: MUSIC_LOW_HP
     start = rig.row()
-    rig.pb.tick(280)
+    beats, last = [], None
+    for _ in range(320):
+        rig.pb.tick()
+        env = rig.pb.memory[NR42]
+        if env != last and env & 0x0F == 2:      # the heartbeat's own envelope
+            beats.append((rig.row() - 1, env >> 4))
+        last = env
     got = rig.row() - start
-    # 8 frames a row less an eighth = 7: 280 / 7 = 40 rows.
-    check(abs(got - 40) <= 1, f"LOW HP plays an eighth faster: {got} rows in 280 frames (want 40)")
+    check(abs(got - 40) <= 1, f"LOW HP keeps the tempo: {got} rows in 320 frames (want 40)")
+    check(len(beats) >= 6 and all(row & 5 == 5 for row, _ in beats),
+          f"and beats softly on empty rows: {beats}")
     rig.pb.memory[hp] = 0
 
 
