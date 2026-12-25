@@ -298,7 +298,7 @@ def test_spared_half_easy(report):
     assert m[PLAYER_HP] == 8, f"struck in a shadow: {m[PLAYER_HP]}"
     pb.stop(save=False)
 
-    # Both raised fists struck down: a half strike, still an open heart.
+    # Every raised fist struck down: a half strike, still an open heart.
     pb, boss = enter_boss(6, keep_open=True)
     m = pb.memory
     run(pb, 20, calm)
@@ -311,9 +311,11 @@ def test_spared_half_easy(report):
         # Off the shadows, open to the strike (the omen holds the volley).
         m[IFRAMES] = 0
         place_feet(pb, *FAR)
-    for k in range(2):
-        for _ in range(const("SG_FIST_HITS")):
-            fx, fy, fh, _, _ = fist(pb, k)
+    # Act II's third fist (#1742) hangs above the first and breaks in one hit.
+    third = [m[SUN + 45 + i] for i in range(5)]
+    for k in range(3):
+        for _ in range(const("SG_FIST_HITS") if k < 2 else 1):
+            fx, fy, fh = fist(pb, k)[:3] if k < 2 else third[:3]
             e = plant(pb, fx + 4, fy - fh + 4, 1)
             until(pb, lambda: not m[e + 1] & 1, 6, exposed)
     run(pb, 3, exposed)

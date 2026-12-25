@@ -17,6 +17,7 @@
 #include "game/boss_flash.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
+#include "game/golem_fuse.h"
 #include "generated/enemies.h"
 #include "game/boss_wreck.h"
 #include "game/golem_huge.h"
@@ -40,10 +41,24 @@
 // #1583: the walk's offset (px) from the plinth.
 #define WALK_PX ((i16)(i8)gh_walk * 8)
 
-// Rest marks: low beside the torso, one each side, wherever it stands.
+// #1742: fists 2 and 3 live in the Sun Golem's overlay (golem_fuse.h).
+static u8 *fist_at(u8 i) {
+    u8 *f = i < 2 ? SCRATCH_GOLEM : sun_state + SS_FIST2;
+    return (i & 1) ? f + GH_FIST_BYTES : f;
+}
+static u8 fists(void) { return sg_live ? sg_fists : 2; }
+
+// Rest marks: beside the torso, one each side, wherever it stands. With more
+// than two fists they stack in two rows clear of the hero's lane and the
+// idols' rows, so no line holds more than 10 OBJ (#1742).
 #define GH_REST_Y ((u8)(GH_PX_Y + GH_PX_H - 20))
+#define GH_REST_Y_LOW  36
+#define GH_REST_Y_HIGH 18
+static u8 rest_y(u8 i) {
+    return fists() <= 2 ? GH_REST_Y : i < 2 ? GH_REST_Y_LOW : GH_REST_Y_HIGH;
+}
 static u8 rest_x(u8 i) {
-    return i ? (u8)(GH_PX_X + WALK_PX + GH_PX_W + GH_REST_GAP)
+    return (i & 1) ? (u8)(GH_PX_X + WALK_PX + GH_PX_W + GH_REST_GAP)
              : (u8)(GH_PX_X + WALK_PX - 16 - GH_REST_GAP);
 }
 
@@ -194,8 +209,8 @@ void golem_huge_step(i8 d) BANKED {
         else player.y = (ppos_t)(bb - 8);
     }
     // Fists at rest wait beside it wherever it stands.
-    for (y = 0; y < 2; ++y)
-        if ((gh_fist(y)[GH_FS] & 0x7F) == GH_REST) gh_fist(y)[GH_FX] = rest_x(y);
+    for (y = 0; y < fists(); ++y)
+        if ((fist_at(y)[GH_FS] & 0x7F) == GH_REST) fist_at(y)[GH_FX] = rest_x(y);
 }
 
 // The torso goes straight to VRAM, like the arena's far columns: it is not
@@ -293,20 +308,37 @@ static u8 clamp_y(i16 v) {
     return (u8)v;
 }
 
+// The fists off their marks and still dangerous.
+static u8 attackers(void) {
+    u8 i, s, n = 0;
+    for (i = 0; i < fists(); ++i) {
+        s = fist_at(i)[GH_FS] & 0x7F;
+        if (s != GH_REST && s != GH_RETURN) ++n;
+    }
+    return n;
+}
+
+static u8 rest_ticks(void) {
+    if (fists() == 3) return SG_FIST_REST_3;
+    if (fists() == 4) return boss_act >= 3 ? SG_FIST_REST_4IV : SG_FIST_REST_4;
+    return boss_act >= 3 ? SG_FIST_REST_IV : boss_act >= 1 ? SG_FIST_REST_MID : SG_FIST_REST;
+}
+
 static void fist_tick(u8 i, u8 busy) {
-    u8 *f = gh_fist(i);
+    u8 *f = fist_at(i);
     u8 next_sweep = (u8)(f[GH_FS] & 0x80);    // slams and sweeps take turns
     switch (f[GH_FS] & 0x7F) {
     case GH_REST:
         // A slow bob while it waits.
         f[GH_FH] = (u8)((gh_glow >> 4) & 1);
+        f[GH_FY] = toward(f[GH_FY], rest_y(i), 1);   // the row an act moved
         if (f[GH_FT] > 1) { --f[GH_FT]; return; }
-        if (busy) return;
+        if (busy || attackers() >= SG_FIST_ATTACKERS) return;
         // #1583: sweeps from Act II (the four acts' boss_act).
         if (boss_act >= 1 && next_sweep) {
             // Sweep: drop at the arena edge on the hero's row, then slide.
             f[GH_FS] = (u8)(GH_SWEEP | next_sweep);
-            f[GH_FX] = i ? (u8)(room_world_width - 24) : 8;
+            f[GH_FX] = (i & 1) ? (u8)(room_world_width - 24) : 8;
             f[GH_FY] = clamp_y(player.y);
             f[GH_FH] = 0;
             f[GH_FT] = 0;
@@ -344,17 +376,17 @@ static void fist_tick(u8 i, u8 busy) {
         f[GH_FH] = 6;
         return;
     case GH_RETURN: {
-        u8 rx = rest_x(i);
+        u8 rx = rest_x(i), ry = rest_y(i);
         f[GH_FX] = toward(f[GH_FX], rx, 2);
-        f[GH_FY] = toward(f[GH_FY], GH_REST_Y, 2);
-        if (f[GH_FX] != rx || f[GH_FY] != GH_REST_Y) return;
+        f[GH_FY] = toward(f[GH_FY], ry, 2);
+        if (f[GH_FX] != rx || f[GH_FY] != ry) return;
         f[GH_FS] = (u8)(GH_REST | (next_sweep ^ 0x80));
         f[GH_FH] = 0;
-        f[GH_FT] = boss_act >= 3 ? SG_FIST_REST_IV : boss_act >= 1 ? SG_FIST_REST_MID : SG_FIST_REST;
+        f[GH_FT] = rest_ticks();
         return;
     }
     case GH_SWEEP: {
-        u8 end = i ? 8 : (u8)(room_world_width - 24);
+        u8 end = (i & 1) ? 8 : (u8)(room_world_width - 24);
         f[GH_FX] = toward(f[GH_FX], end, 3);
         if (f[GH_FX] == end) { f[GH_FS] = (u8)(GH_RETURN | next_sweep); f[GH_FH] = 6; }
         return;
@@ -363,6 +395,7 @@ static void fist_tick(u8 i, u8 busy) {
 }
 
 void golem_huge_tick(entity_t *core, u8 busy) BANKED {
+    u8 i;
     // Hits, spells and bombs knock bodies back through several paths; the
     // statue's heart goes straight back (volleys and Sunfall start here).
     pin_core(core);
@@ -370,14 +403,17 @@ void golem_huge_tick(entity_t *core, u8 busy) BANKED {
     // stage identity reload puts the 32x32 Golem back at OBJ 40, so the fist
     // tiles go up on the first tick and again every 64 ticks.
     if (!gh_fists_loaded || !(gh_glow & 63)) {
-        set_sprite_data(GH_FIST_TILE, 8, gh_fist_tiles);
-        sun_load_idols();
+        if (sg_fuse >= FU_AIM) golem_fuse_tiles();   // #1742: one giant fist
+        else {
+            set_sprite_data(GH_FIST_TILE, 8, gh_fist_tiles);
+            sun_load_idols();
+        }
         gh_fists_loaded = 1;
     }
     // #1583: a Solar Judgment holds the fists over its shadows.
     if (!sg_hold) {
-        fist_tick(0, busy);
-        fist_tick(1, busy);
+        if (sg_live && sg_call) busy = 1;    // called in for a Judgment or a fusion
+        for (i = 0; i < fists(); ++i) fist_tick(i, busy);
     }
     if (!(++gh_glow & 7) && !boss_flash_t) load_palettes((u8)((gh_glow >> 3) & 1));
 }
@@ -394,8 +430,9 @@ static u8 golem_fist_hurts(const u8 *f) {
 u8 golem_huge_contact(void) BANKED {
     u8 i;
     const u8 *f;
-    for(i=0;i<2;++i) {
-        f=gh_fist(i);
+    if(sg_fuse) return 0;               // golem_fuse.c owns the giant's touch
+    for(i=0;i<fists();++i) {
+        f=fist_at(i);
         if(!golem_fist_hurts(f)) continue;
         if(player.x+13>f[GH_FX]+2 && player.x+3<f[GH_FX]+14
             && player.y+15>f[GH_FY]-f[GH_FH]+4
@@ -404,7 +441,8 @@ u8 golem_huge_contact(void) BANKED {
     return 0;
 }
 
-// Two 16x16 fists, 8 OBJ, pinned by nothing: oam_cap charges them per cell.
+// 16x16 fists, 4 OBJ each (or the giant, 16), pinned by nothing: oam_cap
+// charges them per cell.
 u8 golem_huge_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
     u8 i, tile, prop;
@@ -415,15 +453,16 @@ u8 golem_huge_draw(u8 oam) BANKED {
     // the tell (enemy_ai.c) re-arms only at 0. The fists keep their colours
     // (the glow is the Golem's tell); only the count is kept here.
     if(e->ai_data[7]) --e->ai_data[7];
-    for(i=0;i<2;++i) {
-        f=gh_fist(i);
+    if(sg_fuse>=FU_AIM) return sun_draw(golem_fuse_draw(oam,e->palette));
+    for(i=0;i<fists();++i) {
+        f=fist_at(i);
         tile=((f[GH_FS]&0x7F)>=GH_DROP && (f[GH_FS]&0x7F)!=GH_RETURN) ? 44:40;
         prop=e->palette;
         x=(i16)f[GH_FX]-room_camera_x+8;
         y=(i16)f[GH_FY]-f[GH_FH]-room_camera_y+16;
         if(x<=-8 || x>=168) {
             hide_sprite(oam); hide_sprite(oam+1); hide_sprite(oam+2); hide_sprite(oam+3);
-        } else if(i) {           // the right fist: X-flipped, columns swapped
+        } else if(i&1) {         // a right fist: X-flipped, columns swapped
             set_sprite_tile(oam,tile+1);   set_sprite_prop(oam,prop|S_FLIPX);   move_sprite(oam,(u8)x,(u8)y);
             set_sprite_tile(oam+1,tile);   set_sprite_prop(oam+1,prop|S_FLIPX); move_sprite(oam+1,(u8)(x+8),(u8)y);
             set_sprite_tile(oam+2,tile+3); set_sprite_prop(oam+2,prop|S_FLIPX); move_sprite(oam+2,(u8)x,(u8)(y+8));

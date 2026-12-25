@@ -61,7 +61,7 @@ MEMBERS = {
     "bf_warn":              ("BOV_FLOOR_WARN", 4, "FLOOR"),
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
-    "sun_state":            ("BOV_SUN", 56, "SUN"),
+    "sun_state":            ("BOV_SUN", 72, "SUN"),
 }
 HOST = "SERPENT"
 
@@ -78,8 +78,10 @@ OWNERS = {
     # Every caller reaches the patches through boss_floor's functions,
     # which return at once unless boss_floor_live and a boss room.
     "FLOOR": ("game/boss_floor",),
-    # #1583: only sun_golem.c, and only while sg_live.
-    "SUN": ("game/sun_golem",),
+    # #1583: only while sg_live. #1742: the third and fourth fists and the
+    # fusion, reached from the Golem's own draw, tick and contact.
+    "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
+            "game/golem_charge", "game/golem_fuse_draw"),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"

@@ -9,6 +9,9 @@ huge Golem body (#1306, `2026-12-15-huge-golem.md`). Stacked on Duskharrow
 The audit's verdict: one of the two biggest gaps. The fight has 3 phases,
 no minions, no floor change and no doom.
 
+Since #1742 the fists grow in number by act and fuse in Act IV:
+`2026-12-24-sun-golem-fists.md`.
+
 ## What stays
 
 - **The body:** an 8x8-tile BG torso (64x64 px) on the arena's north wall,
