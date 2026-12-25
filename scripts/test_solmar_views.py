@@ -13,6 +13,9 @@ In each run:
   west the same side slot flipped, north his back slot unflipped.
 - His Convergence form has its front view only: hero_pose keeps that band on
   his own slot, unflipped, facing west or north.
+- His face (#1768): in the idle and both down-facing strides, and in every
+  gear look, both tall eyes and the mouth are on the head, in the same place.
+  One stride used to have no eyes at all.
 - Colours: class_palette_load_hero gives OBJ 1 his base colours at tier 0
   and his own three gear tiers at 1-3 (views.json); without his byte the
   same calls give the attack hero's own class_palettes.c rows.
@@ -37,12 +40,25 @@ addr, press, check = hw.addr, hw.press, ts.check
 PL, SCREEN = hw.PL, hw.SCREEN
 LOAD_HERO = addr("_class_palette_load_hero")
 HERO_POSE = addr("_hero_pose")
+GEAR_ART = addr("_gear_art_load")
 # OBJ bands (tiles.h): the four-tile bands step 4 tiles a slot, the
 # Convergence stride strip 2.
 BANDS = {"idle": (0, 4), "walk_a": (82, 4), "walk_b": (160, 4), "ascended": (102, 4),
          "ascended_step": (232, 2)}
 WALK = ("idle", "walk_a", "walk_b")
 NAMES = ["Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine"]
+
+
+# Rows 4..6, columns 4..11 of his front view: two tall eyes,
+# then rosy cheeks and a small mouth.
+FACE = ["12111121", "12111121", "31122113"]
+
+
+def pixels(data):
+    """64 bytes of 2bpp (TL, TR, BL, BR) as 16 rows of 16 digits."""
+    return ["".join(str((data[o + y * 2] >> x & 1) | (data[o + y * 2 + 1] >> x & 1) << 1)
+                    for o in (half, half + 16) for x in range(7, -1, -1))
+            for half in (0, 32) for y in range(8)]
 
 
 class Caller16(Caller):
@@ -175,6 +191,16 @@ def run(cls: int) -> None:
             pose = caller.bc
             check(pose & 0xFF == asc + cls * 4 and not (pose >> 8) & 3,
                   f"facing {button}, his Convergence pose stays on his front slot, unflipped ({pose:#06x})")
+        beats = {}
+        for tier in (0, 2, 3):
+            caller.call(GEAR_ART, (tier, 1), (0, 1))
+            for pose in WALK:
+                base = BANDS[pose][0] + cls * 4
+                px = pixels(bytes(m[0, 0x8000 + base * 16 + i] for i in range(64)))
+                beats[tier, pose] = [row[4:12] for row in px[4:7]]
+        lost = [k for k, face_px in beats.items() if face_px != FACE]
+        check(not lost, f"his face is whole in the idle and both strides, in every gear look {lost}")
+        caller.call(GEAR_ART, (0, 1), (0, 1))
         pal = ts.OBJ_PAL + 8
 
         def obj1():
