@@ -13,6 +13,7 @@ At register level, on the cart:
   CH3 and CH4, the sweep, the mixer and wave RAM then read as after a silent
   splash, and so does the loudness of every frame. (Samples cannot match: a
   pulse keeps its phase through a trigger);
+- the tail and the late exits hold at eight start phases, 0 to 7 frames late;
 - a muted boot never calls it.
 
     uv run --with "pyboy==2.7.0" --with numpy python scripts/test_splash_sting.py
@@ -55,8 +56,17 @@ def check(ok, what):
         FAILS.append(what)
 
 
-def boot(control=False, log=None):
-    """At splash frame 1. control: the sting is told frame 255 and does
+def loudness(pb):
+    """The last frame's loudness. PyBoy's buffer has room for one sample more
+    than most frames fill: past raw_buffer_head it still holds an older
+    frame's, and one loud leftover there read as a steady 1.06."""
+    a = np.array(pb.sound.ndarray[:pb.sound.raw_buffer_head // 2], dtype=float)
+    return float(a.std(axis=0).max())
+
+
+def boot(control=False, log=None, shift=0):
+    """At splash frame 1, held back `shift` frames so the splash meets the
+    sound unit's envelope clock at another phase. control: the sting is told frame 255 and does
     nothing, which is the silent splash. log: every sound register store the
     sting makes, as (splash frame, register, value)."""
     pb = PyBoy(str(ROM), window="null", cgb=True, sound_emulated=True)
@@ -77,6 +87,9 @@ def boot(control=False, log=None):
     for _ in range(900):
         pb.tick()
         if m[T] == 1:
+            for _ in range(shift):
+                m[T] = 0
+                pb.tick()
             return pb
     raise AssertionError("the splash never started")
 
@@ -89,6 +102,19 @@ def to_frame(pb, t):
     raise AssertionError(f"splash frame {t} never came")
 
 
+def tails():
+    """Nothing sounds after the tail, whatever the phase."""
+    for shift in range(8):
+        pb = boot(shift=shift)
+        loud = 0.0
+        while pb.memory[T] != DONE:
+            pb.tick(1, True, True)
+            if STING_END + 3 <= pb.memory[T] < FRAMES:
+                loud = max(loud, loudness(pb))
+        pb.stop(save=False)
+        check(loud == 0, f"{shift} frames later: silence after the tail ({loud:.2f})")
+
+
 def whole():
     """The sting from riser to tail, by its register stores."""
     log = []
@@ -97,8 +123,7 @@ def whole():
     wave, loud = None, {}
     while m[T] != DONE:
         pb.tick(1, True, True)
-        a = np.array(pb.sound.ndarray, dtype=float)
-        loud[m[T]] = float(a.std(axis=0).max())
+        loud[m[T]] = loudness(pb)
         if m[T] == DROP + 1:
             pal = m[0xFF68]
             m[0xFF68] = 6
@@ -127,11 +152,11 @@ def whole():
     check(peak(STING_END + 3, FRAMES) < 0.5, "silence after the tail")
 
 
-def after_exit(t, button, control):
+def after_exit(t, button, control, shift=0):
     """Leave at frame t (0: stay to the end). Returns the loudness and
     registers of the 150 frames that follow, and what the exit wrote."""
     log = []
-    pb = boot(control=control, log=None if control else log)
+    pb = boot(control=control, log=None if control else log, shift=shift)
     m = pb.memory
     if button:
         to_frame(pb, t)
@@ -150,8 +175,7 @@ def after_exit(t, button, control):
     loud, regs = [], []
     for f in range(150):
         pb.tick(1, True, True)
-        a = np.array(pb.sound.ndarray, dtype=float)
-        loud.append(float(a.std(axis=0).max()))
+        loud.append(loudness(pb))
         # CH1 idles here; its duty and envelope are the sting's last, silent.
         # NR52's CH1 bit likewise.
         regs.append([m[0xFF10]] + [m[0xFF16 + i] for i in range(0x10)] + [m[0xFF26] & 0xFE])
@@ -162,11 +186,14 @@ def after_exit(t, button, control):
 
 
 def exits():
-    for t, button in ((8, "a"), (8, "start"), (18, "b"), (18, "start"),
-                      (70, "a"), (70, "start"), (0, None)):
-        tag = f"{button or 'the end'}" + (f" at frame {t}" if button else "")
-        loud, quiet, regs, screen, wave = after_exit(t, button, False)
-        want, _, base, bscreen, bwave = after_exit(t, button, True)
+    cases = [(8, "a", 0), (8, "start", 0), (18, "b", 0), (18, "start", 0)]
+    cases += [(t, button, shift) for shift in range(8)
+              for t, button in ((70, "a"), (70, "b"), (70, "start"), (0, None))]
+    for t, button, shift in cases:
+        tag = (f"{button or 'the end'}" + (f" at frame {t}" if button else "")
+               + (f", {shift} frames later" if shift else ""))
+        loud, quiet, regs, screen, wave = after_exit(t, button, False, shift)
+        want, _, base, bscreen, bwave = after_exit(t, button, True, shift)
         check(quiet == (0, SILENT, SILENT, 0, 0, SILENT, 0x80),
               f"{tag}: sweep, envelopes, wave level and CH4 length are silent {quiet}")
         off = max(abs(x - y) for x, y in zip(loud[1:], want[1:]))
@@ -199,6 +226,7 @@ def muted():
 
 def main():
     whole()
+    tails()
     exits()
     muted()
     if FAILS:
