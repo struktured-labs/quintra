@@ -2,6 +2,7 @@
 // Cold player-shot damage. The miss scan stays in bank 3 and must not carry
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
+#include "game/bullet_kit.h"
 #include "game/frost_wyrm.h"
 #include "game/bogheart.h"
 #include "game/hydra_huge.h"
@@ -235,7 +236,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         && ej->ai_data[2] <= 8) {
         // Crystal and Verdant were uncapped (up to 12 a hit); they take 4.
         u8 cap = RUN_IS_EASY() ? 5 : ej->ai_data[2] >= 2 ? 3 : 4;
-        if (dmg > cap) dmg = cap;
+        if (shot->ai_data[6] == KIT_BATTED) dmg = KIT_BAT_DAMAGE;
+        else if (dmg > cap) dmg = cap;
         // Colossus guard credit (#323): see colossus_guard.c. Authored
         // volleys (Spirit Convergence, Will MAX, Oath, Howl) already obey
         // their per-giant hit caps above, so the guard only meters ordinary
@@ -247,7 +249,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         // minions fall or the ward times out.
         // The ward byte is borrowed scratch, so only a Rush fight reads it.
         if (rush_active && rush_ward_slot1 == (u8)(j + 1)) guarded = 1;
-        else if ((ej->ai_data[3] & 1) && ej->ai_data[2] != 2
+        else if (shot->ai_data[6] != KIT_BATTED
+            && (ej->ai_data[3] & 1) && ej->ai_data[2] != 2
             && ((shot->ai_data[3] & PROJ_FLAG_PU_COPY)
                 || !(shot->ai_data[3] & (PROJ_FLAG_CONVERGENCE | PROJ_FLAG_HOWL)))
             && colossus_guard_refuses(dmg)) guarded = 1;

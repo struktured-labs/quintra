@@ -17,6 +17,10 @@
 //   23 bullet_patterns.c  streams, and Duskharrow's volleys
 //   34 bullet_stage.c     the dungeon rooms
 //   38 render/bullet_kit_art.c
+//   16 bullet_bat.c       the pearl: the swing that bats it
+//   36 bullet_pearl.c     its tiles
+//   39 bullet_strike.c    what a bat does to it
+//    6 bullet_return.c    its flight home
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"
@@ -32,7 +36,8 @@
 #define KIT_STAR    5u           // 1, spins
 #define KIT_ORB     6u           // 0.6, 16x16: bursts into shards
 #define KIT_CARRIER 7u           // 0.6, 16x16: aimed needles, then a ring
-#define KIT_STYLES  8u
+#define KIT_PEARL   8u           // 1, 16x16: the hero can bat it back
+#define KIT_STYLES  9u
 // With a ring's style: every other bullet at 3/4 speed (a petal burst).
 #define KIT_PETAL   0x80u
 
@@ -41,6 +46,14 @@
 #define KIT_CAP_EASY 12u
 #define KIT_CAP_HEXA 24u        // her body is background: the OBJs are free (#1765)
 #define KIT_SPARE     6u
+
+// A pearl on its way back (ai_data[6]): the hero's shot, flown by kit_bat_tick.
+#define KIT_BATTED      0xD2u
+#define KIT_BAT_DAMAGE  10u      // to whatever it hits, past a Colossus's cap
+#define KIT_BAT_REACH      14u   // px between centres on each axis
+#define KIT_BAT_REACH_EASY 20u
+#define KIT_BAT_SWING       8u   // passes an A press can still catch a pearl
+#define KIT_BAT_REST       20u   // passes from one swing to the next
 
 extern u8 kit_live;              // kit bullets after the last pass
 extern u8 kit_damage;            // what the next bullets deal
@@ -54,6 +67,13 @@ u8 kit_ready(void) BANKED;
 void kit_shot(u8 x, u8 y, u8 angle, u8 style) BANKED;
 // One more bullet fits under the caps.
 u8 kit_room(void) BANKED;
+// While a pearl or its return is out (kit_pearls): the swing, the flight back.
+extern u8 kit_pearls;
+void kit_bat_tick(void) BANKED;
+void kit_bat_fly(u8 i) BANKED;
+// Send pearl i back now (the swing, or Thorn Mirror).
+void kit_bat(u8 i) BANKED;
+void kit_pearl_art(void) BANKED;
 // 16 headings toward the hero, as an angle.
 u8 kit_aim(u8 x, u8 y) BANKED;
 void kit_load_art(void) BANKED;

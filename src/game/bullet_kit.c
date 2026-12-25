@@ -22,7 +22,8 @@ static const i8 kit_sine[32] = {
 #define BIG(pal) { 10, 0xEE, 88, BOSS_SHAPE_SEED, 210, pal }
 static const u8 kit_style[KIT_STYLES][6] = {
     SMALL(36, 23, 0x0D), SMALL(32, 34, 0x0C), SMALL(24, 36, 0x0B), SMALL(24, 39, 0x08),
-    SMALL(20, 32, 0x0F), SMALL(16, 30, 0x0D), BIG(3), BIG(4)
+    SMALL(20, 32, 0x0F), SMALL(16, 30, 0x0D), BIG(3), BIG(4),
+    { 16, 0xEE, 240, BOSS_SHAPE_SEED, 0, 0x0A }        // KIT_PEARL
 };
 // The two that point: tile offset and flips by eighth of a turn from north
 // (0 vertical, 1 horizontal, 2 diagonal).
@@ -200,7 +201,7 @@ void kit_shot(u8 x, u8 y, u8 angle, u8 style) BANKED {
     if (!kit_room()) return;
     i = entity_spawn(ENT_PROJECTILE);
     kt_speed = style;
-    kt_k = style &= 7u;
+    kt_k = style &= 15u;
     kt_a = angle & 31u;
     p = style >= KIT_ORB ? 7u : 3u;
     kt_x = (u8)(x - p);

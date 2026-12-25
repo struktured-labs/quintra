@@ -6,6 +6,10 @@
   animate, needles and shards point along their path.
 - An orb bursts into shards; a carrier fires needles on the way and ends in a
   ring.
+- The pearl: a press of A on time sends it back for 10 damage, whichever hero
+  presses it, and nobody is hurt. Too early, no press or A held down: it hits.
+  A blade never cuts it, Thorn Mirror bats it, and the Soul Link lets its
+  return through. Holding A never bats; a second press inside 20 passes is lost.
 - Duskharrow's four acts: each volley's bullets are recorded with the hero
   untouchable, and a hero-sized box can then walk through them from where the
   hero stood without a touch, with a margin on Normal and a wider one on Easy.
@@ -28,9 +32,10 @@ from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
 from test_enemy_shot_shapes import Caller  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-MARK, ENT = 0xD1, 28
-STYLES = ["needle", "bolt", "shard", "blade", "diamond", "star", "orb", "carrier"]
-SPEED = [2.25, 2.0, 1.5, 1.5, 1.25, 1.0, 0.625, 0.625]
+MIRROR = 9                     # magic.h SPELL_THORN_MIRROR
+MARK, BATTED, ENT = 0xD1, 0xD2, 28
+STYLES = ["needle", "bolt", "shard", "blade", "diamond", "star", "orb", "carrier", "pearl"]
+SPEED = [2.25, 2.0, 1.5, 1.5, 1.25, 1.0, 0.625, 0.625, 1.0]
 FAILS = []
 ROOM_BODY = 8                  # entity.h EF_ROOM_BODY
 LFC, ACT = addr("_loop_frame_counter"), addr("_boss_act")
@@ -114,11 +119,11 @@ def styles():
         check(abs(v - SPEED[k]) < 0.14 * SPEED[k] and abs(y1 - y0) < 1,
               f"{name}: {v:.2f} px a pass, straight")
         tiles[name] = seen
-        check((len(seen) > 1) == (name in ("bolt", "blade", "diamond", "star")),
+        check((len(seen) > 1) == (name in ("bolt", "blade", "diamond", "star", "pearl")),
               f"{name}: {len(seen)} frames of animation")
         t = m[1, 0x8000 + got[0][3] * 16: 0x8000 + got[0][3] * 16 + 16]
         check(got[0][4] & 8 and any(t) or k >= 6, f"{name}: its tile is loaded in bank 1")
-    small = [min(t)[0] for n, t in tiles.items() if n not in ("orb", "carrier")]
+    small = [min(t)[0] for n, t in tiles.items() if n not in ("orb", "carrier", "pearl")]
     check(len(set(small)) == 6, f"six shapes, six tiles ({small})")
     # The two that point: eight headings, eight looks.
     for k in (0, 2):
@@ -331,10 +336,80 @@ def warden():
     pb.stop(save=False)
 
 
+def bat(hero, press=None, hold=False, link=False, mirror=False, presses=1):
+    """One pearl from the east at a hero standing still. press: the distance
+    between centres at which A goes down. (pearl batted, hero hurt, damage)."""
+    pb, core = enter_boss(5, keep_open=True, clock=777, hero=hero)
+    m = pb.memory
+    check(m[PL] == hero, f"hero {hero} is in the arena")
+    quiet(pb, core, 30)
+    call = Caller(pb)
+    call.call(addr("_kit_ready"))
+    for i in range(32):
+        if m[EN + i * ENT] == 1:
+            m[EN + i * ENT] = m[EN + i * ENT + 1] = 0
+    if hold:
+        pb.button_press("a")
+    call.call(addr("_kit_shot"), (118, 1), (92, 1), (24, 1), (8, 1))
+    m[addr("_colossus_soak_carry")] = 0xFF
+    batted = hurt = False
+    drop, last, downs, wait = 0, m[core + 14], 0, 0
+    m[PL + 2] = m[PL + 1]
+    for _ in range(120):
+        m[core + 18] = m[core + 10] = 200
+        m[DUSK["_kit_stream"]] = 0
+        m[PL + 15] = 0
+        m[PL + 9], m[PL + 11] = 60, 80
+        m[addr("_boss_link_active")] = int(link)
+        if mirror:
+            m[addr("_magic_ward_kind")], m[addr("_magic_ward_ticks")] = MIRROR, 60
+        ring = [EN + i * ENT for i in range(32)
+                if m[EN + i * ENT] == 1 and m[EN + i * ENT + 23] in (MARK, BATTED)]
+        for p in ring:
+            back = m[p + 23] == BATTED
+            batted |= back
+            if press and not back and downs < presses and wait == 0 and m[p + 3] - 60 <= press:
+                pb.button_press("a")
+                downs, wait = downs + 1, 8
+        if wait:
+            wait -= 1
+            if wait == 5 and not hold:
+                pb.button_release("a")
+        hp = m[PL + 2]
+        pb.tick()
+        hurt |= m[PL + 2] < hp
+        m[PL + 2] = m[PL + 1]
+        if m[core + 14] < last:
+            drop = max(drop, last - m[core + 14])
+        last = m[core + 14]
+    pb.stop(save=False)
+    return batted, hurt, drop
+
+
+def pearls():
+    names = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
+    for hero, name in enumerate(names):
+        got = bat(hero, press=16)
+        check(got == (True, False, 10), f"pearl, {name} on time: batted, unhurt, 10 off the boss {got}")
+        got = bat(hero, hold=True)
+        check(not got[0] and got[1], f"pearl, {name} holding A: it hits {got[:2]}")
+    got = bat(0)
+    check(not got[0] and got[1], f"pearl, no press: it hits {got[:2]}")
+    got = bat(0, press=40)
+    check(not got[0] and got[1], f"pearl, 26 px too early: it hits {got[:2]}")
+    got = bat(0, press=34, presses=2)
+    check(not got[0] and got[1], f"pearl, early and again 8 frames on: it hits {got[:2]}")
+    got = bat(0, press=16, link=True)
+    check(got == (True, False, 10), f"pearl, through the Soul Link: {got}")
+    got = bat(4, mirror=True)
+    check(got[0] and not got[1], f"pearl, Thorn Mirror bats it: {got[:2]}")
+
+
 def main():
     src = (ROOT / "src/game/bullet_kit.h").read_text()
     assert int(re.search(r"#define KIT_CAP\s+(\d+)u", src).group(1)) == 18
     styles()
+    pearls()
     keep(False)
     keep(True)
     gaps()

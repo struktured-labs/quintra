@@ -1,4 +1,4 @@
-# The bullet kit (#1766, step 1)
+# The bullet kit (#1766)
 
 One set of bullets and pattern calls for every boss, so a fight's shots can
 differ by shape, size, speed and path instead of by count. Step 1 builds the
@@ -17,6 +17,7 @@ other bosses and stages over is steps 2 and 3.
 | star | 1 | spins, 2 frames | small |
 | orb | 0.6 | flashes, then bursts into shards | 16x16 |
 | carrier | 0.6 | fires aimed needles on the way, then bursts into a ring of stars | 16x16 |
+| pearl | 1 | a white ring and core, flashes gold in reach | 16x16 |
 
 A small bullet's hitbox is 5x5, a big one's 14x14.
 
@@ -28,6 +29,28 @@ A small bullet's hitbox is 5x5, a big one's 14x14.
   spiral, two `arms` with `KIT_WEAVE` a double helix, `KIT_AIMED` a needle
   line. The aim is taken once, at the first shot.
 - `kit_shot`: one bullet. An orb or a carrier is the splitting burst.
+
+## The pearl: batting a bullet back
+
+Every hero can send a pearl home with a well-timed A, whatever the weapon.
+
+- A press of A swings for 8 passes, then rests until 20 passes after the
+  press. Holding A is one press, so it never bats; mashing often lands in the
+  rest.
+- The pearl goes back when its centre is within 14 px of the hero's on both
+  axes (20 on Easy) during a swing. It flashes gold there.
+- It then flies at the Colossus (or, with none, an enemy) at 3 px a frame
+  and deals 10. That is past the 3-a-hit cap on a Colossus and does not
+  count against its guard. It passes the Soul Link. A Boss Rush ward still
+  stops it.
+- A blade never cuts a pearl, so the timing is the same for every weapon. A
+  raised shield still stops one. Thorn Mirror bats any pearl it reaches. Mirror Shard turns it with every
+  other shot, as before.
+- Mute stops it, as it stops attacks.
+
+`bullet_bat.c` runs only while a pearl or its return is in the air
+(`kit_pearls`). Art: OBJ tiles 0..7 of VRAM bank 1, loaded in boss arenas
+only; the water ride owns them elsewhere and reloads them at every entry.
 
 ## Where a bullet lives
 
@@ -64,6 +87,8 @@ the first shot, and moves every kit bullet in one assembly loop.
 
 `kit_dusk_volley` takes turns between a stream and a petal burst led by a big
 shot. Every bullet deals 1.
+Every other petal burst is a pearl down an open lane at the hero, with ten
+bullets closing the sides instead of a ring and the big shot below.
 
 | Act | Stream | Petal burst | Led by |
 |---|---|---|---|
@@ -116,6 +141,10 @@ hits, because no sidestep beats them. The stream now takes its aim once.
 
 A 9,000-frame walk through Shadow Keep (average tier, 15 walks) takes 5.4
 hits a minute; it took 5.5 before the shards.
+
+With pearls (same pilots, which bat them; 40 fights a tier): nonexpert 0 of 40
+before and after, average 1 and 2, skilled 5 and 6, bot 27 and 23. None of
+these differences is larger than the noise of 40 fights.
 
 ## Cost
 

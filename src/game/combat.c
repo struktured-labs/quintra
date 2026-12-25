@@ -49,6 +49,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/combat_cut.h"
+#include "game/bullet_kit.h"
 #include "game/hue_mimic.h"
 #include "game/boss_arena.h"
 #include "game/hexa_fall.h"
@@ -470,6 +471,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
 static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
     if (ej->type != ENT_PROJECTILE) return 0;
     if (ej->flags & EF_PLAYER_PROJ) return 0;
+    // #1766: a pearl is batted, on time and by every hero alike, never cut.
+    if (ej->ai_data[6] == KIT_MARKER && ej->state == KIT_PEARL) return 0;
     if (!shot->ai_data[2]) return 0;
     // The Reaper's warned scythe is dodged, not parried (#315).
     if (ej->ai_data[6] == PROJ_AUX_MORTAL_SCYTHE) return 0;

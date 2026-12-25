@@ -62,6 +62,7 @@ BGT_WALL = 2
 BGT_DOOR = 3
 BLANK_SRAM_BYTES = 32 * 1024
 KIT_MARKER = 0xD1             # a bullet-kit shot's ai_data[6] (bullet_kit.h)
+KIT_PEARL = 8                 # its state: the shot a hero can bat back
 ENEMY_STONE_SENTINEL = 1
 ENEMY_HUE_MIMIC = 51           # #1157: hue_mimic.c, enemy id 51
 
@@ -475,6 +476,10 @@ class QuintraPyBoyEnv:
                         "x": x, "y": y,
                         "vx": vx, "vy": vy,
                         "damage": mem[base + 14], "ttl": mem[base + 18],
+                        "size": 15 if mem[base + 23] == KIT_MARKER
+                                and mem[base + 15] >= 6 else 7,
+                        "pearl": mem[base + 23] == KIT_MARKER
+                                 and mem[base + 15] == KIT_PEARL,
                     })
             # Pickups are visible room objects. Exposing their position and
             # kind lets a controller learn the same Sigil/heart/relic choices

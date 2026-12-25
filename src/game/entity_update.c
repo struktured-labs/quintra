@@ -90,7 +90,7 @@ static u8 spiral_off_tick(entity_t *e) __naked {
 void entity_update_from(u8 start) BANKED {
     u8 i;
     entity_t *e=&entities[start];
-    if (kit_live) kit_tick();     // #1766: the bullet kit moves in one pass
+    if (kit_live | kit_pearls) kit_tick();     // #1766: the bullet kit moves in one pass
     for (i = start; i < MAX_ENTITIES; ++i,++e) {
         if (!(e->flags & EF_ACTIVE)) continue;
         if (e->type == ENT_PROJECTILE) {

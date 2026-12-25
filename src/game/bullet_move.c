@@ -23,7 +23,7 @@ void kit_event(u8 idx, entity_t *e) {
     x = (u8)(p[3] + x);
     if (!t) {
         entity_kill(idx);
-        if (k >= KIT_ORB)
+        if (k == KIT_ORB || k == KIT_CARRIER)
             kit_ring(x, y, p[17], 4, 8, k == KIT_ORB ? KIT_SHARD : KIT_STAR);
         return;
     }
@@ -35,8 +35,10 @@ void kit_event(u8 idx, entity_t *e) {
     }
     if (k == KIT_CARRIER && (t & 31u) == 24u)
         kit_shot(x, y, kit_aim(x, y), KIT_NEEDLE);
+    if (k == KIT_PEARL) kit_pearls = 8;
     if (t & 4u) return;
     if (k == KIT_BLADE) p[13] ^= (t & 8u) ? S_FLIPX : S_FLIPY;
+    else if (k == KIT_PEARL) p[12] ^= 4;
     else if (k >= KIT_ORB) {
         if (t < 32u) p[13] ^= 7;      // about to burst
     } else if (k != KIT_NEEDLE && k != KIT_SHARD) p[12] ^= 1;
@@ -149,6 +151,7 @@ void kit_tick(void) BANKED {
     kt_h = (u8)((u8)room_world_height - 20u);
     kit_move();
     kit_live = kt_n;
+    if (kit_pearls) kit_bat_tick();
 }
 
 u8 kit_room(void) BANKED {
