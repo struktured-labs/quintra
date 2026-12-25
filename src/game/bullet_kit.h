@@ -17,8 +17,9 @@
 //   23 bullet_patterns.c  streams, and Duskharrow's volleys
 //   34 bullet_stage.c     the dungeon rooms
 //   38 render/bullet_kit_art.c
-//    8 bullet_bat.c       the pearl, batted back
-//   60 render/bullet_pearl_art.c
+//   58 bullet_bat.c       the pearl: the swing that bats it
+//   56 bullet_pearl.c     its tiles, and what a bat does to it
+//   59 bullet_return.c    its flight home
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"
@@ -67,6 +68,7 @@ u8 kit_room(void) BANKED;
 // While a pearl or its return is out (kit_pearls): the swing, the flight back.
 extern u8 kit_pearls;
 void kit_bat_tick(void) BANKED;
+void kit_bat_fly(void) BANKED;
 // Send pearl i back now (the swing, or Thorn Mirror).
 void kit_bat(u8 i) BANKED;
 void kit_pearl_art(void) BANKED;

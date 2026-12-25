@@ -1,9 +1,12 @@
-#pragma bank 60   /* pinned: see bullet_kit.h for the kit's banks */
-// The pearl's two pictures (#1766, bullet_bat.c), 16x16.
+#pragma bank 56   /* pinned: see bullet_kit.h for the kit's banks */
+// The pearl (#1766, bullet_bat.c): its two pictures, 16x16, and the bat.
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
+#include "audio/sfx.h"
 #include "game/bullet_kit.h"
+#include "game/combat.h"
+#include "render/tiles.h"
 
 // OBJ VRAM bank 1, tiles 0..7: the water ride's, which no arena has.
 static const u8 pearl_art[128] = {
@@ -55,4 +58,20 @@ void kit_pearl_art(void) BANKED {
     VBK_REG = 1;
     set_sprite_data(0, 8, pearl_art);
     VBK_REG = 0;
+}
+
+// Send pearl i back.
+void kit_bat(u8 i) BANKED {
+    entity_t *e = &entities[i];
+    e->flags |= EF_PLAYER_PROJ;
+    e->ai_data[6] = KIT_BATTED;
+    e->ai_data[3] = 0;           // no PROJ_FLAG
+    e->ai_data[1] = 3;           // a skipped boss spiral still; no weakness counts
+    e->damage = KIT_BAT_DAMAGE;
+    e->state_timer = 90;
+    e->palette = 0x0D;           // gold: it is the hero's now
+    kit_pearls = 8;
+    fx_spawn(SPR_FX_IMPACT, 5, (i16)e->x + 4, (i16)e->y + 4, 8);
+    if (g_hitstop < 3) g_hitstop = 3;
+    sfx_play(SFX_WEAK);
 }

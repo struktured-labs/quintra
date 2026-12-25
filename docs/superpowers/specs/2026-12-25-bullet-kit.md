@@ -124,6 +124,10 @@ hits, because no sidestep beats them. The stream now takes its aim once.
 A 9,000-frame walk through Shadow Keep (average tier, 15 walks) takes 5.4
 hits a minute; it took 5.5 before the shards.
 
+With pearls (same pilots, which bat them; 40 fights a tier): nonexpert 0 of 40
+before and after, average 1 and 2, skilled 5 and 6, bot 27 and 23. None of
+these differences is larger than the noise of 40 fights.
+
 ## Cost
 
 Frames a loop pass with N live shots, straight shots before and kit bullets
