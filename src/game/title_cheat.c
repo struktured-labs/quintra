@@ -58,6 +58,18 @@ u8 title_cheat_expects_b(void) BANKED {
     return (code_pos == 8u) ? 1 : 0;
 }
 
+// START held on the title (#1750). A tick a second, and a line from the first
+// one on, say the button is alive. The line needs no clearing: letting go
+// starts a run, and every other way off the main title redraws the page.
+u8 title_start_held(u16 frames) BANKED {
+    if (frames >= 300u) return 1;
+    if (frames == 60u) {
+        gotoxy(4, 14); text_write("KEEP HOLDING");
+    } else if (frames != 120u && frames != 180u && frames != 240u) return 0;
+    sfx_play_cue(SFX_CUE_CURSOR);
+    return 0;
+}
+
 void title_cheat_begin(void) BANKED {
     stage_cursor = 0;
     render();
