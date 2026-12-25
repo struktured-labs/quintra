@@ -27,6 +27,7 @@ Caption: Hold Aim keeps all eight directions. The boxed mark is the one that sta
 - Double-tap a direction to dodge-dash. The dash grants a brief invulnerable moment.
 - START opens the Pack. From the Pack, SELECT cycles Aim and B weapon, then Pack Slots (every slot as an icon: move the cursor to read it, tap A to use a tool, hold A to drop it), then Waygear, then Status, then Combat, then back to the Pack. START or B puts you back in the room. Up and Down on the Pack change the selected Oath, once any Oath is unlocked.
 - SELECT in the world opens the Compass. If a Road Echo travels with you, A on that map asks it for aid. SELECT and B together, once you own Worldglass, shears Riftwild between Waking and Hollow.
+- In a Boss Rush fight there is no map to open, so SELECT swaps your B item instead: the champion’s own power, then each B weapon you own, and round again. The fight does not stop. The B box flashes with the new item. If you own no B weapon, a red X covers the box and nothing changes.
 
 - START, SELECT, A, and B held together return you to the title from anywhere.
 
