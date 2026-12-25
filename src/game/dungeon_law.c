@@ -6,6 +6,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/cache_court.h"
 #include "game/dungeon_law.h"
 #include "game/law_lock.h"
 #include "game/player.h"
@@ -114,12 +115,14 @@ static void law_apply_room(u8 live) {
     // mutable Law in the guaranteed far-east and southern court aprons so
     // the two systems compose instead of sandwiching decorative 8px slits.
     // The western altar remains an immediate, readable control point.
+    // The Farfold Cache's framing owns its corner (#1820): no wall there.
     h_gap = state ? 25 : 22;
-    for (x = 21; x <= 27; ++x)
+    if (cache_court_corner != CACHE_COURT_EAST) for (x = 21; x <= 27; ++x)
         law_set(x, 5, (x == h_gap || x == (u8)(h_gap + 1))
             ? BGT_FLOOR2 : material, live);
     v_gap = state ? 27 : 24;
-    for (y = 24; y <= 29; ++y)
+    if (cache_court_corner != (CACHE_COURT_EAST | CACHE_COURT_SOUTH))
+      for (y = 24; y <= 29; ++y)
         law_set(26, y, (y == v_gap || y == (u8)(v_gap + 1))
             ? BGT_FLOOR2 : material, live);
 

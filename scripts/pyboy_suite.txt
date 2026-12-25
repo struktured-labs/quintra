@@ -206,6 +206,7 @@ scripts/test_balance_arena_wardens.py
 scripts/test_cinder_peel_holds.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
+scripts/test_cache_court.py
 scripts/test_finale_acts.py
 scripts/test_frost_lancer.py
 scripts/test_full_mp_hud.py

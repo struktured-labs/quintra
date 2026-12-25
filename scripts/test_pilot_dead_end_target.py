@@ -143,6 +143,17 @@ def corvin_leaves_room_102() -> None:
 
 
 def picsean_leaves_room_102_fixture() -> None:
+    # Which body the fight leaves over depends on the frame it starts on: on
+    # one build in a few, one phase in eight has none to shun (#1820). Every
+    # phase tried must leave the room; one must shun.
+    for phase in PHASES:
+        shunned, how = picsean_in_room_102(phase)
+        if shunned:
+            break
+    check(shunned, how)
+
+
+def picsean_in_room_102(phase: int) -> tuple[bool, str]:
     import test_stage_archetypes as tsa
     from make_stage_states import boot_to_stage
     from quintra_pyboy_env import QuintraPyBoyEnv
@@ -153,6 +164,8 @@ def picsean_leaves_room_102_fixture() -> None:
     pb, _ram, _entry = boot_to_stage(tsa.ROM, addrs, 4, "easy", 3)  # Picsean
     # Cell 16 is room 103; direction 3 crosses its west door into 102.
     tsa.enter_cell(pb, addrs, 4, 0x13371337, 15, source=(16, 3))
+    for _ in range(phase):
+        pb.tick()
     with tempfile.TemporaryDirectory(dir=tmp_root()) as scratch:
         state = Path(scratch) / "room102.state"
         with open(state, "wb") as f:
@@ -196,13 +209,13 @@ def picsean_leaves_room_102_fixture() -> None:
         pilot.reset_pilot()
         env.pb.stop(save=False)
     print(f"  shuns {shuns[:3]}, left room 102 at {left}")
-    check(any(room == 102 for _, room, *_ in shuns),
-          "the pilot shuns a body in room 102 (fixture check: the room "
-          "still holds a target no pose reaches)")
     check(left is not None,
           "Picsean leaves room 102 instead of parking at its east door"
           + ("" if left is not None
              else f" (still at {last} after {FIXTURE_FRAMES} frames)"))
+    return any(room == 102 for _, room, *_ in shuns), (
+        "the pilot shuns a body in room 102 (fixture check: the room "
+        "still holds a target no pose reaches)")
 
 
 def walled_fragment_is_named() -> None:

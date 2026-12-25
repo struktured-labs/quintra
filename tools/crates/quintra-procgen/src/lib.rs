@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cache_court;
 pub mod rng;
 pub mod room;
 pub mod prism_toggle;

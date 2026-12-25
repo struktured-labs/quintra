@@ -96,23 +96,6 @@ u8 treasure_cache_refused(entity_t *e) BANKED {
     return 1;
 }
 
-void treasure_cache_prepare(void) BANKED {
-    u8 i, count = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY) count++;
-    for (i = 0; i < 4 && count < 4; ++i) {
-        u8 x = (i & 1) ? 27 : 25;
-        u8 y = (u8)(19 + i * 2);
-        u8 idx;
-        if (!room_tile_walkable(room_tile_at_px(x * 8, y * 8))
-            || !room_tile_walkable(room_tile_at_px(x * 8 + 15, y * 8 + 15))) continue;
-        idx = enemy_spawn(i & 1 ? ENEMY_ORC : ENEMY_BLUE_CRAWLER, x, y);
-        if (idx == 0xFF) break;
-        entities[idx].ai_data[1] = 60;
-        count++;
-    }
-}
-
 // The Crux room's prize (moved from crux_tick.c, whose bank sits at its
 // floor): one Pack tool charge, as a mandatory puzzle pays, and one relic for
 // the two fights. #1264: both stay until the hero leaves the room. Never the
