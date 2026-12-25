@@ -102,6 +102,7 @@ scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
 scripts/test_boss_menu_white.py
+scripts/test_doom_safe_pulse.py
 scripts/test_bogheart.py
 scripts/test_bog_swallow.py
 scripts/test_duskharrow.py

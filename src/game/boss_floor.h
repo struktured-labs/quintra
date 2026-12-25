@@ -6,7 +6,7 @@
 //
 // Up to BF_SLOTS live patches, each a rectangle of whole tiles with a kind:
 //   BF_LAVA   cracked warning, then molten floor (amber):   2 dmg, stumble
-//   BF_WATER  ripple warning, then deep icy water (blue):   slows, 1 dmg / 60
+//   BF_WATER  cracked warning, then deep icy water (blue):  slows, 1 dmg / 60
 //   BF_VOID   cracked warning, then the floor falls away:   2 dmg, climb out
 //   BF_COMET  cracked warning (the shadow), then impact 2 and rubble: 1 dmg
 //   BF_WALL   wall-glow warning, then spikes out of a wall: 2 dmg
@@ -17,7 +17,9 @@
 //
 // Tiles come from the dungeon set every boss room already has (BGT_FLOOR,
 // BGT_FLOOR2, BGT_VOID, BGT_RUBBLE, BGT_SPIKES) recoloured by palette, so no
-// art load is needed; a boss with its own art can repaint over a patch.
+// art load is needed. While any patch is down the crack palette throbs, a
+// flare every 16 ticks (#1737), and deep water churns; a boss with its own
+// art can repaint over a patch.
 // State: boss_overlay's FLOOR guest (BOV_FLOOR_*, 168..199), live only while
 // boss_floor_live is set (WRAM, outside the block). Briar Crown and the
 // serpent Colossus own the whole overlay and must not call this module.

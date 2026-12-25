@@ -6,6 +6,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/fight_relief.h"
 #include "game/player.h"
@@ -14,7 +15,9 @@
 #include "game/run_state.h"
 #include "game/status.h"
 #include "render/hud.h"
+#include "render/palette.h"
 #include "render/tiles.h"
+#include "stages.h"
 
 u8 boss_floor_live;
 // bf_* live in boss_overlay (boss_overlay.h, the FLOOR guest).
@@ -38,6 +41,46 @@ static void vram_poke(u8 bank, u8 x, u8 y, u8 v) {
     }
 }
 
+// ------------------------------------------------------------ the throb
+
+// Danger throbs (#1737): while any patch is on the floor the crack slot
+// flares yellow and dies back to red, every 16 ticks, a hard snap up and a
+// fall. The Doom Strike's safe cells breathe instead: slow, cool, no snap.
+// Four small patches, so the flare is never a flash of the whole screen.
+#define HEAT_LEVELS 4
+static const u16 heat[HEAT_LEVELS][4] = {
+    { BGR555(16, 4, 0), BGR555(30, 14, 1), BGR555(31, 23, 4), BGR555(31, 31, 18) },
+    { BGR555(12, 2, 0), BGR555(24,  8, 0), BGR555(31, 15, 1), BGR555(31, 24,  8) },
+    { BGR555( 9, 1, 0), BGR555(19,  4, 0), BGR555(28,  9, 0), BGR555(31, 18,  4) },
+    { BGR555( 6, 0, 0), BGR555(15,  2, 0), BGR555(23,  5, 0), BGR555(30, 13,  2) }
+};
+static u8 bf_heat;               // 0 the room's own colours, else level + 1
+static u8 bf_beat;               // ticks of the throb
+
+#define crack_load(c) boss_pal_step(BGPAL_CRACK, (c))   // in VBlank (#1713)
+
+// 1 while the slot wears the room's amber or this module's heat. Another
+// owner (Bogheart's flood) keeps what it loaded.
+static u8 crack_ours(void) {
+    u16 c = palette_bg_shadow[BGPAL_CRACK][2];
+    return c == stage_pal_crack[2] || (bf_heat && c == heat[bf_heat - 1][2]);
+}
+
+static void heat_tick(void) {
+    u8 k = (u8)(bf_beat++ >> 2) & 3;
+    // A new level, or a room draw (the Pack) put the amber back.
+    if (bf_heat == (u8)(k + 1) && palette_bg_shadow[BGPAL_CRACK][2] == heat[k][2]) return;
+    if (!crack_ours()) { bf_heat = 0; return; }
+    bf_heat = (u8)(k + 1);
+    crack_load(heat[k]);
+}
+
+static void heat_off(void) {
+    if (bf_heat && crack_ours()) crack_load(stage_pal_crack);
+    bf_heat = 0;
+    bf_beat = 0;
+}
+
 // The tile and attribute a patch shows at one of its cells.
 static void look(u8 i, u8 cx, u8 cy, u8 *t, u8 *a) {
     u8 kind = bf_kind[i], live = bf_painted[i] == LIVE;
@@ -50,12 +93,13 @@ static void look(u8 i, u8 cx, u8 cy, u8 *t, u8 *a) {
         *a = (u8)(fa | BGPAL_CRACK);
         break;
     case BF_WATER:
-        *t = live ? BGT_FLOOR : BGT_FLOOR2;
-        *a = (u8)(fa | (live ? BGPAL_CRYSTAL : BGPAL_FLOOR));
+        // Deep water churns; its warning is the same hot crack as any other.
+        *t = live && !(bf_live[i] & 16) ? BGT_FLOOR : BGT_FLOOR2;
+        *a = (u8)(fa | (live ? BGPAL_CRYSTAL : BGPAL_CRACK));
         break;
     case BF_VOID:
         *t = live ? BGT_VOID : BGT_FLOOR2;
-        *a = (u8)(fa | (live ? BGPAL_FLOOR : BGPAL_CRACK));
+        *a = (u8)(fa | BGPAL_CRACK);     // a black hole that glows from below
         break;
     case BF_COMET:
         *t = live ? BGT_RUBBLE : BGT_FLOOR2;
@@ -63,7 +107,7 @@ static void look(u8 i, u8 cx, u8 cy, u8 *t, u8 *a) {
         break;
     default:                            // BF_WALL
         *t = live ? BGT_SPIKES : ft;
-        *a = (u8)(fa | (live ? BGPAL_WALL : BGPAL_CRACK));
+        *a = (u8)(fa | BGPAL_CRACK);
         break;
     }
 }
@@ -119,6 +163,7 @@ void boss_floor_reset(void) BANKED {
         bf_kind[i] = bf_warn[i] = bf_live[i] = bf_painted[i] = 0;
     bf_water_t = 0;
     bf_safe_x = bf_safe_y = 0;
+    bf_heat = bf_beat = 0;
     boss_floor_live = 1;
 }
 
@@ -147,6 +192,7 @@ void boss_floor_clear_all(void) BANKED {
         unstamp(i);
         bf_kind[i] = bf_warn[i] = bf_live[i] = 0;
     }
+    heat_off();
 }
 
 void boss_floor_repaint(void) BANKED {
@@ -229,9 +275,14 @@ u8 boss_floor_tick(void) BANKED {
             bf_kind[i] = 0;
             continue;
         }
+        if (bf_kind[i] == BF_WATER && !(bf_live[i] & 15)) stamp(i);
         if (covers(i, px, py)) under = i;
     }
-    if (!any) return 0;
+    if (!any) {
+        if (bf_heat) heat_off();
+        return 0;
+    }
+    heat_tick();
     if (under == 0xFF) {
         bf_safe_x = px;
         bf_safe_y = py;

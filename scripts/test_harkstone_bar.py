@@ -94,8 +94,15 @@ def at_centre(pb, limit=600):
 
 def omen(pb):
     at_centre(pb)
+    # At 1 the omen starts on the first tick the stone is free: a volley or a
+    # signature under way holds it (harkstone.c), and which tick that is moves
+    # with the fight's frame timing (#1737).
     pb.memory[WAIT] = 1
-    settle(pb, 2)
+    for _ in range(90):
+        settle(pb, 1)
+        if pb.memory[DOOM]:
+            break
+    settle(pb, 1)
     assert pb.memory[DOOM] == 1, f"no Prism Cataclysm (doom {pb.memory[DOOM]})"
 
 

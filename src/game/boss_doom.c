@@ -99,14 +99,38 @@ static u16 amber(u16 c, u8 step) {
     return (u16)(r | (g << 5) | (b << 10));
 }
 
+// The danger floor throbs (#1737): every 32 ticks it snaps to its amber and
+// sinks into red, deeper with each step. Under two snaps a second: this one
+// is the whole screen. The safe cells' breath is the opposite: no snap, cool.
+static u16 sink(u16 c, u8 h) {
+    u8 r = (u8)c & 31, g = (u8)(c >> 5) & 31, b = (u8)(c >> 10) & 31;
+    u8 k = (u8)(32 - h);
+    // Red burns up while green and blue fall away: a dark arena's floor glows
+    // like a coal instead of going out.
+    r = (u8)(r + (u8)(((u16)(u8)(31 - r) * h) >> 5));
+    return (u16)(r | ((u16)(((u16)g * k) >> 5) << 5)
+        | ((u16)(((u16)b * k) >> 5) << 10));
+}
+
+void boss_pal_step(u8 slot, const u16 *c) BANKED {
+    u8 before = palette_bg_pending_commit;
+    palette_bg_defer = 1;
+    palette_bg_load(slot, c);
+    palette_bg_defer = 0;
+    // Passes another load still owes stay owed.
+    if (palette_bg_pending_commit) palette_bg_pending_commit = before ? before : 1;
+}
+
 static void floor_load(u8 step, u8 white) {
     u16 c[4];
-    u8 k;
-    for (k = 0; k < 4; ++k)
+    u8 k, h = (u8)((u8)(D_LEN - D_T) >> 2) & 7;
+    h = (u8)(h * step);                  // 0..21 of 32
+    for (k = 0; k < 4; ++k) {
         c[k] = white ? 0x7FFF : step ? amber(D_PAL[k], step) : D_PAL[k];
-    palette_bg_defer = 1;
-    palette_bg_load(BGPAL_FLOOR, c);
-    palette_bg_defer = 0;
+        // Colour 3 holds still: floor_ours reads it.
+        if (h && !white && k < 3) c[k] = sink(c[k], h);
+    }
+    boss_pal_step(BGPAL_FLOOR, c);
 }
 
 static void floor_save(void) {
@@ -141,14 +165,28 @@ static void floor_check(void) {
 // The safe cells' calm, the same cool blue in every stage (an Ember stage's
 // own crystal colour is orange, which reads as lava). BG palette 2 is the
 // stage's crystal slot; room_reload_crystal_palette gives it back.
-static const u16 calm[4] = {
-    BGR555(3, 8, 12), BGR555(6, 15, 20), BGR555(12, 23, 28), BGR555(24, 31, 31)
+//
+// Through the omen they breathe (#1737): cyan to soft white and back, a small
+// even step every 8 ticks, a breath a second. No blink and no hue change, so
+// it invites where the amber warns. Colour 3 holds still: a room draw that
+// took the slot shows there (boss_doom_tick).
+#define CALM_LEVELS 5
+#define CALM_TOP    BGR555(24, 31, 31)
+static const u16 calm[CALM_LEVELS][4] = {
+    { BGR555(3,  8, 12), BGR555( 6, 15, 20), BGR555(12, 23, 28), CALM_TOP },
+    { BGR555(3,  9, 13), BGR555( 8, 17, 21), BGR555(14, 25, 29), CALM_TOP },
+    { BGR555(4, 10, 14), BGR555( 9, 18, 23), BGR555(17, 26, 29), CALM_TOP },
+    { BGR555(5, 10, 14), BGR555(11, 20, 24), BGR555(19, 28, 30), CALM_TOP },
+    { BGR555(5, 11, 15), BGR555(13, 22, 26), BGR555(21, 29, 30), CALM_TOP }
 };
 
+// The breath comes from the omen's own clock, so it picks up where it was
+// after the Pack. The write is left to the VBlank heal: a real CGB drops
+// colours written while a line is drawn (#1713).
 static void calm_load(void) {
-    palette_bg_defer = 1;
-    palette_bg_load(SAFE_PAL, calm);
-    palette_bg_defer = 0;
+    u8 k = (u8)((u8)(D_LEN - D_T) >> 3) & 7;
+    if (k >= CALM_LEVELS) k = (u8)(8 - k);
+    boss_pal_step(SAFE_PAL, calm[k]);
 }
 
 /* Direct map writes with the usual non-busy STAT wait (cinder_big.c's):
@@ -328,15 +366,19 @@ u8 boss_doom_tick(void) BANKED {
         return D_STATE;
     }
     floor_check();
-    if (palette_bg_shadow[SAFE_PAL][3] != calm[3]) calm_load();   // a redraw
+    // The next step of the breath, or a room draw took the slot.
+    if (!((u8)(D_LEN - D_T) & 7) || palette_bg_shadow[SAFE_PAL][3] != CALM_TOP)
+        calm_load();
     third = (u8)(D_LEN / 3);
     // Three steps toward amber, a tick on each: the skull count-down.
     if (D_T == (u8)(third * 2) || D_T == third) {
         SET_STEP(D_STEP + 1);
         floor_load(D_STEP, 0);
         sfx_play(SFX_TICK);
-    } else if (D_T < third && !(D_T & 7)) {
-        sfx_play(SFX_TICK);             // the last third ticks faster
+    } else {
+        if (!((u8)(D_LEN - D_T) & 3)) floor_load(D_STEP, 0);   // the throb
+        if (D_T < third && !(D_T & 7))
+            sfx_play(SFX_TICK);         // the last third ticks faster
     }
     if (--D_T) return DOOM_OMEN;
     // The strike.

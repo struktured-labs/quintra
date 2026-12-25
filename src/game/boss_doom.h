@@ -7,7 +7,7 @@
 // One look and one rule for every boss, so the player learns it once:
 //   OMEN     boss_doom_begin: shots clear, the HUD shows DOOM, the floor
 //            palette turns amber in three steps (a tick on each), and the
-//            safe cells the boss gave keep a calm palette. The boss pauses
+//            safe cells the boss gave breathe in a calm cyan. The boss pauses
 //            its other attacks while boss_doom_live().
 //   STRIKE   the last omen frame: white flash, shake; a hero whose feet are
 //            outside every safe cell is struck (boss_doom_tick returns
@@ -60,6 +60,12 @@ void boss_doom_cancel(void) BANKED;
 void boss_doom_cancel_now(void) BANKED;
 // After the room renderer redrew the background (Pack close, resume).
 void boss_doom_repaint(void) BANKED;
+// One step of an animated BG room slot (0..4), #1737. The colours land in the
+// next VBlank, as palette_bg_defer's do, but one repair pass carries them and
+// not four: a pass that starts too late does not count itself done, so one is
+// enough, and four a step kept the top of every VBlank from a fight's tile
+// writes (Harkstone's ripple came a frame late).
+void boss_pal_step(u8 slot, const u16 *c) BANKED;
 // 1 while the omen runs (the boss holds its other attacks).
 u8 boss_doom_live(void) BANKED;
 // Omen ticks left (0 when not in the omen): tests and pose timing.
