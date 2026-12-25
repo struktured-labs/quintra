@@ -77,6 +77,11 @@ shot. Every bullet deals 1.
 On Normal an enemy's shot brings a shard on each side of its line to the
 hero, one pair a pass. Easy keeps single shots.
 
+Ordinary monsters only: a body the room was built with, in a room that is no
+mini-boss's or Colossus's. A Warden's volley is authored shot by shot, and a
+wave, split or summoned body keeps its single shots. A shard flies 34 degrees
+off the aim, so it never enters a gap the hero stands in.
+
 ## Balance
 
 `balance_arena.py`, stage 6 boss, Normal, 8 seeds a hero (40 fights a tier):

@@ -15,7 +15,7 @@
 //    9 bullet_room.c      room, tiles and aim
 //   26 bullet_ring.c      rings and fans
 //   23 bullet_patterns.c  streams, and Duskharrow's volleys
-//   60 bullet_stage.c     the dungeon rooms
+//   34 bullet_stage.c     the dungeon rooms
 //   38 render/bullet_kit_art.c
 #include <gb/gb.h>
 #include "core/types.h"
@@ -74,7 +74,8 @@ void kit_stream_tick(u8 x, u8 y) BANKED;
 
 // Duskharrow's volley (enemy_boss_volley.c): fires and returns its pause.
 u8 kit_dusk_volley(entity_t *e) BANKED;
-// An ordinary Shadow Keep shot just spawned in slot idx: two shards beside it.
-void kit_echo(u8 idx) BANKED;
+// Enemy `actor` just fired slot idx in Shadow Keep: two shards beside it, if
+// it is one of the room's ordinary monsters (bullet_stage.c).
+void kit_echo(u8 idx, u8 actor) BANKED;
 
 #endif

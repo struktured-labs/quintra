@@ -12,10 +12,12 @@
 - Budgets in the fight: never over 18 hostile shots (12 on Easy), 6 entity
   slots stay free, at most 10 OBJs a line and 40 in all, and a loop pass
   stays under 1.06 frames with the curtains up.
-- Shadow Keep's shooters throw a fan on Normal, single shots on Easy.
+- Shadow Keep's shooters throw a fan on Normal, single shots on Easy; its
+  mini-boss and summoned bodies never do, and no shard closes a ring's gap.
 
   uv run --with pyboy python scripts/test_bullet_kit.py
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -30,6 +32,7 @@ MARK, ENT = 0xD1, 28
 STYLES = ["needle", "bolt", "shard", "blade", "diamond", "star", "orb", "carrier"]
 SPEED = [2.25, 2.0, 1.5, 1.5, 1.25, 1.0, 0.625, 0.625]
 FAILS = []
+ROOM_BODY = 8                  # entity.h EF_ROOM_BODY
 LFC, ACT = addr("_loop_frame_counter"), addr("_boss_act")
 DUSK = {k: addr(k) for k in ("_kit_stream", "_dk_mode")}
 
@@ -38,6 +41,10 @@ def check(ok, what):
     print(("ok   " if ok else "FAIL ") + what, flush=True)
     if not ok:
         FAILS.append(what)
+
+
+def put(m, a, v):
+    m[a], m[a + 1] = v & 0xFF, v >> 8 & 0xFF
 
 
 def kit(m):
@@ -176,7 +183,7 @@ def fight(easy):
     cap = 12 if easy else 18
     margin = 4 if easy else 2
     peak = line = shown = 0
-    low_free = 32
+    low_free, spare, held = 32, 32, set()
     seen = set()
     for act in range(4):
         m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
@@ -194,8 +201,14 @@ def fight(easy):
             seen |= {v[2] for v in now.values()}
             hostile = sum(m[EN + i * ENT] == 1 and m[EN + i * ENT + 1] & 0x11 == 1 for i in range(32))
             peak = max(peak, hostile)
+            # A bullet leaves six slots free. Sparks and hero shots may then use
+            # them, so one that came in the same frame counts as free.
+            used = {i for i in range(32) if m[EN + i * ENT + 1] & 1}
             if now:
-                low_free = min(low_free, sum(not m[EN + i * ENT + 1] & 1 for i in range(32)))
+                low_free = min(low_free, 32 - len(used))
+            if set(now) - held:
+                spare = min(spare, 32 - len(used) + len(used - held - set(now)))
+            held = used
             rows = [0] * 144
             n = 0
             for i in range(40):
@@ -223,26 +236,98 @@ def fight(easy):
               f"with {margin} px to spare (stuck: {stuck})")
         check(rate < 1.06, f"{tag} act {act + 1}: {rate:.3f} frames a pass")
     check(8 <= peak <= cap, f"{tag}: at most {peak} hostile shots at once (cap {cap})")
-    check(low_free >= 6, f"{tag}: at least {low_free} entity slots free")
+    check(spare >= 6 and low_free >= 1, f"{tag}: every bullet leaves {spare} entity slots free "
+          f"(at least {low_free} after everything else)")
     check(line <= 10 and shown <= 40, f"{tag}: {line} OBJs a line, {shown} in all")
     check(len(seen) >= (6 if not easy else 5), f"{tag}: the fight showed {[STYLES[s] for s in sorted(seen)]}")
     pb.stop(save=False)
 
 
+def echo(pb, core, call, at=(60, 70)):
+    """The Colossus's body fires slot 20 in an ordinary room: the shards."""
+    m = pb.memory
+    m[addr("_procgen_current_room_is_boss")] = 0
+    b = EN + 20 * ENT
+    for k, v in {0: 1, 1: 3, 3: at[0], 7: at[1], 12: 208, 13: 3, 14: 1, 16: 110, 25: 0x66, 26: 1}.items():
+        m[b + k] = v
+    call.call(addr("_kit_echo"), (20, 1), ((core - EN) // ENT, 1))
+    return kit(m)
+
+
 def keep(easy):
-    """An ordinary room's shot (the boss flag down): kit_echo's pair."""
+    """An ordinary room's shot (the boss flag down): kit_echo's pair, for a
+    body the room was built with and for no other."""
     pb, core = arena(easy)
     m = pb.memory
     quiet(pb, core, 30)
     wipe(m)
-    m[addr("_procgen_current_room_is_boss")] = 0
-    b = EN + 20 * ENT
-    for k, v in {0: 1, 1: 3, 3: 60, 7: 70, 12: 208, 13: 3, 14: 1, 16: 110, 25: 0x66, 26: 1}.items():
-        m[b + k] = v
-    Caller(pb).call(addr("_kit_echo"), (20, 1))
-    got = [v[2] for v in kit(m).values()]
+    tag, call = "Easy" if easy else "Normal", Caller(pb)
+    m[core + 1] &= 0xFF ^ ROOM_BODY
+    got = echo(pb, core, call)
+    check(not got, f"Shadow Keep, {tag}: a summoned body's shot stays single ({len(got)} shards)")
+    wipe(m)
+    m[core + 1] |= ROOM_BODY
+    got = [v[2] for v in echo(pb, core, call).values()]
     check(got == ([] if easy else [2, 2]),
-          f"Shadow Keep, {'Easy' if easy else 'Normal'}: a shot brings {len(got)} shards")
+          f"Shadow Keep, {tag}: a shot brings {len(got)} shards")
+    pb.stop(save=False)
+
+
+def gaps():
+    """A hero in a ring's gap keeps it: from every side the two shards leave
+    at least 20 degrees each way of the line to the hero, and the narrowest
+    ring an ordinary monster fires, eight shots, has 22 each way."""
+    pb, core = arena()
+    m = pb.memory
+    quiet(pb, core, 30)
+    m[core + 1] |= ROOM_BODY
+    sx, sy, near, call = 104, 72, 180.0, Caller(pb)
+    for k in range(32):
+        a = math.radians(k * 11.25)
+        wipe(m)
+        put(m, PL + 9, int(sx + 3 + 44 * math.sin(a)) - 8)
+        put(m, PL + 11, int(sy + 3 - 44 * math.cos(a)) - 8)
+        first = echo(pb, core, call, (sx, sy))
+        for _ in range(12):
+            hold(m)
+            pb.tick()
+        last = kit(m)
+        dx, dy = m[PL + 9] + 8 - sx - 3, m[PL + 11] + 8 - sy - 3
+        line = math.atan2(dx, -dy)
+        both = [i for i in first if i in last]
+        if len(both) != 2:
+            check(False, f"from side {k}: {len(both)} shards flew")
+            break
+        for i in both:
+            h = math.atan2(last[i][0] - first[i][0], first[i][1] - last[i][1])
+            off = abs((math.degrees(h - line) + 180) % 360 - 180)
+            near = min(near, off)
+    check(near >= 20, f"no shard comes nearer than {near:.0f} degrees to the hero's line, all round")
+    pb.stop(save=False)
+    calls = [(p.name, l) for p in sorted((ROOT / "src/game").glob("*.c"))
+             for l in p.read_text().splitlines() if "kit_echo(" in l and "BANKED" not in l]
+    check(len(calls) == 1 and "run_state.bosses_beaten == 5" in calls[0][1],
+          f"Shadow Keep is the only stage with the rule ({calls})")
+
+
+def warden():
+    """The Keep's mini-boss: its ring of eight and its fan fire as written."""
+    import test_late_minibosses as late
+    pb = late.boot(5)
+    m = pb.memory
+    e = late.warden_of(pb)
+    late.drop_escorts(pb, e)
+    hp, most, shards, volleys, last = m[e + 14], 0, 0, 0, 0
+    for _ in range(1500):
+        hold(m)
+        m[PL + 2], m[e + 14] = m[PL + 1], hp
+        pb.tick()
+        n = len(late.enemy_shots(pb))
+        shards = max(shards, len(kit(m)))
+        volleys += n > last
+        most, last = max(most, n), n
+    check(volleys >= 3 and most >= 8, f"the Gloam Reaver fired {volleys} volleys, up to {most} shots")
+    check(shards == 0, f"its volleys bring no shards ({shards})")
     pb.stop(save=False)
 
 
@@ -252,6 +337,8 @@ def main():
     styles()
     keep(False)
     keep(True)
+    gaps()
+    warden()
     fight(False)
     fight(True)
     if FAILS:
