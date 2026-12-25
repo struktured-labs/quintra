@@ -71,22 +71,7 @@ typedef struct {
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
 
-// Best rush ever, also bank 3, well clear of the live block. A blank or
-// corrupt cart reads as "no rush yet" (magic + checksum).
-typedef struct {
-    u8  magic[2];        // 'R' 'B'
-    u8  best_k;          // fights won in the best rush (10 = cleared)
-    u8  best_tag;        // class in bits 0..2 and the RUSH_TAG_* bits
-    u16 best_time;       // seconds over those best_k fights
-    u32 best_seed;
-    u16 tries;
-    u16 clears;
-    u8  sum;
-} rush_rec_t;
 #define RUSH_REC ((rush_rec_t *)0xA100)
-#define RUSH_TAG_PICKED 0x80u
-#define RUSH_TAG_EASY   0x40u
-#define RUSH_TAG_REROLL 0x20u
 
 static u8 rec_sum(const rush_rec_t *r) {
     const u8 *p = (const u8 *)r;
@@ -96,7 +81,7 @@ static u8 rec_sum(const rush_rec_t *r) {
 }
 
 // Loads the record into *r; a blank or corrupt block comes back zeroed.
-static void rec_load(rush_rec_t *r) {
+void rush_rec_load(rush_rec_t *r) BANKED {
     disable_interrupts();
     ENABLE_RAM_MBC5;
     SWITCH_RAM_MBC5(RUSH_SRAM_BANK);
@@ -155,7 +140,6 @@ static const char * const rush_boss_name[RUSH_BOSSES] = {
 
 // Index RUSH_HERO_SOLMAR is Solmar (#1302): the record's 3-bit hero field
 // had room for a sixth, so old records (0..4) read as before.
-#define RUSH_HERO_SOLMAR 5u
 static const char * const rush_class_name[6] = {
     "WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE", "SOLMAR",
 };
@@ -535,7 +519,7 @@ static void note_record(void) {
     u16 t = rush_total_time();
     u8 better;
     if (R->first) return;   // practice never updates tries, clears or bests
-    rec_load(&rec);
+    rush_rec_load(&rec);
     old_easy = (rec.best_tag & RUSH_TAG_EASY) ? 1u : 0u;
     if (rec.tries == 0) better = 1;
     else if (R->k != rec.best_k) better = R->k > rec.best_k;
@@ -978,41 +962,6 @@ screen_id_t rush_on_death(void) BANKED {
     r = death_body();
     rush_store();
     return r;
-}
-
-void rush_records_render(void) BANKED {
-    rush_rec_t rec;
-    sfx_play(SFX_DOOR);
-    rec_load(&rec);
-    cls();
-    gotoxy(3, 1); text_write("- BOSS  RUSH -");
-    if (rec.tries == 0) {
-        gotoxy(3, 6); text_write("NO RUSH YET");
-        gotoxy(2, 8); text_write("TEN BOSSES WAIT");
-    } else {
-        gotoxy(1, 3); text_write("BEST  ");
-        if (rec.best_k >= RUSH_BOSSES) text_write("CLEARED");
-        else { text_u16(rec.best_k); text_write(" OF 10"); }
-        if (rec.best_k < RUSH_BOSSES) {
-            gotoxy(1, 4); text_write("DIED  ");
-            text_write(rush_boss_name[rec.best_k]);
-        }
-        gotoxy(1, 6); text_write("TIME  "); put_time(rec.best_time);
-        gotoxy(1, 8); text_write("HERO  ");
-        text_write(rush_class_name[(rec.best_tag & 7u) <= RUSH_HERO_SOLMAR
-            ? (rec.best_tag & 7u) : 0u]);
-        if (rec.best_tag & (RUSH_TAG_PICKED | RUSH_TAG_EASY)) {
-            gotoxy(7, 9);
-            if (rec.best_tag & RUSH_TAG_PICKED) text_write("PICKED ");
-            if (rec.best_tag & RUSH_TAG_EASY) text_write("EASY");
-        }
-        if (rec.best_tag & RUSH_TAG_REROLL) { gotoxy(7, 10); text_write("REROLL"); }
-        put_seed_of(1, 11, rec.best_seed);
-        gotoxy(1, 13); text_write("RUSHES "); text_u16(rec.tries);
-        gotoxy(1, 14); text_write("CLEARS "); text_u16(rec.clears);
-    }
-    gotoxy(1, 16); text_write("A  START A RUSH");
-    gotoxy(1, 17); text_write("B  BACK");
 }
 
 void rush_enter(void) {

@@ -29,7 +29,11 @@ extern u8   title_hold;
 #define TITLE_HOLD_RUSH 3        // B was alone
 u8          title_rift_hold(u8 keys, u8 pressed) BANKED;
 screen_id_t title_cheat_tick(u8 pressed) BANKED;
-// Records page (title_records.c, bank 36: bank 12 is at its floor).
-void        title_records_render(void) BANKED;
+// Records and the best Boss Rush (title_records.c). `fresh` from the title,
+// 0 from another of its pages: then the colours are up already. Off them with
+// title_page_restore() (render/title_page.h).
+void        title_records_render(u8 fresh) BANKED;
+void        rush_records_render(void) BANKED;
+void        title_help_dress(u8 page) BANKED;   // showing_records 2 or 3
 
 #endif

@@ -45,9 +45,24 @@ u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED;
 // fight_body_share (fight_relief.c).
 u8 rush_body_hit(u8 taken) BANKED;
 
-// Records > RIGHT: the best rush so far (cart SRAM bank 2, checksummed),
-// drawn onto the title's text field (title page 4).
-void rush_records_render(void) BANKED;
+// Best rush ever, also bank 3, well clear of the live block. A blank or
+// corrupt cart reads as "no rush yet" (magic + checksum).
+typedef struct {
+    u8  magic[2];        // 'R' 'B'
+    u8  best_k;          // fights won in the best rush (10 = cleared)
+    u8  best_tag;        // class in bits 0..2 and the RUSH_TAG_* bits
+    u16 best_time;       // seconds over those best_k fights
+    u32 best_seed;
+    u16 tries;
+    u16 clears;
+    u8  sum;
+} rush_rec_t;
+#define RUSH_TAG_PICKED 0x80u
+#define RUSH_TAG_EASY   0x40u
+#define RUSH_TAG_REROLL 0x20u
+#define RUSH_HERO_SOLMAR 5u
+// The record (title_records.c draws it: Records > RIGHT).
+void rush_rec_load(rush_rec_t *r) BANKED;
 
 // Screen hooks: the loop maps BANK(rush_enter) before calling these.
 void        rush_enter(void);

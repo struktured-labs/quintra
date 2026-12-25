@@ -105,17 +105,18 @@ def main():
         )
 
     # SELECT replaces the lore tableau with a full records page. No title
-    # sprite may survive beneath those statistics; SELECT again must restore
-    # the same five-spirit presentation before START reaches class select.
+    # sprite may survive beneath those statistics, whose own portraits stand
+    # still in the CROWNS panel (#1824); SELECT again must restore the same
+    # five-spirit presentation before START reaches class select.
     pb.button("select")
-    pb.tick(20)
+    pb.tick(60)
     for sprite in range(20):
         oam = 0xFE00 + sprite * 4
-        assert pb.memory[oam] == 0 and pb.memory[oam + 1] == 0, (
+        assert pb.memory[oam] == (48 if sprite & 2 else 40), (
             f"title spirit OAM {sprite} leaked into records"
         )
     pb.button("select")
-    pb.tick(20)
+    pb.tick(60)
     assert pb.memory[0xFE00 + 2] in (class_base, walk_base), \
         "records exit did not restore the spirit procession"
 
