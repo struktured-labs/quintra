@@ -257,6 +257,7 @@ scripts/test_portal_sfx.py
 scripts/test_splash_sting.py
 scripts/test_powerup_ceremony.py
 scripts/test_powerup_phase2.py
+scripts/test_hero_clones.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py

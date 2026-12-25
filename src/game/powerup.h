@@ -6,6 +6,7 @@
 // Timers are eight-frame beats, like status conditions.
 // Phase 1: Aegis, Limitless, Mend. Phase 2-4: Roulette, Confusion retune,
 // Formation, Halo, Long Reach, Blast Assist, Wingmates, shrines.
+// Hero Clones: #1743.
 
 #include <gb/gb.h>
 #include "core/types.h"
@@ -20,7 +21,8 @@
 #define POWERUP_LONGREACH 6  // 4x hit area (2x per axis), +50% travel
 #define POWERUP_BLAST     7  // each A impact blooms a small bomb
 #define POWERUP_WINGMATES 8  // two Life Force-style flank buddies
-#define POWERUP_COUNT     9
+#define POWERUP_CLONES    9  // 3-5 spectral heroes hunt the room (hero_clones.c)
+#define POWERUP_COUNT     10
 
 #define POWERUP_AEGIS_HITS      3
 #define POWERUP_AEGIS_BOSS_HITS 2

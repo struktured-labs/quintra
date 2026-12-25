@@ -119,6 +119,7 @@ enum {
     // A Colossus's Doom Strike omen (#1577, boss_doom.c).
     NW_DOOM,
     NW_BROOD, NW_HEART,   // Hexa Dragmar: what to hit now (#1765)
+    NW_CLONES, NW_HUNT,   // Hero Clones power-up (#1743)
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

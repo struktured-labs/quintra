@@ -130,6 +130,8 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_D,N_O,N_O,N_M,N__,N__ },          // NW_DOOM     a Colossus's Doom Strike omen
     { N_B,N_R,N_O,N_O,N_D,N__ },          // NW_BROOD    Hexa's hatchlings are the way in
     { N_H,N_E,N_A,N_R,N_T,N__ },          // NW_HEART    Hexa's heart lies open
+    { N_C,N_L,N_O,N_N,N_E,N_S },          // NW_CLONES   Hero Clones
+    { N_H,N_U,N_N,N_T,N__,N__ },          // NW_HUNT     they hunt for you
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -149,6 +151,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     6, 2,               // PIPES ice blue, OPTION green
     7,                  // DOOM HUD red
     7, 7,               // BROOD, HEART red: the sanctum owns the other slots
+    6, 6,               // CLONES, HUNT spectral blue
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
@@ -221,23 +224,17 @@ static u8 carries(u8 id) {
 
 // The counter refusal used to be a bare buzz for every case below.
 void shop_refuse_explain(u8 ware) BANKED {
-    static const u8 unique[12] = {
+    static const u8 unique[22] = {
         WARE_PHOENIX, ITEM_ID_PHOENIX_THREAD, WARE_ECHO, ITEM_ID_ECHO_PRISM,
         WARE_RICOCHET, ITEM_ID_RICOCHET_RUNE, WARE_THORN, ITEM_ID_THORN_CROWN,
         WARE_DRUM, ITEM_ID_WAR_DRUM, WARE_FLASK, ITEM_ID_MOON_FLASK,
-    };
-    static const u8 unique2[10] = {
         WARE_BLAST, ITEM_ID_BLAST_SEED, WARE_BOOMERANG, ITEM_ID_BOOMERANG,
         WARE_HOOKSHOT, ITEM_ID_HOOKSHOT, WARE_MORNINGSTAR, ITEM_ID_MORNINGSTAR,
         WARE_BOMBS, ITEM_ID_BOMBS,
     };
     u8 i;
-    for (i = 0; i < 12; i += 2)
+    for (i = 0; i < 22; i += 2)
         if (unique[i] == ware && carries(unique[i + 1])) {
-            hud_show_word(NW_OWNED); return;
-        }
-    for (i = 0; i < 10; i += 2)
-        if (unique2[i] == ware && carries(unique2[i + 1])) {
             hud_show_word(NW_OWNED); return;
         }
     if (ware == WARE_GLASS && player.hp_max <= 2) {
