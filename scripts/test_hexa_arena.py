@@ -73,6 +73,7 @@ class Rig:
         self.flash = a("_hexa_limb_flash")
         self.chirps = a("_hexa_chirp_count")
         self.chirp_limb = a("_hexa_chirp_limb")
+        self.chirp_mask = a("_hexa_chirp_mask")
         self.shadow = a("_shadow_OAM")
         self.hero = (84, 152)
         self.fails = []
@@ -152,6 +153,7 @@ def main():
         prev = [m[th.LIMB_STATE + i] for i in range(5)]
         for _ in range(600):
             c0 = m[rig.chirps]
+            m[rig.chirp_mask] = 0
             rig.tick()
             for i in range(5):
                 st = m[th.LIMB_STATE + i]
@@ -163,7 +165,9 @@ def main():
                         cued.append(i)
                         tele_ok.append(m[th.LIMB_TIMER + i] >= CUE_MIN_WARN - 2)
                     if m[rig.chirps] != c0:
-                        chirped.append((i, m[rig.chirp_limb]))
+                        # Two heads can chirp in one tick: the mask has both.
+                        mask = m[rig.chirp_mask]
+                        chirped.append((i, i if mask >> i & 1 else m[rig.chirp_limb]))
                 prev[i] = st
             arrow += any(t == 255 and y for (y, _x, t, _p) in rig.cells())
         print(f"cue: cued heads {cued}, telegraph >= min {tele_ok}, chirps {chirped}, "

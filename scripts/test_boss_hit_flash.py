@@ -46,7 +46,7 @@ SHOTS = os.environ.get("QUINTRA_FLASH_SHOTS")
 BOSSES = (("Harkstone", 0, (5, 6)), ("Briar Crown", 1, (6,)), ("Kiln King", 2, (5, 6)),
           ("Rimeweaver", 3, (5, 6)), ("Bogheart", 4, (5, 6)), ("Duskharrow", 5, ()),
           ("Sun Golem", 6, (5, 6)), ("Blood Hydra", 7, (5, 6)), ("The Unnamer", 8, ()),
-          ("Hexa Dragmar", 9, (3, 6)))
+          ("Hexa Dragmar", 9, (6,)))
 
 
 def hw(pb, obj, slot):

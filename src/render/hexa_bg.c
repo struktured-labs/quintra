@@ -21,6 +21,7 @@
 #include "render/hexa_sanctum_art.h"
 #include "render/palette.h"
 #include "game/boss_flash.h"
+#include "game/hexa_boss.h"
 #include "render/tiles.h"
 
 // Fight state in the spawn-reach scratch, bytes 614..641: the Kite
@@ -28,7 +29,7 @@
 // puzzle pockets, never in a boss room (spawn_reach.h). A brood spawn's
 // flood stays below byte 608, and the arena's cues hold 608..613.
 typedef struct {
-    u8 pose_have[HEXA_BG_LIMBS];   // pose on screen per limb (0 idle, 1, 2)
+    u8 pose_have[HEXA_BG_LIMBS];   // pose on screen per limb (0 idle, 1)
     u8 pose_want[HEXA_BG_LIMBS];
     u8 pose_limb;                  // limb being rewritten, 0xFF none
     u8 pose_from;                  // its old pose (those cells go back to idle)
@@ -181,17 +182,37 @@ static void flash_load(const u16 *colors) {
     }
 }
 
+// Channel by channel, halfway between two colours.
+static u16 mix(u16 a, u16 b) {
+    return (u16)(((a & 0x7BDE) >> 1) + ((b & 0x7BDE) >> 1));
+}
+
+// #1765: a shut heart is the body's own stone, so nothing glows that cannot
+// be hurt. Each phase cleared gives back some of its colour, and the open
+// heart has all of it.
 static void heart_colors(u8 phase, u8 dim) {
     u16 c[4];
     u8 i;
-    for (i = 0; i < 4; ++i) {
+    c[0] = PAL_HEART[0];             // the floor's navy, in every slot
+    for (i = 1; i < 4; ++i) {
         u16 v = PAL_HEART[i];
-        // Dim halves every channel. The last phase runs the heart hotter:
-        // its mid tone takes the highlight.
+        if (!hexa_heart_open) {
+            // A quarter, then half: never close to the open heart's own.
+            v = phase ? mix(PAL_BODY[i], v) : PAL_BODY[i];
+            if (phase == 1) v = mix(PAL_BODY[i], v);
+        }
         if (dim) v = (u16)((v >> 1) & 0x3DEF);
-        else if (phase >= 2 && i == 2) v = PAL_HEART[3];
         c[i] = v;
     }
+    own_load(6, c);
+}
+
+void hexa_bg_heart_lit(u8 lit) BANKED {
+    u16 c[4];
+    u8 i;
+    if (boss_flash_t) return;      // a hit's white has the heart (#1738)
+    for (i = 0; i < 4; ++i) c[i] = PAL_HEART[i];
+    if (lit == 2) { c[2] = c[3]; c[3] = 0x7FFF; }
     own_load(6, c);
 }
 
@@ -395,8 +416,8 @@ static u8 pose_step(u8 budget) {
             s->pose_limb = 0xFF;
             continue;
         }
-        first = hexa31_pose_ofs[s->pose_limb * 2 + list_pose - 1];
-        last = hexa31_pose_ofs[s->pose_limb * 2 + list_pose];
+        first = hexa31_pose_ofs[s->pose_limb];
+        last = hexa31_pose_ofs[s->pose_limb + 1];
         while (budget && first + s->pose_i < last) {
             const u8 *c = &hexa31_pose_cells[(first + s->pose_i) << 2];
             if (s->pose_from) {

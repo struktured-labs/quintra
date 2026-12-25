@@ -2,11 +2,12 @@
 """Hexa Dragmar's 31x31 sanctum art (#1300 step 4) -> src/render/hexa_sanctum_art.{c,h}.
 
 Input: assets/hexa/sanctum31.json, made by the sprite-eval pipeline's step-4 exporter
-(quintra-artifacts/hexa-step4/tools/s4_art.py) from the approved F render and the approved
+(quintra-artifacts/lane5/1765/tools/s5_art.py) from the approved F render and the approved
 step-3 limb renders (gpt-image-2.6-sunburst). It holds:
-  tiles     196 unique 8x8 tiles (rows of palette indices), flips already merged
+  tiles     199 unique 8x8 tiles (rows of palette indices), flips already merged
   cells     per world cell [tile, attr]: attr = BG palette | 0x20 X flip | 0x40 Y flip
-  poses     per limb, TELEGRAPH and ATTACK: the cells that differ from idle
+  poses     per limb, one: the open mouth (the tail's curl), the cells that differ from idle.
+            Two poses a head shared 8 new tiles and were patched from other tiles (#1765).
   segments  per world cell, the coil segment (0: not a coil) the cart can light as a hazard
 
 The tiles go to the VRAM ids the epic spec (2026-12-15-hexa-dragmar-epic.md section 2) frees in
@@ -29,7 +30,8 @@ OUT_H = ROOT / "src" / "render" / "hexa_sanctum_art.h"
 BANK = 46
 N = 31
 B1_IDS = list(range(0, 126))
-B0_RUNS = [(3, 1), (19, 7), (28, 12), (49, 15), (68, 8), (96, 28), (125, 3)]
+# Not 123: the room's own loaders write it again after the sanctum's (#1765).
+B0_RUNS = [(3, 1), (19, 7), (28, 12), (49, 15), (68, 8), (96, 27), (125, 3)]
 B0_IDS = [i for s, n in B0_RUNS for i in range(s, s + n)]
 # cart limb order (enemy_hexa.c): 0 Wolfkin, 1 Sauran, 2 Corvin, 3 Picsean, 4 Vespine, 5 tail
 CART = ["wolf", "lizard", "crow", "fish", "wasp", "tail"]
@@ -146,7 +148,7 @@ def render() -> tuple[str, str]:
 #define HEXA31_TILES_B1 {n1}
 #define HEXA31_TILES_B0 {n0}
 #define HEXA31_SEGS {nseg}
-#define HEXA31_POSE_LISTS {len(pofs) - 1}   // limb * 2 + (pose - 1)
+#define HEXA31_POSE_LISTS {len(pofs) - 1}   // one a limb
 // World pixel centres of each limb's pose box, in cart limb order
 // (0 Wolfkin, 1 Sauran, 2 Corvin, 3 Picsean, 4 Vespine, 5 tail).
 #define HEXA31_LIMB_X {{ {", ".join(map(str, cx))} }}
@@ -165,7 +167,7 @@ extern const unsigned char hexa31_seg[{N * N}];
 // (y, x, length) in hexa31_seg_runs.
 extern const unsigned int hexa31_seg_ofs[{len(ofs)}];
 extern const unsigned char hexa31_seg_runs[{len(runs)}];
-// List k = limb * 2 + (pose - 1) is cells hexa31_pose_ofs[k] .. [k+1]-1,
+// Limb k's pose is cells hexa31_pose_ofs[k] .. [k+1]-1,
 // each (x, y, tile, attr) in hexa31_pose_cells.
 extern const unsigned int hexa31_pose_ofs[{len(pofs)}];
 extern const unsigned char hexa31_pose_cells[{len(pcells)}];

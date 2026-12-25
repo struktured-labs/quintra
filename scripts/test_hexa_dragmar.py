@@ -558,6 +558,14 @@ def test_budget_and_stalls():
                     shots += 1
             phase_shots = max(phase_shots, shots)
             peak_broods = max(peak_broods, live_broods(pb))
+        # Three summons need three spotlight turns, about as long as that
+        # window: give the last one time (#1765 moved the phase of it).
+        for _ in range(500):
+            if peak_broods == CAP:
+                break
+            hold_safe(pb)
+            pb.tick()
+            peak_broods = max(peak_broods, live_broods(pb))
         pb.screen.image.save(ART / "hexa-phase2.png")
         assert pb.memory[PHASE] == 2, f"clearing phase 2 did not reach phase 3 ({pb.memory[PHASE]})"
         assert peak_broods == CAP, f"phase 3 peaked at {peak_broods} live broods, wanted {CAP}"

@@ -8,8 +8,8 @@
 
 #define HEXA_BG_LIMBS 6        // the five class limbs, then the tail (5)
 #define HEXA_POSE_IDLE 0
-#define HEXA_POSE_TELEGRAPH 1
-#define HEXA_POSE_ATTACK 2
+#define HEXA_POSE_TELEGRAPH 1  // the one drawn pose: from the wind-up to the
+#define HEXA_POSE_ATTACK 1     // end of the strike the mouth stays open (#1765)
 #define HEXA_COIL_MAX 4        // segments lit in one wave
 
 /* Where hexa_bg's state lives in reach_queue (hexa_bg.c), and the two bytes
@@ -31,7 +31,10 @@ void hexa_bg_paint(void) BANKED;
    data (both VRAM banks) and palettes; the live poses and coil wave are laid
    down again over the next frames. */
 void hexa_bg_stamp(u8 spotlight, u8 phase) BANKED;
-/* The heart's colours for a phase; blink dims them. */
+/* The heart's colours for a phase; blink dims them. Shut, it is stone that
+   takes back more of its colour each phase; open (hexa_heart_open) it has
+   all of it (#1765). lit 1: its full colours for a moment; 2: the beat. */
+void hexa_bg_heart_lit(u8 lit) BANKED;
 void hexa_bg_set_phase(u8 phase, u8 spotlight) BANKED;
 void hexa_bg_core_blink(u8 dim) BANKED;
 /* Ask for a limb's pose; the tick swaps it in within its cell budget. */

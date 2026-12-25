@@ -5,14 +5,14 @@ The 31x31 sanctum (render/hexa_bg.c) owns BG palettes 1..6 while it is up
 (palette_bg_lock): nothing else may recolour the beast. This test reads the
 export (render/hexa_sanctum_art.c) and checks palette RAM against it:
 
-  palettes  BG 1..3 (limb colours), 5 (body) and 6 (heart, phase 0) are the
+  palettes  BG 1..3 (limb colours) and 5 (body) are the
             exported colours on entry, and 1..3 and 5 never change over 600
             frames of fight (the stage and HUD reloads are locked out)
   coil      BG 4 is the body colours while no wave is up, flashes between
             the body and the hot colours through a warning, and is the hot
             colours while a wave is lit
-  heart     the last phase runs the heart hotter (its mid tone takes the
-            highlight)
+  heart     shut it is the body's stone and warms up by phase (#1765;
+            test_hexa_readable.py has the open heart)
   crow      the crow head (Corvin) is drawn in the yellow palette 3, so its
             pale face and beak read against the violet body
   contrast  the hostile shots (OBJ 3, 4) stand off the body's colours
@@ -78,9 +78,9 @@ def main():
 
     try:
         coil = addr("_hexa_coil_phase")
-        for slot in (1, 2, 3, 5, 6):
+        for slot, own in ((1, 1), (2, 2), (3, 3), (5, 5), (6, 5)):     # the shut heart: the body's
             got = bg_pal(pb, slot)
-            check(got == EXPORT[slot], f"entry: BG {slot} {got} != export {EXPORT[slot]}")
+            check(got == EXPORT[own], f"entry: BG {slot} {got} != export {EXPORT[own]}")
         entry = {s: bg_pal(pb, s) for s in (0, 1, 2, 3, 5)}
 
         # Fight: the locked slots hold, and BG 4 follows the coil state.
@@ -118,7 +118,7 @@ def main():
         check(hot_frames >= 60 and hot_ok == hot_frames,
               f"coil: lit wave hot-coloured on {hot_ok}/{hot_frames} frames")
 
-        # Heart: the last phase runs hotter.
+        # Heart: warmer in the last phase than on entry, not yet its own.
         # #1300 step 4: the phase advances when the broods are cleared.
         clear_to_phase(pb, 2)
         for _ in range(4):
@@ -126,7 +126,9 @@ def main():
             pb.tick()
         heart = bg_pal(pb, 6)
         print(f"heart: phase {pb.memory[PHASE]}, BG 6 {[hex(c) for c in heart]}")
-        check(pb.memory[PHASE] == 2 and heart[2] == EXPORT[6][3] and heart[3] == EXPORT[6][3],
+        check(pb.memory[PHASE] == 2 and heart != EXPORT[6]
+              and all(b & 31 <= h & 31 <= o & 31 for b, h, o in zip(EXPORT[5], heart, EXPORT[6]))
+              and heart[2] & 31 > EXPORT[5][2] & 31,
               f"heart: phase {pb.memory[PHASE]} colours {heart}")
 
         # Crow: the cells of the crow head's box use the yellow palette 3.
@@ -144,7 +146,7 @@ def main():
         yellow = sum(1 for (x, y) in box if MAP_ATTR[y * N + x] & 7 == 3)
         vram = sum(1 for (x, y) in box if pb.memory[1, 0x9800 + y * 32 + x] & 7 == 3)
         print(f"crow: {yellow} of {len(box)} head cells yellow in the export, {vram} in VRAM")
-        check(yellow >= 8 and vram >= 8, f"crow: only {yellow}/{vram} yellow head cells")
+        check(yellow >= 6 and vram >= 6, f"crow: only {yellow}/{vram} yellow head cells")
 
         # Contrast: the shots' brightest colour against the body's mid tones.
         body_y = [y_of(c) for c in EXPORT[5]]

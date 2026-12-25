@@ -7,9 +7,9 @@
 // (VRAM bank 1) | 0x20/0x40 (flips); the hazard painter ORs 0x80 (priority).
 #define HEXA31_N 31
 #define HEXA31_TILES_B1 126
-#define HEXA31_TILES_B0 70
+#define HEXA31_TILES_B0 73
 #define HEXA31_SEGS 22
-#define HEXA31_POSE_LISTS 12   // limb * 2 + (pose - 1)
+#define HEXA31_POSE_LISTS 6   // one a limb
 // World pixel centres of each limb's pose box, in cart limb order
 // (0 Wolfkin, 1 Sauran, 2 Corvin, 3 Picsean, 4 Vespine, 5 tail).
 #define HEXA31_LIMB_X { 36, 28, 120, 212, 216, 204 }
@@ -18,20 +18,20 @@
 #define HEXA31_HEART_Y 121
 
 extern const unsigned char hexa31_tiles_b1[2016];
-extern const unsigned char hexa31_tiles_b0[1120];
+extern const unsigned char hexa31_tiles_b0[1168];
 // Bank-0 tile ids as (first id, count) runs, ending with a 0 count.
-extern const unsigned char hexa31_b0_runs[14];
+extern const unsigned char hexa31_b0_runs[16];
 extern const unsigned char hexa31_map[961];
 extern const unsigned char hexa31_attr[961];
 extern const unsigned char hexa31_seg[961];
 // Segment s (1..HEXA31_SEGS) is runs hexa31_seg_ofs[s-1] .. [s]-1, each
 // (y, x, length) in hexa31_seg_runs.
 extern const unsigned int hexa31_seg_ofs[23];
-extern const unsigned char hexa31_seg_runs[414];
-// List k = limb * 2 + (pose - 1) is cells hexa31_pose_ofs[k] .. [k+1]-1,
+extern const unsigned char hexa31_seg_runs[495];
+// Limb k's pose is cells hexa31_pose_ofs[k] .. [k+1]-1,
 // each (x, y, tile, attr) in hexa31_pose_cells.
-extern const unsigned int hexa31_pose_ofs[13];
-extern const unsigned char hexa31_pose_cells[1740];
+extern const unsigned int hexa31_pose_ofs[7];
+extern const unsigned char hexa31_pose_cells[524];
 // BG palettes 1, 2, 3, 4 (the hazard coil), 5 (body), 6 (heart): 4 colours each.
 extern const unsigned int hexa31_palettes[24];
 
