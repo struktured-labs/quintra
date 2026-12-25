@@ -682,6 +682,7 @@ static void mode_tick(entity_t *core) {
     if (++wy_tri >= 3) wy_tri = 0;
     switch (wy_mode) {
     case WM_IDLE:
+        if (t < 25) wyrm_volley(t, wy_beat);    // the ice curtains (#1766)
         if (t >= (wy_act >= 3 ? LONG(30) : LONG(54))) next_cycle();
         break;
     case WM_SWAY:
@@ -777,6 +778,7 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_GLIDE:
         if (t == 30 || t == 70) thin_ice();
+        if (t < 24) wyrm_volley(t, wy_beat);
         // The eyes glide toward the hero, a pixel every other tick.
         if (!(t & 1)) {
             u8 hx = (u8)(player.x + 1), hy = (u8)(player.y + 4);

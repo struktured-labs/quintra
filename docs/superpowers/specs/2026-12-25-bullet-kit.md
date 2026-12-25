@@ -175,6 +175,38 @@ mini-boss's or Colossus's. A Warden's volley is authored shot by shot, and a
 wave, split or summoned body keeps its single shots. A shard flies 34 degrees
 off the aim, so it never enters a gap the hero stands in.
 
+## Rimeweaver
+
+`wyrm_volley` (bank 60) fires from ticks 4 and 22 of an idle, and from tick 20
+of a glide in Act III. A lunge's tell, an inhale and Absolute Zero's omen get no
+new bullets.
+
+A curtain is two wings centred 7 to 8 angles either side of the hero (one more on
+Easy), four bullets each and then three. It unfurls a pair a pass from the open
+middle outward. A whole ring from under the north wall wasted half its bullets.
+All wear the icicles' frost, except on the white ice. Every bullet deals 1.
+Except in Act III none are thrown at a hero within 44 px of the mouth, where
+the wings would start on top of them.
+
+| Act | First cycle | Second cycle |
+|---|---|---|
+| I | shards, then stars | stars, then shards and a needle |
+| II | shards, then shards | blades, then blades |
+| III | one snowflake of stars | the same |
+| IV | blades, then shards and a needle | shards, then stars |
+
+Speed set the count. Ten bullets made in one pass froze the fight for three
+frames, and with 18 out a pass filled the whole frame, so the fight ran at half
+speed until some had left.
+
+Stage 4 boss, Normal, 80 fights a tier (16 seeds a hero), wins before and now:
+nonexpert 0 and 0, average 21 and 7, skilled 33 and 28, bot 42 and 34.
+
+What the tuning found: shots the hero must dodge cost the average and the
+skilled tier alike (two a cycle: 0% and 17%). Wings that are safe to stand
+between cost the average tier more. A second flake in Act III took the skilled
+tier to 22%.
+
 ## Balance
 
 `balance_arena.py`, stage 6 boss, Normal, 8 seeds a hero (40 fights a tier):
