@@ -119,6 +119,7 @@ scripts/test_bot_trace_fraction.py
 scripts/test_unnamer_volley.py
 scripts/test_harkstone_curtain.py
 scripts/test_bullet_rooms.py
+scripts/test_bogheart_curtain.py
 scripts/test_sun_golem.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
@@ -460,6 +461,7 @@ scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
 scripts/test_pilot_doom.py
 scripts/test_pilot_wyrm_icicles.py
+scripts/test_pilot_bog_spores.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_qa_sweep_stop_on.py
 scripts/test_longreach_trail.py

@@ -9,12 +9,13 @@
 #include "game/run_state.h"
 
 #define FAN 254u                 // five bolts at ct_a
+#define ORB 255u                 // a spore that splits, at ct_a
 
 u8 ct_x, ct_y, ct_a;
 u8 ct_ring;                      // bullets the ring still owes
 u8 ct_style;
 
-// The ring's bullets and style, then FAN or a stream (left, period, t, angle,
+// The ring's bullets and style, then FAN, ORB or a stream (left, period, t, angle,
 // turn, arms, style). A stream ends inside its beat: Harkstone jumps 96 ticks
 // after a landing, and its curtain comes at HK_CURTAIN.
 static const u8 curtain[][9] = {
@@ -24,6 +25,11 @@ static const u8 curtain[][9] = {
     {  9, KIT_BLADE | KIT_PETAL, 7, 7, 12, 0, 3, 2, KIT_DIAMOND | KIT_WEAVE },
     {  9, KIT_BLADE | KIT_PETAL, 5, 9, 12, 0, 3, 2, KIT_DIAMOND | KIT_WEAVE },
     {  9, KIT_BLADE | KIT_PETAL, 9, 5, 12, 0, 5, 2, KIT_BOLT },
+    // Bogheart.
+    {  9, KIT_DIAMOND, FAN },
+    {  9, KIT_BLADE | KIT_PETAL, ORB },
+    {  9, KIT_DIAMOND | KIT_PETAL, 6, 8, 4, 0, 3, 2, KIT_STAR | KIT_WEAVE },
+    {  9, KIT_BLADE | KIT_PETAL, 5, 5, 4, 0, 5, 2, KIT_BOLT },
 };
 
 void kit_curtain(u8 row, u8 beat) BANKED {
@@ -35,6 +41,7 @@ void kit_curtain(u8 row, u8 beat) BANKED {
         return;
     }
     if (p[2] == FAN) { kit_ring(ct_x, ct_y, ct_a, 3, 5, KIT_BOLT); return; }
+    if (p[2] == ORB) { kit_shot(ct_x, ct_y, ct_a, KIT_ORB); return; }
     memcpy(&kit_stream, p + 2, sizeof(kit_stream));
     kit_stream.angle = (u8)(ct_a + 8u);
 }
