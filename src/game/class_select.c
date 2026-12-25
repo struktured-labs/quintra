@@ -7,20 +7,18 @@
 #include "game/solmar.h"
 #include "render/solmar_art.h"
 #include <gb/gb.h>
-#include <string.h>
 #include <gb/cgb.h>
-#include <gbdk/console.h>
-#include <gbdk/font.h>
 
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/class_select.h"
+#include "game/loop.h"
 #include "game/player.h"
 #include "game/sram.h"
 #include "render/class_palettes.h"
 #include "render/crown_tiles.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
-#include "render/text.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -28,7 +26,6 @@ BANKREF(class_select_enter)
 
 u8 class_select_cursor;
 u8 class_select_easy_mode;
-u8 class_select_attr_phase;
 u8 class_select_pal_steps;
 u8 class_select_vbl_work;
 u8 class_select_hero_wins[CROWN_SLOTS];
@@ -36,8 +33,8 @@ u8 class_select_hero_tier[CROWN_SLOTS];
 
 static const u16 cs_palette[4] = {
     BGR555( 0,  2,  6),    // 0: deep blue
-    BGR555( 6,  8, 18),    // 1: blue
-    BGR555(20, 16, 28),    // 2: lavender
+    BGR555( 4,  8, 18),    // 1: frame, inner line
+    BGR555(10, 18, 31),    // 2: frame, outer line
     BGR555(30, 30, 31),    // 3: white
 };
 
@@ -51,8 +48,8 @@ static const u16 gold_palette[4] = {
 // Dim prompt/hint text: cs_palette color 2 promoted to font foreground.
 static const u16 lavender_palette[4] = {
     BGR555( 0,  2,  6),
-    BGR555( 4,  4, 12),
-    BGR555(12, 10, 18),
+    BGR555( 4,  8, 18),    // the list frame's lines, as cs_palette
+    BGR555(10, 18, 31),
     BGR555(20, 16, 28),
 };
 
@@ -64,45 +61,9 @@ static const u16 royal_palette[4] = {
     BGR555(31,  6,  8),
 };
 
-// Gold star cursor (reuses the bullet sprite tile)
-static const u16 cursor_palette[4] = {
-    BGR555( 0,  0,  0),
-    BGR555(31, 24,  0),
-    BGR555(28, 16,  0),
-    BGR555(31, 31,  4),
-};
-
-// Selection copy (role, A, B, trait rows) lives with Solmar's rows in
-// class_select_rows.c (bank 43, #1302).
-
-// #1294: row 13's text, the highlighted hero's immunity, as finished BG
-// tiles (GBDK's compact font: A-Z are tiles 11-36, space is tile 0; the
-// status_class_immune_kind order). class_select_tick copies it in the
-// VBlank right after the first attribute-row job, so refresh() writes no
-// more text than before: the class-select redraw
-// sits a few hundred cycles from a frame edge, and one more text row
-// overran it, moving loop_frame_counter at A and with it every run seed
-// that headless tests boot into (see text_plus in text.c).
-#define L(c) (u8)(11 + (c) - 'A')
-static const u8 cs_immune_text[6][20] = {
-    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('B'), L('L'), L('I'), L('N'), L('D'), 0, 0, 0, 0, 0, 0, 0, 0 },
-    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('B'), L('U'), L('R'), L('N'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('C'), L('O'), L('N'), L('F'), L('U'), L('S'), L('I'), L('O'), L('N'), 0, 0, 0, 0 },
-    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('S'), L('L'), L('O'), L('W'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('P'), L('O'), L('I'), L('S'), L('O'), L('N'), 0, 0, 0, 0, 0, 0, 0 },
-    // Solmar (#1302): Stun, the status the game calls STOP.
-    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('S'), L('T'), L('U'), L('N'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-};
-#undef L
-
 static void cache_copy(u8 slot, const u16 *colors) {
     u8 i;
     for (i = 0; i < 4; ++i) bg_pal_cache[slot][i] = colors[i];
-}
-
-static void cache_obj_copy(u8 slot, const u16 *colors) {
-    u8 i;
-    for (i = 0; i < 4; ++i) obj_pal_cache[slot][i] = colors[i];
 }
 
 // Fill the VBlank caches and arm a rotating multi-frame commit. Accent
@@ -117,20 +78,11 @@ static void cache_and_arm_palettes(void) {
     bg_pal_cache[CS_PAL_ACCENT][2] = obj_pal_cache[1][2];
     bg_pal_cache[CS_PAL_ACCENT][3] = obj_pal_cache[1][3];
     cache_copy(CS_PAL_LAVENDER, lavender_palette);
-    for (slot = 4; slot < 8; ++slot) cache_copy(slot, cs_palette);
     cache_copy(CS_PAL_ROYAL, royal_palette);
 
-    cache_obj_copy(2, cursor_palette);
-    // Unused OBJ slots stay black so a leaked title spirit cannot show
-    // leftover champion colors.
-    obj_pal_cache[0][0] = 0; obj_pal_cache[0][1] = 0;
-    obj_pal_cache[0][2] = 0; obj_pal_cache[0][3] = 0;
-    for (slot = 3; slot < 8; ++slot) {
-        obj_pal_cache[slot][0] = 0;
-        obj_pal_cache[slot][1] = 0;
-        obj_pal_cache[slot][2] = 0;
-        obj_pal_cache[slot][3] = 0;
-    }
+    // The stat panel, the kit panel in the hero's colour, and the stat
+    // icons' OBJ slots; with the crowns' that is every slot but the hero's.
+    class_select_page_palettes();
     class_select_arm_crown_pals();
 
     // Four half-bursts (BG lo/hi, OBJ lo/hi) per rotating pass.
@@ -144,10 +96,8 @@ static void cache_and_arm_palettes(void) {
 // Live 16x16 preview of the highlighted class, in its own colors.
 static void update_preview(void) {
     u8 base = (u8)(SPR_CLASS_BASE + (u8)(class_select_cursor * SPR_CLASS_STRIDE));
-    u8 sx = 128, sy = 72;
-    u8 star = solmar_cs_star_row();   // Solmar's rows (#1302), else 0
-    if (star) base = SOLMAR_PREVIEW_TILE;
-    else star = (u8)(3 + class_select_cursor);
+    u8 sx = 132, sy = 32;             // over the stats
+    if (class_select_cursor == SOLMAR_CURSOR) base = SOLMAR_PREVIEW_TILE;
     set_sprite_tile(0, base);
     set_sprite_tile(1, (u8)(base + 1));
     set_sprite_tile(2, (u8)(base + 2));
@@ -158,126 +108,77 @@ static void update_preview(void) {
     move_sprite(1, (u8)(sx+8), sy);
     move_sprite(2, sx,         (u8)(sy+8));
     move_sprite(3, (u8)(sx+8), (u8)(sy+8));
-    // Cursor star beside the highlighted class row
-    set_sprite_tile(4, SPR_BULLET);
-    set_sprite_prop(4, 0x02);
-    move_sprite(4, 16, (u8)(star * 8 + 16));
     // Crown follows the preview origin so a later idle bob carries it.
     class_select_place_head_crown(sx, sy);
 }
 
-static void write_stats(const class_def_t *c) {
-    gotoxy(0, 14);
-    text_write("HP");
-    text_u16((u16)c->base_stats.hp_max);
-    // Two two-digit values are one column over a spaced " MP"; color, not
-    // a missing tile, then separates HP digits from the MP label.
-    if (c->base_stats.mp_max >= 10 && c->base_stats.hp_max >= 10)
-        text_write("MP");
-    else text_write(" MP");
-    text_u16((u16)c->base_stats.mp_max);
-    text_write(" AT");
-    text_u16((u16)c->base_stats.atk);
-    text_write(" DF");
-    text_u16((u16)c->base_stats.def);
-    text_write(" SP");
-    text_u16((u16)c->base_stats.spd);
-}
-
-static void render(void) {
-    u8 sol = class_select_cursor >= N_CLASSES;   // Solmar (#1302)
-    const class_def_t *c = &classes[sol ? 0 : class_select_cursor];
-    u8 i;
-
-    cls();
-    gotoxy(1, 1);  text_write("CHOOSE YOUR VESSEL");
-
-    for (i = 0; i < N_CLASSES; ++i) {
-        gotoxy(2, (u8)(3 + i));
-        if (i == class_select_cursor) text_write("> ");
-        else                          text_write("  ");
-        text_write(classes[i].name);
-    }
-    class_select_draw_crowns();
-
-    class_select_draw_lore();
-    // ROLE, A, B and TRAIT rows, the prompt row, and Solmar's rows.
-    class_select_draw_rows();
-    // Row 13 (the immunity, #1294) is written by the VBlank row job in
-    // palette_vblank.c, not here: see cs_immune_text.
-    if (!sol) {
-    write_stats(c);
-    {
-        const char *name = c->name;
-        u8 n = 0;
-        while (name[n]) n++;
-        class_select_name_len = n;
-    }
-    }
-
-    gotoxy(0, 16);
-    text_write(class_select_easy_mode ? "EASY MORE HP FEW HEX"
-                                      : "NORMAL  SEL FOR EASY");
-    class_select_attr_prepare();
-    class_select_attr_phase = 1;
-}
+// A redraw ends where it always has, early in its fourth frame.
+// loop_frame_counter at A seeds the run, so a quicker page would move every
+// seed a headless test boots.
+#define REDRAW_VBLANKS 3u
+#define REDRAW_LY     40u
 
 static void refresh(void) {
-    render();
+    u8 from = loop_pass_vbl;
+    class_select_page_draw();
     update_preview();
     cache_and_arm_palettes();
+    while ((u8)(g_vbl_epoch - from) < REDRAW_VBLANKS) ;
+    while ((u8)(LY_REG - REDRAW_LY) >= 100u) ;
 }
 
+// Entry's VBlanks, for the same reason as REDRAW_VBLANKS.
+#define ENTER_VBLANKS 11u
+
 void class_select_enter(void) {
-    DISPLAY_OFF;
+    u8 slot;
+    u8 from = loop_pass_vbl;
+    // Behind the palette veil (#1029): font_init() and font_load() turn the
+    // LCD on and off by themselves, so the page used to flash white and then
+    // draw itself in the title's colours.
+    lcd_veil_up();
     VBK_REG = 0;
+    lcd_veil_font_min();
 
-    font_init();
-    { font_t f = font_load(font_min); font_set(f); }
-
-    // Class metasprites + cursor star for the live preview
+    // Class metasprites for the live preview
     tiles_load_all_class_sprites();
-    tiles_load_fx_sprites();
 
     class_select_cursor = 0;
     class_select_easy_mode = 0;
     class_select_load_crowns();
     solmar_cs_enter();
-    render();
+    class_select_page_dress();
+    class_select_page_draw();
     update_preview();
     cache_and_arm_palettes();
-
-    SHOW_SPRITES;
+    // The first frame in full colour; the rotating commit still follows, for
+    // cores that drop writes in one burst.
+    for (slot = 0; slot < 8; ++slot) {
+        palette_bg_load(slot, bg_pal_cache[slot]);
+        palette_obj_load(slot, obj_pal_cache[slot]);
+    }
+    while ((u8)(g_vbl_epoch - from) < ENTER_VBLANKS) ;
+    lcd_veil_down_sprites();
+    palette_bg_dirty = 0;
+    palette_bg_pending_commit = 0;
     SHOW_BKG;
-    DISPLAY_ON;
 }
 
 void class_select_exit(void) {
     // Park preview + cursor sprites and stop palette bursts so the next
     // screen's palettes are not overwritten mid-VBlank.
-    move_sprite(0, 0, 0); move_sprite(1, 0, 0);
-    move_sprite(2, 0, 0); move_sprite(3, 0, 0);
-    move_sprite(4, 0, 0);
-    class_select_hide_head_crown();
-    class_select_attr_phase = 0;
+    u8 i;
+    for (i = 0; i < 10; ++i) move_sprite(i, 0, 0);
     class_select_pal_steps = 0;
     class_select_vbl_work = 0;
 }
 
 screen_id_t class_select_tick(u8 keys, u8 pressed) {
-    // Queued attribute/palette VBlank work. loop_run calls this tick right
-    // after input_poll(), still at the top of the blank. Skip on A/B: that
-    // frame leaves the screen (and A seeds the run) exactly like main.
-    if (class_select_vbl_work && !(pressed & (J_A | J_B))) {
-        u8 phase = class_select_attr_phase;
+    // Queued palette VBlank work. loop_run calls this tick right after
+    // input_poll(), still at the top of the blank. Skip on A/B: that frame
+    // leaves the screen (and A seeds the run) exactly like main.
+    if (class_select_vbl_work && !(pressed & (J_A | J_B)))
         class_select_vblank_step();
-        // The first row job just ran (phase 1 -> 2): row 13's text, in the
-        // same VBlank, so it is back the frame after render() (#1294; see
-        // cs_immune_text).
-        if (phase == 1 && class_select_attr_phase == 2)
-            memcpy((u8 *)((LCDC_REG & LCDCF_BG9C00) ? 0x9C00 : 0x9800) + 13u * 32u,
-                   cs_immune_text[class_select_cursor <= N_CLASSES ? class_select_cursor : 0], 20);
-    }
     {
         u8 r = solmar_cs_input(keys, pressed);
         if (r == SOLMAR_CS_START) return SCREEN_RUN_INIT;
@@ -317,5 +218,5 @@ screen_id_t class_select_tick(u8 keys, u8 pressed) {
 }
 
 void class_select_draw(void) {
-    // No per-frame redraw; render() runs on cursor change only.
+    // No per-frame redraw; refresh() runs on a change only.
 }

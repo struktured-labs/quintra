@@ -11,8 +11,7 @@ assumption fails the link instead of corrupting a room:
      spawn_reach.h declares, and those ranges do not overlap each other.
   2. No range touches a byte kept between frames on the two screens where
      the generator runs (the Compass, the pack, the title pulse, every room
-     lease from byte 608), nor class select's rows, which the VBlank job
-     reads. The modules that own those bytes still reference only them.
+     lease from byte 608). The modules that own those bytes still reference only them.
   3. Everything ll_generate and ll_route_first can call is in
      law_lock_gen.c, so the generator cannot start another borrower.
   4. Only SCREEN_ROOM and SCREEN_MAP can reach the generator, and no
@@ -87,22 +86,20 @@ import sys
 QUEUE_BYTES = 680
 
 # Bytes the ROOM and MAP screens keep between frames, with the modules that
-# own them (spawn_reach.h's table). Class select's rows are read by the VBlank
-# job in palette_vblank.c.
+# own them (spawn_reach.h's table).
 KEPT = {
     "Compass view": ((184, 194), ("game/map_view", "game/map_frame", "game/map_marks")),
     "Compass frame row": ((278, 280), ("game/map_view", "game/map_frame", "game/map_marks")),
     "pack cursor": ((262, 264), ("game/inventory_slots",)),
     "title pulse": ((281, 281), ("game/title",)),
-    "class select rows": ((64, 261), ("game/class_select", "game/class_select_crowns",
-                                      "game/class_select_rows", "render/palette_vblank")),
     "room leases": ((608, QUEUE_BYTES - 1), ()),
 }
 
 # Screen leases (rule 10): name -> ((lo, hi), owner screens, owner modules).
 SCREEN_LEASES = {
     "class select BG palette cache": ((0, 63), {"SCREEN_CLASS_SELECT"},
-                                      ("game/class_select", "render/palette_vblank")),
+                                      ("game/class_select", "game/class_select_dress",
+                                       "render/palette_vblank")),
     "intro palette set": ((64, 127), {"SCREEN_INTRO", "SCREEN_MAP"},
                           ("game/intro", "render/intro_title", "render/intro_busts",
                            "render/intro_valley", "render/intro_shrine",

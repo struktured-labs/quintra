@@ -42,18 +42,14 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   palette.h, #1499 item 4): class select fills all eight
 //                   palettes before it arms the commit, and only its own
 //                   VBlank step (palette_vblank.c) reads them
-//   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
-//   bytes  64..127  also the intro's palette set (intro_pal, intro_data.h,
+//   bytes  64..127  the intro's palette set (intro_pal, intro_data.h,
 //                   #1499 item 4), which the Compass slideshow (map_slides.c)
 //                   borrows in turn: intro_enter clears it and map_view's
 //                   enter resets the slideshow, and neither screen runs
 //                   class select or a flood
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
-//   byte   195      class select selected-name length (#282 freed its byte)
 //   bytes 196..261  Game Over palettes, shards and animation state (#189);
 //                   the design-fold death card uses 196..198 (#572)
-//   bytes 196..215  also class select's Solmar row colours (#1302): the
-//                   two screens never overlap and each rebuilds on entry
 //   bytes 262..264  PACK SLOTS cursor and A-hold drop state (#301)
 //   byte   265      victory screen pulse (#256)
 //   bytes 266..274  animated ending frame counter and scene state (#326)
@@ -163,9 +159,7 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   escape search or a boss volley, and so they skip the
 //                   bytes those two screens keep between frames: the Compass
 //                   (184..194, 278..280), the pack (262..264), the title
-//                   pulse (281) and everything from 608. They also skip
-//                   class select's rows (64..261), which the VBlank job
-//                   reads. scripts/check_queue_leases.py checks each claim
+//                   pulse (281) and everything from 608. scripts/check_queue_leases.py checks each claim
 //                   at link time. ll_alt shares LL_SCRATCH_PATH and
 //                   ll_depth the first 30 bytes of LL_SCRATCH_DIST, each
 //                   with a user it never overlaps in time (law_lock_gen.c).
@@ -184,15 +178,12 @@ extern u16 reach_queue[];
 #define LL_SCRATCH_CAND  522     // 30
 #define LL_SCRATCH_COMP  552     // 30, ends at byte 581
 #define SCRATCH_INTRO_CUR   (reach_queue)
-#define SCRATCH_CS_ROWS     ((u8 *)(reach_queue + 32))
 typedef u16 scratch_pal4_t[4];
 #define SCRATCH_CS_BG_PAL   ((scratch_pal4_t *)reach_queue)  // bytes 0..63
 #define SCRATCH_INTRO_PAL   (reach_queue + 32)           // bytes 64..127
 #define SCRATCH_INTRO_PAL_BYTES 64
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
-#define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)
-#define SCRATCH_CS_SOLMAR   ((u8 *)reach_queue + 196)   // = &reach_queue[98]
 #define SCRATCH_PACK_SLOTS  ((u8 *)reach_queue + 262)
 #define SCRATCH_VICTORY     ((u8 *)reach_queue + 265)
 #define SCRATCH_ENDING      ((u8 *)reach_queue + 266)

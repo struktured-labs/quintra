@@ -141,8 +141,10 @@ static void box(u8 x0, u8 y0, u8 x1, u8 y1) {
 
 // Ruled title row: "--<>  TITLE  <>--" with the rule in `pal`.
 static void title_rule(u8 y, u8 pal) {
-    put_tile(0, y, T_RULE); put_tile(1, y, T_RULE); put_tile(2, y, T_GEM);
-    put_tile(17, y, T_GEM); put_tile(18, y, T_RULE); put_tile(19, y, T_RULE);
+    static const u8 rule[5] = { T_RULE, T_RULE, T_GEM, T_RULE, T_RULE };
+    VBK_REG = 0;
+    set_tiles(0, y, 3, 1, dress_map(), rule);
+    set_tiles(17, y, 3, 1, dress_map(), rule + 2);
     paint(0, y, 3, pal);
     paint(17, y, 3, pal);
 }

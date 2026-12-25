@@ -59,9 +59,9 @@ def main():
 
         # Hero choice uses one plain-language line per concept rather than an
         # abbreviation wall or repeated A/B labels.
-        row(pb, 9, 0, "ROLE  BLADE FIGHTER")
-        row(pb, 10, 0, "A STAB SLASH DASH")
-        row(pb, 12, 0, "TRAIT FAST MOVEMENT")
+        row(pb, 11, 1, "ROLE BLADE FIGHTER")
+        row(pb, 12, 1, "A STAB SLASH DASH")
+        row(pb, 14, 1, "PERK FAST MOVEMENT")
         (ROOT / "tmp").mkdir(exist_ok=True)
         pb.screen.image.save(ROOT / "tmp" / "quest-controls.png")
 

@@ -105,7 +105,7 @@ def locked_and_code() -> None:
                      lambda _c: sounds.append(pb.memory[pb.register_file.SP + 6]), None)
     try:
         hw.to_class_select(pb)
-        check(tile_row(pb, 2)[4:10] != letters("SOLMAR"), "locked: no SOLMAR row")
+        check(tile_row(pb, 2)[2:8] != letters("SOLMAR"), "locked: no SOLMAR row")
         press(pb, "up")
         pb.tick(8)
         check(pb.memory[CURSOR] == 4, f"locked: UP from Wolfkin wraps to Vespine ({pb.memory[CURSOR]})")
@@ -126,19 +126,19 @@ def locked_and_code() -> None:
         check(pb.memory[EASY] == 0, "Easy is untouched by the code")
         check(pb.memory[CURSOR] == 5, f"the cursor is on him ({pb.memory[CURSOR]})")
         pb.tick(60)
-        check(tile_row(pb, 2)[4:10] == letters("SOLMAR"), "his name on row 2")
+        check(tile_row(pb, 2)[2:8] == letters("SOLMAR"), "his name on row 2")
         oam0 = pb.memory[0xFE02]
         check(oam0 == SOLMAR_PREVIEW_TILE and obj_tiles(pb, SOLMAR_PREVIEW_TILE, 4) == art("idle"),
               f"the preview is his Spark A idle (OAM tile {oam0})")
-        check(tile_row(pb, 13)[:11] == letters("IMMUNE") + [0] + letters("STUN"),
+        check(tile_row(pb, 15)[1:12] == letters("IMMUNE") + [0] + letters("STUN"),
               "his immunity row reads IMMUNE STUN")
-        # His stat row is coloured from Wolfkin's (class_select_crowns.c), so
-        # each stat must have as many digits as Wolfkin's.
+        # His stats column (#1748): HP MP AT DF SP on rows 4..8.
         hdr = (ROOT / "src/game/solmar.h").read_text()
         mine = [int(re.search(rf"#define SOLMAR_{k}\s+(\d+)u", hdr).group(1))
                 for k in ("HP", "MP", "ATK", "DEF", "SPD")]
-        check([len(str(v)) for v in mine] == [1, 1, 1, 1, 1],
-              f"his stats {mine} have Wolfkin's digit counts (8/4/2/1/5)")
+        shown = [tile_row(pb, 4 + i)[17:19] for i in range(5)]
+        check(shown == [[v // 10 + 1 if v > 9 else 0, v % 10 + 1] for v in mine],
+              f"his stats read {mine} ({shown})")
         # Wrap: DOWN from him goes to Wolfkin, UP from Wolfkin back to him.
         press(pb, "down"); pb.tick(8)
         check(pb.memory[CURSOR] == 0, "DOWN from him goes to Wolfkin")
@@ -218,7 +218,7 @@ def unlock_by_wins() -> None:
         pb = hw.boot(hw.write_modern_meta(runs=5, wins=5, hero_wins=[1] * 5, hero_tiers=tiers))
         try:
             hw.to_class_select(pb)
-            shown = tile_row(pb, 2)[4:10] == letters("SOLMAR")
+            shown = tile_row(pb, 2)[2:8] == letters("SOLMAR")
             press(pb, "up"); pb.tick(8)
             check(shown == want and (pb.memory[CURSOR] == 5) == want,
                   f"{what} (row {shown}, cursor {pb.memory[CURSOR]}, code {pb.memory[UNLOCK]})")

@@ -966,7 +966,7 @@ making blue/red/pearl-gold equipment progression a run arc rather than
 something a player can finish in the first two minutes.
 
 **The two densest information screens now use plain input language.** Hero
-select separates ROLE, A, B, TRAIT, and fully named stats. START's Pack gives
+select separates ROLE, A, B, PERK, IMMUNE, and five stats with icons. START's Pack gives
 HEALTH/MAGIC their own rows, labels ATTACK/ARMOR/SPEED/LUCK, connects RELICS
 directly to BASE/BLUE/RED/GOLD equipment color, describes A and B on separate
 lines, states the next objective, and retains the `FULL MP A+B ASCEND` cue.

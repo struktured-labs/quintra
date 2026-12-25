@@ -15,21 +15,14 @@
 #include "game/rush_build.h"
 #include "game/rush_gift.h"
 #include "render/class_palettes.h"
+#include "render/page_panel.h"
 #include "render/palette.h"
 #include "render/solmar_art.h"
 #include "render/text.h"
 #include "render/tiles.h"
 
-#define T_TL    96u     // rush_gift.c's dress_tiles
-#define T_TR    97u
-#define T_BL    98u
-#define T_BR    99u
-#define T_HT   100u
-#define T_HB   101u
-#define T_VL   102u
-#define T_VR   103u
-#define T_GEM  105u
-#define T_ARROW 107u    // over the results ladder's ring, unused here
+#define T_GEM   PAGE_T_GEM
+#define T_ARROW PAGE_T_ARROW
 
 #define NAVY BGR555(2, 1, 6)
 
@@ -59,74 +52,22 @@ static const u16 starter_pal[4] = {
     0, BGR555(31, 29, 18), BGR555(12, 6, 2), BGR555(26, 15, 4)
 };
 
-static const u8 arrow_tile[16] = {
-    0x00,0x00, 0x30,0x30, 0x38,0x38, 0x3C,0x3C,
-    0x3C,0x3C, 0x38,0x38, 0x30,0x30, 0x00,0x00
-};
-
 static u8 *build_map(void) {
     return (LCDC_REG & LCDCF_BG9C00) ? (u8 *)0x9C00 : (u8 *)0x9800;
 }
 
-// One attribute across w cells of row y (VRAM bank 1).
-static void paint(u8 x, u8 y, u8 w, u8 attr) {
-    u8 row[20];
-    u8 i;
-    for (i = 0; i < w; ++i) row[i] = attr;
-    VBK_REG = 1;
-    set_tiles(x, y, w, 1, build_map(), row);
-    VBK_REG = 0;
-}
-
-static void hline(u8 x0, u8 x1, u8 y, u8 left, u8 mid, u8 right) {
-    u8 row[20];
-    u8 x, n = 0;
-    row[n++] = left;
-    for (x = (u8)(x0 + 1u); x < x1; ++x) row[n++] = mid;
-    row[n++] = right;
-    VBK_REG = 0;
-    set_tiles(x0, y, n, 1, build_map(), row);
-}
-
-// font_min, loaded at tile 0: space, 0-9, A-Z.
-static u8 font_tile(char c) {
-    if (c < '0') return 0;
-    return (u8)(c < 'A' ? c - '0' + 1 : c - 'A' + 11);
-}
-
-// Capitals, digits and spaces, written as one row of tiles. The console
-// prints a character at a time, and this page's labels alone took it over a
-// frame; the page must be up before an early A press.
+// A fixed word of this bank's. Built here, as page_label cannot read it.
 static void label(u8 x, u8 y, const char *text) {
     u8 row[20];
     u8 n = 0;
-    while (text[n] && n < 20u) { row[n] = font_tile(text[n]); ++n; }
-    VBK_REG = 0;
-    set_tiles(x, y, n, 1, build_map(), row);
-}
-
-// 0..99, right-aligned on columns x and x + 1. text_u16's 16-bit divisions
-// cost this page a quarter frame a number.
-static void number(u8 x, u8 y, u8 v) {
-    u8 row[2];
-    row[0] = 0;
-    while (v > 9u) { v = (u8)(v - 10u); ++row[0]; }
-    if (row[0]) ++row[0];      // font_min: tile 0 is blank, 1 is '0'
-    row[1] = (u8)(v + 1u);
-    VBK_REG = 0;
-    set_tiles(x, y, 2, 1, build_map(), row);
+    u8 c;
+    while ((c = (u8)text[n]) != 0) { row[n] = PAGE_FONT(c); ++n; }
+    page_tiles(x, y, n, row);
 }
 
 // A framed panel with its tint, and its label set into the top edge.
 static void panel(u8 x0, u8 y0, u8 x1, u8 y1, u8 pal, const char *name) {
-    u8 h = (u8)(y1 - y0 - 1u);
-    VBK_REG = 1;
-    fill_bkg_rect(x0, y0, (u8)(x1 - x0 + 1u), (u8)(h + 2u), pal);
-    VBK_REG = 0;
-    hline(x0, x1, y0, T_TL, T_HT, T_TR);
-    fill_bkg_rect(x0, (u8)(y0 + 1u), 1, h, T_VL);
-    fill_bkg_rect(x1, (u8)(y0 + 1u), 1, h, T_VR);
-    hline(x0, x1, y1, T_BL, T_HB, T_BR);
+    page_panel(x0, y0, x1, y1, pal);
     label((u8)(x0 + 2u), y0, name);
 }
 
@@ -143,16 +84,16 @@ static void small_icon(u8 oam, u8 tile, u8 pal, u8 id, u8 ox, u8 y) {
     move_sprite(oam, ox, (u8)(y * 8u + 16u));
 }
 
-void rush_build_text(u8 x, u8 y, const char *text) BANKED { label(x, y, text); }
+void rush_build_text(u8 x, u8 y, const char *text) BANKED { page_label(x, y, text); }
 
 void rush_build_option(u8 line, const char *text, u8 lit) BANKED {
     u8 row[18];
     u8 i, n = 6;
     u8 y = (u8)(RUSH_BUILD_OPT_Y + line);
     row[0] = lit ? T_GEM : 0u;
-    for (i = 0; i < RUSH_OPT_LABEL; ++i) row[i + 1u] = font_tile(text[i]);
+    for (i = 0; i < RUSH_OPT_LABEL; ++i) row[i + 1u] = PAGE_FONT(text[i]);
     row[5] = row[17] = lit ? T_ARROW : 0u;
-    for (; i < RUSH_OPT_LABEL + RUSH_OPT_VALUE; ++i) row[n++] = font_tile(text[i]);
+    for (; i < RUSH_OPT_LABEL + RUSH_OPT_VALUE; ++i) row[n++] = PAGE_FONT(text[i]);
     VBK_REG = 0;
     set_tiles(1, y, 18, 1, build_map(), row);
     // Only a row whose light changed is painted again.
@@ -169,14 +110,12 @@ void rush_build_option(u8 line, const char *text, u8 lit) BANKED {
 
 void rush_build_dress(void) BANKED {
     u8 i;
-    rush_gift_frame(PR_GOLD);
+    page_frame(PR_GOLD);
     for (i = 0; i < 7u; ++i) palette_bg_load((u8)(i + 1u), reveal_bg_pal[i]);
-    VBK_REG = 0;
-    set_bkg_data(T_ARROW, 1, arrow_tile);
-    paint(3, 0, 14, PR_GOLD);
+    page_paint(3, 0, 14, PR_GOLD);
 
     panel(0, 1, 9, 5, PR_HERO, "VESSEL");
-    paint(RUSH_BUILD_NAME_X, RUSH_BUILD_NAME_Y, 8, PR_NAME);
+    page_paint(RUSH_BUILD_NAME_X, RUSH_BUILD_NAME_Y, 8, PR_NAME);
     panel(10, 1, 19, 5, PR_STATS, "STATS");
     label(12, 2, "HP");
     gotoxy(16, 2); text_write("/");
@@ -184,16 +123,16 @@ void rush_build_dress(void) BANKED {
     label(12, 4, "DEF");
 
     panel(0, 6, 19, 11, PR_KIT, "STARTING KIT");
-    paint(2, 6, 12, PR_SLOT);
+    page_paint(2, 6, 12, PR_SLOT);
     label(3, 11, "SELECT  REROLL");
-    paint(3, 11, 6, PR_SLOT);
+    page_paint(3, 11, 6, PR_SLOT);
     VBK_REG = 1;
     fill_bkg_rect(1, RUSH_BUILD_KIT_Y, 1, RUSH_KIT_ROWS, PR_SLOT);
     VBK_REG = 0;
 
     panel(0, 12, 19, RUSH_BUILD_NOTE_Y, PR_OPT, "OPTIONS");
-    paint(0, RUSH_BUILD_HINT_Y, 20, PR_TEXT);
-    paint(1, RUSH_BUILD_HINT_Y, 1, PR_GOLD);
+    page_paint(0, RUSH_BUILD_HINT_Y, 20, PR_TEXT);
+    page_paint(1, RUSH_BUILD_HINT_Y, 1, PR_GOLD);
 }
 
 void rush_build_hero(const u8 *kit) BANKED {
@@ -203,10 +142,10 @@ void rush_build_hero(const u8 *kit) BANKED {
     u8 i, y, tile;
     u8 base = (u8)(SPR_CLASS_BASE + (u8)((player.class_id < 5u ? player.class_id : 0u)
         * SPR_CLASS_STRIDE));
-    number(14, 2, player.hp);
-    number(17, 2, player.hp_max);
-    number(17, 3, player.atk);
-    number(17, 4, player.def);
+    page_number(14, 2, player.hp);
+    page_number(17, 2, player.hp_max);
+    page_number(17, 3, player.atk);
+    page_number(17, 4, player.def);
 
     // The last hero's icons sit on this one's art (the caller parked them).
     if (!palette_veil) tiles_load_all_class_sprites();

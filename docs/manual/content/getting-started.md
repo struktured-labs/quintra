@@ -23,7 +23,7 @@ The class screen says CHOOSE YOUR HERO. Move the cursor. Each row shows a role, 
 SELECT toggles the mode, and the screen names the mode you are in.
 
 - NORMAL is the default. It is the intended game. There is no Hard setting.
-- EASY raises maximum health to at least eight hearts, adds 4 attack and 2 defense, and softens a number of patterns. The screen also prints EASY MORE HP FEW HEX. Those last two words are on the glass; this booklet does not assign them a separate rule beyond the Easy changes in the cartridge.
+- EASY raises maximum health to at least eight hearts, adds 4 attack and 2 defense, and softens a number of patterns. The screen also prints SEL EASY and MORE HP FEWER HEX. Those last two words are on the glass; this booklet does not assign them a separate rule beyond the Easy changes in the cartridge.
 
 The Pack later shows EASY or NORMAL and does not let you change it. A suspended run keeps the difficulty it started with. An old save from before difficulty existed loads as Normal.
 

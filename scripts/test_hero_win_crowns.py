@@ -23,7 +23,13 @@ SCREEN_ROOM = 5
 SCREEN_VIGNETTE = 6
 SCREEN_VICTORY = 12
 HERO_SLOTS = 5
-COUNT_COL = 12
+COUNT_END = 11         # last digit; counts sit flush right (#1748)
+
+
+def count_col(wins):
+    return COUNT_END + 1 - len(str(wins))
+
+
 SPR_CROWN_EASY = 20
 SPR_CROWN_NORMAL = 21
 SPR_CROWN_OBJ = 5
@@ -152,7 +158,7 @@ def to_class_select(pb):
     skip_to_title(pb)
     press(pb, "start")
     wait_screen(pb, SCREEN_CLASS_SELECT, 200)
-    # Attribute jobs 1-6 then palette bursts; let the page settle.
+    # Palette bursts; let the page settle.
     pb.tick(90)
 
 
@@ -235,8 +241,7 @@ def assert_head_crown(pb, hero, tier, label):
 def assert_no_crowns(pb, label):
     for i in range(HERO_SLOTS):
         row = tile_row(pb, 3 + i)
-        blank = row[19]
-        assert row[COUNT_COL] == blank, (
+        assert row[COUNT_END] == 0, (
             f"{label}: unexpected count on hero {i}: {row}"
         )
     assert_no_head_crown(pb, label)
@@ -246,18 +251,19 @@ def assert_hero_crown(pb, hero, wins, tier, label, others_bare=False,
                       on_head=False):
     row = tile_row(pb, 3 + hero)
     digits = str(wins)
-    first = row[COUNT_COL]
+    col = count_col(wins)
+    first = row[col]
     base = first - int(digits[0])
     got = []
     for i, ch in enumerate(digits):
-        got.append(row[COUNT_COL + i] - base)
+        got.append(row[col + i] - base)
     assert "".join(str(d) for d in got) == digits, (
         f"{label}: hero {hero} count tiles {got} != {digits} ({row})"
     )
     pal = CS_PAL_ROYAL if tier >= 2 else CS_PAL_GOLD
     attrs = attr_row(pb, 3 + hero)
     for i, _ in enumerate(digits):
-        ap = attrs[COUNT_COL + i] & 7
+        ap = attrs[col + i] & 7
         assert ap == pal, (
             f"{label}: hero {hero} digit {i} pal {ap} != {pal}"
         )
@@ -266,7 +272,7 @@ def assert_hero_crown(pb, hero, wins, tier, label, others_bare=False,
             if i == hero:
                 continue
             other = tile_row(pb, 3 + i)
-            assert other[COUNT_COL] == other[19], (
+            assert other[COUNT_END] == 0, (
                 f"{label}: stray count on hero {i}: {other}"
             )
     if on_head:
@@ -305,11 +311,11 @@ def test_injected_display():
     try:
         to_class_select(pb)
         assert_no_head_crown(pb, "injected-wolfkin")
-        assert tile_row(pb, 3)[COUNT_COL] == tile_row(pb, 3)[19]
+        assert tile_row(pb, 3)[COUNT_END] == 0
         assert_hero_crown(pb, 1, 1, 1, "injected-sauran")
         assert_hero_crown(pb, 2, 12, 2, "injected-corvin")
         assert_hero_crown(pb, 4, 3, 2, "injected-vespine")
-        assert tile_row(pb, 6)[COUNT_COL] == tile_row(pb, 6)[19]
+        assert tile_row(pb, 6)[COUNT_END] == 0
         if os.environ.get("QUINTRA_CROWN_CAPTURE"):
             capture(pb, os.environ["QUINTRA_CROWN_CAPTURE"] + "/after-mixed.png")
     finally:
@@ -530,8 +536,8 @@ def test_saturation_and_three_digits():
         assert_hero_crown(pb, 0, 255, 2, "sat-display", others_bare=True,
                              on_head=True)
         row = tile_row(pb, 3)
-        zero = row[COUNT_COL] - 2  # hundreds digit is '2'
-        fourth = row[COUNT_COL + 3]
+        zero = row[count_col(255)] - 2  # hundreds digit is '2'
+        fourth = row[COUNT_END + 1]
         assert not (0 <= (fourth - zero) <= 9), (
             f"sat-display: unexpected fourth digit tile {fourth:#x} ({row})"
         )
