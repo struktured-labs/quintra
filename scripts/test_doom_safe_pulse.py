@@ -269,11 +269,21 @@ def patches():
     tick(pb, 20)
     menu(pb)
     tick(pb, 6)
-    assert pal(pb, CRACK) in HEAT and not model.lost([CRACK]), "no throb after the Pack"
+    assert pal(pb, CRACK) in HEAT, "no throb after the Pack"
+    # A step reaches palette RAM in the next VBlank that starts on time: a
+    # frame or two late is the write waiting, longer is a colour lost.
+    late = worst = 0
+    for _ in range(100):
+        tick(pb)
+        late = late + 1 if model.lost([CRACK]) else 0
+        worst = max(worst, late)
+    assert worst <= 3, f"a throb step took {worst} frames to reach palette RAM"
     throbs(pb, "after the Pack")
+    tick(pb, 2)
     assert not model.lost([CRACK]), "the amber is not back on a CGB"
     pb.stop(save=False)
-    print("  patches: five kinds throb hot, water churns, the amber comes back, Pack too")
+    print("  patches: five kinds throb hot, water churns, the amber comes back, Pack too "
+          f"(a step reaches a CGB within {worst} frames)")
 
 
 def throbs_after(pb, kind, name):

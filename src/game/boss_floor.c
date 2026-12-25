@@ -6,6 +6,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/fight_relief.h"
 #include "game/player.h"
@@ -56,11 +57,7 @@ static const u16 heat[HEAT_LEVELS][4] = {
 static u8 bf_heat;               // 0 the room's own colours, else level + 1
 static u8 bf_beat;               // ticks of the throb
 
-static void crack_load(const u16 *c) {
-    palette_bg_defer = 1;        // the VBlank heal writes it (#1713)
-    palette_bg_load(BGPAL_CRACK, c);
-    palette_bg_defer = 0;
-}
+#define crack_load(c) boss_pal_step(BGPAL_CRACK, (c))   // in VBlank (#1713)
 
 // 1 while the slot wears the room's amber or this module's heat. Another
 // owner (Bogheart's flood) keeps what it loaded.

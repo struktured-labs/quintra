@@ -112,6 +112,15 @@ static u16 sink(u16 c, u8 h) {
         | ((u16)(((u16)b * k) >> 5) << 10));
 }
 
+void boss_pal_step(u8 slot, const u16 *c) BANKED {
+    u8 before = palette_bg_pending_commit;
+    palette_bg_defer = 1;
+    palette_bg_load(slot, c);
+    palette_bg_defer = 0;
+    // Passes another load still owes stay owed.
+    if (palette_bg_pending_commit) palette_bg_pending_commit = before ? before : 1;
+}
+
 static void floor_load(u8 step, u8 white) {
     u16 c[4];
     u8 k, h = (u8)((u8)(D_LEN - D_T) >> 2) & 7;
@@ -121,9 +130,7 @@ static void floor_load(u8 step, u8 white) {
         // Colour 3 holds still: floor_ours reads it.
         if (h && !white && k < 3) c[k] = sink(c[k], h);
     }
-    palette_bg_defer = 1;
-    palette_bg_load(BGPAL_FLOOR, c);
-    palette_bg_defer = 0;
+    boss_pal_step(BGPAL_FLOOR, c);
 }
 
 static void floor_save(void) {
@@ -179,9 +186,7 @@ static const u16 calm[CALM_LEVELS][4] = {
 static void calm_load(void) {
     u8 k = (u8)((u8)(D_LEN - D_T) >> 3) & 7;
     if (k >= CALM_LEVELS) k = (u8)(8 - k);
-    palette_bg_defer = 1;
-    palette_bg_load(SAFE_PAL, calm[k]);
-    palette_bg_defer = 0;
+    boss_pal_step(SAFE_PAL, calm[k]);
 }
 
 /* Direct map writes with the usual non-busy STAT wait (cinder_big.c's):
