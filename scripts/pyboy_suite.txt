@@ -96,6 +96,7 @@ scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
 scripts/test_hydra_flanks.py
 scripts/test_hydra_reach.py
+scripts/test_pilot_link_blade.py
 scripts/test_pilot_hydra.py
 scripts/test_boss_shot_visibility.py
 scripts/test_reaper_art_entry.py
