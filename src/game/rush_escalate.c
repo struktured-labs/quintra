@@ -10,7 +10,9 @@
 //
 // A rally never starts during a Doom Strike (boss_doom.h): the omen is the
 // only thing to read, and a roar would freeze it. It waits for the Doom's
-// recovery to end.
+// recovery to end. A Doom that comes due under a ward takes the ward down
+// (#1712): the omen's own answer, tearing health away, must stay open. The
+// rally's minions leave with it, and the rally counts as fought.
 //
 // The arena closers that shipped with #1130 (Fang Strike, a Rush Solar Grid,
 // Unmaking) are gone: Briar Crown, the Sun Golem and the Unnamer have their
@@ -66,7 +68,8 @@ static void clear_enemy_shots(void) {
 // The rally's own minions still standing. By slot, not by kind: the Frost
 // Wyrm's and the Unnamer's own adds share a rally's kind. A dead minion's
 // slot is forgotten at once: this runs before the boss's own tick, so an add
-// that takes the slot later is not counted.
+// that takes the slot later is not counted. In a Doom they leave instead, so
+// the ward falls (#1712).
 static u8 minions_alive(u8 id) {
     u8 k, s, n = 0;
     entity_t *m;
@@ -74,8 +77,11 @@ static u8 minions_alive(u8 id) {
         s = rush_minion_slot1[k];
         if (!s) continue;
         m = entities + (u8)(s - 1);
-        if (m->type == ENT_ENEMY && (m->flags & EF_ACTIVE) && m->ai_data[0] == id) n++;
-        else rush_minion_slot1[k] = 0;
+        if (m->type == ENT_ENEMY && (m->flags & EF_ACTIVE) && m->ai_data[0] == id) {
+            if (!SCRATCH_DOOM[0]) { n++; continue; }
+            entity_kill((u8)(s - 1));
+        }
+        rush_minion_slot1[k] = 0;
     }
     return n;
 }
@@ -111,7 +117,7 @@ static void rally_spawn(u8 id) {
     }
 }
 
-// The ward: HP floor, shimmer, and its two ways down.
+// The ward: HP floor, shimmer, and its ways down (minions, time, a Doom).
 static void ward_tick(entity_t *e, u8 id) {
     static const i8 shim_x[4] = { 12, 28, 12, -4 };
     static const i8 shim_y[4] = { -4, 12, 28, 12 };
@@ -122,10 +128,11 @@ static void ward_tick(entity_t *e, u8 id) {
         fx_spawn(SPR_SHIELD_AURA, 3, e->x + shim_x[k], e->y + shim_y[k], 8);
     }
     if (esc_clock & 1) esc_ward_timer--;
-    if (esc_ward_timer && minions_alive(id)) return;
+    if (minions_alive(id) && esc_ward_timer) return;
     rush_ward_slot1 = 0;
     e->ai_data[7] = 16;
-    sfx_play(SFX_WEAK);
+    // SFX_WEAK is also a broken omen's sound: not at the start of one.
+    if (!SCRATCH_DOOM[0]) sfx_play(SFX_WEAK);
 }
 
 static u8 esc_tick(entity_t *e) {
