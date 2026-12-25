@@ -18,6 +18,8 @@
 #include "render/tiles.h"
 #include "game/cinder_big.h"
 #include "game/kiln.h"
+#include "game/kiln_pack.h"
+#include "game/boss_flash.h"
 #include "game/boss_rush.h"
 
 // Five independent 16x16 Kilnbacks (four sprites each, OAM 4..23) own the
@@ -73,10 +75,10 @@ static void cinder_move_member(u8 i, u8 x, u8 y, u8 speed) {
     cinder_pack_y[i] = cinder_step_toward(cinder_pack_y[i], y, speed);
 }
 
-static void cinder_hurt_player(void) {
+static void cinder_hurt_player(u8 raw) {
     u8 taken;
     if (player.iframes || player.shield_timer) return;
-    taken = fight_colossus_soak(1);   // #661: the Normal pack costs 25% of its hits
+    taken = fight_colossus_soak(raw);   // #661: the Normal pack costs 25% of its hits
     player.hp = (player.hp > taken) ? (u8)(player.hp - taken) : 0;
     // Easy is the deep-content inspection mode. Cinder's overlapping pack,
     // persistent brands, and ordinary bullet field all share this one damage
@@ -94,7 +96,7 @@ static void cinder_hazard_add(u8 x, u8 y, u8 delay, u8 ttl) {
 }
 
 static void cinder_hazards_tick(void) {
-    if (cinder_fire_tick()) cinder_hurt_player();
+    if (cinder_fire_tick()) cinder_hurt_player(1);
 }
 
 // The pack and the fusing husks (the Kiln King owns its own contact).
@@ -107,7 +109,11 @@ static void cinder_body_contact(void) {
     for (i = 0; i < count; ++i) {
         if (px >= (u8)(cinder_pack_x[i] + 1) && px < (u8)(cinder_pack_x[i] + 15)
             && py >= (u8)(cinder_pack_y[i] + 4) && py < (u8)(cinder_pack_y[i] + 18)) {
-            cinder_hurt_player();
+            // #1753: an attacking body hits twice as hard as its fire. One
+            // still walking to its place (no tell yet), or standing by while
+            // the vent is open (the close heroes' way in), does not.
+            cinder_hurt_player(((u8)(cinder_timer - 36) >= 84
+                || rush_active || RUN_IS_EASY()) ? 1 : 2);
             return;
         }
     }
@@ -168,24 +174,6 @@ static void cinder_armor_collision(entity_t *e) {
     }
 }
 
-static u8 cinder_aim_dir(u8 x, u8 y) {
-    i16 dx = (i16)player.x + 8 - x;
-    i16 dy = (i16)player.y + 12 - y;
-    i8 sx = dx > 7 ? 1 : dx < -7 ? -1 : 0;
-    i8 sy = dy > 7 ? 1 : dy < -7 ? -1 : 0;
-    u8 d;
-    for (d = 0; d < 8; ++d)
-        if (dir8_dx[d] == sx && dir8_dy[d] == sy) return d;
-    return 0;
-}
-
-static void cinder_aimed_shot(u8 x, u8 y, i8 speed, u8 damage) {
-    u8 d = cinder_aim_dir(x, y);
-    boss_projectile_vector(x, y,
-        (i8)(dir8_dx[d] * speed), (i8)(dir8_dy[d] * speed), damage,
-        BOSS_SHOT_WAVE, 0);
-}
-
 static void cinder_pack_anchor(entity_t *e) {
     u8 vulnerable = cinder_pack_alive ? (u8)(cinder_pack_alive - 1) : 0;
     e->x = FIX8(cinder_pack_x[vulnerable]);
@@ -193,26 +181,63 @@ static void cinder_pack_anchor(entity_t *e) {
     e->hitbox = 0xFE;
 }
 
-static void cinder_pack_fire(u8 mode, u8 damage) {
-    u8 i;
-    if (!cinder_pack_alive) return;
-    i = (u8)((cinder_timer >> 3) % cinder_pack_alive);
-    if (mode == 0) {
-        // Crucible Wheel breathes both through and away from its own center.
-        i8 dx = cinder_pack_x[i] < 104 ? 2 : -2;
-        i8 dy = cinder_pack_y[i] < 64 ? 1 : -1;
-        boss_projectile_vector((i16)cinder_pack_x[i] + 8,
-            (i16)cinder_pack_y[i] + 8, dx, dy, damage, BOSS_SHOT_SPIRAL, 0);
-        boss_projectile_vector((i16)cinder_pack_x[i] + 8,
-            (i16)cinder_pack_y[i] + 8, (i8)-dx, (i8)-dy, damage, BOSS_SHOT_SPIRAL, 0);
-    } else {
-        cinder_aimed_shot((u8)(cinder_pack_x[i] + 8),
-            (u8)(cinder_pack_y[i] + 8),
-            (i8)(1 + ((cinder_timer >> 4) & 1)), damage);
+// #1752: the loose formations take turns, one aimed shot every period.
+static u8 fire_wait, fire_next;
+static void cinder_pack_fire(u8 period, u8 damage) {
+    if (!cinder_timer) fire_wait = period;
+    if (fire_next >= cinder_pack_alive) fire_next = 0;
+    if (--fire_wait) {
+        if (fire_wait <= KP_TELL) kp_tell = (u8)(1 << fire_next);
+        return;
+    }
+    fire_wait = period;
+    kiln_pack_shoot(fire_next, damage);
+    fire_next++;
+}
+
+// KP_CHAIN (#1753): one Kilnback after another, 14 frames apart, slides over
+// the hero's column, rattles for 14 frames and dives down it.
+static void cinder_chain_tick(u8 speed) {
+    static u8 low;                       // bit i: it waits on the bottom edge
+    u8 i, u = cinder_timer, bit = 1;
+    for (i = 0; i < cinder_pack_alive; ++i) {
+        if (speed == 3 && i == 4) break;         // Easy: the fifth sits out
+        if (!u) {                                // the edge far from the hero
+            low |= bit;
+            if (player.y >= 60) low ^= bit;
+        }
+        if (u < 24) {
+            kp_gx[i] = (u8)player.x;
+            if (kp_gx[i] > KP_RIGHT) kp_gx[i] = KP_RIGHT;
+        } else if (u < 38) {
+            kp_tell |= bit;
+            kp_gx[i] = cinder_pack_x[i];
+            if (u == 24) sfx_play(SFX_TICK);
+        }
+        // It dives (from frame 38) to the edge it did not wait on.
+        kp_gy[i] = ((low & bit) != 0) == (u < 38) ? KP_BOTTOM : KP_TOP;
+        cinder_move_member(i, kp_gx[i], kp_gy[i], speed);
+        if (u < 14) break;                       // the rest wait their turn
+        u -= 14;
+        bit <<= 1;
     }
 }
 
-static void cinder_wheel_tick(u8 speed, u8 damage) {
+// #1753: a hit takes at most 1/KP_HITS of one Kilnback's band of the bar.
+u8 kiln_pack_dealt(u8 j, u8 dmg) BANKED {
+    static u8 carry;
+    u8 cut = 0, hits;
+    if (cinder_phase || j != cinder_boss_index) return dmg;
+    hits = (u8)((entities[j].ai_data[6] >> 2) / CINDER_KILNBACKS);
+    if (!hits) hits = 1;
+    carry += hits;
+    hits = (rush_active || RUN_IS_EASY()) ? KP_HITS_EASY : KP_HITS;
+    while (carry >= hits) { carry -= hits; ++cut; }
+    if (!cut) boss_flash_start(j);       // the HP drop starts it otherwise
+    return cut < dmg ? cut : dmg;
+}
+
+static void cinder_wheel_tick(u8 speed) {
     static const u8 ax[8] = { 96,160,184,160,96,32,16,32 };
     static const u8 ay[8] = { 20,28,56,96,108,96,56,28 };
     u8 i, step = (u8)(cinder_timer / 24);
@@ -225,7 +250,6 @@ static void cinder_wheel_tick(u8 speed, u8 damage) {
             cinder_move_member(i, 104, 60, (u8)(speed + 1));
         else cinder_move_member(i, ax[a], ay[a], speed);
     }
-    if ((cinder_timer % 24) == 12) cinder_pack_fire(0, damage);
 }
 
 static void cinder_press_tick(u8 damage) {
@@ -244,15 +268,15 @@ static void cinder_press_tick(u8 damage) {
         // regroups) instead of the old five-body, ten-sprite phalanx.
         cinder_move_member(i, x, (i & 1) ? (u8)(y > 40 ? y - 16 : y + 16) : y, 2);
     }
-    if (cinder_timer == 96 || cinder_timer == 120) {
+    if (cinder_timer == 96) {
         for (i = 0; i < cinder_pack_alive; ++i)
             boss_projectile_vector((i16)cinder_pack_x[i] + 8,
-                cinder_pack_y[i], 0, (i8)(cinder_timer == 96 ? -2 : -3), damage, BOSS_SHOT_LANE, 0);
+                cinder_pack_y[i], 0, -2, damage, BOSS_SHOT_LANE, 0);
         boss_voice(2, BOSS_VOICE_ATTACK);
     }
 }
 
-static void cinder_brand_tick(u8 fast, u8 damage) {
+static void cinder_brand_tick(void) {
     static const u8 nx[9] = { 24,104,184,24,104,184,24,104,184 };
     static const u8 ny[9] = { 24,24,24,64,64,64,104,104,104 };
     static const u8 paths[4][8] = {
@@ -261,23 +285,21 @@ static void cinder_brand_tick(u8 fast, u8 damage) {
         { 6,3,0,4,2,5,8,7 }, // hooked lightning
         { 2,4,6,7,3,0,1,5 }, // false finish, then cross
     };
-    u8 i, beat = fast ? 10 : 18;
+    u8 i, beat = 18;
     u8 step = (u8)(cinder_timer / beat);
     u8 variant = RUN_IS_EASY() ? 0 : cinder_brand_variant;
     for (i = 0; i < cinder_pack_alive; ++i) {
         u8 node = paths[variant][(u8)((step + i) & 7)];
-        cinder_move_member(i, nx[node], ny[node], fast ? 3 : 2);
+        cinder_move_member(i, nx[node], ny[node], 2);
     }
     if ((cinder_timer % beat) == 0) {
         u8 node = paths[variant][step & 7];
         cinder_hazard_add((u8)(nx[node] + 8), (u8)(ny[node] + 8),
-            fast ? 8 : 18, fast ? 56 : 80);
+            18, 80);
     }
-    if ((cinder_timer % (fast ? 20 : 36)) == 10)
-        cinder_pack_fire(1, damage);
 }
 
-static void cinder_broken_tick(u8 damage) {
+static void cinder_broken_tick(void) {
     static const u8 split_x[5] = { 28,52,156,180,104 };
     static const u8 split_y[5] = { 28,92,28,92,60 };
     static const u8 cage_x[5]  = { 44,164,164,44,104 };
@@ -285,7 +307,7 @@ static void cinder_broken_tick(u8 damage) {
     u8 i;
     if (cinder_timer < 36) {
         // It deliberately begins as a familiar Wheel restart.
-        cinder_wheel_tick(2, damage);
+        cinder_wheel_tick(2);
     } else if (cinder_timer < 76) {
         for (i = 0; i < cinder_pack_alive; ++i)
             cinder_move_member(i, split_x[i], split_y[i], 3);
@@ -304,7 +326,6 @@ static void cinder_broken_tick(u8 damage) {
         for (i = 0; i < cinder_pack_alive; ++i)
             cinder_move_member(i, cage_x[i], cage_y[i], 2);
     }
-    if ((cinder_timer % 22) == 11) cinder_pack_fire(1, damage);
 }
 
 // Act I (#1480): the five Kilnbacks hold the top quarter of the HP; at 3/4
@@ -334,9 +355,11 @@ static void cinder_update_alive(entity_t *e) {
 }
 
 static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
+    static const u8 fire_period[4] = { 28, 40, 32, 24 };
     cinder_update_alive(e);
     if (!cinder_pack_alive) {
         cinder_phase = 1;
+        kp_tell = 0;
         cinder_timer = 0;
         cinder_damage_open = 0;
         e->hitbox = 0;
@@ -349,11 +372,28 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
     // mode: the same formation and attacks play, but the peel becomes
     // targetable earlier so a tester can actually progress to later stages.
     cinder_damage_open = cinder_timer >= (RUN_IS_EASY() ? 80 : 140);
-    switch (cinder_pattern) {
-        case 0: cinder_wheel_tick(2, damage); break;
-        case 1: cinder_press_tick(damage); break;
-        case 2: cinder_brand_tick(0, damage); break;
-        default: cinder_broken_tick(damage); break;
+    // #1752: every loose formation fires aimed, wound-up shots in turn; a
+    // drill (#1753) follows each one and fires none: its bodies are the attack.
+    kp_tell = 0;
+    if (cinder_pattern >= KP_WALL) {
+        u8 i, speed = RUN_IS_EASY() ? 3 : 4;
+        if (cinder_timer < 120) {
+            if (cinder_pattern == KP_CHAIN) cinder_chain_tick(speed);
+            else {
+                kiln_pack_drill();
+                for (i = 0; i < cinder_pack_alive; ++i)
+                    cinder_move_member(i, kp_gx[i], kp_gy[i], speed);
+            }
+        }
+    } else {
+        u8 period = fire_period[cinder_pattern];
+        switch (cinder_pattern) {
+            case 0: cinder_wheel_tick(2); break;
+            case 1: cinder_press_tick(damage); break;
+            case 2: cinder_brand_tick(); break;
+            default: cinder_broken_tick(); break;
+        }
+        cinder_pack_fire(period, damage);
     }
     // The final furnace peels away from the formation before its vent opens.
     // Anchor that tell to the champion's current camera neighborhood so a
@@ -393,7 +433,9 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
     cinder_timer++;
     if (cinder_timer >= 184) {
         cinder_timer = 0;
-        cinder_pattern = (u8)((cinder_pattern + 1) & 3);
+        // Wheel, wall, Press, pincer, Brandwalk, chain, Broken.
+        cinder_pattern = cinder_pattern < 3 ? (u8)(cinder_pattern + KP_WALL)
+            : cinder_pattern == 3 ? 0 : (u8)(cinder_pattern - 3);
         cinder_damage_open = 0;
         boss_voice(2, BOSS_VOICE_ATTACK);
     }
@@ -454,6 +496,7 @@ void cinder_pack_reset(void) BANKED {
     cinder_fire_reset();
     cinder_phase = 0;
     cinder_pattern = 0;
+    kp_tell = 0;
     cinder_pack_alive = CINDER_KILNBACKS;
     cinder_timer = 0;
     cinder_damage_open = 0;
@@ -555,15 +598,21 @@ void cinder_draw(void) BANKED {
         for (i = 0; i < count; ++i) {
             u8 tile;
             u8 member_pal = pal;
+            u8 x = cinder_pack_x[i];
             if (cinder_phase == 1) tile = SPR_KILNBACK_HUSK;
             else if (cinder_damage_open && i == (u8)(cinder_pack_alive - 1)) {
                 tile = SPR_KILNBACK_VENT;
                 member_pal = (entity_anim_counter & 8) ? 0 : pal;
             } else tile = (entity_anim_counter & 8)
                 ? SPR_KILNBACK_WALK_B : SPR_KILNBACK_WALK_A;
+            // The wind-up: it rattles 1 px and glows, before a shot or a charge.
+            if (kp_tell & (u8)(1 << i)) {
+                x += (entity_anim_counter >> 1) & 1;
+                if (entity_anim_counter & 4) member_pal = 3;
+            }
             if (flash && i == (u8)(count - 1) && (e->ai_data[7] & 1))
                 member_pal = 0;
-            oam = cinder_draw_member(oam, cinder_pack_x[i],
+            oam = cinder_draw_member(oam, x,
                 cinder_pack_y[i], tile, member_pal);
         }
     }
