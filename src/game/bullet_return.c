@@ -1,41 +1,24 @@
-#pragma bank 59   /* pinned: see bullet_kit.h for the kit's banks */
-// A batted pearl's flight home (#1766, bullet_bat.c), once a pass while one
-// is out: at the Colossus, else at the last enemy up.
+#pragma bank 6   /* pinned: see bullet_kit.h for the kit's banks */
+// A batted pearl's flight home (#1766, bullet_bat.c): one pass of it.
 #include <gb/gb.h>
 
 #include "game/bullet_kit.h"
-#include "render/large_boss.h"
 
-static u8 bat_x, bat_y, bat_i;
-
-// One axis of the flight back, up to 3 px toward `to`. Arenas are under
-// 256 px (kit_ready), so bytes are enough.
-static i8 bat_step(u8 at, u8 to) {
-    u8 d;
-    if (to >= at) { d = (u8)(to - at); return d > 3u ? 3 : (i8)d; }
-    d = (u8)(at - to);
-    return d > 3u ? -3 : (i8)-(i8)d;
+// At most 3 px from `at` to `to`. Arenas are under 256 px (kit_ready), so
+// the high bytes stay 0.
+static u8 toward(u8 at, u8 to) {
+    if (at < to) { at += 3u; return at < to ? at : to; }
+    to += 3u;
+    return at < to ? (u8)(to - 3u) : (u8)(at - 3u);
 }
 
-static void fly(entity_t *e) {
-    if (!bat_x || !--e->state_timer) { entity_kill(bat_i); return; }
-    e->vx = bat_step((u8)e->x, bat_x);
-    e->vy = bat_step((u8)e->y, bat_y);
-    e->x += e->vx;
-    e->y += e->vy;
-    if (!(e->state_timer & 3u)) e->sprite_tile ^= 4;
-    e->ai_data[7] = entity_anim_counter;    // entity_update.c skips it
-}
-
-void kit_bat_fly(void) BANKED {
-    entity_t *e;
-    bat_x = 0;
-    for (bat_i = 0, e = entities; bat_i < MAX_ENTITIES; ++bat_i, ++e)
-        if (bat_i == large_boss_index
-            || (large_boss_index >= MAX_ENTITIES && e->type == ENT_ENEMY)) {
-            bat_x = (u8)e->x;
-            bat_y = (u8)e->y;
-        }
-    for (bat_i = 0, e = entities; bat_i < MAX_ENTITIES; ++bat_i, ++e)
-        if (e->type == ENT_PROJECTILE && e->ai_data[6] == KIT_BATTED) fly(e);
+void kit_bat_fly(u8 i) BANKED {
+    u8 *p = (u8 *)&entities[i];
+    const u8 *t = (const u8 *)&entities[p[17]];
+    p[24] = entity_anim_counter;            // entity_update.c skips it
+    // With its mark gone (kit_bat) the return is too.
+    if (t[0] != ENT_ENEMY || !--p[16]) { entity_kill(i); return; }
+    p[3] = toward(p[3], t[3]);
+    p[7] = toward(p[7], t[7]);
+    p[12] = p[16] & 4u;                     // its two pictures: tiles 0 and 4
 }

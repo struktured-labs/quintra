@@ -1,4 +1,4 @@
-#pragma bank 58   /* pinned: see bullet_kit.h for the kit's banks */
+#pragma bank 16   /* pinned: see bullet_kit.h for the kit's banks */
 // The bullet kit's pearl (#1766): a slow 16x16 ring that any hero bats back
 // with a well-timed A, whatever the weapon. A press swings for KIT_BAT_SWING
 // passes and then rests, so holding A never bats and mashing often misses.
@@ -23,7 +23,6 @@ static u8 bat_near(const entity_t *e) {
 
 void kit_bat_tick(void) BANKED {
     entity_t *e;
-    u8 back = 0;
     bat_reach = RUN_IS_EASY() ? KIT_BAT_REACH_EASY : KIT_BAT_REACH;
     kit_pearls--;
     if (bat_rest) bat_rest--;
@@ -33,15 +32,14 @@ void kit_bat_tick(void) BANKED {
     }
     for (bat_i = 0, e = entities; bat_i < MAX_ENTITIES; ++bat_i, ++e) {
         if (e->type != ENT_PROJECTILE) continue;
-        if (e->ai_data[6] == KIT_BATTED) back = 1;
+        if (e->ai_data[6] == KIT_BATTED) { kit_pearls = 8; kit_bat_fly(bat_i); }
         if (e->ai_data[6] != KIT_MARKER || e->state != KIT_PEARL
             || (e->flags & EF_PLAYER_PROJ)) continue;
         e->palette = 0x0A;
         if (!bat_near(e)) continue;
         // Near enough: it flashes, so the moment can be seen.
         if (entity_anim_counter & 2) e->palette = 0x0D;
-        if (bat_swing) { kit_bat(bat_i); back = 1; }
+        if (bat_swing) kit_bat(bat_i);
     }
     if (bat_swing) bat_swing--;
-    if (back) { kit_pearls = 8; kit_bat_fly(); }
 }

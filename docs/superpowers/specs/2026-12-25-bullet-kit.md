@@ -39,8 +39,8 @@ Every hero can send a pearl home with a well-timed A, whatever the weapon.
   rest.
 - The pearl goes back when its centre is within 14 px of the hero's on both
   axes (20 on Easy) during a swing. It flashes gold there.
-- It then flies at the Colossus at 3 px a frame, or at an enemy when there is
-  none, and deals 10. That is past the 3-a-hit cap on a Colossus and does not
+- It then flies at the Colossus (or, with none, an enemy) at 3 px a frame
+  and deals 10. That is past the 3-a-hit cap on a Colossus and does not
   count against its guard. It passes the Soul Link. A Boss Rush ward still
   stops it.
 - A blade never cuts a pearl, so the timing is the same for every weapon. A
