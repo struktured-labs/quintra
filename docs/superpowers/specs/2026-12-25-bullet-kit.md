@@ -115,6 +115,33 @@ first one's gaps. Every bullet deals 1.
 - Bloodtide's omen has none, and cuts a running hose.
 - `scripts/test_hydra_volley.py` walks a hero through every curtain.
 
+## The Kiln King, Acts II to IV
+
+Act I keeps its drills (2026-12-24-kilnback-drills.md). The later acts had
+six-shot smoke rings and one twelve-shot wave, and Act IV had no bullets.
+
+| Act | Curtain | Given up |
+|---|---|---|
+| II | a smoking chimney unrolls 13 stars round one gap beside the hero, then a fan of six shards with the hero on a gap | one of three volleys a chimney |
+| III | at white heat a petal burst of blades; then each chimney weaves a double helix of diamonds | all smoke before the white heat (Easy: the second slag bomb too) |
+| IV | an orb that bursts, then a fan of six and a fan of seven through its gaps | one of four falling bombs a cycle (Easy: three) |
+
+- Choking the chimney cuts its stream. So does the Eruption's omen, and
+  nothing fired before the omen bursts inside it.
+- Easy fires fewer bullets with a wider gap. No fan is fired point-blank.
+- `kiln_curtain.c` holds all of it; `kiln.c` says when.
+- `scripts/test_kiln_curtain.py` walks a hero-sized box through every curtain
+  and round the burning kiln.
+
+`balance_arena.py`, stage 3 boss, Normal, 80 fights a tier, both builds with a
+pilot that walks the open floor under the kiln:
+
+| Tier | Before | Now |
+|---|---|---|
+| nonexpert | 1 | 0 |
+| average | 15 | 11 |
+| bot | 66 | 76 |
+
 ## The Unnamer (step 2, `finale_acts.c`)
 
 Each cycle is a World Collapse, then the act's curtains. A cycle lasts as long

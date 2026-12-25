@@ -207,6 +207,7 @@ scripts/test_full_mp_hud.py
 scripts/test_gameover.py
 scripts/test_heart_pickup.py
 scripts/test_pickup_sfx.py
+scripts/test_kiln_curtain.py
 scripts/test_hero_gear_word.py
 scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py

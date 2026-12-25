@@ -2774,6 +2774,11 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
     # A Colossus body is contact damage too: its 16px anchor sits inside a
     # roughly 36x24 contact box (large_boss_contact / the anchor hitbox).
     for g in obs["hostiles"]:
+        # The Kiln King's anchor touches nobody (combat.c skips Ember's): its
+        # body is the "kiln" hazard. This box reached 8 px further down and
+        # held a hero beside the east wall still for minutes.
+        if g.get("kiln_target"):
+            continue
         if g.get("giant") and (g["x"] - 6 <= cx < g["x"] + 34
                                and g["y"] - 2 <= cy < g["y"] + 30):
             hits += 1

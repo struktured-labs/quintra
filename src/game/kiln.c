@@ -11,7 +11,8 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_phase.h"
-#include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
+#include "game/kiln_curtain.h"
 #include "game/cinder_big.h"
 #include "game/boss_flash.h"
 #include "game/entity.h"
@@ -62,7 +63,6 @@ extern u8 cinder_clink_count;
 #define BACKDRAFT    150
 #define PUFF         16
 #define SMOKE        96
-#define RING_EVERY   32
 #define LURCH_TELL   12
 #define CHARGE_TELL  20
 #define CRACKED      90
@@ -343,17 +343,12 @@ static void tongue(u8 ttl) {
     if (kiln_ty < TY_MAX - 1) cinder_fire_add(x, (u8)(y + 16), 4, ttl, 2);
 }
 
-static void smoke_ring(u8 c) {
-    u8 k;
-    i16 x = (i16)BX + 16 + (i16)c * 16, y = (i16)BY + 4;
-    boss_projectile_batch(1);
-    for (k = 0; k < 6; ++k)
-        boss_projectile_spawn(x, y, (u8)(k * 5 + (c << 1)), BOSS_SHOT_WAVE, 0, 1);
-    boss_projectile_batch(0);
-}
+static void body_spit(u8 what) { kiln_spit((u8)(BX + 32), (u8)(BY + 28), what); }
 
 static void chimneys_tick(void) {
     u8 c;
+    // Act III opens on the white heat alone: the smoke waits for its wave.
+    if (boss_act == 2 && kiln_heat != 3) return;
     for (c = 0; c < 3; ++c) {
         u8 s = kiln_chim[c];
         if (s == KC_PUFF) {
@@ -366,7 +361,9 @@ static void chimneys_tick(void) {
             }
         } else if (s == KC_SMOKE) {
             kiln_chim_t[c]++;
-            if ((kiln_chim_t[c] % RING_EVERY) == 1) smoke_ring(c);
+            if (kiln_chim_t[c] == 1) kiln_smoke_volley(c);
+            else if (boss_act < 2 && (kiln_chim_t[c] == 49 || kiln_chim_t[c] == 97))
+                kiln_spit((u8)(BX + 16 + (c << 4)), (u8)(BY + 4), SPIT_FAN);
             if (kiln_chim_t[c] >= LONG(SMOKE)) {
                 kiln_chim[c] = KC_COLD;
                 kiln_chim_t[c] = 0;
@@ -422,18 +419,6 @@ static void bomb(u8 size, u8 ttl) {
     cinder_fire_add_fair(x, y, SLAG_WARN, (u8)(SLAG_WARN + ttl), size, 0xFF, 0xFF);
 }
 
-// Act III opens on the stunner: the kiln ramps to white heat and a mortar
-// seam wave bursts from every side.
-static void seam_wave(void) {
-    u8 k;
-    i16 x = (i16)BX + 32, y = (i16)BY + 28;
-    boss_projectile_batch(1);
-    for (k = 0; k < 12; ++k)
-        boss_projectile_spawn(x, y, (u8)((k * 8 + 1) / 3), BOSS_SHOT_ARC, 0, 1);
-    boss_projectile_batch(0);
-    room_shake(2, 24);
-}
-
 // ------------------------------------------------------------ the fight
 
 static void begin(u8 mode) {
@@ -444,6 +429,7 @@ static void begin(u8 mode) {
 
 static void act_change(entity_t *e) {
     act_seen = boss_act;
+    kit_stream.left = 0;
     set_door(0);
     begin(KM_IDLE);
     beat = 0;
@@ -505,7 +491,10 @@ static void idle_tick(entity_t *e) {
     if (act == 2 && kiln_heat < 4 && (t & 15) == 0) {
         kiln_heat++;
         load_palettes();
-        if (kiln_heat == 4) seam_wave();
+        if (kiln_heat == 4) {
+            body_spit(SPIT_SEAM);
+            room_shake(2, 24);
+        }
     }
     // The white flash lasts a beat, then the kiln glows orange-hot.
     if (act == 2 && kiln_heat == 4 && t == 72) {
@@ -513,8 +502,13 @@ static void idle_tick(entity_t *e) {
         load_palettes();
     }
     if (act == 2 && t == 20) channels();
-    if (act == 2 && (t == 70 || (!EASY && t == 86))) bomb(2, 40);
-    if (act >= 3 && (t & 31) == 16) bomb(2, 24);
+    if (act == 2 && (t == 86 || (!EASY && t == 70))) bomb(2, 40);
+    if (act >= 3 && (t == 48 || (!EASY && (t == 80 || t == 112)))) bomb(2, 24);
+    if (act >= 3) {
+        if (t == 20) body_spit(SPIT_ORB);
+        if (t == 88) body_spit(SPIT_FAN);
+        if (t == 106) body_spit(SPIT_FAN2);
+    }
     if (act >= 3 && t == 60) kiln_bar_brick_fall();      // #1580
     if (t == 40 || t == 100) {
         // The lurch keeps idle_t: the cycle resumes where it left off.
@@ -687,6 +681,7 @@ void kiln_start(entity_t *e) BANKED {
     kiln_door = 0;
     clink_cool = 0;
     next_chim = 0;
+    kit_stream.left = 0;
     beat = 0;
     act_seen = boss_act;
     begin(KM_IDLE);
@@ -717,6 +712,7 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
     }
     if (clink_cool) clink_cool--;
     doom_d = kiln_bar_tick();
+    kiln_curtain_tick();
     if (boss_act == 1 || boss_act == 2) {
         if (kiln_mode != KM_BACKDRAFT && kiln_mode != KM_DOOM) chimneys_tick();
     }
