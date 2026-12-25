@@ -24,6 +24,7 @@
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
 #include "audio/boss_voice.h"
 #include "game/magic.h"
 #include "game/boss_flash.h"
@@ -94,7 +95,6 @@ u8 hk_pylon[HK_PYLONS];          // PYLON_* below (tests read it)
 static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
-static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
 #define BREATH_EVERY() (rush_active ? HK_BREATH_EVERY_RUSH \
                         : RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
 static u8 hk_lance_odd;          // landings until the next Lance
@@ -252,7 +252,7 @@ void harkstone_spawn(entity_t *core) BANKED {
     if (RUN_IS_EASY() && !rush_active)
         core->hp = (u8)((u16)core->hp * HK_EASY_HP_PCT / 100u);
     core->damage = HK_HIT;              // its volleys and body hit for 1
-    hk_vol_last = 0;
+    CURTAIN_STOP();
     hk_well = 0xFF;
     hk_from = 0xFF;
     hk_rows = 0;
@@ -485,19 +485,26 @@ void harkstone_noise(void) BANKED {
     sfx_play(SFX_TICK);
 }
 
-// The Echo: a fan back down the hero's last firing line.
-static void echo(entity_t *core) {
-    u8 d = (u8)((hk_fire_dir + 4) & 7), k, slot;
-    u8 damage = HK_HIT;
-    i16 cx = core->x + 12, cy = core->y + 12;
-    if (!damage) damage = 1;
+// Three bolts at dir8 d from (cx, cy), the middle one at speed `mid`. The bullet kit's (#1766)
+// cost a fraction of the old shots; a Normal Rush keeps its own (#1642).
+static void fan3(i16 cx, i16 cy, u8 d, u8 mid) {
+    u8 k, slot;
+    if ((!rush_active || RUN_IS_EASY()) && kit_ready()) {
+        kit_damage = HK_HIT;
+        kit_ring((u8)cx, (u8)cy, (u8)(d << 2), 4, 3, KIT_BOLT);
+        return;
+    }
     boss_projectile_batch(1);
     for (k = 0; k < 3; ++k) {
-        u8 dk = (u8)((d + k + 7) & 7);
-        slot = boss_projectile_spawn(cx, cy, (u8)(dk << 2), rush_active && !RUN_IS_EASY() ? BOSS_SHOT_LANE : BOSS_SHOT_ARC, 0, damage);
-        if (slot != 0xFF) entities[slot].state = k == 1 ? 3 : 2;
+        slot = boss_projectile_spawn(cx, cy, (u8)(((d + k + 7) & 7) << 2), RUN_IS_EASY() ? BOSS_SHOT_ARC : BOSS_SHOT_LANE, 0, HK_HIT);
+        if (slot != 0xFF) entities[slot].state = k == 1 ? mid : 2;
     }
     boss_projectile_batch(0);
+}
+
+// The Echo: a fan back down the hero's last firing line.
+static void echo(entity_t *core) {
+    fan3(core->x + 12, core->y + 12, (u8)((hk_fire_dir + 4) & 7), 3);
     room_shake(1, 8);
 }
 
@@ -646,14 +653,34 @@ static void darkness(u8 on) {
     hk_dark = on;
 }
 
+// One curtain a guard landing (#1766), HK_CURTAIN ticks after it. In the Choir
+// the wells sing in turn, so it never tells which of the three is the stone.
+void harkstone_curtain(entity_t *core) BANKED {
+    static u8 beat, well;
+    if (!kit_ready()) return;
+    if (boss_act != 2) well = core->state;
+    else if (++well >= HK_WELLS) well = 0;
+    ct_x = (u8)(anchor_x[well] + 16);
+    ct_y = (u8)(anchor_y[well] + 16);
+    ct_a = kit_aim(ct_x, ct_y);
+    // The ring opens to one side of the hero, by turns.
+    if ((++beat & 3u) == 3u) ct_a += 8;
+    kit_curtain((u8)(CURTAIN_HARK + (boss_act & 3u)), beat);
+}
+
 // Name Call (Act IV): a Shard Ring on every landing.
 static void shard_ring(entity_t *core) {
-    u8 d, slot, damage = HK_HIT;
-    i16 cx = core->x + 12, cy = core->y + 12;
-    if (!damage) damage = 1;
+    u8 d, slot;
+    if ((!rush_active || RUN_IS_EASY()) && kit_ready()) {
+        // Open toward the hero, whose curtain follows on the same beat.
+        kit_damage = HK_HIT;
+        kit_ring((u8)(core->x + 16), (u8)(core->y + 16),
+                 kit_aim((u8)(core->x + 16), (u8)(core->y + 16)), 4, 8, KIT_SHARD);
+        return;
+    }
     boss_projectile_batch(1);
     for (d = 0; d < 8; ++d) {
-        slot = boss_projectile_spawn(cx, cy, (u8)(d << 2), BOSS_SHOT_WAVE, 0, damage);
+        slot = boss_projectile_spawn(core->x + 12, core->y + 12, (u8)(d << 2), BOSS_SHOT_WAVE, 0, HK_HIT);
         if (slot != 0xFF) entities[slot].state = 2;
     }
     boss_projectile_batch(0);
@@ -762,23 +789,15 @@ static void choir_stunner(entity_t *core, u8 w) {
 
 // An echo's fan, from its own well at the hero (alternate landings).
 static void echo_fan(entity_t *core) {
-    u8 k = (u8)(hk_well == HK_WELLS - 1 ? 0 : hk_well + 1), d, slot;
-    u8 damage = HK_HIT;
+    u8 k = (u8)(hk_well == HK_WELLS - 1 ? 0 : hk_well + 1), d;
     i16 cx = (i16)anchor_x[k] + 12, cy = (i16)anchor_y[k] + 12;
     i8 sx, sy;
     if (choir_role(k, hk_well) == 0xFF) return;
-    if (!damage) damage = 1;
     sx = player.x > cx ? 1 : player.x < cx ? -1 : 0;
     sy = player.y > cy ? 1 : player.y < cy ? -1 : 0;
     for (d = 0; d < 8; ++d)
         if (dir8_dx[d] == sx && dir8_dy[d] == sy) break;
-    d &= 7;
-    boss_projectile_batch(1);
-    for (k = 0; k < 3; ++k) {
-        slot = boss_projectile_spawn(cx, cy, (u8)(((d + k + 7) & 7) << 2), rush_active && !RUN_IS_EASY() ? BOSS_SHOT_LANE : BOSS_SHOT_ARC, 0, damage);
-        if (slot != 0xFF) entities[slot].state = 2;
-    }
-    boss_projectile_batch(0);
+    fan3(cx, cy, (u8)(d & 7), 2);
 }
 
 // ---- Act II on: the pylons. 2x2 crystals on the floor between the wells,
@@ -975,6 +994,7 @@ static void cataclysm(entity_t *core) {
     u8 p, untuned;
     hk_lance_t = 0;
     hk_echo_wait = 0;
+    CURTAIN_STOP();                // the omen is the only thing to read
     ripple_clear();
     boss_floor_clear_all();
     hk_bar_clear_adds();
@@ -1007,6 +1027,7 @@ static void cataclysm_turned(entity_t *core) {
 static void act_begin(u8 act) {
     boss_doom_cancel();
     boss_floor_clear_all();
+    CURTAIN_STOP();
     hk_act_lands = 0;
     hk_dooms = 0;
     hk_doom_wait = 0;
@@ -1050,11 +1071,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // its stunner and its shots cleared (#1445 §10 playtest).
     if (!busy) hk_refract = 0;
     hk_stagger = busy && hk_refract;
-    // The old Crystal volley still fires under Harkstone, later: when its
-    // timer was just re-armed, it waits HK_VOLLEY_SLOW more (#1445 §10).
-    if ((!rush_active || RUN_IS_EASY()) && core->ai_data[1] > hk_vol_last && core->ai_data[1] < 200)
-        core->ai_data[1] = (u8)(core->ai_data[1] + HK_VOLLEY_SLOW);
-    hk_vol_last = core->ai_data[1];
+    if (CURTAIN_LIVE()) kit_curtain_tick();
     if (boss_act != hk_act) act_begin(boss_act);
     if (w >= HK_WELLS) w = 1;
     // Hits, spells and bombs knock bodies back; the core goes straight back
@@ -1126,11 +1143,12 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
                 if (hk_window > HK_EASY_WINDOW_MAX) hk_window = HK_EASY_WINDOW_MAX;
             }
         }
-        // The old volley (fired 34 ticks after each landing by the motion)
-        // keeps to guard landings: a breath landing is the punish beat.
+        // #1766: one curtain a guard landing (harkstone_curtain); a breath
+        // landing is the punish beat.
         if (!hk_guard) core->ai_data[1] = 220;
         else if (rush_active && !RUN_IS_EASY())
             core->ai_data[1] = 24 + rng_range(20); // keep the eight-tick tell
+        else core->ai_data[1] = HK_CURTAIN;
         if (hk_choir) {
             // The Choir reshuffles: every body sinks and rises in place
             // (one row of each a tick); the real one is wherever the core
@@ -1139,7 +1157,9 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
             hk_from = 0xFF;
             hk_rows = HK_H;
             hk_choir_rows = 0;
-            if ((++hk_choir_fire & 1) && !RUN_IS_EASY()) {
+            // Boss Rush only: the campaign's curtain already sings from every
+            // well (harkstone_curtain), and both at once cost a hitch.
+            if ((++hk_choir_fire & 1) && rush_active && !RUN_IS_EASY()) {
                 u8 k = (u8)(w == HK_WELLS - 1 ? 0 : w + 1);
                 hk_echo_wait = 8;
                 fx_spawn(SPR_SHIELD_AURA, 2, (i16)anchor_x[k] + 12, (i16)anchor_y[k] + 12, 10);

@@ -2511,6 +2511,8 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  # #1621: a Bramble Creep band bites the feet cell, and the
                  # band is already one cell wider than the cart's.
                  "thorn": 1,
+                 # #1766: a player keeps about 5 px off the shut stone.
+                 "harkstone": 5,
                  # #1628: the obs box is the cart's own; 2 px of margin.
                  "icicle": 2,
                  # #1495: a fault lane and a thorn ring come exact from the

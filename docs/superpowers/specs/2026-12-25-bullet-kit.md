@@ -133,6 +133,38 @@ Every bullet deals 3, as the old shots did (`UB_BULLET`).
 - The Doom Strike's omen has none. The blast's ring goes up on its last tick.
 - `scripts/test_unnamer_volley.py` checks all of it.
 
+## Harkstone
+
+One curtain on every guard landing, `HK_CURTAIN` (30) ticks after it, and
+none on a breath landing: jump, curtain, weave, attack. Two kinds take turns.
+
+| Act | One turn | The other |
+|---|---|---|
+| I | a ring of shards | five bolts at the hero |
+| II | a petal ring of blades | a double helix of diamonds |
+| III, the Choir | the same | the same, shorter |
+| IV | the same | a layered spiral of bolts |
+
+- A ring unfurls a bullet a tick (`bullet_unfurl.c`). Thirteen at once cost a
+  half-second at 36 fps.
+- In the Choir the wells sing in turn, so a curtain never tells which body is
+  the stone.
+- A stream ends before the next jump, so none leaves an empty well.
+- The Echo and Act IV's shard ring use the kit too. The Choir's own fan is the
+  Boss Rush's alone now. A Normal Boss Rush keeps its own volleys (#1642).
+- `scripts/test_harkstone_curtain.py` checks all of it, and walks a hero-sized
+  box through each curtain.
+
+`balance_arena.py`, stage 1 boss, Normal, 40 fights a tier, both builds with a
+pilot that keeps off the shut stone:
+
+| Tier | Before | Now |
+|---|---|---|
+| nonexpert | 9 | 8 |
+| average | 23 | 21 |
+| skilled | 35 | 35 |
+| bot | 36 of 37 | 35 |
+
 ## Shadow Keep
 
 On Normal an enemy's shot brings a shard on each side of its line to the

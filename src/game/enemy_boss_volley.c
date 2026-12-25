@@ -14,6 +14,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
+#include "game/harkstone.h"
 #include "game/bullet_kit.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
@@ -77,6 +78,12 @@ void boss_volley_tick(entity_t *e) BANKED {
         return;
     }
     if (finale_volley(e)) return;
+    // #1766: Harkstone's curtain, one a guard landing (harkstone.c re-arms).
+    if (volley_stage == 0 && HK_LIVE() && !(rush_active && !RUN_IS_EASY())) {
+        harkstone_curtain(e);
+        e->ai_data[1] = 220;
+        return;
+    }
 
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);

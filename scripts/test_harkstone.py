@@ -664,7 +664,8 @@ def acts():
             break
     pb.tick()
     shots = hostile_shots(pb)
-    assert shots >= 8, f"Name Call fired {shots} shots on landing, want a ring of 8"
+    # #1766: the kit's ring of eight, open by three toward the hero.
+    assert shots >= 5, f"Name Call fired {shots} shots on landing, want 5"
     pb.screen.image.save(SHOTS / "harkstone-act4.png")
     # 5. The kill relights the room.
     pb.memory[boss + 14] = 1

@@ -15,6 +15,8 @@
 //    9 bullet_room.c      room, tiles and aim
 //   26 bullet_ring.c      rings and fans
 //   23 bullet_patterns.c  streams, and Duskharrow's volleys
+//   13 bullet_curtain.c   the bosses' curtains, by act
+//   36 bullet_unfurl.c    the same, in the air
 //   34 bullet_stage.c     the dungeon rooms
 //   38 render/bullet_kit_art.c
 //    6 bullet_bat.c       the pearl: the swing that bats it
@@ -93,6 +95,15 @@ typedef struct { u8 left, period, t, angle, turn, arms, style; } kit_stream_t;
 extern kit_stream_t kit_stream;
 void kit_stream_tick(u8 x, u8 y) BANKED;
 
+// A boss's curtain (bullet_curtain.c): beat `beat` of table row `row`, from
+// (ct_x, ct_y) toward ct_a. The boss calls the tick while CURTAIN_LIVE(), and
+// CURTAIN_STOP() when its omen, act or life ends.
+extern u8 ct_x, ct_y, ct_a, ct_ring, ct_style;
+#define CURTAIN_HARK 0u          // + act
+#define CURTAIN_LIVE() (kit_stream.left | ct_ring)
+#define CURTAIN_STOP() (kit_stream.left = ct_ring = 0)
+void kit_curtain(u8 row, u8 beat) BANKED;
+void kit_curtain_tick(void) BANKED;
 // Duskharrow's volley (enemy_boss_volley.c): fires and returns its pause.
 u8 kit_dusk_volley(entity_t *e) BANKED;
 // Enemy `actor` just fired slot idx in Shadow Keep: two shards beside it, if
