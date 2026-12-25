@@ -20,7 +20,8 @@ tip), two hostile shots, and two pots and a crystal on the blade. At
 room_tick it drives input per loop pass, and pins the bodies, the hero,
 the frame clock and the RNG state (per direction and pass: code that runs
 per frame draws RNG, so without the pin a pass's RNG would depend on how
-long the earlier passes took). Pass by pass it records:
+long the earlier passes took). The scene starts on fixed values of the
+room's pass clocks (CLOCKS, IFRAMES). Pass by pass it records:
 
   - each body's HP: the pass a body is hit is the hit window, and the
     drop is the damage;
@@ -68,6 +69,13 @@ REACH = (10, 18, 26, 34, 42, 50)   # body centres from the hero's centre
 GRAZE = (0, 5)                     # px off the blade's axis
 SHOTS = (14, 30)                   # hostile shots on the axis
 BGT_CRYSTAL, BGT_POT = 22, 32
+# The room's free-running clocks as the golden record met them: the status
+# marks and damage ticks follow the first, the Hornets' volleys the second.
+# They count passes since boot, so a build that boots a pass sooner would
+# show every one of those a pass off, with the stab itself unchanged.
+CLOCKS = (("_status_clock", 27), ("_entity_anim_counter", 28),
+          ("_entity_update_pass", 27))
+IFRAMES = 33          # left of the hero's entry protection, for the same reason
 TILES = ((22, BGT_POT), (30, BGT_CRYSTAL), (38, BGT_POT))   # on the axis
 HERO = (80, 72)                    # hero top-left in the flat court
 
@@ -145,6 +153,9 @@ def scene(pb, d):
                  "_enemy_status_aux"):
         for i in range(32):
             m[addr(name) + i] = 0
+    m[pl + 15] = IFRAMES
+    for name, value in CLOCKS:
+        m[addr(name)] = value
     return bodies, shots, cells
 
 
