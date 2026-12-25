@@ -167,8 +167,3 @@ __asm
     jp _rng_mod8
 __endasm;
 }
-
-u16 rng_range16(u16 n) {
-    if (n == 0) return 0;
-    return (u16)(rng_next() & 0xFFFFUL) % n;
-}

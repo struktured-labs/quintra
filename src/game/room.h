@@ -123,8 +123,6 @@ void room_render_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED;
 // the floor for a while restores it from here instead of keeping a copy.
 void room_floor_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED;
 void room_unseal_doors(void) BANKED;
-void room_show_district_label(u8 kind) BANKED;
-void room_show_directive_label(u8 kind) BANKED;
 // One arrival sign: Rift Wild and towns stay put. A dungeon shows its
 // district briefly, then a directive if this room has one.
 void room_present_arrival_labels(void) BANKED;

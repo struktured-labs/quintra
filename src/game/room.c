@@ -483,14 +483,6 @@ static const u16 orc_palette[4] = {
     BGR555(31, 22,  6),
 };
 
-// Stone Sentinel (mini-boss) palette — granite grey with bright accent
-static const u16 sentinel_palette[4] = {
-    BGR555( 0,  0,  0),
-    BGR555(18, 18, 22),
-    BGR555( 8,  8, 12),
-    BGR555(28, 24, 14),
-};
-
 // (Per-stage large-boss palettes now come from the generated stage
 // tables — boss_stage_pal in stages.h.)
 

@@ -25,11 +25,6 @@ static u8 field_hash(void) {
     return (u8)(h ^ (h >> 8));
 }
 
-u8 riftwild_field_is_quiet(void) BANKED {
-    if (!run_state.world_mode || RUN_RIFTWILD_IS_HOLLOW()) return 0;
-    return (field_hash() & 0xC0) == 0 ? 1 : 0;
-}
-
 u8 riftwild_field_enemy_count(u8 rolled) BANKED {
     u8 h = field_hash();
     u8 band;

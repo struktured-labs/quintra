@@ -689,7 +689,6 @@ void tiles_load_return_reaper(void) BANKED;
 void tiles_load_fx_sprites(void) BANKED;          // bullet (2 frames), muzzle, impact
 void tiles_load_dungeon_bg(void) BANKED;          // dungeon tileset (replaces flat placeholders)
 void tiles_load_arena_floor(void) BANKED;         // calm Colossus plane + sparse inlays
-void tiles_load_standard_floor(void) BANKED;      // restore dungeon cracks after a boss
 void tiles_load_stage_scenery(u8 stage) BANKED;   // stage-local pillar/crystal/debris silhouettes
 void tiles_load_stage_look(u8 stage) BANKED;       // per-stage floor/wall/door/pot/block art (bank 44)
 void tiles_load_stage_floor(void) BANKED;         // restore this stage's floors after a boss arena
@@ -704,8 +703,6 @@ void tiles_prepare_wide_field(void) BANKED; // generated BG cols/rows through 31
 // deterministic wall/tree overscan line.
 void tiles_stream_wide_column(u8 logical_x, u8 physical_x) BANKED;
 void tiles_stream_wide_row(u8 logical_y, u8 physical_y) BANKED;
-u8 tiles_world_camera_step(u8 current, i16 player_pos,
-                           u8 world_extent, u8 view_extent) BANKED;
 void tiles_open_crystal_far_exit(void) BANKED;
 void tiles_load_boss_cue_bg(void) BANKED;         // sanctuary skull/barred threshold
 void tiles_draw_boss_cue(u8 entered_from) BANKED; // project its 16x16 edge seal

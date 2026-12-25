@@ -61,7 +61,6 @@ void ll_generate(void) LL_BANKED;
 extern u8 ll_route_altar;
 u8 ll_route_first(u8 start, u8 state, u8 goal) LL_BANKED;
 // Is the edge (cell, dir) passable in Law state `state`? (Portal excluded.)
-u8 ll_edge_open(u8 cell, u8 dir, u8 state) LL_BANKED;
 u8 ll_is_altar(u8 cell) LL_BANKED;
 
 #ifndef LL_HOST

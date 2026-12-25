@@ -73,14 +73,6 @@ static u8 is_reaper(const entity_t *e) {
         && e->ai_data[2] == DUSK_SKIN;
 }
 
-static entity_t *reaper(void) {
-    u8 i;
-    entity_t *e = entities;
-    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
-        if (is_reaper(e)) return e;
-    return 0;
-}
-
 static u8 normal_campaign(void) {
     return !EASY && !rush_active && run_state.bosses_beaten < BOSSES_TO_WIN;
 }

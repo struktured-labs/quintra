@@ -77,7 +77,6 @@ void powerup_try_spawn_capsule(u8 id, fix8_t x, fix8_t y) BANKED;
 void powerup_on_primary_fire(u8 primary, u8 dir, u8 damage) BANKED;
 void powerup_echo_primary(u8 primary, u8 dir, u8 damage) BANKED;
 u8 powerup_try_collect(u8 slot) BANKED;
-void powerup_on_proj_impact(u8 idx, i16 x, i16 y) BANKED;
 // Copy-vs-boss volley cap: 0 if this copy should deal no boss damage.
 u8   powerup_copy_hit_ok(void) BANKED;
 // Roulette lock: 1 once the face is awarded (caller may despawn), 0 if

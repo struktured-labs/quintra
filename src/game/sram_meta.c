@@ -235,38 +235,6 @@ void sram_meta_set_flag(u8 bit, u8 on) BANKED {
     meta_close();
 }
 
-u8 sram_meta_hero_wins(u8 class_id) BANKED {
-    u8 v = 0;
-    if (class_id == SOLMAR_TROPHY) {
-        meta_open();
-        if (meta_valid() && sol_valid()) v = SRAM_BASE[META_SOL_WINS_OFF];
-        meta_close();
-        return v;
-    }
-    if (class_id >= HERO_TROPHY_SLOTS) return 0;
-    meta_open();
-    if (meta_valid() && ext_valid())
-        v = SRAM_BASE[META_EXT_WINS_OFF + class_id];
-    meta_close();
-    return v;
-}
-
-u8 sram_meta_hero_tier(u8 class_id) BANKED {
-    u8 v = 0;
-    if (class_id == SOLMAR_TROPHY) {
-        meta_open();
-        if (meta_valid() && sol_valid()) v = SRAM_BASE[META_SOL_TIER_OFF];
-        meta_close();
-        return v;
-    }
-    if (class_id >= HERO_TROPHY_SLOTS) return 0;
-    meta_open();
-    if (meta_valid() && ext_valid())
-        v = (u8)((meta_get16(META_EXT_TIER_OFF) >> (class_id * 2)) & 3);
-    meta_close();
-    return v;
-}
-
 void sram_meta_hero_trophies(u8 *wins, u8 *tiers) BANKED {
     u8 i, ok;
     u16 bits = 0;
