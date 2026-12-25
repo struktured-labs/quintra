@@ -1,4 +1,4 @@
-#pragma bank 34   /* pinned: banks 1-31 are full (CLAUDE.md) */
+#pragma bank 36   /* pinned: banks 1-31 are full (CLAUDE.md) */
 
 // Boss Rush: SELECT swaps the B tool in the fight (#1758). A rush is one arena,
 // so the Compass it opens elsewhere has nothing to show there.
