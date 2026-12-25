@@ -449,7 +449,7 @@ static void leech_rise(u8 b) {
     // A summoned body: a coin at most, never a heart (puzzle_spawner's tag).
     // Untagged, the leeches were a heart farm: heroes healed 8x main's HP
     // and won 29 of 40 average-tier fights (#1639 arena).
-    entities[idx].x_frac = PUZZLE_SPAWN_TAG;
+    entities[idx].x_frac = SUMMON_COIN_TAG;
     fx_spawn(SPR_SHIELD_AURA, 5, (i16)x * 8, (i16)y * 8, 20);
 }
 

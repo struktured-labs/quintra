@@ -1,14 +1,26 @@
 //! Push Seal (crate onto socket) reference model, mirroring
-//! `prepare_push` in `src/game/puzzle.c`.
+//! `prepare_push` in `src/game/puzzle.c`, push_seal.c and the crate rules in
+//! `src/game/room.c`.
 //!
-//! The cart clears a floor apron around an L-shaped crate route and paints
-//! a 2x2 gold socket. The crate must be pushed onto the socket; any other
-//! shove no longer opens the room. The solver treats everything outside the
-//! apron as wall (the real court can only add room) and must succeed from
-//! every free starting tile in the apron, using the cart's push rules
-//! (one tile per shove, never into the doorway approach bands).
+//! The cart clears the 20x17 core and paints a crate, a pebbled turn mark and
+//! a 2x2 gold socket on an L-shaped route. The crate may be shoved anywhere
+//! in its field (#1770). The room opens when it reaches the socket after
+//! standing on every tile of the route in order; reaching it any other way,
+//! or spending twice the route's shoves, puts it back at the start.
+//!
+//! The tests search every state a player can shove the crate into. They prove
+//! that the route works from any hero position, that a shove is always left
+//! to make (so the budget always runs out and no crate can be wedged), and
+//! that the walls stay two tiles away from every crate.
 
 use std::collections::{HashSet, VecDeque};
+
+/// The cleared floor, in tiles: the core inside its walls.
+pub const FLOOR: (i32, i32, i32, i32) = (1, 1, 18, 15);
+/// The crate's field, by its top-left tile (PUSH_SEAL_MIN / MAX in puzzle.h).
+pub const FIELD: (i32, i32, i32, i32) = (3, 3, 15, 12);
+
+const DIRS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PushRoom {
@@ -17,104 +29,102 @@ pub struct PushRoom {
     pub crate_y: i32,
     pub socket_x: i32,
     pub socket_y: i32,
-    pub x0: i32,
-    pub y0: i32,
-    pub x1: i32,
-    pub y1: i32,
 }
 
 pub fn push_room(seed: u32) -> PushRoom {
-    let sel = (seed >> 4) & 3;
-    let sx = if sel & 1 != 0 { 10 } else { 8 };
-    let sy = if sel & 2 != 0 { 8 } else { 6 };
-    let dirx = if seed & 1 != 0 { 1 } else { -1 };
-    let diry = if seed & 2 != 0 { 1 } else { -1 };
-    let hx = 2 + ((seed >> 2) & 1) as i32;
-    let mut vy = 2 + ((seed >> 3) & 1) as i32;
-    if diry == 1 && sy == 6 {
-        vy = 2;
+    let bit = |n: u32| ((seed >> n) & 1) as i32;
+    let (mut x, mut y) = (4 + bit(4), 4 + bit(5));
+    let (mut sx, mut sy) = (x + 5 + bit(2), y + 3 + bit(3));
+    if bit(0) == 0 {
+        x = 18 - x;
+        sx = 18 - sx;
     }
-    let cx = sx - dirx * hx;
-    let cy = sy - diry * vy;
-    PushRoom {
-        vertical_first: seed & 64 != 0,
-        crate_x: cx,
-        crate_y: cy,
-        socket_x: sx,
-        socket_y: sy,
-        x0: (cx.min(sx) - 3).max(1),
-        x1: (cx.max(sx) + 4).min(18),
-        y0: (cy.min(sy) - 3).max(1),
-        y1: (cy.max(sy) + 4).min(15),
+    if bit(1) == 0 {
+        y = 15 - y;
+        sy = 15 - sy;
     }
+    PushRoom { vertical_first: bit(6) != 0, crate_x: x, crate_y: y, socket_x: sx, socket_y: sy }
 }
 
-/// The cart refuses shoves that would park a crate in a doorway approach.
+/// The cart refuses shoves out of the crate's field and into a doorway's
+/// approach.
 pub fn crate_pos_forbidden(nx: i32, ny: i32) -> bool {
-    ((nx <= 3 || nx >= 15) && ny <= 10 && ny + 1 >= 7)
+    nx < FIELD.0 || nx > FIELD.2 || ny < FIELD.1 || ny > FIELD.3
+        || ((nx <= 3 || nx >= 15) && ny <= 10 && ny + 1 >= 7)
         || ((ny <= 3 || ny >= 12) && nx <= 12 && nx + 1 >= 7)
 }
 
-impl PushRoom {
-    fn inside(&self, x: i32, y: i32) -> bool {
-        x >= self.x0 && x <= self.x1 && y >= self.y0 && y <= self.y1
+/// A 2x2 hero body on the floor, clear of the crate.
+fn body_free(x: i32, y: i32, cx: i32, cy: i32) -> bool {
+    x >= FLOOR.0 && x < FLOOR.2 && y >= FLOOR.1 && y < FLOOR.3
+        && ((x - cx).abs() >= 2 || (y - cy).abs() >= 2)
+}
+
+/// Flush against the crate's face and leaning into it.
+fn touching(x: i32, y: i32, cx: i32, cy: i32, d: (i32, i32)) -> bool {
+    match d {
+        (1, 0) => x + 2 == cx && (y - cy).abs() <= 1,
+        (-1, 0) => x == cx + 2 && (y - cy).abs() <= 1,
+        (0, 1) => y + 2 == cy && (x - cx).abs() <= 1,
+        _ => y == cy + 2 && (x - cx).abs() <= 1,
     }
-    fn body_free(&self, x: i32, y: i32, cx: i32, cy: i32) -> bool {
-        (0..2).all(|dy| {
-            (0..2).all(|dx| {
-                let (tx, ty) = (x + dx, y + dy);
-                self.inside(tx, ty) && !(tx >= cx && tx < cx + 2 && ty >= cy && ty < cy + 2)
-            })
-        })
-    }
-    /// Fewest shoves to seat the crate from hero body start (hx, hy).
-    pub fn solve_from(&self, hx: i32, hy: i32) -> Option<u32> {
-        let start = (hx, hy, self.crate_x, self.crate_y);
-        let mut seen = HashSet::from([start]);
-        let mut q = VecDeque::from([(start, 0u32)]);
-        while let Some(((x, y, cx, cy), d)) = q.pop_front() {
-            if cx == self.socket_x && cy == self.socket_y {
-                return Some(d);
-            }
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if self.body_free(nx, ny, cx, cy) {
-                    let s = (nx, ny, cx, cy);
-                    if seen.insert(s) {
-                        q.push_front((s, d));
-                    }
-                    continue;
-                }
-                // Flush against the crate face and leaning into it?
-                let touching = match (dx, dy) {
-                    (1, 0) => x + 2 == cx && (y - cy).abs() <= 1,
-                    (-1, 0) => x == cx + 2 && (y - cy).abs() <= 1,
-                    (0, 1) => y + 2 == cy && (x - cx).abs() <= 1,
-                    _ => y == cy + 2 && (x - cx).abs() <= 1,
-                };
-                if !touching {
-                    continue;
-                }
-                let (ncx, ncy) = (cx + dx, cy + dy);
-                // A wrong shove resets the phrase, so a successful
-                // route must follow both legs in the indicated order.
-                let horizontal = if self.vertical_first { cy == self.socket_y } else { cx != self.socket_x };
-                if horizontal && (ncx - self.socket_x).abs() >= (cx - self.socket_x).abs()
-                    || !horizontal && (ncy - self.socket_y).abs() >= (cy - self.socket_y).abs()
-                {
-                    continue;
-                }
-                let fits = (0..2).all(|a| (0..2).all(|b| self.inside(ncx + a, ncy + b)));
-                if !fits || crate_pos_forbidden(ncx, ncy) {
-                    continue;
-                }
-                let s = (x, y, ncx, ncy);
-                if seen.insert(s) {
-                    q.push_back((s, d + 1));
-                }
+}
+
+/// Every hero tile reachable on foot from (hx, hy) round a crate.
+fn walk(hx: i32, hy: i32, cx: i32, cy: i32) -> HashSet<(i32, i32)> {
+    let mut seen = HashSet::from([(hx, hy)]);
+    let mut q = VecDeque::from([(hx, hy)]);
+    while let Some((x, y)) = q.pop_front() {
+        for (dx, dy) in DIRS {
+            let n = (x + dx, y + dy);
+            if body_free(n.0, n.1, cx, cy) && seen.insert(n) {
+                q.push_back(n);
             }
         }
-        None
+    }
+    seen
+}
+
+impl PushRoom {
+    /// The crate tiles of the route after the start, the socket last.
+    pub fn route(&self) -> Vec<(i32, i32)> {
+        let turn = if self.vertical_first {
+            (self.crate_x, self.socket_y)
+        } else {
+            (self.socket_x, self.crate_y)
+        };
+        let (mut x, mut y) = (self.crate_x, self.crate_y);
+        let mut out = Vec::new();
+        for (tx, ty) in [turn, (self.socket_x, self.socket_y)] {
+            while (x, y) != (tx, ty) {
+                x += (tx - x).signum();
+                y += (ty - y).signum();
+                out.push((x, y));
+            }
+        }
+        out
+    }
+    /// Shoves before the crate goes back.
+    pub fn budget(&self) -> usize {
+        2 * self.route().len()
+    }
+    /// Can a hero at (hx, hy) play the route's shoves one after another?
+    pub fn solves_from(&self, hx: i32, hy: i32) -> bool {
+        let (mut x, mut y, mut hero) = (self.crate_x, self.crate_y, (hx, hy));
+        for (nx, ny) in self.route() {
+            let d = (nx - x, ny - y);
+            if crate_pos_forbidden(nx, ny) {
+                return false;
+            }
+            let from = walk(hero.0, hero.1, x, y);
+            match from.iter().find(|h| touching(h.0, h.1, x, y, d)) {
+                Some(&h) => hero = h,
+                None => return false,
+            }
+            x = nx;
+            y = ny;
+        }
+        true
     }
 }
 
@@ -122,28 +132,74 @@ impl PushRoom {
 mod tests {
     use super::*;
 
+    fn rooms() -> HashSet<PushRoom> {
+        (0..128u32).map(push_room).collect()
+    }
+
+    fn hero_tiles(cx: i32, cy: i32) -> impl Iterator<Item = (i32, i32)> {
+        (FLOOR.1..FLOOR.3)
+            .flat_map(|y| (FLOOR.0..FLOOR.2).map(move |x| (x, y)))
+            .filter(move |&(x, y)| body_free(x, y, cx, cy))
+    }
+
     #[test]
-    fn every_push_seal_is_solvable_from_anywhere_in_its_apron() {
-        let mut variants = HashSet::new();
-        for seed in 0..128u32 {
-            let r = push_room(seed);
-            variants.insert(r);
+    fn every_push_seal_is_far_and_solvable_from_anywhere() {
+        let all = rooms();
+        assert_eq!(all.len(), 128, "a seed bit does nothing");
+        for r in all {
+            let route = r.route();
+            assert!((8..=10).contains(&route.len()), "{r:?}: {} shoves", route.len());
+            assert!((r.crate_x - r.socket_x).abs() >= 5 && (r.crate_y - r.socket_y).abs() >= 3);
+            // Neither the socket nor the turn mark touches the crate.
+            assert_eq!(*route.last().unwrap(), (r.socket_x, r.socket_y));
+            // The floor round the crate is one piece, so one hero stands
+            // for all of them.
+            let (hx, hy) = hero_tiles(r.crate_x, r.crate_y).next().unwrap();
+            assert_eq!(walk(hx, hy, r.crate_x, r.crate_y),
+                hero_tiles(r.crate_x, r.crate_y).collect(), "{r:?} splits the floor");
+            assert!(r.solves_from(hx, hy), "{r:?}");
         }
-        assert!(variants.len() >= 16, "too little variety: {}", variants.len());
-        for r in variants {
-            assert!(!crate_pos_forbidden(r.crate_x, r.crate_y));
-            assert!(!crate_pos_forbidden(r.socket_x, r.socket_y));
-            assert!(r.crate_x != r.socket_x && r.crate_y != r.socket_y,
-                "{r:?} must need an L-shaped route");
-            for y in r.y0..r.y1 {
-                for x in r.x0..r.x1 {
-                    if !r.body_free(x, y, r.crate_x, r.crate_y) {
-                        continue;
-                    }
-                    let d = r.solve_from(x, y);
-                    assert!(matches!(d, Some(n) if n >= 4), "{r:?} from {x},{y}: {d:?}");
-                }
+    }
+
+    /// Whatever has been shoved where, the hero can walk to a face of the
+    /// crate that still moves. So every room is solved or runs its budget
+    /// out, and a reset is the start state the test above solves.
+    #[test]
+    fn no_shove_can_wedge_a_crate() {
+        // A state is a crate and the piece of floor the hero stands on.
+        let mut seen: HashSet<((i32, i32), (i32, i32))> = HashSet::new();
+        let mut q = VecDeque::new();
+        for r in rooms() {
+            let c = (r.crate_x, r.crate_y);
+            for h in hero_tiles(c.0, c.1).take(1) {
+                q.push_back((h, c));
             }
         }
+        let mut crates = HashSet::new();
+        while let Some((h, c)) = q.pop_front() {
+            let floor = walk(h.0, h.1, c.0, c.1);
+            if !seen.insert((*floor.iter().min().unwrap(), c)) {
+                continue;
+            }
+            crates.insert(c);
+            let mut shoves = 0;
+            for &(x, y) in &floor {
+                for d in DIRS {
+                    let n = (c.0 + d.0, c.1 + d.1);
+                    if touching(x, y, c.0, c.1, d) && !crate_pos_forbidden(n.0, n.1) {
+                        shoves += 1;
+                        q.push_back(((x, y), n));
+                    }
+                }
+            }
+            assert!(shoves > 0, "crate {c:?} is wedged with the hero at {h:?}");
+        }
+        // Free pushing: every tile the rules allow can be reached.
+        let field = (FIELD.1..=FIELD.3)
+            .flat_map(|y| (FIELD.0..=FIELD.2).map(move |x| (x, y)))
+            .filter(|&(x, y)| !crate_pos_forbidden(x, y))
+            .collect::<HashSet<_>>();
+        assert_eq!(crates, field);
+        assert!(field.len() >= 100, "only {} crate tiles", field.len());
     }
 }

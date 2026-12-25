@@ -92,6 +92,8 @@ void sfx_play_rune_echo(u8 step) BANKED;
 void sfx_play_rune_final(u8 step) BANKED;
 // The Tone Path's wrong shove (#1013): a sour F5-E5 pair, 24-frame claim.
 void sfx_play_tone_miss(void) BANKED;
+// A long low rasp that sags: the wrong tune on a Push Seal's gold (#1770).
+void sfx_play_buzz(void) BANKED;
 // #1657 (sfx_impact.c): a shot a Colossus's armour turns (a ricochet), and
 // a hit that lands on one (an impact). They must never sound alike.
 void sfx_play_armour(void) BANKED;

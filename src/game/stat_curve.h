@@ -91,25 +91,25 @@
 // (#1660, enemy_curve.c enemy_curve_windup).
 #define ORC_LATE_WINDUP    15
 
-// Puzzle-room spawn sources (#1280, puzzle_spawner.c), by stage index. An
-// unsolved Trial or Waystone puzzle room gets SPAWNER_SOURCES crystals with
-// odds SPAWNER_ODDS16 in 16. Each one sends a stage enemy every
-// SPAWNER_PERIOD frames while fewer than SPAWNER_CAP enemies are alive.
-// Stage 1 teaches the puzzles unharassed; stages 2-3 see a quarter of rooms
-// at a slow rate; from Shadow Keep's run-up (4-6) most rooms, faster; from 7
-// nearly all, two sources and cap 4 by stage 8, with the room's own mixed
-// roster. Easy: half again the period and one fewer alive.
-#define SPAWNER_ODDS16   { 0, 4, 4, 14, 14, 14, 15, 15, 15 }
-#define SPAWNER_PERIOD   { 0, 420, 400, 300, 280, 260, 220, 200, 180 }
-#define SPAWNER_CAP      { 0, 2, 2, 3, 3, 3, 3, 4, 4 }
-#define SPAWNER_SOURCES  { 0, 1, 1, 1, 1, 1, 2, 2, 2 }
+// Puzzle-room spawn sources (#1280, #1771, puzzle_spawner.c), by stage index.
+// Every unsolved Trial, Waystone and switch-row room has them, stage 1 too.
+// SPAWNER_PERIOD frames after the last body the next one comes, while fewer
+// than SPAWNER_CAP enemies stand within SPAWNER_NEAR px of the hero and the
+// room holds fewer than SPAWNER_FAR more: a pack at the far end of a court
+// does not quiet it. Easy: half again the period and one fewer of both.
+#define SPAWNER_PERIOD   { 330, 300, 280, 260, 245, 230, 205, 185, 165 }
+#define SPAWNER_CAP      { 2, 2, 3, 3, 3, 3, 4, 4, 4 }
+#define SPAWNER_NEAR     64
+#define SPAWNER_FAR      3
+// A spawned body leaves a coin one time in this many, a power of two.
+#define SPAWNER_COIN_IN  8
 
 // Prism chamber burrows (#1728, prism_spawner.c), by stage index. Every
 // unsolved chamber has them. PRISM_SPAWN_PERIOD frames after the last body,
 // the next one comes up beside the hero's own path while fewer than
 // PRISM_SPAWN_CAP bodies stand where the hero can walk and the room holds
 // fewer than PRISM_SPAWN_ROOM_CAP. Easy: half again the period, one fewer.
-#define PRISM_SPAWN_PERIOD { 480, 420, 390, 340, 310, 280, 250, 225, 200 }
+#define PRISM_SPAWN_PERIOD { 390, 350, 330, 300, 280, 260, 235, 210, 190 }
 #define PRISM_SPAWN_CAP    { 2, 2, 3, 3, 3, 4, 4, 5, 5 }
 #define PRISM_SPAWN_ROOM_CAP 10
 

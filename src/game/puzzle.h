@@ -49,6 +49,17 @@ extern u8 room_hidden_secret_restored;
 extern u8 room_socket_x;
 extern u8 room_socket_y;
 
+// Push Seal (push_seal.c, #1770): how far the crate stays from the walls of
+// the 20x17 core, by its top-left tile, so the hero always fits behind it.
+#define PUSH_SEAL_MIN    3
+#define PUSH_SEAL_MAX_X 15
+#define PUSH_SEAL_MAX_Y 12
+#define PUSH_WARN        4      // the shoves before a reset that warn of it
+// Shoves since the last reset. A Push Seal has no rune plates.
+#define PUSH_SEAL_SHOVES (room_rune_pitch[0])
+void push_seal_hint(const u8 *route, u8 bx, u8 by) BANKED;
+u8 push_seal_step(u8 *route, u8 *bx, u8 *by) BANKED;
+
 // Deterministically layer this dungeon's puzzle fixture over procgen.
 void puzzle_prepare_room(void) BANKED;
 // Mandatory puzzle kind for slot 0 (Trial) or 1 (Waystone) this dungeon.
