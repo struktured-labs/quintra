@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ROM contract: Penta Dragon-style roulette capsule (cycle + lock face).
 
-Spec §3 / Carbon: 8 frames/face Normal, lock = face shown on overlap.
+Spec §3, #1744: 24 frames/face Normal (it was 8), lock = face shown on overlap.
 Set QUINTRA_POWERUP_GIF_DIR for a 4x preview GIF.
 """
 import os
@@ -90,12 +90,12 @@ def main():
     assert slot, "test hook did not spawn a roulette capsule"
     face0 = pb.memory[slot + 18]
     tile0 = pb.memory[slot + 12]
-    # 8 frames/face Normal, 12 Easy: wait a full Easy period plus one.
-    gif.grab(pb, n=13)
+    # 24 frames/face Normal, 30 Easy: wait a full Easy period plus one.
+    gif.grab(pb, n=31)
     face1 = pb.memory[slot + 18]
     tile1 = pb.memory[slot + 12]
     assert face1 != face0 or tile1 != tile0, (
-        f"roulette did not cycle in 13 frames (face {face0}->{face1})")
+        f"roulette did not cycle in 31 frames (face {face0}->{face1})")
     gif.grab(pb, every=1, n=24)
     latched = pb.memory[slot + 19]  # ai_data[2], the visible face
     # Move the capsule onto the player so overlap locks that face.
@@ -114,7 +114,7 @@ def main():
     gif.grab(pb, every=2, n=30)
     gif.save("roulette.gif")
     pb.stop(save=False)
-    print("[powerup-roulette] PASS cycle 8f/face and lock=visible face")
+    print("[powerup-roulette] PASS cycle 24f/face and lock=visible face")
 
 
 if __name__ == "__main__":

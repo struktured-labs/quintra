@@ -10,10 +10,13 @@
 #define HEART_DROP_NORMAL     31
 #define COIN_DROP_NORMAL     115
 #define STAT_ORB_DROP_NORMAL   0
-#define SURGE_DROP_NORMAL     15
+// #1744: Surge (Haste) was 15/256 and ignored the Capsule cooldown, so most
+// of the power-ups a run saw were the same one. Capsules and Roulettes carry
+// eight different faces and now take most of the band.
+#define SURGE_DROP_NORMAL      5
 #define WILDCARD_DROP_NORMAL   1
-#define CAPSULE_DROP_NORMAL    8
-#define ROULETTE_DROP_NORMAL   3
+#define CAPSULE_DROP_NORMAL   13
+#define ROULETTE_DROP_NORMAL  10
 #define DROP_HEART_END     HEART_DROP_NORMAL
 #define DROP_COIN_END      (DROP_HEART_END + COIN_DROP_NORMAL)
 #define DROP_ORB_END       (DROP_COIN_END + STAT_ORB_DROP_NORMAL)
@@ -23,9 +26,19 @@
 #define DROP_ROULETTE_END  (DROP_CAPSULE_END + ROULETTE_DROP_NORMAL)
 
 // Easy keeps a stat relic on kills, at under half its old 8/256 (wildcard
-// was 5/256). Its other bands are unchanged.
+// was 5/256). #1744 split its power-up band anew; the total is unchanged.
 #define STAT_ORB_DROP_EASY     3
 #define WILDCARD_DROP_EASY     3
+#define SURGE_DROP_EASY        6
+#define CAPSULE_DROP_EASY     17
+#define ROULETTE_DROP_EASY    12
+#define DROP_SURGE_END_EASY    (179 + STAT_ORB_DROP_EASY + SURGE_DROP_EASY)
+#define DROP_WILDCARD_END_EASY (DROP_SURGE_END_EASY + WILDCARD_DROP_EASY)
+#define DROP_CAPSULE_END_EASY  (DROP_WILDCARD_END_EASY + CAPSULE_DROP_EASY)
+#define DROP_ROULETTE_END_EASY (DROP_CAPSULE_END_EASY + ROULETTE_DROP_EASY)
+
+// Seconds between Capsule or Roulette drops (#1744: was 20).
+#define DROP_COOL_SECONDS     10
 
 // Weighted stat orb taper (pickup_map_stat_relic): a line's weight drops from
 // W_FULL to W_MID to W_HIGH as the hero's stat climbs.

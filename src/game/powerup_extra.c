@@ -28,11 +28,14 @@
 
 #define ROULETTE_LOCK_FRAMES 20
 #define ROULETTE_MAX_FACES   6
+#define ROULETTE_FACE_NORMAL 24
+#define ROULETTE_FACE_EASY   30
+#define ROULETTE_FACE_SHRINE 32
 
 static u8 roulette_faces[ROULETTE_MAX_FACES];
 static u8 roulette_count;
 static u8 roulette_index;
-static u8 roulette_lock;     // 0 spinning, 1..20 freeze, 0xFF done
+u8 roulette_lock;            // 0 spinning, 1..20 freeze, 0xFF done
 static u8 roulette_flags;
 static u8 roulette_slot;     // entity index, 0xFF if none
 
@@ -200,10 +203,13 @@ static void roulette_tick_one(entity_t *e, u8 idx) {
         }
         return;
     }
-    // Carbon: 8 frames/face Normal, 12 Easy. Shrine drum-roll at 12
-    // frames/face once the hero is within 16 px.
-    period = RUN_IS_EASY() ? 12 : 8;
-    if (shrine && iabs16(dx) < 16 && iabs16(dy) < 16) period = 12;
+    // #1744: 24 frames/face Normal, 30 Easy (it was 8 and 12, a blur), so
+    // each icon can be read and waited for. Six faces still pass inside the
+    // capsule's 255-pass life. A shrine holds each face longer still once
+    // the hero is within 16 px.
+    period = RUN_IS_EASY() ? ROULETTE_FACE_EASY : ROULETTE_FACE_NORMAL;
+    if (shrine && iabs16(dx) < 16 && iabs16(dy) < 16)
+        period = ROULETTE_FACE_SHRINE;
     e->state++;
     if (e->state >= period) {
         e->state = 0;
@@ -234,7 +240,7 @@ u8 powerup_roulette_try_lock(u8 idx) BANKED {
         // Lock the face drawn this frame (already latched in ai_data[2]).
         roulette_lock = 1;
         roulette_slot = idx;
-        sfx_play(SFX_TICK);
+        sfx_play_powerup();     // the chime rings from the touch (#1744)
         powerup_roulette_apply_face(e, e->ai_data[2], roulette_lock);
         powerup_roulette_tick_fx(0, 1, roulette_lock);
     }
@@ -382,8 +388,8 @@ void pickup_roll_elite_bonus(fix8_t x, fix8_t y) BANKED {
         return;
     }
     idmix = (u8)(r * 37u + (u8)(run_state.run_seed >> 11));
-    if (idmix < 179) r = (u8)(POWERUP_AEGIS + (idmix % 3));
-    else if (idmix < 243) r = (u8)(POWERUP_FORMATION + ((u8)(idmix >> 2) & 3));
+    if (idmix < 115) r = (u8)(POWERUP_AEGIS + (idmix % 3));
+    else if (idmix < 230) r = (u8)(POWERUP_FORMATION + ((u8)(idmix >> 2) & 3));
     else r = POWERUP_WINGMATES;
     powerup_try_spawn_capsule(r, x, y);
 }

@@ -69,6 +69,15 @@ void sfx_play_reward(u8 kind) BANKED;
 void sfx_play_will(void) BANKED;
 void sfx_tick_will(void) BANKED;
 extern u8 sfx_will_active;
+// #1744 (powerup_juice.c): the random power-up chime. It shares the Will
+// figure's per-frame slot: sfx_will_active says which of the two is playing.
+#define SFX_ACTIVE_POWERUP 2
+void sfx_play_powerup(void) BANKED;
+void sfx_tick_powerup(void) BANKED;
+// The scheduled-note slot (0 = empty) and the running figure's priority.
+#define SFX_PRIORITY_MAJOR 3
+extern u8 pend_kind;
+extern u8 melody_lock_priority;
 // Ordered floor runes answer with one of five stable major-pentatonic pitches.
 void sfx_play_rune(u8 step);
 // Short call-and-response echo (env 0xF2, 24-frame claim).

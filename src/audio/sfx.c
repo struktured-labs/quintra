@@ -30,12 +30,12 @@
 #define PEND_GEAR_NOTE2 21
 #define PEND_GEAR_NOTE3 22
 
-static u8 pend_kind;
+u8 pend_kind;
 static u8 pend_timer;
 static u8 ch1_busy_frames;
 static u8 ch4_busy_frames;
 static u8 melody_lock_frames;
-static u8 melody_lock_priority;
+u8 melody_lock_priority;
 // A full Will meter can fill while a shot, hurt snap, or fanfare still owns
 // CH1. Hold the power-up until that voice releases the pulse instead of
 // cutting it off; the cue is one-shot and must not be dropped.
@@ -45,7 +45,7 @@ u8 sfx_will_active;
 #define MELODY_PRIORITY_NONE   0
 #define MELODY_PRIORITY_CLEAR  1
 #define MELODY_PRIORITY_SECRET 2
-#define MELODY_PRIORITY_MAJOR  3
+#define MELODY_PRIORITY_MAJOR  SFX_PRIORITY_MAJOR
 
 static u8 melody_priority_for(u8 id) {
     if (id == SFX_PUZZLE) return MELODY_PRIORITY_SECRET;

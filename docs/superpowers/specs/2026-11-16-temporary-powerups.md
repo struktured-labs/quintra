@@ -541,3 +541,21 @@ Locked choices used here (Carbon 2026-11-16 plus the Phase 1 defaults):
   so bank 20 (framework + village music) and banks 19/21 stay off the
   floor. Hooks stay out of ROM0 and out of `room.c` except a wider
   `status_tick()` condition.
+
+## 17. Legible faces, a real ceremony, a wider mix (#1744, 2026-12-24)
+
+These replace the matching numbers above.
+
+- **Roulette:** 24 frames/face Normal, 30 Easy, 32 at a shrine with the hero
+  within 16 px. Six faces still pass inside the 255-pass life.
+- **Ceremony** (`powerup_juice.c`, bank 41) for every Capsule, roulette and
+  Surge Spark, in place of the per-power-up voices: a six-note CH1 chime
+  (C6 E6 G6 C7 G6 C7, envelope 15), up to six sparks, the icon held 45 frames
+  and a 16-frame hero blink. It takes over a room-clear or secret figure but
+  not a Sigil or portal. A roulette rings at the touch, not 20 frames later.
+  It never writes CH2, CH3 or CH4.
+- **Drops, out of 256.** Normal: Surge 15 to 5, Capsule 8 to 13, Roulette 3 to
+  10. Easy: Surge 20 to 6, Capsule 10 to 17, Roulette 5 to 12. The coin, heart
+  and Wildcard bands do not move.
+- Capsule rarity is 45 / 45 / 10 (was 70 / 25 / 5), a monster never drops the
+  same Capsule twice running, and the drop cooldown is 10 s (was 20 s).
