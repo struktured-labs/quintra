@@ -209,17 +209,23 @@ static i8 away(const u8 *p) {
 }
 
 void briar_fling(u8 seg) BANKED {
-    const u8 *x = serpent_tail_x + seg, *y = serpent_tail_y + seg;
-    u8 hx = (u8)(player.x + 8), hy = (u8)(player.y + 12), at;
-    i8 fx = away(x), fy = away(y);
+    const u8 *x, *y;
+    u8 px = (u8)player.x, py = (u8)player.y;
+    i8 fx, fy;
+    // The tip has no segment behind it: it lies as the one before it does.
+    if (seg >= SERPENT_TAIL_MAX) seg = SERPENT_TAIL_MAX - 1;
+    x = serpent_tail_x + seg;
+    y = serpent_tail_y + seg;
+    fx = away(x);
+    fy = away(y);
     if (!(fx | fy)) {
-        if (x[-1] == *x) fx = hx < *x ? -1 : 1;
-        else fy = hy < *y ? -1 : 1;
+        if (x[-1] == *x) fx = (u8)(px + 8) < *x ? -1 : 1;
+        else fy = (u8)(py + 12) < *y ? -1 : 1;
     }
-    at = (u8)(hx + hy);
     bane_brute_apply_knockback(fx, fy);
-    // Hardly moved (a diagonal may slide): out the other way.
-    if ((u8)((u8)(player.x + player.y + 20) - at + 7) < 15 && !(fx && fy))
+    // Hardly moved on either axis (rock, or a corner of the arena): out the
+    // other way.
+    if ((u8)((u8)player.x - px + 7) < 15 && (u8)((u8)player.y - py + 7) < 15)
         bane_brute_apply_knockback((i8)-fx, (i8)-fy);
 }
 

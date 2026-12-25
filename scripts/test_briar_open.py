@@ -33,6 +33,7 @@ WALL, STRETCH = addr("_br_wall"), addr("_br_stretch")
 BLOOM, WIND, AUTO = addr("_br_bloom"), addr("_br_wind"), addr("_br_auto_open")
 SHUT_AT, TIMER = addr("_br_shut_at"), addr("_run_state") + 7
 BURN_SEG = addr("_br_burn_seg")
+MUZZLE = int(re.search(r"#define SPR_FX_MUZZLE\s+(\d+)", (ROOT / "src/render/tiles.h").read_text())[1])
 _COIL = (ROOT / "src/game/briar_coil.c").read_text()
 _CROWN = (ROOT / "src/game/briar_crown.c").read_text()
 _TAIL = (ROOT / "src/game/enemy_serpent_tail.c").read_text()
@@ -65,7 +66,8 @@ def kinds():
     if corner:
         out["corner"] = corner
     out["neck"] = 4
-    out["tip"] = 47
+    out["near the tip"] = 47
+    out["tip"] = 48
     return out
 
 
@@ -122,6 +124,23 @@ def body(easy):
             assert not lost and not safe and not moved, f"{what} hurt or pushed"
         pb.memory[WITHER], pb.memory[STRETCH] = 0xFF, 0
         print(f"ok   {name}: {what}: no cost, no push")
+    # In a corner of rock, both ways out blocked: back through the hedge.
+    x, y = bc.trail_point(kinds()["corner"])
+    cells = [(x // 8 - 2, y // 8 + dy) for dy in range(-3, 3)] + \
+            [(x // 8 + dx, y // 8 + 1) for dx in range(-2, 3)]
+    keep = [pb.memory[bc.TM + cy * 20 + cx] for cx, cy in cells]
+    got = []
+    for _ in range(6):
+        for cx, cy in cells:
+            pb.memory[bc.TM + cy * 20 + cx] = 2             # BGT_WALL
+        pb.memory[WITHER], pb.memory[WALL] = 0xFF, 0
+        got.append(touch(pb, boss, kinds()["corner"]))
+    for (cx, cy), v in zip(cells, keep):
+        pb.memory[bc.TM + cy * 20 + cx] = v
+    if "-v" in sys.argv:
+        print(got)
+    ok(all(g[0] == 1 and g[2] >= 8 and not g[3] for g in got),
+       f"{name}: in a corner of rock it still throws the hero clear ({min(g[2] for g in got)} px)")
     # Against a wall: out the other side.
     x, y = bc.trail_point(kinds()["down"])
     cells = [((x + 12) // 8 + dx, y // 8 + dy) for dx in (0, 1) for dy in (-2, -1, 0, 1)]
@@ -198,10 +217,13 @@ def lightning():
         bc.run(pb, boss, 130)
         br.fire(pb, boss, bc.cell_of(20), element=elem)
         assert pb.memory[BURN_SEG], f"{name} lit nothing"
-        n = 0
+        n, flames = 0, 0
         while pb.memory[BURN_SEG] and n < 400:
             bc.run(pb, boss, 1)
             n += 1
+            flames += any(pb.memory[EN + i * 28] == 4 and pb.memory[EN + i * 28 + 12] == MUZZLE
+                          for i in range(32))
+        assert flames, f"{name}'s front shows no flames"
         assert pb.memory[BLOOM], f"{name} did not open the crown"
         took[name] = n
     ok(took["lightning"] * 2 < took["ice"],

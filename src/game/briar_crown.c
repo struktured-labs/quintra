@@ -452,7 +452,7 @@ static void burn_tick(entity_t *e) {
         touch_range(seg, (u8)(seg + BURN_TAIL + 2));
         return;
     }
-    if (!(burn_t & 3)) {
+    if ((burn_t & 3) == (burn_step & 3)) {     // lightning steps every 3
         // Flames in the element's colour leap off the front, either side.
         u8 f = fx_spawn(SPR_FX_MUZZLE, burn_pal, (i16)serpent_tail_x[seg] - 4,
             (i16)serpent_tail_y[seg] - ((burn_t & 4) ? 10 : 6), 7);
