@@ -31,7 +31,10 @@ from quintra_tmp import tmp_path  # noqa: E402
 
 ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
-STATE = ROOT / "tmp/stage-states/quintra-stage-09-boss-wolfkin.pyboy"
+# The pilot's route shifts with any timing change: the first hero whose fight
+# reaches the case settles it, and no fight on the way may break the cap.
+STATES = [ROOT / f"tmp/stage-states/quintra-stage-09-boss-{hero}.pyboy"
+          for hero in ("wolfkin", "corvin", "sauran")]
 FRAMES = 2400
 WILL_MAXFX_OAM_LO = 32     # will_maxfx.h
 MIN_CASE_BUILDS = 1
@@ -80,7 +83,8 @@ def art_over_body(mem) -> bool:
                              for k in lit for b in range(4))
 
 
-def main() -> int:
+def fight(state) -> tuple[bool, bool]:
+    """One bot fight: (the cap held, the case was seen)."""
     from pyboy import PyBoy
     builds: list[tuple[int, int, int, bool]] = []     # (frame, max, line, case)
     frame = [0]
@@ -98,7 +102,7 @@ def main() -> int:
         frame[0] += 1
         return tick(pb, *a, **k)
 
-    task = dict(rom=str(ROM), state=str(STATE), kind="boss", name="will-over-body",
+    task = dict(rom=str(ROM), state=str(state), kind="boss", name="will-over-body",
                 run_seed=None, frames=FRAMES, shot_every=FRAMES,
                 out=str(tmp_path("oam-cap-will-over-body")))
     PyBoy.load_state, PyBoy.tick = hooked_load, counted_tick
@@ -109,17 +113,27 @@ def main() -> int:
     err = next((e["detail"] for e in events if e["kind"] == "task_error"), None)
     if err:
         print(f"FAIL task error: {err}")
-        return 1
+        return False, False
     case = [b for b in builds if b[3]]
     over = [b for b in builds if b[1] > 10]
-    print(f"{len(builds)} builds, {len(case)} with the art over the body's last row, "
+    print(f"{state.stem}: {len(builds)} builds, {len(case)} with the art over the body's last row, "
           f"{len(over)} over 10 on a line")
     ok = True
     for f, n, line, c in over[:5]:
         print(f"FAIL frame {f}: {n} OBJs on line {line}"
               f"{' (art over the body)' if c else ''}")
         ok = False
-    if len(case) < MIN_CASE_BUILDS:
+    return ok, len(case) >= MIN_CASE_BUILDS
+
+
+def main() -> int:
+    ok, seen = True, False
+    for state in STATES:
+        held, seen = fight(state)
+        ok = ok and held
+        if seen or not ok:
+            break
+    if ok and not seen:
         print("FAIL no build drew the Will MAX art over a 4x4 body: the fixture moved")
         ok = False
     print("[oam-cap-will-over-body] " + ("PASS" if ok else "FAIL"))

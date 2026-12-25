@@ -100,7 +100,7 @@ def menu(pb, key="start"):
     pb.button(key, 4)      # a 1-frame tap is lost when a busy tick overruns
     until(pb, lambda: pb.memory[SCREEN] != ROOM, 60, f"{key} did not open a menu")
     tick(pb, 40)
-    pb.button(key)
+    pb.button(key, 4)
     until(pb, lambda: pb.memory[SCREEN] == ROOM, 60, "the menu did not close")
     until(pb, lambda: pb.memory[VEIL], 30, "the veil never went up")
     until(pb, lambda: not pb.memory[VEIL], 90, "the veil never came down")

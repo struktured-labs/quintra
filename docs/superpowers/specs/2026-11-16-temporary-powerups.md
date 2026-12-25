@@ -559,3 +559,27 @@ These replace the matching numbers above.
   and Wildcard bands do not move.
 - Capsule rarity is 45 / 45 / 10 (was 70 / 25 / 5), a monster never drops the
   same Capsule twice running, and the drop cooldown is 10 s (was 20 s).
+
+## Hero Clones (#1743)
+
+`POWERUP_CLONES` (9), card CLONES / HUNT. Three to five spectral copies of the
+hero (random; three with eight or more monsters on screen) hunt the room.
+
+- **Time:** 160 beats (21 s), Easy 200 (27 s), a boss room 90 (12 s). Leaving
+  the room ends them, and a suspend save never holds them.
+- **Not entities.** They have their own 24 bytes of state and take no slot of
+  the entity table, so they cannot hold up a spawn, be hit or block a shot.
+  Only their shots are entities, and none is fired with 10 or fewer slots
+  free.
+- **Mind:** every 16 frames each picks the nearest monster on screen, or one
+  time in four bolts somewhere at random. They circle a close target, slide
+  along walls and drift back to the hero when nothing is left. They cross pits.
+- **Shots:** half the hero's own damage, in the shape of the A weapon, flagged
+  `PROJ_FLAG_PU_COPY` like a Wingmate's. Boss guard, wards, armour and the cap
+  of two copy hits a volley all apply, so with the hero idle a Colossus takes
+  two hits in all.
+- **Look:** each is drawn on every other build in the room's cold blue (bone
+  white for Corvin and Picsean), tagged `OAM_CAP_LOW`: on a crowded line
+  they give way before any monster or shot.
+- **Drops:** they share the 10% rare band with Wingmates evenly, join the
+  roulette and shrine faces, and add nothing to the drop chance.

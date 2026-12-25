@@ -77,7 +77,7 @@ def main():
         report['full_body_cells'] = sorted(cells)
         assert len(cells) >= 38, ('full-grown body folded into an overlapping mass', len(cells))
         pb.screen.image.save(str(out / 'full-body.png'))
-        tile_art = bytes(pb.memory[0x9370:0x9400])
+        tile_art = bytes(pb.memory[0, 0x9370:0x9400])   # bank 0, whatever VBK holds now
         palette_index = pb.memory[0xFF68]
         palette_bytes = []
         for index in range(48, 56):

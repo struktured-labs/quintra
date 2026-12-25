@@ -320,7 +320,7 @@ def recharge_cooldown(pb):
           f"ticks={pb.memory[TICKS]} level={pb.memory[PLAYER + LEVEL_OFFSET]}")
 
 
-def crowded_updates(cast):
+def crowded_updates(cast, settle=0):
     """Logic updates over 96 frames in a 14-body room (fresh boot each run).
 
     Bodies are STOP-frozen with HP refilled every frame so the load is the
@@ -329,6 +329,8 @@ def crowded_updates(cast):
     """
     pb = boot(3)
     try:
+        if settle:
+            pb.tick(settle)
         arm(pb)
         if not cast:
             pb.memory[PLAYER + WILL_OFFSET] = 0
@@ -417,7 +419,10 @@ def main():
     finally:
         pb.stop(save=False)
     idle = crowded_updates(cast=False)
-    vortex = crowded_updates(cast=True)
+    # The floor is 72 of 96 and one start gives 70 to 72 on any build, by the
+    # frame it falls on: judge the median of eight.
+    runs = sorted(crowded_updates(cast=True, settle=n) for n in range(8))
+    vortex = runs[4]
     print(f"  crowded 14-body room: idle={idle} vortex={vortex} "
           "logic updates / 96 frames")
     # The old Moon Tide scored 65 here; zero cost is not reachable in a

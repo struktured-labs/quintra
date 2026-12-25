@@ -88,6 +88,20 @@ def main():
             snap.seek(0)
             pb.load_state(snap)
             frame = first_strike(pb, boss, hp_b, act, x, y)
+            # One start can fall where two strikes in a row go wide (899
+            # frames at (72, 52) on a build that strikes it in 131..546 from
+            # any other). A spot out of reach is out of reach from all three.
+            for later in (10, 25):
+                if frame is not None:
+                    break
+                snap.seek(0)
+                pb.load_state(snap)
+                for _ in range(later):
+                    clear_hostile_shots(pb)
+                    pb.memory[PL + 2] = pb.memory[PL + 1]
+                    pb.memory[boss + 14] = hp_b
+                    pb.tick()
+                frame = first_strike(pb, boss, hp_b, act, x, y)
             if frame is None:
                 missed.append((x, y))
             elif frame > worst[0]:

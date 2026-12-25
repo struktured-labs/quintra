@@ -52,11 +52,11 @@ static u8 volley_boss_hits;
 static u8 last_volley;
 
 static const u8 face_pal[POWERUP_COUNT] = {
-    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01
+    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01, 0x03
 };
 // Silhouette buckets so adjacent roulette faces change shape, not just hue.
 static const u8 face_shape[POWERUP_COUNT] = {
-    0, 1, 2, 3, 4, 5, 6, 7, 8
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9
 };
 
 static u8 free_slots(void) {
@@ -85,9 +85,9 @@ static void refresh_world_live(void) {
 }
 
 static void shuffle_faces(u8 min_id, u8 max_id, u8 want) {
-    u8 pool[8];
+    u8 pool[POWERUP_COUNT - 1];
     u8 n = 0, i, j, tmp, id;
-    for (id = min_id; id <= max_id && n < 8; ++id) pool[n++] = id;
+    for (id = min_id; id <= max_id; ++id) pool[n++] = id;
     // Fisher-Yates with the run RNG.
     for (i = n; i > 1; --i) {
         j = rng_range(i);
@@ -137,10 +137,10 @@ u8 powerup_spawn_roulette(fix8_t x, fix8_t y, u8 flags) BANKED {
     u8 idx, want;
     if (merchant_room()) return 0xFF;
     if (flags & ROULETTE_UNCOMMON)
-        shuffle_faces(POWERUP_FORMATION, POWERUP_WINGMATES, 5);
+        shuffle_faces(POWERUP_FORMATION, POWERUP_CLONES, 5);
     else {
         want = (u8)(4 + rng_range(3));
-        shuffle_faces(POWERUP_AEGIS, POWERUP_WINGMATES, want);
+        shuffle_faces(POWERUP_AEGIS, POWERUP_CLONES, want);
     }
     idx = pickup_spawn(PICKUP_ROULETTE, x, y);
     if (idx == 0xFF) return 0xFF;
@@ -390,7 +390,7 @@ void pickup_roll_elite_bonus(fix8_t x, fix8_t y) BANKED {
     idmix = (u8)(r * 37u + (u8)(run_state.run_seed >> 11));
     if (idmix < 115) r = (u8)(POWERUP_AEGIS + (idmix % 3));
     else if (idmix < 230) r = (u8)(POWERUP_FORMATION + ((u8)(idmix >> 2) & 3));
-    else r = POWERUP_WINGMATES;
+    else r = idmix < 243 ? POWERUP_WINGMATES : POWERUP_CLONES;
     powerup_try_spawn_capsule(r, x, y);
 }
 

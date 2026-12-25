@@ -12,6 +12,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/entity.h"
+#include "game/hero_clones.h"
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/stage_perk.h"
@@ -53,33 +54,33 @@ static u8 powerup_last_mp;
 
 // Normal durations in beats (8 frames).
 static const u8 pu_duration[POWERUP_COUNT] = {
-    0, 90, 112, 90, 90, 75, 75, 90, 150
+    0, 90, 112, 90, 90, 75, 75, 90, 150, 160   // clones: 21 s, Easy 27 s
 };
 // Colossus / mini-boss rooms clip (never extend) on entry.
 static const u8 pu_boss_duration[POWERUP_COUNT] = {
-    0, 60, 75, 90, 60, 45, 45, 60, 90
+    0, 60, 75, 90, 60, 45, 45, 60, 90, 90
 };
 static const u8 pu_tile[POWERUP_COUNT] = {
     0, SPR_ITEM_WARD_CHARM, SPR_ITEM_MANA_GEM, SPR_HEART,
     SPR_FX_SWING, SPR_SURGE_ORB, SPR_FX_SPEAR, SPR_ITEM_BLAST_SEED,
-    SPR_FX_IMPACT
+    SPR_FX_IMPACT, SPR_COMPANION_WALK_A
 };
 // OBJ palettes per the spec colour table.
 static const u8 pu_pal[POWERUP_COUNT] = {
-    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01
+    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01, 0x03
 };
 static const u8 pu_name[POWERUP_COUNT] = {
     0, NW_AEGIS, NW_LIMIT, NW_MEND,
-    NW_FORM, NW_HALO, NW_REACH, NW_ASST, NW_WINGS
+    NW_FORM, NW_HALO, NW_REACH, NW_ASST, NW_WINGS, NW_CLONES
 };
 static const u8 pu_effect[POWERUP_COUNT] = {
     0, NW_BLOCK3, NW_FREEMP, NW_REGEN,
-    NW_COPIES, NW_RING8, NW_AREA4, NW_BLOOM, NW_MATES
+    NW_COPIES, NW_RING8, NW_AREA4, NW_BLOOM, NW_MATES, NW_HUNT
 };
 static const u8 pu_hud_icon[POWERUP_COUNT] = {
     0, HUD_OFFER_VITAL, HUD_OFFER_RUNE, HUD_OFFER_HEAL,
     HUD_OFFER_WEAPON, HUD_OFFER_SURGE, HUD_OFFER_FORGE, HUD_OFFER_RELIC,
-    HUD_OFFER_CHART
+    HUD_OFFER_CHART, HUD_OFFER_VAMP
 };
 
 void powerup_reset(void) BANKED {
@@ -96,6 +97,7 @@ void powerup_reset(void) BANKED {
     powerup_drop_at = 0;
     pu_last_drop = 0;
     powerup_helpers_on_end();
+    hero_clones_n = 0;
 }
 
 static u8 pu_blocked_room(void) {
@@ -147,7 +149,8 @@ static u8 pu_roll_id(void) {
     u8 r = rng_percent();
     if (r < 45) return (u8)(POWERUP_AEGIS + rng_range(3));
     if (r < 90) return (u8)(POWERUP_FORMATION + rng_range(4));
-    return POWERUP_WINGMATES;
+    // Clones (#1743) share the rare band with Wingmates.
+    return r < 95 ? POWERUP_WINGMATES : POWERUP_CLONES;
 }
 
 // A monster never pays the same Capsule twice running: the next face stands
@@ -226,13 +229,15 @@ void powerup_collect(u8 id) BANKED {
     if (id == POWERUP_NONE || id >= POWERUP_COUNT) return;
     base = pu_base_duration(id);
     if (powerup_id == id) {
-        // Same power-up again: refresh plus 25%, capped at 1.5x.
-        u8 cap = (u8)(base + (base >> 1));
+        // Same power-up again: refresh plus 25%, capped at 1.5x. The cap can
+        // pass a byte (Wingmates on Easy, Clones): hold it at 255 beats.
+        u8 cap = base > 170 ? 255 : (u8)(base + (base >> 1));
         u16 t = (u16)(powerup_ticks > base ? powerup_ticks : base)
             + (u16)(base >> 2);
         powerup_ticks = (t > cap) ? cap : (u8)t;
     } else {
         powerup_helpers_on_end();
+        hero_clones_end();
         powerup_id = id;
         powerup_ticks = base;
         powerup_aux = 0;
@@ -258,6 +263,7 @@ void powerup_collect(u8 id) BANKED {
         }
     }
     powerup_helpers_on_collect(id);
+    if (id == POWERUP_CLONES) hero_clones_begin();
     powerup_ceremony(pu_tile[id], pu_pal[id]);
     pu_announce(id);
 }
@@ -269,6 +275,7 @@ static void pu_end(void) {
     powerup_aegis_hits = 0;
     powerup_aux = 0;
     powerup_helpers_on_end();
+    hero_clones_end();
     if (id < POWERUP_COUNT && id) {
         hud_show_word(pu_name[id]);
         hud_show_word(NW_ENDED);
@@ -332,6 +339,8 @@ void powerup_tick(void) BANKED {
             (i16)player.y - 10, 10);
     }
     powerup_helpers_tick();
+    // The clones belong to the room they were called in: leaving it ends them.
+    if (id == POWERUP_CLONES && !hero_clones_tick()) { pu_end(); return; }
     if (powerup_clock & 7) return;
 
     // ---- one beat ----
@@ -383,7 +392,7 @@ void powerup_tick(void) BANKED {
 u8 powerup_pack_line(void) BANKED {
     static const char *const names[POWERUP_COUNT] = {
         "", "AEGIS ", "LIMIT ", "MEND  ",
-        "FORM  ", "HALO  ", "REACH ", "BLAST ", "WINGS "
+        "FORM  ", "HALO  ", "REACH ", "BLAST ", "WINGS ", "CLONE "
     };
     u8 secs;
     if (!powerup_id || powerup_id >= POWERUP_COUNT) return 0;

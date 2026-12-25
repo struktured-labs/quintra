@@ -13,6 +13,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/hero_clones.h"
 #include "game/hexa_boss.h"
 #include "game/late_miniboss.h"
 #include "game/picsean_vortex.h"
@@ -685,6 +686,7 @@ void picsean_vortex_draw(void) BANKED {
 // room_draw tail: OBJ overlays drawn after the entity pass and the champion.
 // Lives here rather than in room.c so bank 1 stays above its 256-byte floor.
 void room_draw_overlays(void) BANKED {
+    if (hero_clones_n) hero_clones_draw();   // #1743: before the fixed cells
     if (serpent_tail_active) serpent_draw();
     if (cinder_pack_active) cinder_draw();
     if (picsean_vortex_ticks) picsean_vortex_draw();
