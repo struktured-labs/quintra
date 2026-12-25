@@ -104,10 +104,6 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // #1480: at 158 HP Vespine brought the kiln under half in 6 of 20 fights
 // (Corvin 15, Picsean 14); she keeps 75% of her 3/4 share there.
 #define VESPINE_KILN_PCT 75
-// #1753: Wolfkin walks into the pack, whose bodies now hit twice as hard. At
-// the whole share it won 0 of 12 average-tier fights and 2 of 12 as the bot;
-// at 75, 4 and 11 of 12, the best of the five.
-#define WOLFKIN_KILN_PCT 90
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 62
 #define VESPINE_FROST_PCT 85
@@ -132,11 +128,10 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // Wolfkin has to stand at the stone: 0 of 24 average-tier wins on main, and
 // still 0 at 180 HP. At 70% it wins like the rest (spec, same section).
 #define WOLFKIN_HARK_PCT 70
-#define HERO_STAGE_CUTS 16
+#define HERO_STAGE_CUTS 15
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
-    { 2, 0, WOLFKIN_KILN_PCT },     // #1753
     { 0, 2, CORVIN_CRYSTAL_PCT },   // #1095
     { 0, 1, SAURAN_HARK_PCT },      // #1445
     { 0, 0, WOLFKIN_HARK_PCT },

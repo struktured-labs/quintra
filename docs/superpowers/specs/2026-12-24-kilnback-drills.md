@@ -51,5 +51,5 @@ already the Rush's hardest early one.
 
 Scaled back on the way: with hard contact at all times, half of the average
 fights ended in Act I (bodies walking to their places ran the hero over),
-and the close heroes paid for walking to the vent. Wolfkin keeps 90% of the
-fight's damage share (fight_relief.c).
+and the close heroes paid for walking to the vent. Wolfkin kept 90% of the
+fight's damage share until #1766 gave up most of the bombs that hit him.
