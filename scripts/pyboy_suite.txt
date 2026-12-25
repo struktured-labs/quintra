@@ -111,6 +111,7 @@ scripts/test_bogheart.py
 scripts/test_bog_swallow.py
 scripts/test_duskharrow.py
 scripts/test_bullet_kit.py
+scripts/test_hydra_volley.py
 scripts/test_sun_golem.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
