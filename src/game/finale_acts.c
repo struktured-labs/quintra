@@ -19,7 +19,7 @@
 // Spec: docs/superpowers/specs/2026-12-07-finale-acts.md
 
 // tan() band edges for 11.25-degree steps, as minor*64/major.
-static u8 aim32(i16 dx, i16 dy) {
+u8 aim32(i16 dx, i16 dy) BANKED {
     u16 ax = (u16)(dx < 0 ? -dx : dx), ay = (u16)(dy < 0 ? -dy : dy);
     u16 major = ax > ay ? ax : ay, minor = ax > ay ? ay : ax, r;
     u8 k = 4, a;
