@@ -176,9 +176,8 @@ def main():
     assert volleys == 0, f"the shared volley fired under Bogheart ({volleys} shot-frames)"
     pb.stop(save=False)
 
-    # The Hydra's Act I fires three stacked streams on a slow beat (#1659:
-    # 160 frames, sized for a minutes-long fight); it must not refill the
-    # lane faster than that.
+    # The Hydra's Act I beats (#1766, hydra_volley.c) leave over a second
+    # each: the three heads take most of the OBJ budget.
     pb, hydra = enter_boss(7, keep_open=True)
     wait_boss_live(pb, hydra)
     pb.memory[hydra + 18] = 0
@@ -186,8 +185,8 @@ def main():
         pb.tick()
         if pb.memory[hydra + 18]:
             break
-    assert 156 <= pb.memory[hydra + 18] <= 160, (
-        f"Hydra stream recovery lost its lane beat: {pb.memory[hydra + 18]}")
+    assert 70 <= pb.memory[hydra + 18] <= 96, (
+        f"Hydra Act I lost its beat: {pb.memory[hydra + 18]}")
     pb.stop(save=False)
 
     print(f"[boss-motion] PASS Serpent cardinal spiral "

@@ -6,8 +6,7 @@ Live ROM. For each act the boss HP is set to the act's threshold
 act + 1, that boss_act / boss_phase hold the right values, and that the
 act's own volley shows up:
 
-  Hydra  I: base stack only     II: Three Heads lanes
-         III: + Bloodtide arcs  IV: heads and arcs in one cast
+  Hydra  the bullet kit's curtains (#1766): test_hydra_volley.py
   Void   I: World Collapse only II: Rift Lances (fast lanes)
          III: Gravity Well (slow lanes)  IV: lances and well per cycle
 """
@@ -66,12 +65,7 @@ def main():
             lanes = {speed for pattern, speed in s if pattern == SHOT_LANE}
             arcs = {speed for pattern, speed in s if pattern == SHOT_ARC}
             if stage == 7:
-                if act == 0:
-                    assert not lanes, (stage, act, s)
-                else:
-                    assert 2 in lanes, ('Three Heads missing', act, s)
-                if act >= 2:
-                    assert 1 in arcs, ('Bloodtide missing', act, s)
+                assert not lanes and not arcs, ('the old volleys are back', act, s)
             else:
                 if act == 0:
                     assert not lanes, (stage, act, s)

@@ -56,10 +56,13 @@ def stands_off(m, pal):
     return max(min(far(k, f) for f in FLOOR) for k in cols)
 
 
-def fight(easy):
-    pb, core = enter_boss(7, keep_open=True, clock=777, easy=easy)
+def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), skip=(), deals=1):
+    """The four acts of a kit boss (test_unnamer_volley uses it too): `want`
+    the styles of each act, `spots` where the hero stands, `skip` the styles
+    Easy's lower cap may leave out."""
+    pb, core = enter_boss(stage, keep_open=True, clock=777, easy=easy)
     m = pb.memory
-    m[FORCE] = 0xFF                          # the volleys alone; Bloodtide below
+    m[force] = 0xFF                          # the volleys alone, no Doom
     tag, cap, margin = ("Easy", 12, 4) if easy else ("Normal", 18, 2)
     top = m[core + 23]
     W, H = m[tbi.WORLD_W], m[tbi.WORLD_H]
@@ -72,8 +75,8 @@ def fight(easy):
         stuck, walks, seen, born = [], 0, set(), []
         peak = line = shown = drawn = live_n = frames = 0
         spare, first = 32, m[LFC] | m[LFC + 1] << 8
-        held, fresh = set(kit(m)), set()
-        for spot in ((104, 104), (48, 96)):
+        held, fresh, had = set(kit(m)), set(), set(range(32))
+        for spot in spots:
             track, begun = [], None
             for _ in range(1100):
                 hold(m)
@@ -91,8 +94,12 @@ def fight(easy):
                 hostile = sum(m[EN + i * ENT] == 1 and m[EN + i * ENT + 1] & 0x11 == 1
                               for i in range(32))
                 peak = max(peak, hostile)
+                # Sparks and other shots may use the six slots a bullet leaves,
+                # so one that came in the same frame counts as free.
+                used = {i for i in range(32) if m[EN + i * ENT + 1] & 1}
                 if set(now) - held:
-                    spare = min(spare, 32 - sum(m[EN + i * ENT + 1] & 1 for i in range(32)))
+                    spare = min(spare, 32 - len(used) + len(used - had - set(now)))
+                had = used
                 fresh, held = set(now) - held, set(now)
                 seen |= {v[2] for i, v in now.items() if i not in fresh}
                 rows, n, tiles = [0] * 144, 0, 0
@@ -123,7 +130,7 @@ def fight(easy):
         rate = frames / ((m[LFC] | m[LFC + 1] << 8) - first & 0xFFFF)
         name = f"{tag} act {act + 1}"
         check(m[ACT] == act, f"{name}: the act is on")
-        check(WANT[act] <= seen | ({0, 5} & WANT[act] if easy else set()),
+        check(want[act] <= seen | (set(skip) if easy else set()),
               f"{name}: fires {[STYLES[k] for k in sorted(seen)]}, {len(born)} bullets")
         check(walks >= 4 and not stuck, f"{name}: a hero walks through all {walks} curtains with "
               f"{margin} px to spare (stuck: {stuck})")
@@ -132,7 +139,7 @@ def fight(easy):
         check(line <= 10 and shown <= 40, f"{name}: {line} OBJs a line, {shown} in all")
         check(drawn >= 0.85 * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")
         check(rate < 1.10, f"{name}: {rate:.3f} frames a pass")
-        check(all(b[3] == 1 for b in born), f"{name}: every bullet deals 1")
+        check(all(b[3] == deals for b in born), f"{name}: every bullet deals {deals}")
         worst = min((stands_off(m, p), p) for p in {b[4] for b in born})
         check(worst[0] >= 25, f"{name}: the dimmest bullet stands {worst[0]:.0f} CIELAB off the floor")
     pb.stop(save=False)
@@ -189,7 +196,7 @@ def bloodtide():
 
 def main():
     fight(False)
-    fight(True)
+    fight(True, skip=(0, 5))
     point_blank()
     bloodtide()
     if FAILS:
