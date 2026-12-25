@@ -51,8 +51,6 @@ u8 briar_wind(entity_t *e) BANKED;
 void briar_snake_cut(void) BANKED;
 // The attack is over: the tail has spent its length.
 void briar_snake_spend(void) BANKED;
-// Throw the hero clear of segment seg (serpent_tail_contact, #1751).
-void briar_fling(u8 seg) BANKED;
 // room_step.c: 1 if the wall stops a hero step to (x, y).
 u8 briar_wall_blocks(i16 x, i16 y) BANKED;
 

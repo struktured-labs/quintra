@@ -51,5 +51,8 @@ void briar_bar_wilt(void) BANKED;
 void briar_bar_repaint(void) BANKED;
 // The kill: everything back at once.
 void briar_bar_off(void) BANKED;
+// 1 if the hero's feet are on live thorn, by what the screen shows (the throw
+// off the hedge, enemy_serpent_tail.c, never lands there).
+u8 briar_on_thorn(void) BANKED;
 
 #endif

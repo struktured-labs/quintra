@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/briar_bar.h"
 #include "game/briar_crown.h"
 #include "game/briar_snake.h"
 #include <gb/gb.h>
@@ -68,6 +69,55 @@ void serpent_tail_update(entity_t *e) BANKED {
 #define LASH_IFRAMES      60
 #define LASH_IFRAMES_EASY 120
 
+void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
+
+// The neighbours' offsets cancel on a straight run and point into a corner.
+static i8 away(const u8 *p) {
+    i8 d = (i8)((u8)(p[-1] - p[0]) + (u8)(p[1] - p[0]));
+    return d > 3 ? -1 : d < -3 ? 1 : 0;
+}
+
+// Off the hedge (#1751), by the Bane Brute's shove: sideways from a straight
+// run, to the side the hero is on, and out from the outside of a corner. A
+// landing on live thorn or another strand, or none to speak of (rock), is no
+// throw: put back, and try the next way.
+static void fling(u8 seg) {
+    const u8 *x, *y;
+    u8 px = (u8)player.x, py = (u8)player.y, cx, cy, way;
+    i8 fx, fy, t;
+    // The tip has no segment behind it: it lies as the one before it does.
+    if (seg >= SERPENT_TAIL_MAX) seg = SERPENT_TAIL_MAX - 1;
+    x = serpent_tail_x + seg;
+    y = serpent_tail_y + seg;
+    fx = away(x);
+    fy = away(y);
+    if (!(fx | fy)) {
+        if (x[-1] == *x) fx = (u8)(px + 8) < *x ? -1 : 1;
+        else fy = (u8)(py + 12) < *y ? -1 : 1;
+    }
+    for (way = 0; way < 4; ++way) {
+        bane_brute_apply_knockback(fx, fy);
+        cx = (u8)((u8)player.x - px + 7);
+        cy = (u8)((u8)player.y - py + 7);
+        if (cx >= 15 || cy >= 15) {
+            cx = (u8)((u8)player.x + 8) >> 3;
+            cy = (u8)((u8)player.y + 12) >> 3;
+            if (!(serpent_body_live[(u8)((cy << 2) + (cx >> 3))] & (u8)(1 << (cx & 7)))
+                && !briar_on_thorn()) return;
+        }
+        if (way == 3) return;               // boxed in: here as well as anywhere
+        player.x = px;
+        player.y = py;
+        fx = (i8)-fx;                       // the other way...
+        fy = (i8)-fy;
+        if (way == 1) {                     // ...then across
+            t = fx;
+            fx = (i8)-fy;
+            fy = t;
+        }
+    }
+}
+
 void serpent_tail_contact(void) BANKED {
     u8 i, seg, lo, span, dy;
     const u8 *xs;
@@ -104,7 +154,7 @@ void serpent_tail_contact(void) BANKED {
         player.iframes = RUN_IS_EASY() ? LASH_IFRAMES_EASY : LASH_IFRAMES;
         fight_hurt_feedback(1, SFX_HURT);
         room_shake(1, 10);
-        briar_fling(seg);
+        fling(seg);
         return;
     } while (--i);
 }

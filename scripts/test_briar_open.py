@@ -52,6 +52,12 @@ def ok(cond, msg):
     print("ok   " + msg)
 
 
+def paint(pb, cx, cy, tile, attr):
+    """One BG map cell, both banks."""
+    pb.memory[0, 0x9800 + cy * 32 + cx] = tile
+    pb.memory[1, 0x9800 + cy * 32 + cx] = attr
+
+
 def kinds():
     """One segment of each kind on test_briar_crown's fixed trail."""
     p = [bc.trail_point(i) for i in range(49)]
@@ -141,6 +147,24 @@ def body(easy):
         print(got)
     ok(all(g[0] == 1 and g[2] >= 8 and not g[3] for g in got),
        f"{name}: in a corner of rock it still throws the hero clear ({min(g[2] for g in got)} px)")
+    # Live thorn where the throw would land: it goes another way (#1785).
+    seg = kinds()["across"]
+    x, y = bc.trail_point(seg)
+    for way in (-1, 1):
+        plain = touch(pb, boss, seg, side=(0, way * 3))
+        ly = g16(pb, PL + 11) + 12
+        spots = [((x >> 3) + dx, (ly >> 3) + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        spots = [c for c in spots if abs(c[1] * 8 + 4 - y) > 12]
+        old = [bc.vram_cell(pb, c) for c in spots]
+        for cx, cy in spots:
+            paint(pb, cx, cy, 9, 6 | 8)          # BR_T_DEAD on ATTR_LIVE
+        got = touch(pb, boss, seg, side=(0, way * 3))
+        cell = ((g16(pb, PL + 9) + 8) >> 3, (g16(pb, PL + 11) + 12) >> 3)
+        for c, (t, a) in zip(spots, old):
+            paint(pb, *c, t, a)
+        assert plain[0] == got[0] == 1, (plain, got)
+        ok(cell not in spots and got[2] >= 8,
+           f"{name}: thorn on the {'upper' if way < 0 else 'lower'} side, the throw lands elsewhere {cell}")
     # Against a wall: out the other side.
     x, y = bc.trail_point(kinds()["down"])
     cells = [((x + 12) // 8 + dx, y // 8 + dy) for dx in (0, 1) for dy in (-2, -1, 0, 1)]

@@ -195,40 +195,6 @@ u8 briar_wall_blocks(i16 x, i16 y) BANKED {
     return 1;
 }
 
-// ------------------------------------------------------------ the throw
-
-// Off the hedge (#1751), by the Bane Brute's shove: sideways from a straight
-// run, to the side the hero is on, and out from the outside of a corner. Rock
-// in the way: through to the other side.
-void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
-
-// The neighbours' offsets cancel on a straight run and point into a corner.
-static i8 away(const u8 *p) {
-    i8 d = (i8)((u8)(p[-1] - p[0]) + (u8)(p[1] - p[0]));
-    return d > 3 ? -1 : d < -3 ? 1 : 0;
-}
-
-void briar_fling(u8 seg) BANKED {
-    const u8 *x, *y;
-    u8 px = (u8)player.x, py = (u8)player.y;
-    i8 fx, fy;
-    // The tip has no segment behind it: it lies as the one before it does.
-    if (seg >= SERPENT_TAIL_MAX) seg = SERPENT_TAIL_MAX - 1;
-    x = serpent_tail_x + seg;
-    y = serpent_tail_y + seg;
-    fx = away(x);
-    fy = away(y);
-    if (!(fx | fy)) {
-        if (x[-1] == *x) fx = (u8)(px + 8) < *x ? -1 : 1;
-        else fy = (u8)(py + 12) < *y ? -1 : 1;
-    }
-    bane_brute_apply_knockback(fx, fy);
-    // Hardly moved on either axis (rock, or a corner of the arena): out the
-    // other way.
-    if ((u8)((u8)player.x - px + 7) < 15 && (u8)((u8)player.y - py + 7) < 15)
-        bane_brute_apply_knockback((i8)-fx, (i8)-fy);
-}
-
 // ------------------------------------------------------------ bursts
 
 u8 briar_snake_steps(entity_t *e) BANKED {
