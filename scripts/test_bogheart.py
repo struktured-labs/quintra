@@ -238,7 +238,11 @@ def main():
     fire(pb, 20, UNDER_VALVE)
     assert pb.memory[boss + 14] < hp2, "the gasping heart took no damage"
     pb.memory[BOG["open"]] = 1                # the gasp ends: the bladders regrow
-    settle(pb, 4)
+    # Three to five frames, by where the pass falls: wait for it, 12 at most.
+    for _ in range(12):
+        settle(pb, 1)
+        if pb.memory[BOG["bl"]] == 1 and pb.memory[BOG["bl"] + 1] == 1:
+            break
     assert pb.memory[BOG["mode"]] != BM["BM_GASP"] and pb.memory[BOG["set"]] == 0
     assert pb.memory[BOG["bl"]] == 1 and pb.memory[BOG["bl"] + 1] == 1, "the bladders did not regrow"
 

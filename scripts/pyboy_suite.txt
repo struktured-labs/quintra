@@ -118,6 +118,7 @@ scripts/test_briar_volley.py
 scripts/test_bot_trace_fraction.py
 scripts/test_unnamer_volley.py
 scripts/test_harkstone_curtain.py
+scripts/test_bullet_rooms.py
 scripts/test_sun_golem.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py

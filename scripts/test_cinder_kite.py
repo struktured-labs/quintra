@@ -2,6 +2,8 @@
 """ROM contract: Ember's Cinder Kite is a live procedural harrier."""
 
 from test_enemy_identity import generated_sprite, wait_for_obj_tile
+from loop_sync import LoopSync
+from test_boss_identity import NOI
 from test_stage_archetypes import EN, PL, TM, generated_room
 
 
@@ -84,10 +86,11 @@ def main():
         assert max(max(abs(vx), abs(vy)) for vx, vy in hostile) == 2, (
             f"Cinder Kite bullets are not normal-speed lane prompts: {hostile}")
 
-        for _ in range(7):
-            pb.tick()
-        assert pb.memory[kite + 3] == 66, (
-            f"Cinder Kite lost its authored fast drift: x={pb.memory[kite + 3]}")
+        # Eight updates since the placing, not eight frames: a pass can lag.
+        sync = LoopSync(pb, NOI)
+        xs = [sync.read(lambda _pb: pb.memory[kite + 3]) for _ in range(9)]
+        assert 66 in xs and max(xs) <= 67, (
+            f"Cinder Kite lost its authored fast drift: x={xs}")
 
     # Fixed seeds retain reproducibility while allowing its 12% pool weight
     # to demonstrate that this is reachable procedural content, not dead data.

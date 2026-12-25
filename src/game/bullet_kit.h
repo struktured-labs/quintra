@@ -9,7 +9,8 @@
 // moves them all in one assembly pass and stamps each as a boss spiral that
 // has had its turn, which entity_update.c skips. Rooms under 256 px only.
 //
-// The cartridge had no bank with room for all of it:
+// The cartridge had no bank with room for all of it (the rooms' files share
+// 59 since #1798 made space):
 //   24 bullet_kit.c       one bullet: styles, velocity
 //   42 bullet_move.c      the pass that flies them, and what they turn into
 //    9 bullet_room.c      room, tiles and aim
@@ -17,7 +18,11 @@
 //   23 bullet_patterns.c  streams, and Duskharrow's volleys
 //   13 bullet_curtain.c   the bosses' curtains, by act
 //   36 bullet_unfurl.c    the same, in the air
-//   34 bullet_stage.c     the dungeon rooms
+//   59 bullet_stage.c     the dungeon rooms, stage by stage
+//   59 bullet_joins.c     which of their shots bring company
+//   59 bullet_aimed.c     and which were aimed
+//   59 bullet_volley.c    the room volley
+//   59 bullet_caster.c    and who throws it
 //   38 render/bullet_kit_art.c
 //    6 bullet_bat.c       the pearl: the swing that bats it
 //   36 bullet_pearl.c     its tiles
@@ -106,8 +111,16 @@ void kit_curtain(u8 row, u8 beat) BANKED;
 void kit_curtain_tick(void) BANKED;
 // Duskharrow's volley (enemy_boss_volley.c): fires and returns its pause.
 u8 kit_dusk_volley(entity_t *e) BANKED;
-// Enemy `actor` just fired slot idx in Shadow Keep: two shards beside it, if
-// it is one of the room's ordinary monsters (bullet_stage.c).
+// Enemy `actor` just fired slot idx in a dungeon room: the stage's extra
+// bullets, if it is one of the room's ordinary monsters (bullet_stage.c).
 void kit_echo(u8 idx, u8 actor) BANKED;
+// Every 32 draws (room_draw_overlays): the room volley (bullet_volley.c).
+void kit_volley(void) BANKED;
+extern u8 kit_caster, kit_wait, kit_clock;
+u8 kit_casts(u8 i) BANKED;
+u8 kit_pick(void) BANKED;
+u8 kit_own(u8 actor) BANKED;                 // may this monster, in this room?
+u8 kit_joins(u8 actor) BANKED;               // and its shot, once a pass?
+u8 kit_aimed(const entity_t *e) BANKED;      // will this shot pass the hero?
 
 #endif

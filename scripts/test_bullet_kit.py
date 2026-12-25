@@ -312,6 +312,9 @@ def gaps():
         wipe(m)
         put(m, PL + 9, int(sx + 3 + 44 * math.sin(a)) - 8)
         put(m, PL + 11, int(sy + 3 - 44 * math.cos(a)) - 8)
+        # The shards alone: not the stage's third-shot needle or room volley.
+        for name, v in (("_kit_beat", 0), ("_kit_caster", 0), ("_kit_wait", 99)):
+            m[addr(name)] = v
         first = echo(pb, core, call, (sx, sy))
         for _ in range(12):
             hold(m)
@@ -329,10 +332,6 @@ def gaps():
             near = min(near, off)
     check(near >= 20, f"no shard comes nearer than {near:.0f} degrees to the hero's line, all round")
     pb.stop(save=False)
-    calls = [(p.name, l) for p in sorted((ROOT / "src/game").glob("*.c"))
-             for l in p.read_text().splitlines() if "kit_echo(" in l and "BANKED" not in l]
-    check(len(calls) == 1 and "run_state.bosses_beaten == 5" in calls[0][1],
-          f"Shadow Keep is the only stage with the rule ({calls})")
 
 
 def warden():
