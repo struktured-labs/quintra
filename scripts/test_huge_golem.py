@@ -97,8 +97,7 @@ def main():
     home = (ent16(pb, boss, 3), ent16(pb, boss, 7))
     assert TORSO[0] <= home[0] and home[0] + 32 <= TORSO[0] + TORSO[2], home
     seen_states, line_max, tells, prev_tell = set(), 0, 0, 0
-    # #1583: the Sun Golem's volley pauses carry two SG_VOLLEY_SLACKs, so two
-    # tells need some 1,000 frames.
+    # Two volley tells, whatever the fists hold up (#1766).
     for f in range(1200):
         hold_safe(pb)
         pb.tick()

@@ -29,6 +29,8 @@ def main():
                 continue  # Cinder's bespoke attack driver is qualified separately.
             if stage == 5:
                 continue  # #1766: Duskharrow fires the bullet kit: test_bullet_kit.
+            if stage == 6:
+                continue  # And the Sun Golem's (#1766): test_golem_volley.
             if stage == 7:
                 continue  # and so does the Blood Hydra: test_hydra_volley.
             if stage == 8:
@@ -52,9 +54,6 @@ def main():
                     records.append(record)
                     pb.memory[boss+14] = max(1, maximum >> phase)
                     patterns=set()
-                    families=set()
-                    visible_beats={}
-                    pictured=set()
                     for frame in range(720):
                         pb.memory[pl+2]=pb.memory[pl+1]
                         pb.tick()
@@ -65,19 +64,8 @@ def main():
                                 row=[slot,pb.memory[e+18],pb.memory[e+19],pb.memory[e+21],
                                      pb.memory[e+25],pb.memory[e+15],pb.memory[e+3],pb.memory[e+7]]
                                 patterns.add(row[1]);shots.append(row)
-                                families.add((row[1],row[2]))
                         record['trace'].append([frame,shots])
-                        if stage == 6:
-                            live={(shot[1],shot[2]) for shot in shots}
-                            for pair in ((5,2),(0,1),(1,0)):
-                                visible_beats[pair]=visible_beats.get(pair,0)+1 if pair in live else 0
-                                if visible_beats[pair]>=3 and pair not in pictured:
-                                    pb.screen.image.save(str(out/f'golem-phase-{phase}-family-{pair[0]}-{pair[1]}.png'))
-                                    pictured.add(pair)
                     assert PATTERNS[stage][phase] in patterns, (stage,phase,patterns)
-                    if stage == 6:
-                        assert (5,2) in families, ('Golem branching root starved',phase,families)
-                        assert (0,1) in families and (1,0) in families, ('Golem fork incomplete',phase,families)
                 print(f'[boss-volley-patterns] stage {stage+1} phase identities PASS',flush=True)
             finally:
                 pb.stop(save=False)

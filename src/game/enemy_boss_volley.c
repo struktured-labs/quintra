@@ -15,6 +15,7 @@
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
 #include "game/bullet_kit.h"
+#include "game/golem_fuse.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
 
@@ -40,18 +41,18 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
-    // Rows 5 and 7 (Duskharrow, the Hydra) are unused: the bullet kit's (#1766).
+    // Rows 5, 6 and 7 (Duskharrow, the Golem, the Hydra) are unused: the bullet
+    // kit's (#1766).
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
         {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
     };
-    u8 seed_dir = volley_stage == 6 ? (x < room_world_width / 2 ? 2 : 6) : volley_stage & 7;
+    u8 seed_dir = volley_stage & 7;
     u8 seed = (d == seed_dir && speed == 1)
         || (!RUN_IS_EASY() && boss_phase && d == volley_split_dir);
     u8 pattern = patterns[volley_stage][boss_phase];
     u8 slot;
-    if (seed) pattern = volley_stage == 6 ? BOSS_SHOT_BOLT
-        : boss_phase == 2 ? BOSS_SHOT_SPIRAL : BOSS_SHOT_SEED;
+    if (seed) pattern = boss_phase == 2 ? BOSS_SHOT_SPIRAL : BOSS_SHOT_SEED;
     slot = boss_projectile_spawn(x, y, d << 2, pattern, seed ? 2 : 0, damage);
     if (slot != 0xFF) entities[slot].state = speed;
 }
@@ -70,6 +71,10 @@ void boss_volley_tick(entity_t *e) BANKED {
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
     if (volley_stage == 5) {              // #1766: Duskharrow's bullet kit
         e->ai_data[1] = kit_dusk_volley(e);
+        return;
+    }
+    if (volley_stage == 6) {              // the Sun Golem's
+        e->ai_data[1] = golem_volley(e);
         return;
     }
     if (volley_stage == 7) {              // and the Blood Hydra's
@@ -94,13 +99,6 @@ void boss_volley_tick(entity_t *e) BANKED {
                 volley_shot(cx, cy, (u8)rng_range(8),
                     (i8)(1 + rng_range(3)), damage);
             cadence = 34;
-            break;
-        case 6: // Golem: inward fork, then a budgeted heavy ring.
-            k = cx < room_world_width / 2 ? 2 : 6;
-            volley_shot(cx, cy, k, 1, damage);
-            for (d = 0; d < 8; ++d)
-                if (d != k) volley_shot(cx, cy, d, 1, damage);
-            cadence = 58;
             break;
         case 8: // Void Lord: World Collapse, one announced safe pocket.
             if (!e->ai_data[4]) {

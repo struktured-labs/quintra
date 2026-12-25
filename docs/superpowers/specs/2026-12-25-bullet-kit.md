@@ -133,6 +133,32 @@ Every bullet deals 3, as the old shots did (`UB_BULLET`).
 - The Doom Strike's omen has none. The blast's ring goes up on its last tick.
 - `scripts/test_unnamer_volley.py` checks all of it.
 
+## The Sun Golem
+
+`golem_volley` (golem_volley.c). The statue stands under the north wall, so its
+heart throws fans down the arena, never rings; the fists hold most of the
+sprites, so 8 to 15 bullets are out at once. Every bullet deals 1.
+
+| Act | In turn |
+|---|---|
+| I | shards, 8 then 7 through their gaps · needles · a petal fan of stars |
+| II | a petal fan of shards · stars · needles · a sun that bursts |
+| III | needles · a hose of diamonds · shards · a sun (the lightest: grid, pillars and four fists) |
+| IV | a petal fan of blades · needles · a carrier · stars |
+
+- A beat waits until at most one fist is off its rest. The fists wait for
+  nothing and are unchanged. None starts, and a hose stops, once a Solar
+  Judgment or the giant fist is called for.
+- `step * (count - 1)` is even wherever the hero should stand in a gap: `kit_ring`
+  halves it in whole steps, so an odd one puts a bullet 11 degrees off, and
+  `kit_aim` can add 11 more. Lopsided fans cost the skilled tier 17 -> 2 wins.
+- Within 60 px of the heart it fires a wide fan of four instead: no gap of a
+  full one is as wide as a hero there.
+- The suns fly 45 degrees past the hero and burst beside them.
+- The old ring hit for up to 3, so with bullets of 1 the average tier won 9 of
+  40. `SG_PHASE_HP` went from 120 to 140 at each act change instead: 1 of 40,
+  skilled 22, bot 21.
+
 ## Shadow Keep
 
 On Normal an enemy's shot brings a shard on each side of its line to the

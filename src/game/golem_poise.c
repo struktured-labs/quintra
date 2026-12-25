@@ -1,5 +1,5 @@
 #pragma bank 60   /* pinned: golem_fists.c's bank has no room */
-// Two small ones of golem_fists.c's (#1742): are the fists at rest, and the
+// Two small ones of golem_fists.c's (#1742): how many fists are off their rest, and the
 // tremble as a Judgment closes.
 #include <gb/gb.h>
 
@@ -14,11 +14,11 @@ static u8 *fist_at(u8 i) {
 }
 
 // Two of golem_fists.c's, here for the room.
-u8 golem_fists_rest(void) BANKED {
-    u8 k;
+u8 golem_fists_moving(void) BANKED {
+    u8 k, n = 0;
     for (k = 0; k < sg_fists; ++k)
-        if ((fist_at(k)[GH_FS] & 0x7F) != GH_REST) return 0;
-    return 1;
+        if ((fist_at(k)[GH_FS] & 0x7F) != GH_REST) ++n;
+    return n;
 }
 
 void golem_fists_tremble(u8 low) BANKED {
