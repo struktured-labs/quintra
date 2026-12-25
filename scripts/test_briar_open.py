@@ -33,6 +33,7 @@ WALL, STRETCH = addr("_br_wall"), addr("_br_stretch")
 BLOOM, WIND, AUTO = addr("_br_bloom"), addr("_br_wind"), addr("_br_auto_open")
 SHUT_AT, TIMER = addr("_br_shut_at"), addr("_run_state") + 7
 BURN_SEG = addr("_br_burn_seg")
+ENTITIES, ROPE = addr("_entities"), 9
 MUZZLE = int(re.search(r"#define SPR_FX_MUZZLE\s+(\d+)", (ROOT / "src/render/tiles.h").read_text())[1])
 _COIL = (ROOT / "src/game/briar_coil.c").read_text()
 _CROWN = (ROOT / "src/game/briar_crown.c").read_text()
@@ -84,6 +85,12 @@ def touch(pb, boss, seg, side=(0, 0), hold=8):
     x, y = bc.trail_point(seg)
     hx, hy = x - 8 + side[0], y - 12 + side[1]
     pb.memory[PL + 2] = 6
+    # Briar's own Ropes wander here too: one on the hero bites first, soaked to
+    # 0 for 30 i-frames, and the hedge never gets its turn (#1787's CI).
+    for i in range(32):
+        e = ENTITIES + i * 28
+        if pb.memory[e] == 2 and pb.memory[e + 17] == ROPE:
+            pb.memory[e] = pb.memory[e + 1] = 0
     for _ in range(hold):
         bc.pin(pb, boss)
         put16(pb, PL + 9, hx)
