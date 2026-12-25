@@ -182,8 +182,11 @@ static u8 body_on(u8 x, u8 y, const entity_t *e) {
 
 static u8 site_ok(u8 x, u8 y) {
     u8 dx, dy, i;
+    // A note room's decoy plate keeps three open rows above it
+    // (glitch_tiles.c site_ok), so a source there wants one row more.
+    u8 rows = PUZZLE_KIND_HAS_NOTES(room_puzzle_kind) ? 6 : 5;
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
-    for (dy = 0; dy < 5; ++dy)
+    for (dy = 0; dy < rows; ++dy)
         for (dx = 0; dx < 5; ++dx)
             if (!plain_floor(tile_get((u8)(x + dx - 2), (u8)(y + dy - 2))))
                 return 0;
