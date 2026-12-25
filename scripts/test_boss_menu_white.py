@@ -97,7 +97,7 @@ def until(pb, pred, limit, what):
 
 def menu(pb, key="start"):
     """Open and close a menu; return once the room is shown again."""
-    pb.button(key)
+    pb.button(key, 4)      # a 1-frame tap is lost when a busy tick overruns
     until(pb, lambda: pb.memory[SCREEN] != ROOM, 60, f"{key} did not open a menu")
     tick(pb, 40)
     pb.button(key)
