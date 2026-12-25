@@ -10,7 +10,7 @@
 #     attrition in a stage-2 Reaper hunt before four wins (#203, lane 2)
 #
 # test_picsean_victory_replay.sh runs as its own CI step after this list
-# (#1423): it plays twelve holds, about 2 CPU-minutes each, which does not
+# (#1423): it plays 24 or 48 holds (#1807), about 2 CPU-minutes each, which does not
 # fit beside the other contracts under the per-script timeout.
 #
 # Resumed contracts run several trajectories (QUINTRA_BOT_RESUME_HOLD, #914):
