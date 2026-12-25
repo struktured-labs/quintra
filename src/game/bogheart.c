@@ -988,10 +988,6 @@ u8 bog_shot(const entity_t *shot) BANKED {
     return BOG_SHOT_ARMOUR;
 }
 
-u8 bog_contact(void) BANKED {
-    return 0;
-}
-
 u8 bog_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
     large_boss_oam_base = 255;

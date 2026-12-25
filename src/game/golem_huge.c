@@ -207,6 +207,8 @@ void golem_huge_step(i8 d) BANKED {
         i16 nx = d > 0 ? br - 2 : bl - 14;
         if (room_player_position_clear(nx, player.y)) player.x = (ppos_t)nx;
         else player.y = (ppos_t)(bb - 8);
+        // Shoved, not run into: time to step back from the side (#1828).
+        if (player.iframes < 24) player.iframes = 24;
     }
     // Fists at rest wait beside it wherever it stands.
     for (y = 0; y < fists(); ++y)

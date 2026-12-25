@@ -11,7 +11,7 @@ Spec: docs/superpowers/specs/2026-12-24-sun-golem-fists.md
   - Act IV fuses them: the giant forms on the hero's far side, on screen all
     through its tell, follows the hero's row, holds still SG_FUSE_LOCK ticks, and charges; a hero who
     leaves the row is untouched; one who stays is carried into the wall for
-    SG_FUSE_DMG; a ward breaks on it; stuck, it and the heart take double;
+    a strike's cost (boss_touch.c); a ward breaks on it; stuck, it and the heart take double;
     then four fists go home. The volley and new grids wait all the while;
   - Easy's hit is 1; a Pack in the aim keeps the giant's art; the kill in a
     charge leaves the temple quiet.
@@ -22,6 +22,7 @@ from test_boss_identity import EN, PL, addr, enter_boss, put16
 from test_huge_golem import oam_line_max
 from test_sun_golem import (DOOM, FAR, IFRAMES, LAY_X, PLAYER_HP, ROOT, SG, SUN, calm, const,
                             hit_core, hold, place_feet, PIL_X, PIL_Y, plant, run, s, shot, to_act, until, force_judgment)
+from boss_touch_table import touch_cost
 from quintra_vram import vram
 
 H = (ROOT / "src/game/golem_fuse.h").read_text()
@@ -35,6 +36,7 @@ SCRATCH = addr("_reach_queue") + 646
 SHIELD, DASH = PL + 20, addr("_room_dash_timer")
 REST, TRACK, DROP, LANDED, RETURN, SWEEP = range(6)
 HP = 14
+SLAM = touch_cost(6, strike=True)
 
 
 def count(pb):
@@ -205,9 +207,8 @@ def test_fusion(report):
             assert ticks < 90, "the charge never ended"
         assert hits, "the giant missed a hero who stood in its row"
         assert m[FUSE] == K["FU_STUCK"] and fuse(pb, "X") == end, "not stuck in the far wall"
-        # Stage 7 costs 120% of a raw hit, the fraction carried (#1369).
         lost = 10 - m[PLAYER_HP]
-        assert lost in (K["SG_FUSE_DMG"], K["SG_FUSE_DMG"] + 1), f"the slam took {lost}"
+        assert lost == SLAM, f"the slam took {lost}, want {SLAM}"
         assert abs(hits[-1] - hits[0]) >= 4, f"the hero was not carried: {hits}"
         assert 8 <= hero(pb)[0] <= 200, f"the hero is in the wall: {hero(pb)}"
         shot(pb, "stuck")
@@ -234,7 +235,7 @@ def test_fusion(report):
         assert (m[SUN + SS["FUSE_CD"]] | m[SUN + SS["FUSE_CD"] + 1] << 8) > 400
         pb.stop(save=False)
     report.append(f"the giant holds its tell {held} frames, crosses in {ticks}, carries a hero "
-                  f"into either wall (-{K['SG_FUSE_DMG']}), takes double while stuck, parts into four")
+                  f"into either wall (-{SLAM}), takes double while stuck, parts into four")
 
 
 def charge(pb, each):

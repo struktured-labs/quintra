@@ -10,6 +10,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_phase.h"
 #include "game/bullet_kit.h"
 #include "game/kiln_curtain.h"
@@ -225,16 +226,6 @@ static void place_anchor(entity_t *e) {
     e->x = FIX8((u8)(BX + 24));
     e->y = FIX8((u8)(BY + (kset ? 28 : 24)));
     e->hitbox = 0xFF;
-}
-
-static void hurt(void) {
-    u8 taken;
-    if (player.iframes || player.shield_timer) return;
-    taken = fight_colossus_soak(1);
-    player.hp = (player.hp > taken) ? (u8)(player.hp - taken) : 0;
-    player.iframes = EASY ? 150 : 36;
-    if (fight_hurt_feedback(taken, SFX_HURT))   // #1645: 0 is a block
-        room_shake(1, 8);
 }
 
 // A burned champion is shoved out of the kiln to its nearest open face, so a
@@ -588,7 +579,7 @@ static void charge_tick(entity_t *e) {
     r = step(e, charge_dir);
     if (r == 1) return;
     if (r == 2) {                            // ran into the champion
-        hurt();
+        boss_touch_at((i16)BX + 32, (i16)BY + 28, 1);
         begin(KM_IDLE);
         return;
     }
@@ -727,9 +718,10 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
     }
     e->state = kiln_mode;
     if (body_touches_player(kiln_tx, kiln_ty)) {
-        u8 was = player.iframes | player.shield_timer;
-        hurt();
-        if (!was) push_out();
+        if (boss_touch_hurt(0)) {
+            push_out();
+            boss_touch_throw((i16)BX + 32, (i16)BY + 28);
+        }
     }
     armor(e);
     if (kiln_door) e->flags |= EF_ON_SCREEN;

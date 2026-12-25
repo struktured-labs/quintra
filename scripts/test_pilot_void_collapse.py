@@ -119,11 +119,11 @@ class Arena:
         return b
 
     def touching(self, b: int) -> bool:
-        """large_boss_contact (render/large_boss.c), 6 wide."""
+        """boss_touch_sprite (boss_touch.c), The Unnamer's box."""
         m = self.mem
         px, py = i16(m, self.pl + 9), i16(m, self.pl + 11)
-        x, y = i16(m, b + 3) + 4 - 6, i16(m, b + 7) + 4
-        return px + 11 > x and px + 5 < x + 36 and py + 15 > y and py + 9 < y + 24
+        x, y = i16(m, b + 3) + 2, i16(m, b + 7) + 4
+        return px + 11 > x and px + 5 < x + 30 and py + 15 > y and py + 9 < y + 22
 
     def play(self, frames: int, judge) -> None:
         m = self.mem

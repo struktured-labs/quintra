@@ -1,0 +1,52 @@
+#ifndef QUINTRA_GAME_BOSS_TOUCH_H
+#define QUINTRA_GAME_BOSS_TOUCH_H
+
+// What touching a boss's body costs, and how it throws the hero clear
+// (#1828). One table for all ten: turn it up or down in boss_touch.c.
+
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+
+// What a body's contact test answers (large_boss_contact, hexa_touches_player).
+#define TOUCH_NONE   0
+#define TOUCH_BODY   1            // ran into it, or stands on it
+#define TOUCH_FLOOR  2            // not the body: Hexa's lit coil. An ordinary hit
+#define TOUCH_STRIKE 3            // the body struck: a fist, a bite, a landing
+
+#define TOUCH_GRAZE  4            // boss_touch_hurt: one half-heart, a body at rest
+
+// Half-hearts a touch costs in this fight. `strike`: a body attack, worse
+// than a plain touch on Normal. DEF, the stage's share and the hero's share
+// never take it lower.
+u8 boss_touch_cost(u8 strike) BANKED;
+// combat.c's contact walk: `taken` is the hit as computed there; the cost is
+// at least the table's.
+u8 boss_touch_taken(u8 taken, u8 touch) BANKED;
+// Safety time after a touch, in passes.
+u8 boss_touch_iframes(void) BANKED;
+// Off the body, from the middle (cx, cy) outward, onto clear ground.
+void boss_touch_throw(i16 cx, i16 cy) BANKED;
+// The same for the contact walk: from entity e's body.
+void boss_touch_throw_from(const entity_t *e) BANKED;
+// A body with its own contact test (the Kiln King, Briar's hedge): cost,
+// safety time, sound and shake. 0 when the hero is safe already. The caller
+// throws the hero.
+u8 boss_touch_hurt(u8 strike) BANKED;
+// The Kiln's pack and the fusing husks: the first `count` of them.
+void boss_touch_pack(u8 count) BANKED;
+// boss_touch_hurt, then the throw off (cx, cy). A graze throws nobody.
+u8 boss_touch_at(i16 cx, i16 cy, u8 strike) BANKED;
+// The bosses drawn as sprites (Duskharrow, The Unnamer, Briar's crown): does
+// the hero stand in the drawing? combat.c's own box is 13 px in the top-left
+// corner of a body up to 40 px tall.
+u8 boss_touch_sprite(const entity_t *e) BANKED;
+// A sprite boss landed from a jump: if it came down on the hero, it does not
+// hurt until they could step off.
+void boss_touch_landed(const entity_t *e) BANKED;
+// The solid bodies (Rimeweaver, Bogheart, the Sun Golem): is the hero up
+// against the drawn part of it? Not while it lies open to be hit, nor in a
+// Doom Strike.
+u8 boss_touch_solid(u8 skin) BANKED;
+
+#endif

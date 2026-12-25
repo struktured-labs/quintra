@@ -4,9 +4,8 @@
 The bite is worth 3 before the stage's share of a Colossus hit, which is 14 to
 32% here by hero, so the north-to-south lunge cost a half-heart now and then
 and nothing the rest of the time: Vespine lost half a heart to it in Boss Rush.
-On Normal the fangs now cost WY_LUNGE_FANGS half-hearts, whoever is hit and
-whatever they wear. The coils beside them keep the share: they brush a player
-who stepped out of the jaws.
+On Normal the fangs cost a boss strike, whoever is hit and whatever they wear;
+the coils beside them cost a plain touch, one less (#1828, boss_touch.c).
 
 Real lunges, one after another, on every hero: under the fangs, under the
 coils and clear of both; at DEF 0, 3 and 6; in a run and in Boss Rush's own
@@ -15,27 +14,20 @@ Corvin from full hearts, and the ward still blocks it.
 
   --table prints the mean loss a lunge instead (for the pull request).
 """
-import re
 import sys
-from pathlib import Path
 
 import quintra_rush_page as page
+from boss_touch_table import touch_cost
 import test_boss_identity as tbi
 from test_arena_frame_time import enter_as
 from test_boss_rush import BOSS, ROOM, TITLE, Emu
 from test_frost_wyrm import EN, PL, WM, WY, addr, freeze, put16, clear_hostile_shots
 
 HEROES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
-SRC = (Path(__file__).resolve().parent.parent / "src/game/frost_wyrm.h").read_text()
 HP_MAX, HP, DEF, IFRAMES, SHIELD = PL + 1, PL + 2, PL + 6, PL + 15, PL + 20
 EASY = tbi.RS + 26
 IC_T, CARRY = addr("_wy_ic_t"), addr("_colossus_soak_carry")
 DX = {"fangs": 0, "coils": 32, "clear": 56}   # hero's x from the head's
-
-
-def least(name):
-    m = re.search(rf"#define {name} (\d+)", SRC)
-    return int(m.group(1)) if m else 0
 
 
 def lunge(pb, where, hp=40, shield=0):
@@ -129,8 +121,8 @@ def table(n=20):
 
 
 def main():
-    fangs = least("WY_LUNGE_FANGS")
-    assert fangs == 4, f"the lunge's fangs: {fangs} half-hearts"
+    fangs, coils = touch_cost(3, strike=True), touch_cost(3)
+    assert fangs == 4 > coils, f"the lunge's fangs: {fangs} half-hearts"
     for name, start in (("run", run_fight), ("rush", rush_fight)):
         for hero in range(5):
             pb = start(hero)
@@ -138,14 +130,14 @@ def main():
                 got = sample(pb, "fangs", defence, 4)
                 assert all(g == fangs for g in got), (name, HEROES[hero], defence, "fangs", got)
                 got = sample(pb, "coils", defence, 4)
-                assert max(got) <= 1, (name, HEROES[hero], defence, "coils", got)
+                assert all(g == coils for g in got), (name, HEROES[hero], defence, "coils", got)
             assert not any(sample(pb, "clear", 0, 2)), (name, HEROES[hero], "a clean dodge cost")
             full = 6 if hero == 2 else 8              # the smallest hearts they have
             assert max(sample(pb, "fangs", 0, 3, full)) < full, (name, HEROES[hero], "one hit")
             pb.memory[DEF] = 0
             assert lunge(pb, "fangs", shield=60) == 0, (name, HEROES[hero], "through the ward")
             pb.stop(save=False)
-            print(f"[wyrm-lunge] {name} {HEROES[hero]}: fangs {fangs}, coils 0-1, "
+            print(f"[wyrm-lunge] {name} {HEROES[hero]}: fangs {fangs}, coils {coils}, "
                   "dodge and ward free", flush=True)
     for hero in range(5):
         pb = run_fight(hero, True)

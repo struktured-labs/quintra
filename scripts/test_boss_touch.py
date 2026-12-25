@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Touching a boss's body costs what the table says (#1828).
+
+"The bosses' body damage should hit way harder" (Carmelo): a touch was half a
+hit, cut again by DEF and the stage's share, and Rimeweaver, Bogheart and the
+Sun Golem's torso had no touch at all. Five seconds held on Duskharrow cost
+nothing.
+
+audit_boss_touch.py's poses, on every boss's every part:
+ - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
+   costs at least the table (boss_touch.c), a strike more than a plain touch,
+   and throws the hero at least 8 px. Never twice inside the safety time.
+ - Easy: exactly the table's one or two half-hearts, with 180 i-frames.
+ - A ward blocks it all.
+ - The bosses drawn as sprites and the solid bodies do not hurt at the empty
+   corners of their boxes.
+
+    PYTHONPATH=scripts/quintra_sitecustomize \\
+        uv run --with pyboy python scripts/test_boss_touch.py
+"""
+import io
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit_boss_touch as audit  # noqa: E402
+from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E402
+
+STRIKES = {(6, "fist"), (7, "head")}
+# The pack standing by while the vent is open: one half-heart, no throw.
+GRAZES = {(2, "pack")}
+CORVIN, WOLFKIN = 2, 0
+
+
+def ward(pb):
+    from test_boss_identity import PL
+    pb.memory[PL + 20] = 60
+
+
+def held(t):
+    stage, hero, easy, warded = t
+    rows = audit.job((stage, hero, easy, ""), defs=(1 if easy else 10,),
+                     before=ward if warded else None)
+    return [(r[1], r[5], r[7], r[8], r[9]) for r in rows]
+
+
+def corners(stage):
+    """Hits taken standing at each empty corner of the body's box."""
+    from test_boss_identity import EN, PL, addr, enter_boss, put16
+    import capture_boss_gallery as gal
+    pb, core = enter_boss(stage, keep_open=True, clock=777)
+    m = pb.memory
+    if stage in (3, 4, 6):
+        g = addr("_reach_queue") + gal.SCRATCH_GOLEM_OFFSET
+        x, y, w, h = (m[g + k] * 8 for k in (15, 16, 17, 18))
+        # Feet box x+2..x+13, y+8..y+15, one px off the box, by its lower corners.
+        # The Golem's feet: rows 6 and 7 fill columns 1 to 6.
+        spots = [(x - 12, y + h - 8), (x + w - 4, y + h - 8)]
+    else:
+        x, y = m[core + 3], m[core + 7]
+        spots = [(x - 12, y - 14), (x + 28, y - 14)]
+    base = io.BytesIO()
+    pb.save_state(base)
+    got = []
+    for sx, sy in spots:
+        base.seek(0)
+        pb.load_state(base)
+        for i in range(32):
+            e = EN + i * 28
+            if e != core and m[e] in (1, 2):
+                m[e] = m[e + 1] = 0
+        m[PL + 1] = m[PL + 2] = 14
+        for _ in range(3):
+            m[PL + 15] = m[PL + 20] = 0
+            put16(pb, PL + 9, sx)
+            put16(pb, PL + 11, sy)
+            pb.tick()
+        got.append(14 - m[PL + 2])
+    pb.stop(save=False)
+    return got
+
+
+def main():
+    assert all(e <= 2 for e in EASY) and min(NORMAL) >= 2, (NORMAL, EASY)
+    bad, struck = [], set()
+    with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
+        runs = [(s, h, e, w) for s in range(10)
+                for h, e, w in ((CORVIN, False, False), (WOLFKIN, False, False),
+                                (CORVIN, True, False), (WOLFKIN, False, True))]
+        for (s, h, e, w), f in [(t, pool.submit(held, t)) for t in runs]:
+            for part, hits, low, high, thrown in f.result():
+                who = f"{audit.NAMES[s]} {part}, {audit.HEROES[h]}, {'Easy' if e else 'Normal'}"
+                want = touch_cost(s, e, (s, part) in STRIKES)
+                graze = (s, part) in GRAZES
+                if w:
+                    print(f"  {who}, warded: {hits} hits")
+                    if hits:
+                        bad.append(f"{who}: {hits} hits through the ward")
+                    continue
+                print(f"  {who}: {hits} touches in 5 s, {low}-{high} each (table {want}), "
+                      f"thrown {thrown} px")
+                if (s, part) in STRIKES:             # a strike comes in its own time
+                    struck.add((s, part)) if hits else None
+                if not hits:
+                    if (s, part) not in STRIKES:
+                        bad.append(f"{who}: never hurt")
+                    continue
+                if low < (1 if graze else want):
+                    bad.append(f"{who}: a touch cost {low}, table {want}")
+                if e and high > want:
+                    bad.append(f"{who}: a touch cost {high} on Easy, table {want}")
+                if thrown < 8 and not graze and (s, part) != (2, "body"):
+                    bad.append(f"{who}: thrown {thrown} px")
+                if hits > audit.FRAMES // touch_iframes(e) + 1:
+                    bad.append(f"{who}: {hits} touches in {audit.FRAMES} frames")
+        for s, f in [(s, pool.submit(corners, s)) for s in (3, 4, 5, 6, 8)]:
+            got = f.result()
+            print(f"  {audit.NAMES[s]}: the empty corners cost {got}")
+            if any(got):
+                bad.append(f"{audit.NAMES[s]}: an empty corner hurt {got}")
+    bad += [f"{audit.NAMES[s]}'s {part} never struck" for s, part in STRIKES - struck]
+    assert not bad, "\n".join(bad)
+    print("[boss-touch] PASS")
+
+
+if __name__ == "__main__":
+    main()

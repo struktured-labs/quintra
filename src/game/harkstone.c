@@ -20,6 +20,7 @@
 #include "input/input.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
@@ -426,7 +427,7 @@ static void crush(u8 w) {
             }
         }
     }
-    hk_hurt_src = 1; hurt(HK_HIT);
+    hk_hurt_src = 1; boss_touch_hurt(1);      // #1828
     room_shake(2, 10);
 }
 

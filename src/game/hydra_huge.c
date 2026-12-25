@@ -10,6 +10,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_phase.h"
 #include "game/entity.h"
 #include "game/hydra_bar.h"
@@ -402,7 +403,8 @@ u8 hydra_huge_contact(void) BANKED {
         s = h[HH_HS];
         if (s != HH_LUNGE && s != HH_BITE) continue;
         if (player.x + 13 > h[HH_HX] + 2 && player.x + 3 < h[HH_HX] + 14
-            && player.y + 15 > h[HH_HY] + 4 && player.y + 9 < h[HH_HY] + 14) return 1;
+            && player.y + 15 > h[HH_HY] + 4 && player.y + 9 < h[HH_HY] + 14)
+            return TOUCH_STRIKE;
     }
     // #1352: the coil is a body. A hero whose sprite overlaps its art (the
     // contact box's x span, the sprite's full height) touches it, as any

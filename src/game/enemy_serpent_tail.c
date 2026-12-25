@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/boss_touch.h"
 #include "game/briar_bar.h"
 #include "game/briar_crown.h"
 #include "game/briar_snake.h"
@@ -58,16 +59,12 @@ void serpent_tail_update(entity_t *e) BANKED {
     serpent_tail_shield_tick(e);
 }
 
-// #1751: a touch always costs a half-heart and throws the hero clear. The
-// stage's soak (27%, Corvin 13%) turned most lashes into blocks, each block
-// still gave 24 i-frames and nothing moved the hero: 21 lashes in ten
-// seconds on the body cost two to five half-hearts, and it shielded them
-// from everything else.
-// 60 i-frames, not 40: at 40 one mistake was two lashes (balance_arena:
-// skilled 0 wins of 40, against 7 of 25 at 60 with the crown's own touch
-// left under the soak; main 15 of 40).
-#define LASH_IFRAMES      60
-#define LASH_IFRAMES_EASY 120
+// #1751: a touch always costs, and throws the hero clear. The stage's soak
+// (27%, Corvin 13%) turned most lashes into blocks, each block still gave 24
+// i-frames and nothing moved the hero: 21 lashes in ten seconds on the body
+// cost two to five half-hearts, and it shielded them from everything else.
+// The cost and the safety time are every boss's now (#1828, boss_touch.c); at
+// 40 i-frames one mistake was two lashes.
 
 void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
 
@@ -150,10 +147,7 @@ void serpent_tail_contact(void) BANKED {
         dy = (u8)(player.y + 15);
         dy = (u8)(dy - (u8)(serpent_tail_y[seg] & 0xF8));
         if (dy >= 15) continue;
-        if (player.hp) player.hp--;
-        player.iframes = RUN_IS_EASY() ? LASH_IFRAMES_EASY : LASH_IFRAMES;
-        fight_hurt_feedback(1, SFX_HURT);
-        room_shake(1, 10);
+        boss_touch_hurt(0);                 // #1828
         fling(seg);
         return;
     } while (--i);

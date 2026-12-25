@@ -3,8 +3,8 @@
 
 1. The body, Normal and Easy. The hero stands on each kind of live segment
    (straight across, straight down, a corner, the neck, the tip; thorn wall or
-   slack vine): every touch costs exactly one half-heart, grants 60 i-frames
-   (Easy 120) and throws the hero off that segment. A hero held against a wall
+   slack vine): every touch costs what boss_touch.c says, grants 60 i-frames
+   (Easy 180) and throws the hero off that segment. A hero held against a wall
    goes out the other side. Withered twigs and the neck a burst pulls thin do
    neither.
 2. Winded. With the hero idle, an attack that ends 12 s or more after the crown
@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+from boss_touch_table import touch_cost, touch_iframes  # noqa: E402
 import test_briar_crown as bc  # noqa: E402
 from test_boss_identity import EN, PL, addr, enter_boss, put16  # noqa: E402
 from test_briar_acts import DASH, SNAG, TELL, Fight, g16  # noqa: E402
@@ -37,7 +38,6 @@ ENTITIES, ROPE = addr("_entities"), 9
 MUZZLE = int(re.search(r"#define SPR_FX_MUZZLE\s+(\d+)", (ROOT / "src/render/tiles.h").read_text())[1])
 _COIL = (ROOT / "src/game/briar_coil.c").read_text()
 _CROWN = (ROOT / "src/game/briar_crown.c").read_text()
-_TAIL = (ROOT / "src/game/enemy_serpent_tail.c").read_text()
 
 
 def const(src, name):
@@ -45,7 +45,8 @@ def const(src, name):
 
 
 GAP, TELL_T, OPEN = (const(_COIL, n) for n in ("WIND_GAP", "WIND_TELL", "WIND_OPEN"))
-SAFE = {0: const(_TAIL, "LASH_IFRAMES"), 1: const(_TAIL, "LASH_IFRAMES_EASY")}
+SAFE = {0: touch_iframes(False), 1: touch_iframes(True)}
+COST = {0: touch_cost(1), 1: touch_cost(1, easy=True)}
 
 
 def ok(cond, msg):
@@ -125,9 +126,9 @@ def body(easy):
                 pb.memory[WITHER] = 0xFF
                 got.append(touch(pb, boss, seg))
                 bc.run(pb, boss, 2)
-            ok(all(g[0] == 1 and SAFE[easy] - 1 <= g[1] <= SAFE[easy]
+            ok(all(g[0] == COST[easy] and SAFE[easy] - 1 <= g[1] <= SAFE[easy]
                                       and g[2] >= 8 and not g[3] for g in got),
-               f"{name}, {'thorn wall' if wall else 'slack vine'}, {kind}: every touch costs 1, "
+               f"{name}, {'thorn wall' if wall else 'slack vine'}, {kind}: every touch costs {COST[easy]}, "
                f"{got[0][1]} i-frames, thrown {min(g[2] for g in got)} px clear")
     seg = kinds()["across"]
     for what, a, v in (("withered twigs", WITHER, seg - 1), ("the stretched neck", STRETCH, seg + 2)):
@@ -152,7 +153,7 @@ def body(easy):
         pb.memory[bc.TM + cy * 20 + cx] = v
     if "-v" in sys.argv:
         print(got)
-    ok(all(g[0] == 1 and g[2] >= 8 and not g[3] for g in got),
+    ok(all(g[0] == COST[easy] and g[2] >= 8 and not g[3] for g in got),
        f"{name}: in a corner of rock it still throws the hero clear ({min(g[2] for g in got)} px)")
     # Live thorn where the throw would land: it goes another way (#1785).
     seg = kinds()["across"]
@@ -169,7 +170,7 @@ def body(easy):
         cell = ((g16(pb, PL + 9) + 8) >> 3, (g16(pb, PL + 11) + 12) >> 3)
         for c, (t, a) in zip(spots, old):
             paint(pb, *c, t, a)
-        assert plain[0] == got[0] == 1, (plain, got)
+        assert plain[0] == got[0] == COST[easy], (plain, got)
         ok(cell not in spots and got[2] >= 8,
            f"{name}: thorn on the {'upper' if way < 0 else 'lower'} side, the throw lands elsewhere {cell}")
     # Against a wall: out the other side.
@@ -186,7 +187,7 @@ def body(easy):
         pb.memory[bc.TM + cy * 20 + cx] = v
     if "-v" in sys.argv:
         print(got, bc.trail_point(kinds()["down"]), cells)
-    ok(all(g[0] == 1 and not g[3] for g in got if g[1]) and any(g[1] for g in got),
+    ok(all(g[0] == COST[easy] and not g[3] for g in got if g[1]) and any(g[1] for g in got),
        f"{name}: with a wall on one side it goes out the other")
     pb.stop(save=False)
 

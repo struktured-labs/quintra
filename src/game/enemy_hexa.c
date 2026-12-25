@@ -946,7 +946,7 @@ u8 hexa_touches_player(void) BANKED {
         u8 fx = (u8)((u8)(player.x + 8) >> 3);
         u8 fy = (u8)((u8)(player.y + 12) >> 3);
         if (hexa_coil_phase == HEXA_COIL_HOT
-            && (hexa_bg_coil_hits(fx, fy) || hexa_bg_mark_hits(fx, fy))) return 1;
+            && (hexa_bg_coil_hits(fx, fy) || hexa_bg_mark_hits(fx, fy))) return 2;  // TOUCH_FLOOR (#1828)
     }
     return hero_hits(CORE_X, CORE_Y, 16, 16);
 }
