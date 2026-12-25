@@ -36,11 +36,12 @@ u8 powerup_aegis_hits;
 u8 powerup_drop_cool;
 static u16 powerup_drop_at;
 void powerup_note_drop(void) BANKED {
-    powerup_drop_cool = 150;
+    powerup_drop_cool = (u8)(DROP_COOL_SECONDS * 15u / 2u);
     // run_timer sticks at 0 before the first second; store 1 so
     // pu_cool_blocked does not treat this as "no drop yet".
     powerup_drop_at = run_state.run_timer ? run_state.run_timer : 1;
 }
+static u8 pu_last_drop;     // the last Capsule face monsters paid (#1744)
 u8 powerup_world_live;
 u8 powerup_test_cmd;
 static u8 powerup_clock;
@@ -88,11 +89,12 @@ void powerup_reset(void) BANKED {
     powerup_clock = 0;
     powerup_aux = 0;
     powerup_flags = 0;
-    // The 20 s capsule-drop cooldown is run time: a new run or a loaded
+    // The capsule-drop cooldown is run time: a new run or a loaded
     // suspend must not inherit the previous run's last-drop stamp (it
     // leaked across attract demos and back-to-back runs).
     powerup_drop_cool = 0;
     powerup_drop_at = 0;
+    pu_last_drop = 0;
     powerup_helpers_on_end();
 }
 
@@ -105,8 +107,9 @@ static u8 pu_blocked_room(void) {
 
 static u8 pu_cool_blocked(void) {
     if (!powerup_drop_at) return 0;
-    // 20 s of run time since the last Capsule or Roulette drop.
-    if ((u16)(run_state.run_timer - powerup_drop_at) < 20) return 1;
+    // DROP_COOL_SECONDS of run time since the last Capsule or Roulette.
+    if ((u16)(run_state.run_timer - powerup_drop_at) < DROP_COOL_SECONDS)
+        return 1;
     powerup_drop_at = 0;
     powerup_drop_cool = 0;
     return 0;
@@ -138,17 +141,26 @@ u8 powerup_spawn(u8 id, fix8_t x, fix8_t y) BANKED {
     return idx;
 }
 
-// Common 70 / uncommon 25 / rare 5, rolled when the Capsule spawns.
+// Common 45 / uncommon 45 / rare 10, rolled when the Capsule spawns. It was
+// 70 / 25 / 5, so most Capsules were one of the same three (#1744).
 static u8 pu_roll_id(void) {
     u8 r = rng_percent();
-    if (r < 70) return (u8)(POWERUP_AEGIS + rng_range(3));
-    if (r < 95) return (u8)(POWERUP_FORMATION + rng_range(4));
+    if (r < 45) return (u8)(POWERUP_AEGIS + rng_range(3));
+    if (r < 90) return (u8)(POWERUP_FORMATION + rng_range(4));
     return POWERUP_WINGMATES;
+}
+
+// A monster never pays the same Capsule twice running: the next face stands
+// in. No extra RNG byte, so the run's stream does not move.
+static void pu_drop_capsule(u8 id, fix8_t x, fix8_t y) {
+    if (id == pu_last_drop && ++id >= POWERUP_COUNT) id = POWERUP_AEGIS;
+    pu_last_drop = id;
+    powerup_spawn(id, x, y);
 }
 
 static void powerup_roll_capsule(fix8_t x, fix8_t y) {
     if (pu_blocked_room() || pu_cool_blocked() || pu_live_capsule()) return;
-    powerup_spawn(pu_roll_id(), x, y);
+    pu_drop_capsule(pu_roll_id(), x, y);
 }
 
 static void powerup_roll_roulette_drop(fix8_t x, fix8_t y) {
@@ -157,7 +169,8 @@ static void powerup_roll_roulette_drop(fix8_t x, fix8_t y) {
 }
 
 // RNG-driven enemy-death drop (moved here from pickup_wildcard.c).
-// Capsule 3% / Roulette ~1.2% on Normal, taken from the former nothing band.
+// Bands in stat_curve.h; #1744 moved most of the Surge (Haste) band to
+// Capsules and Roulettes.
 void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
     u8 r = rng_next_u8();
     if (RUN_IS_EASY()) {
@@ -165,12 +178,10 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
         else if (r < 179) pickup_spawn(PICKUP_COIN_1, x, y);
         else if (r < 179 + STAT_ORB_DROP_EASY)
             pickup_spawn_item(pickup_roll_stat_relic(), x, y);
-        else if (r < 199 + STAT_ORB_DROP_EASY) pickup_spawn_surge(x, y);
-        else if (r < 199 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
-            pickup_spawn_wildcard(x, y);
-        else if (r < 209 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
-            powerup_roll_capsule(x, y);
-        else if (r < 214 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
+        else if (r < DROP_SURGE_END_EASY) pickup_spawn_surge(x, y);
+        else if (r < DROP_WILDCARD_END_EASY) pickup_spawn_wildcard(x, y);
+        else if (r < DROP_CAPSULE_END_EASY) powerup_roll_capsule(x, y);
+        else if (r < DROP_ROULETTE_END_EASY)
             powerup_roll_roulette_drop(x, y);
         // Red Tithe (#256): 13/256 of the nothing band is a half-heart.
         // Red Tithe keeps Easy's old 227..239 slice (13/256).
@@ -195,7 +206,7 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
 
 void powerup_try_spawn_capsule(u8 id, fix8_t x, fix8_t y) BANKED {
     if (pu_blocked_room() || pu_cool_blocked() || pu_live_capsule()) return;
-    powerup_spawn(id, x, y);
+    pu_drop_capsule(id, x, y);
 }
 
 static u8 pu_base_duration(u8 id) {
@@ -233,7 +244,6 @@ void powerup_collect(u8 id) BANKED {
         powerup_aegis_hits = (procgen_current_room_is_boss
             || run_state_is_miniboss())
             ? POWERUP_AEGIS_BOSS_HITS : POWERUP_AEGIS_HITS;
-        sfx_play_reward(SFX_REWARD_RELIC);
     } else if (id == POWERUP_LIMITLESS) {
         // mp_max == 1 would make this bump look like a full meter and
         // re-arm Spirit Convergence. Leave a true empty bar empty then.
@@ -246,17 +256,9 @@ void powerup_collect(u8 id) BANKED {
             player.will_level = 1;
             player.will_charge = 0;
         }
-        sfx_play_reward(SFX_REWARD_MAGIC);
-    } else if (id == POWERUP_MEND) {
-        sfx_play(SFX_HEART);
-    } else if (id == POWERUP_BLAST) {
-        sfx_play(SFX_FIRE);
-    } else {
-        sfx_play_reward(SFX_REWARD_SURGE);
     }
     powerup_helpers_on_collect(id);
-    fx_spawn(pu_tile[id], pu_pal[id], (i16)player.x + 4,
-        (i16)player.y - 8, 30);
+    powerup_ceremony(pu_tile[id], pu_pal[id]);
     pu_announce(id);
 }
 

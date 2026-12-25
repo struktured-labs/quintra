@@ -38,7 +38,7 @@
 extern u8 powerup_id;          // POWERUP_NONE in ordinary play
 extern u8 powerup_ticks;       // beats remaining
 extern u8 powerup_aegis_hits;  // shield charges left (Aegis only)
-extern u8 powerup_drop_cool;   // 20 s capsule-drop cooldown, in beats
+extern u8 powerup_drop_cool;   // 10 s capsule-drop cooldown, in beats
 extern u8 powerup_world_live;  // 1 while a roulette/shrine pickup is in the room
 extern u8 powerup_test_cmd;    // PyBoy test hook (see powerup_extra.c)
 
@@ -48,6 +48,9 @@ void powerup_reset(void) BANKED;
 u8   powerup_spawn(u8 id, fix8_t x, fix8_t y) BANKED;
 u8   powerup_spawn_roulette(fix8_t x, fix8_t y, u8 flags) BANKED;
 void powerup_collect(u8 id) BANKED;
+// #1744: chime, sparks, held icon and hero flash for any random power-up.
+void powerup_ceremony(u8 tile, u8 palette) BANKED;
+extern u8 roulette_lock;       // 0 spinning, 1..20 freeze, 0xFF awarded
 // Once per room frame while powerup_id != 0.
 void powerup_tick(void) BANKED;
 // Contextual HUD lane widget (icon, seconds, Aegis charges).

@@ -127,9 +127,7 @@ u8 status_player_palette_prop(void) BANKED {
 void room_start_weapon_surge(void) BANKED {
     room_weapon_surge_ticks = STAGE_PERK_SURGE_TICKS();   // Sun Censer
     room_shake(1, 10);
-    fx_spawn(SPR_SURGE_ORB, 0x06, (i16)player.x + 4,
-        (i16)player.y - 6, 18);
-    sfx_play_reward(SFX_REWARD_SURGE);
+    powerup_ceremony(SPR_SURGE_ORB, 0x06);
     status_player_apply(QSTATUS_HASTE, 90);
 }
 

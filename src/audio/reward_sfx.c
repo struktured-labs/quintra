@@ -97,6 +97,10 @@ void sfx_play_will(void) BANKED {
 
 void sfx_tick_will(void) BANKED {
     u8 next;
+    if (sfx_will_active == SFX_ACTIVE_POWERUP) {
+        sfx_tick_powerup();
+        return;
+    }
     if (--will_timer) return;
     next = (u8)(will_step + 1);
     will_step = next;
