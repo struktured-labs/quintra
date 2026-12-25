@@ -73,6 +73,11 @@ The Spark A 7-pose set (`assets/solmar/spark_a_frames.json`, from
 gpt-image-2.6-sunburst. `scripts/gen_solmar_art.py` turns it into
 `src/render/solmar_art.{c,h}`; `make verify` checks it with `--check`.
 
+His front idle and both front strides were redrawn by hand from that idle
+(#1768). The generated strides reshaped his whole body, and one lost its eyes.
+Now one head and face hold still through the walk while feet, wings and tail
+move, as in his back view. `test_solmar_views` reads the face off the ROM.
+
 OBJ VRAM has no free hero slot: each band is followed by other art. Solmar
 plays with one hero's attack, and that hero's slot in every band holds nothing
 else during the run, so his poses are written over it after the shared hero

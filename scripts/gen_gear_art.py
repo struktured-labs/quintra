@@ -81,8 +81,6 @@ def build():
                     suffix = "" if prefix == "sprite_class_" and beat == "idle" else "_" + beat
                     base = pose(source, prefix + hero + view + suffix)
                     mark, crest, glint = views[rank]
-                    if hero == "solmar" and rank == 0 and beat == "walk_a":
-                        mark, crest, glint = "63**", "00### a0### 11#* a1*# 22#* 92*#", "73"
                     edits = mark if level else ""
                     if level == 3:
                         edits += " " + crest
