@@ -21,7 +21,7 @@ key until the icicle fell (QA soak: Picsean and Corvin, room 86).
      is the wall, Up is the body (the statue box, drawn to VRAM only).
 Control: a hero that stands there is struck. Pilot: not struck, and after
 its first tick on a mark it is never still there (no pad, or a pad the
-cart refuses).
+cart refuses) until it has stepped clear.
 
 Also the mGBA balance bot's copy (quintra_balance_bot.lua wyrm_mark_step,
 under lupa): the same pose, the body standing, picks Down, never Up.
@@ -55,6 +55,7 @@ def const(name):
 
 WM_STUCK, WM_GLIDE, WM_CRACK = const("WM_STUCK"), const("WM_GLIDE"), const("WM_CRACK")
 ICICLE_TICKS = const("WY_ICICLE_TICKS")
+KIT_MARKER = 0xD1           # bullet_kit.h, ai_data[6]
 EN, PL = SYM["_entities"], SYM["_player"]
 HP, IFRAMES = PL + 2, PL + 15
 WILL = PL + 48          # player.will_level (the observation's will_level)
@@ -91,6 +92,11 @@ def safe(mem):
     mem[IFRAMES] = 60
     for k in range(3):
         mem[WY["ic_t"] + k] = 0
+    # Nor the ice curtains (#1766): the pilot rightly waits in their gap.
+    for i in range(32):
+        e = EN + i * 28
+        if mem[e] == 1 and mem[e + 23] == KIT_MARKER:
+            mem[e] = mem[e + 1] = 0
 
 
 def act_three(env):
@@ -183,7 +189,7 @@ def run(env, name, setup, pilot):
     b = boss(mem)
     plant(mem)
     still = struck = 0
-    last, fuse = None, None
+    last, fuse, clear = None, None, False
     for n in range(ICICLE_TICKS + 4):
         mem[HP], mem[IFRAMES] = 10, 0
         # A level banked, as late in the fight: the pilot's MAX beat (Up +
@@ -200,8 +206,11 @@ def run(env, name, setup, pilot):
             on = any(abs(cx - mx) < rpc.WYRM_ICICLE_HIT and abs(cy - my) < rpc.WYRM_ICICLE_HIT
                      for mx, my in marks)
             here, now = (obs["x"], obs["y"]), mem[WY["ic_t"]]
+            clear |= not on
             if now != fuse:                  # a cart tick since the last
-                still += on and here == last
+                # Once clear it goes back and forth over the edge to shoot at
+                # the head; whether that reads as standing is the tick phase.
+                still += on and here == last and not clear
                 last, fuse = here, now
         env._set_action(action)
         falling = any(mem[WY["ic_t"] + k] == 1 for k in range(3))

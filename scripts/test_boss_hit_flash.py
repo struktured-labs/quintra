@@ -36,6 +36,7 @@ FLASH, TRACK = addr("_boss_flash_t"), addr("_room_sweep_boss_i")
 BG_SH, OBJ_SH = addr("_palette_bg_shadow"), addr("_palette_obj_shadow")
 BLOOM = addr("_br_bloom")
 KILN_MODE, KILN_T, KILN_DOOR = addr("_kiln_mode"), addr("_kiln_t"), addr("_kiln_door")
+PASSES = addr("_loop_frame_counter")
 CAMX, CAMY = addr("_room_camera_x"), addr("_room_camera_y")
 SCREEN, DEATH = addr("_loop_current_screen"), addr("_death_timer")
 KM_BACKDRAFT = 2
@@ -318,7 +319,7 @@ def real_cgb():
 
 
 def rapid():
-    """One HP lost every other frame: pulses, neither held white nor a strobe."""
+    """One HP lost every other pass: pulses, neither held white nor a strobe."""
     f = Fight(3)
     try:
         f.quiet()
@@ -326,7 +327,14 @@ def rapid():
         for n in range(60):
             if n % 2 == 0 and f.hp() > 4:
                 f.pb.memory[f.boss + 14] -= 1
-            f.tick(1)
+            # A loop pass, not a frame: the flash counts passes, and one that
+            # takes two frames (Rimeweaver's curtains) is not a lost pulse.
+            # test_arena_frame_time and test_perf_survey hold the speed.
+            last = f.pb.memory[PASSES]
+            for _ in range(6):
+                f.tick(1)
+                if f.pb.memory[PASSES] != last:
+                    break
             out.append(hw(f.pb, 0, 5) == [WHITE] * 3)
         runs = "".join("W" if v else "." for v in out)
         pulses = runs.count(".W") + (runs[0] == "W")

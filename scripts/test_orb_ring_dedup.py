@@ -27,10 +27,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_boss_identity import EN, addr, enter_boss  # noqa: E402
-from test_bullet_kit import hold  # noqa: E402
+from test_bullet_kit import hold, kit  # noqa: E402
 from test_enemy_shot_shapes import Caller  # noqa: E402
 
-STAGE = 3                    # its own attacks fire no orbs
+STAGE = 3                    # its own attacks fire no orbs; quiet() stops the rest
+WY_MODE, WY_T = addr("_wy_mode"), addr("_wy_t")
+WM_IDLE, QUIET_TICK = 0, 30  # wyrm_volley makes its last bullet at tick 24
 SPIRAL = 3                   # BOSS_SHOT_SPIRAL: an orb
 ORB_TILES = {209}            # BOSS_SHAPE_ORB; its flash frame is SPR_FX_IMPACT
 NEAR = 2
@@ -52,9 +54,23 @@ def orbs_alive(m) -> int:
                and m[EN + i * 28 + 18] == SPIRAL for i in range(32))
 
 
+def quiet(pb) -> None:
+    """Hold Rimeweaver in the still part of her idle on every tick. Her ice
+    curtains (#1766) share the arena's shot budget: with one in the air the
+    spawner refused half the ring, and their bullets were counted as orbs."""
+    tick = pb.tick
+
+    def held(*args, **kwargs):
+        pb.memory[WY_MODE], pb.memory[WY_T] = WM_IDLE, QUIET_TICK
+        return tick(*args, **kwargs)
+
+    pb.tick = held
+
+
 def main() -> int:
     pb, core = enter_boss(STAGE, keep_open=True, clock=777)
     m = pb.memory
+    quiet(pb)
     call, spawn = Caller(pb), addr("_boss_projectile_spawn")
     fails = []
     for x, y in POINTS:
@@ -64,6 +80,8 @@ def main() -> int:
         for k in range(8):
             call.call(spawn, (x, 2), (y, 2), (k * 4, 1), (SPIRAL, 1), (0, 1), (1, 1))
         born = orbs_alive(m)
+        if kit(m):
+            fails.append("the arena is not quiet: the boss's own bullets fly")
         # A volley makes its ring in one pass; the calls above took a frame
         # each. Back to one point, all eight.
         for i in range(32):

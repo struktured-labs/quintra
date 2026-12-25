@@ -119,10 +119,14 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # The #1505 balance pass (icicle rows, a busier fight) took Sauran's worst
 # 1.067 -> 1.082 (phase 4) on main f36e72857; Wolfkin 1.220, Corvin 1.062,
 # Picsean 1.067, Vespine 1.183 stay under their pins.
+# #1766's ice curtains, up to 14 bullets at once: worst of phases Wolfkin 1.257 ->
+# 1.307, Sauran 1.057 -> 1.088, Corvin 1.058 -> 1.100, Picsean 1.035 -> 1.083,
+# Vespine 1.118 -> 1.147 (main a49635a3d -> on 6bc1ffb2f). Only Corvin's pin moves,
+# 1.09 -> 1.11 by the rule above.
 HEROES = [
     ("Wolfkin", 1.33, 1.05),
     ("Sauran", 1.09, 1.01),
-    ("Corvin", 1.09, 1.02),
+    ("Corvin", 1.11, 1.02),
     ("Picsean", 1.09, 1.02),
     ("Vespine", 1.22, 1.03),
 ]
