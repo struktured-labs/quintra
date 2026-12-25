@@ -209,7 +209,7 @@ void hue_mimic_room_enter(void) BANKED {
         || procgen_current_room_is_boss || run_state_is_boss_room()
         || run_state_is_miniboss() || run_state_is_shop()
         || RUN_ROOM_IS_TOWN(run_state.room_counter)
-        || room_puzzle_kind != PUZZLE_NONE
+        || room_is_puzzle_cell()
         || room_encounter_kind == ENCOUNTER_HUNT) return;
     /* About one room in four, fixed per run and room. */
     if ((u8)((u8)(run_state.room_counter * 7u) + (u8)run_state.run_seed) & 3)

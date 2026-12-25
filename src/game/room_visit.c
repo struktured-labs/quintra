@@ -53,3 +53,13 @@ void room_visit_close(void) BANKED {
         | (u8)(room_return_echo_kind << RUN_VISIT_ECHO_SHIFT));
     run_state.chart_flags = f;
 }
+
+u8 room_is_puzzle_cell(void) BANKED {
+    u8 cell;
+    if (run_state.world_mode) return 0;
+    cell = run_state_dungeon_local();
+    return (cell == run_state.mission_trial_cell
+        || cell == run_state.mission_waystone_cell
+        || cell == run_state.mission_deep_switch_cell
+        || cell == run_state.mission_deep_gate_cell) ? 1 : 0;
+}

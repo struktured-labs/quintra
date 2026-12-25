@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 
 from quintra_sram import SUSPEND_BANK, sram_battery, sram_bank, suspend_complete  # noqa: E402
+from quintra_topology import STAGE_START  # noqa: E402
 from test_stage_archetypes import (  # noqa: E402
     EN, NOI, PL, ROM, RS, TM, addr, archetype_sample_cell, generated_room,
 )
@@ -122,13 +123,15 @@ def check(ok, what):
         print("FAIL " + what, flush=True)
 
 
-def enter(stage, seed, cell, sigil=False, visited=False, trial=False):
+def enter(stage, seed, cell, sigil=False, visited=False, trial=False, from_puzzle=False):
     seen = []
 
     def prepare(pb, _addrs):
         m = pb.memory
         if sigil:
             m[RS + RS_SIGILS + (stage >> 3)] |= 1 << (stage & 7)
+        if from_puzzle:
+            m[addr("_room_puzzle_kind")] = 1    # the room behind him, solved
         if trial:
             m[RS + RS_PUZZLES] |= TRIAL
         if visited:
@@ -238,6 +241,13 @@ def main():
             cell=archetype_sample_cell(4, SEEDS[1], preferred=6))
     cleared("stage 2, a return surprise", stage=1, seed=SEEDS[2], trial=True, visited=True,
             cell=archetype_sample_cell(1, SEEDS[2], preferred=6))
+    # A Hue Mimic's room (kind 51), entered from a puzzle room: the build read
+    # the puzzle of the room behind the hero, and a CONTINUE has none.
+    seed = next(s for s in range(0xB0550000, 0xB0550100)
+                if ((STAGE_START[5] + archetype_sample_cell(5, s, preferred=6)) * 7 + (s & 255)) & 3 == 0)
+    room = round_trip("stage 6, a mimic's room from a puzzle room", stage=5, seed=seed,
+                      cell=archetype_sample_cell(5, seed, preferred=6), from_puzzle=True)
+    check(any(b[4] == 51 for b in room["bodies"]), "no Hue Mimic in its room")
     progress("stage 6, the Sigil taken on this visit", stage=5, seed=SEEDS[3],
              cell=archetype_sample_cell(5, SEEDS[3], preferred=6))
     # A save from before the record.

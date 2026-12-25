@@ -290,6 +290,9 @@ u8   run_state_room_on_cooldown(void) BANKED;
 void run_state_note_room_visit(void) BANKED;
 void room_visit_open(void) BANKED;    // before a room is built
 void room_visit_close(void) BANKED;   // after
+// 1 in a mission puzzle room, from the dungeon's plan. For use while a room
+// is built: room_puzzle_kind is then still the previous room's (#1819).
+u8   room_is_puzzle_cell(void) BANKED;
 void run_state_record_room_clear(void) BANKED;
 void run_state_record_room_kills(u8 n) BANKED;
 void run_state_mark_room_bodies(void) BANKED;
