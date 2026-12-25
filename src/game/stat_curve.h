@@ -100,7 +100,7 @@
 #define SPAWNER_PERIOD   { 330, 300, 280, 260, 245, 230, 205, 185, 165 }
 #define SPAWNER_CAP      { 2, 2, 3, 3, 3, 3, 4, 4, 4 }
 #define SPAWNER_NEAR     64
-#define SPAWNER_FAR      4
+#define SPAWNER_FAR      3
 // A spawned body leaves a coin one time in this many, a power of two.
 #define SPAWNER_COIN_IN  8
 

@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_puzzles as tp  # noqa: E402
+from quintra_topology import puzzle_slot_kind  # noqa: E402
 from quintra_vram import vram, vram_write  # noqa: E402
 from test_will_max import SCREEN, press  # noqa: E402
 
@@ -59,7 +60,7 @@ NEAR, FAR = curve("SPAWNER_NEAR"), curve("SPAWNER_FAR")
 # strips, each apron touching a cardinal lane).
 SITES = (
     ((3, 3), (16, 3), (3, 13), (16, 13), (6, 4), (13, 4), (6, 12), (13, 12)),
-    ((6, 18), (3, 13), (16, 13), (16, 3), (3, 3), (7, 26), (24, 11), (12, 22)),
+    ((5, 17), (16, 17), (12, 11), (17, 12), (7, 3), (12, 6), (21, 21), (17, 24)),
 )
 COUNT = tp.addr("_entity_enemy_count")
 EXT = tp.addr("_room_world_extension")       # rows 0..16, columns 20..30
@@ -451,6 +452,37 @@ def every_kind():
     print(f"  stage 1 push seal, Easy: {easy[0]} bodies a minute (Normal {normal[0]})")
 
 
+# Rooms the first table of cells left without a source: stage index, kind,
+# role, first seed.
+HARD_ROOMS = ((4, 5, 'waystone', 0x369d035),
+              (6, 5, 'waystone', 0x48d159c),
+              (6, 5, 'waystone', 0x6d3a06a),
+              (7, 2, 'trial', 0x5b05b03),
+              (7, 2, 'waystone', 0x369d035),
+              (8, 5, 'waystone', 0x369d035),
+              (8, 5, 'waystone', 0x6d3a06a),
+              (8, 2, 'trial', 0x48d159c),
+              (8, 2, 'trial', 0x6d3a06a))
+
+
+def no_room_without():
+    """Rooms full of beams, plates and pillars still have a source."""
+    for stage, kind, role, seed in HARD_ROOMS:
+        while puzzle_slot_kind(seed, stage, int(role == "waystone")) != kind:
+            seed += 1
+        pb = tp.enter_mission_cell(stage + 1, role, seed=seed, want_kind=kind)
+        try:
+            tp.enter_cell(pb, tp.symbol_addresses(tp.ROM), stage, seed,
+                          tp.mission_graph(tp.dungeon_size(stage), seed, stage)[role])
+            for _ in range(30):
+                pb.tick()
+            assert pb.memory[tp.KIND] == kind and pb.memory[tp.LOCKED]
+            assert sources(pb), f"no source: stage {stage + 1} kind {kind} {role} {seed:#x}"
+        finally:
+            pb.stop(save=False)
+    print(f"  {len(HARD_ROOMS)} crowded rooms all have a source")
+
+
 def pays_nothing():
     """The fifth kill heals through a Vampiric Sigil and scores; a source's
     body, of which there is no end, does neither and drops no heart."""
@@ -516,6 +548,7 @@ def main():
     cap_holds(0)
     cap_holds(4)
     cap_holds(4, easy=True)
+    no_room_without()
     every_kind()
     pays_nothing()
     solved_before_entry()

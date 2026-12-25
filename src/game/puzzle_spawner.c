@@ -68,19 +68,19 @@ static u8 layout(void) {
 // One screen: two tiles in from the walls, clear of the door lanes
 // (columns 8-11, rows 7-9); reachability is the hero's flood (below).
 // A 31x31 court (every puzzle room in play): as near the puzzle as it
-// allows, since it is worked in the compact 20x17 plane at the top left. The
-// first four, tried first, are just south of that plane and in its corners;
-// the rest are further out. None lies where the Dungeon Law moves its walls
+// allows, since it is worked in the compact 20x17 plane at the top left.
+// Picked from 96 rooms of every kind and stage: the nearest eight that leave
+// none of them without a source. The first four are tried first. None lies where the Dungeon Law moves its walls
 // (trap_hazards.c law_cell) or on the door lanes. A cell inside the plane
 // needs the flood's mark; the outer strips touch a cardinal lane, which
 // room_generate_dungeon_court carves from door to door.
 static const u8 site_x[2][8] = {
     { 3, 16, 3, 16, 6, 13, 6, 13 },
-    { 6, 3, 16, 16, 3, 7, 24, 12 },
+    { 5, 16, 12, 17, 7, 12, 21, 17 },
 };
 static const u8 site_y[2][8] = {
     { 3, 3, 13, 13, 4, 4, 12, 12 },
-    { 18, 13, 13, 3, 3, 26, 11, 22 },
+    { 17, 17, 11, 12, 3, 6, 21, 24 },
 };
 
 static u8 sx(u8 c) { return site_x[layout()][c]; }
