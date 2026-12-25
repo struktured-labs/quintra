@@ -23,6 +23,7 @@
 #include "game/status.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
+#include "render/hexa_tell.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -404,6 +405,7 @@ void hexa_sanctum_enter(void) BANKED {
     hexa_audio_ch1_claims = 0;
     hexa_audio_ch4_claims = 0;
     hexa_boss_active = 1;
+    hexa_tell_reset();
     load_body_pals();
     attack_noise(1);
 }
@@ -628,6 +630,7 @@ static u8 brood_alive(void) {
             || b->ai_data[0] != hexa_brood_eid[brood_limb[k]]) {
             hexa_brood_slot[k] = 0xFF;
             if (hexa_brood_owed) hexa_brood_owed--;
+            hexa_tell_fell();
             continue;
         }
         hexa_brood_look(s, brood_limb[k]);   // hurt face after a hit
@@ -765,6 +768,7 @@ static void recoil(void) {
     attack_noise(1);
     room_shake(1, 16);
     hexa_bg_set_phase(hexa_phase, hexa_spotlight_limb);
+    hexa_tell_phase();
     boss_arena_set_phase(hexa_phase);
 }
 
@@ -792,9 +796,6 @@ static void phase_tick(entity_t *e) {
     if (!hexa_heart_open) {
         for (i = (u8)(hexa_phase + 1); i < 3; ++i) later = (u8)(later + brood_quota[i]);
         e->hp = (u8)(heart_hp + (u8)(hexa_brood_owed + later) * HEXA_BROOD_UNIT);
-    } else if (!converge && (((u8)fight_clock) & 15) == 0) {
-        // The open heart beats.
-        hexa_bg_core_blink((((u8)fight_clock) & 16) ? 1 : 0);
     }
     if (roar_timer) roar_timer--;
 }
@@ -815,9 +816,10 @@ static void converge_tick(void) {
         fx_spawn(SPR_FX_IMPACT, 1, HEXA31_HEART_X - 4, HEXA31_HEART_Y - 52, 8);
         fx_spawn(SPR_FX_IMPACT, 1, HEXA31_HEART_X - 4, HEXA31_HEART_Y + 44, 8);
     }
-    if ((converge & 3) == 0) hexa_bg_core_blink((converge & 4) ? 1 : 0);
+    // Shut, it blinks through the charge; open, it keeps its beat.
+    if (!hexa_heart_open && (converge & 3) == 0) hexa_bg_core_blink((converge & 4) ? 1 : 0);
     if (!converge) {
-        hexa_bg_set_phase(hexa_phase, hexa_spotlight_limb);
+        if (!hexa_heart_open) hexa_bg_set_phase(hexa_phase, hexa_spotlight_limb);
         for (i = 0; i < 6; ++i) {
             u8 slot = boss_projectile_spawn(HEXA31_HEART_X, HEXA31_HEART_Y, ang[i], BOSS_SHOT_BOLT, 0, 1);
             if (slot == 0xFF) continue;
@@ -1008,6 +1010,7 @@ void hexa_boss_tick(entity_t *e) BANKED {
     tail_tick();
     coil_tick();
     converge_tick();
+    hexa_tell_tick();
     hexa_bg_tick();
 }
 
@@ -1031,7 +1034,11 @@ static u8 hero_hits(i16 x, i16 y, u8 w, u8 h) {
 // them. Only the open heart takes hits.
 u8 hexa_shot_overlap(const entity_t *shot) BANKED {
     hit_part = 0xFF;
-    if (!hexa_boss_active || !hexa_heart_open) return 0;
+    if (!hexa_boss_active) return 0;
+    if (!hexa_heart_open) {
+        hexa_tell_clink(shot);
+        return 0;
+    }
     if (box_hit(shot, CORE_X, CORE_Y, 16, 16)) {
         hit_part = 5;
         return 1;

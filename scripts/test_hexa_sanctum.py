@@ -6,7 +6,7 @@ by swapping cells, its coils light up as hazards, and a head or the tail
 winding up out of view chirps and is cued. This pins, against the real
 cartridge:
 
-  poses     every head and the tail reach their telegraph and attack poses,
+  poses     every head and the tail reach their open-mouth pose,
             and while a pose is shown its cells in VRAM are exactly the
             exported pose cells (tile and attribute)
   coil      a wave warns (flashes) for at least ARENA_CUE_MIN_WARN (30)
@@ -62,8 +62,8 @@ LIMB = list(zip(*[[int(v) for v in re.search(rf"#define {n}\s+\{{([^}}]*)\}}", A
                   .group(1).split(",")] for n in ("HEXA31_LIMB_X", "HEXA31_LIMB_Y")]))
 
 
-def pose_cells(limb, pose):
-    k = limb * 2 + pose - 1
+def pose_cells(limb, _pose):
+    k = limb                               # one drawn pose a limb (#1765)
     return [tuple(POSE_CELLS[i * 4:i * 4 + 4]) for i in range(POSE_OFS[k], POSE_OFS[k + 1])]
 
 
@@ -137,8 +137,8 @@ def main():
                         if bad:
                             wrong.append((i, p, bad[:2]))
         print(f"poses: shown {shown}, VRAM mismatches {len(wrong)} {wrong[:3]}")
-        rig.check(all(shown[i] == {TELE, ATTACK} for i in range(6)),
-                  f"poses: not every head showed both poses {shown}")
+        rig.check(all(shown[i] == {TELE} for i in range(6)),
+                  f"poses: not every head opened its mouth {shown}")
         rig.check(not wrong, f"poses: shown poses differ from the export {wrong[:3]}")
 
         # coil: time the states of a few waves, and the warning as drawn:
@@ -251,13 +251,23 @@ def main():
             # the mask was cleared: judge only wind-ups that start here.
             skip = [p == TELE for p in prev]
             leads, silent = [], []
+            struck = False
             for f in range(1500):
                 rig.tick()
                 bits = m[rig.mask]
                 m[rig.mask] = 0
                 cam = (m[rig.cx], m[rig.cy])
+                # The tail keeps one pose from wind-up to strike (#1765): its
+                # strike is its first shot, or its band turning hot.
+                if not m[rig.want + 5]:
+                    struck = False
+                elif not struck:
+                    struck = (m[rig.coil] == HOT and m[kind_at] == 2) or any(
+                        m[th.EN + e * 28] == 1 and m[th.EN + e * 28 + 1] & 1
+                        and m[th.EN + e * 28 + 22] & 0x87 == 0x85 for e in range(32))
                 for i in range(6):
-                    st = m[th.LIMB_STATE + i] if i < 5 else m[rig.want + 5]
+                    st = m[th.LIMB_STATE + i] if i < 5 else (
+                        ATTACK if struck else m[rig.want + 5])
                     winding = st == TELE   # limb state 1, or the tail's wind-up pose
                     if winding and prev[i] != st:
                         chirped[i], hidden[i], skip[i] = None, False, False

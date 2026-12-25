@@ -128,6 +128,8 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_P,N_I,N_P,N_E,N_S,N__ },          // NW_PIPES    Rime Pipes charge (Churn)
     { N_O,N_P,N_T,N_I,N_O,N_N },          // NW_OPTION   ...one way, not the only one
     { N_D,N_O,N_O,N_M,N__,N__ },          // NW_DOOM     a Colossus's Doom Strike omen
+    { N_B,N_R,N_O,N_O,N_D,N__ },          // NW_BROOD    Hexa's hatchlings are the way in
+    { N_H,N_E,N_A,N_R,N_T,N__ },          // NW_HEART    Hexa's heart lies open
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -146,6 +148,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     7, 6, 1,            // REND red, SHARD pale blue, REAP violet
     6, 2,               // PIPES ice blue, OPTION green
     7,                  // DOOM HUD red
+    7, 7,               // BROOD, HEART red: the sanctum owns the other slots
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
@@ -168,7 +171,11 @@ void hud_show_stat_loss(u8 stat, u8 n) BANKED {
     if (n) hud_notice_pair(HUD_NOTICE_LOSS, (u8)((stat << 4) | (n & 0x0F)));
 }
 
-// Presence relics and Pack tools have no stat line; name what they do.
+// Presence relics and Pack tools have no stat line; name what they do. Their
+// words are NW_REVIVE..NW_WARD, then NW_BURST..NW_CURE1, in ids[]'s order.
+typedef char item_words_in_order[(NW_REVIVE == 0 && NW_WARD == 9
+    && NW_CHIME == NW_BURST + 1 && NW_MIRROR == NW_BURST + 2
+    && NW_CURE1 == NW_BURST + 3) ? 1 : -1];
 void hud_show_item(u8 item_id) BANKED {
     static const u8 ids[14] = {
         ITEM_ID_PHOENIX_THREAD, ITEM_ID_ECHO_PRISM, ITEM_ID_RICOCHET_RUNE,
@@ -176,11 +183,6 @@ void hud_show_item(u8 item_id) BANKED {
         ITEM_ID_BLAST_SEED, ITEM_ID_RIFT_LENS, ITEM_ID_BLOOD_SIGIL,
         ITEM_ID_WARD_CHARM, ITEM_ID_RIFT_BOMB, ITEM_ID_ECHO_CHIME,
         ITEM_ID_MIRROR_SHARD, ITEM_ID_ANTIDOTE,
-    };
-    static const u8 words[14] = {
-        NW_REVIVE, NW_FORK, NW_BOUNCE, NW_THORNS, NW_DRUM, NW_FLASK,
-        NW_BLAST, NW_BEAM, NW_VAMP, NW_WARD, NW_BURST, NW_CHIME,
-        NW_MIRROR, NW_CURE1,
     };
     u8 i;
     // B items (#302 key items): the name card, then START, which now opens
@@ -194,7 +196,10 @@ void hud_show_item(u8 item_id) BANKED {
         return;
     }
     for (i = 0; i < 14; ++i)
-        if (ids[i] == item_id) { hud_show_word(words[i]); return; }
+        if (ids[i] == item_id) {
+            hud_show_word(i < 10 ? i : (u8)(i + (NW_BURST - 10)));
+            return;
+        }
 }
 
 // A run curse names itself and then its concrete cost.

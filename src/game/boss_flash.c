@@ -84,8 +84,8 @@ static void restore(void) {
 
 static u8 body_bg_slots(const entity_t *e) {
     // Hexa Dragmar's body (BG 5) fills the sanctum: the struck heart alone,
-    // BG 3 and its rim 6.
-    if (hexa_boss_active) return 0x48;
+    // which has BG 6 to itself since #1765.
+    if (hexa_boss_active) return 0x40;
     switch (e->ai_data[2]) {
         case 0:  return HK_LIVE() ? BODY_BG : 0;
         case 1:  return 0x40;                    // Briar Crown's hedge

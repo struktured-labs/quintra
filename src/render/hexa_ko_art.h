@@ -10,7 +10,7 @@
 // The beat breaks them in this order; heads k and k+2 share VRAM ids, so a
 // head's art must be floored before the head two later loads its tiles.
 #define HEXA_KO_ORDER { 0, 2, 4, 3, 1 }
-#define HEXA_KO_FLOOR_ID 122        // the sanctum floor tile and its attr
+#define HEXA_KO_FLOOR_ID 127        // the sanctum floor tile and its attr
 #define HEXA_KO_FLOOR_ATTR 5
 
 // Head h's tiles are hexa_ko_tile_ofs[h] .. [h+1]-1: 16 bytes each in
@@ -26,7 +26,7 @@ extern const unsigned char hexa_ko_pop[360];
 extern const unsigned char hexa_ko_origin[10];
 // Head h floors cells hexa_ko_floor_ofs[h] .. [h+1]-1, each (x, y): its live
 // face's cells, whose tiles the art then reuses.
-extern const unsigned char hexa_ko_floor[252];
+extern const unsigned char hexa_ko_floor[224];
 extern const unsigned char hexa_ko_floor_ofs[6];
 // Per head its BG palette's 4 colours (the debris flies in them).
 extern const unsigned int hexa_ko_pal[20];
