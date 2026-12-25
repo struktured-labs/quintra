@@ -50,7 +50,9 @@ static u8 title_obj_committed;
 static u8 showing_stage_warp;
 static u8 lore_beat;
 static u8 lore_hold;
-static u16 title_idle;   // frames with no key held (attract timer)
+static u16 title_idle;   // frames with no key held (attract timer), or the
+                         // START hold: TITLE_START_HELD | its frames (#1750)
+#define TITLE_START_HELD 0x8000u
 
 u8 title_stage_warp = 0xFF;
 // Set when WATCH INTRO leaves the records page: the title comes back to it.
@@ -254,7 +256,10 @@ void title_exit(void) {
 
 screen_id_t title_tick(u8 keys, u8 pressed) {
     // Attract: 12 s untouched on the main title plays the intro or a demo.
-    if (keys || showing_records || showing_stage_warp) title_idle = 0;
+    // A START hold keeps its count; Records and the Rift Index end it.
+    if (showing_records || showing_stage_warp) title_idle = 0;
+    else if (title_idle & TITLE_START_HELD) ;
+    else if (keys) title_idle = 0;
     else if (++title_idle >= ATTRACT_TITLE_IDLE && !attract_mute)
         return attract_begin();
     if (showing_stage_warp) {
@@ -321,13 +326,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     {
         u8 code_key = (u8)(pressed
             & (J_UP | J_DOWN | J_LEFT | J_RIGHT | J_B | J_A));
-        if (code_key && title_cheat_code_input(code_key)) {
-            showing_stage_warp = 1;
-            sfx_play(SFX_CLEAR);
-            title_hide_spirits();
-            title_cheat_begin();
-            return SCREEN_SELF;
-        }
+        if (code_key && title_cheat_code_input(code_key)) goto rift_index;
     }
     if (pressed & J_SELECT) {
         showing_records = 1;
@@ -362,12 +361,28 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         jingle_queue();
         return SCREEN_ROOM;
     }
+    // A new run starts when START is let go: held for five seconds it opens
+    // the Rift Index instead (#1750). Only a press made here counts.
     if (pressed & J_START) {
+        title_idle = TITLE_START_HELD;
+    } else if (title_idle & TITLE_START_HELD) {
+        if (keys & J_START) {
+            if (title_start_held((u16)(++title_idle & ~TITLE_START_HELD)))
+                goto rift_index;
+            return SCREEN_SELF;
+        }
         title_stage_warp = 0xFF;
         sfx_play_cue(SFX_CUE_CONFIRM);
         music_stop();
         return SCREEN_CLASS_SELECT;
     }
+    return SCREEN_SELF;
+
+rift_index:
+    showing_stage_warp = 1;
+    sfx_play(SFX_CLEAR);
+    title_hide_spirits();
+    title_cheat_begin();
     return SCREEN_SELF;
 }
 

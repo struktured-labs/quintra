@@ -246,6 +246,30 @@ def test_exit_and_loop(save):
     e.pb.stop(save=False)
 
 
+def test_start_held_over(save):
+    """#1750: START held on the title for five seconds opens the Rift Index.
+    One that ended the boot intro or a demo does not, nor starts a game."""
+    e = Emu(save)
+    boot_to_intro(e)
+    for what in ("the boot intro", "a demo"):
+        if what == "a demo":
+            e.until(lambda: e.m[DEMO] == 1, 2 * IDLE + 2000)
+            check(e.m[DEMO] == 1, "a demo plays")
+            e.tick(200)
+        e.pb.button_press("start")
+        n = e.until(lambda: e.scr() == TITLE and not e.m[DEMO], 30)
+        e.tick(30)
+        row = bytes(e.m[0x9800 + 32 + i] for i in range(20))
+        e.tick(350)
+        check(n >= 0 and e.scr() == TITLE
+              and bytes(e.m[0x9800 + 32 + i] for i in range(20)) == row,
+              f"START held on from {what} leaves the title alone")
+        e.pb.button_release("start")
+        e.tick(60)
+        check(e.scr() == TITLE, f"letting it go after {what} starts no game")
+    e.pb.stop(save=False)
+
+
 def test_held_key_exit(save):
     """A press of the key the demo is holding still ends the demo."""
     e = Emu(save)
@@ -296,6 +320,7 @@ def main():
     test_cutscenes_off(save)
     test_exit_and_loop(save)
     test_demos(save)
+    test_start_held_over(save)
     test_held_key_exit(save)
     test_continue_after_demo(save)
     if FAIL:
