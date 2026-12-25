@@ -7,7 +7,9 @@ room's monsters for 20 to 30 seconds. Checks:
   1. every count from 3 to 5 turns up, for every hero, and the duration is
      20..30 s on Normal and Easy;
   2. a clone holds no entity slot, is drawn on every other build only, in the
-     low-priority tier and never in the hero's own palette;
+     low-priority tier, and is a pale ghost of the hero: his own palette, his
+     own art without its dark outline, for all five and Solmar, in the pixels
+     on the screen (#1826), and again after the pack screen reloads the art;
   3. clones hurt monsters while the hero does nothing, and every shot carries
      the power-up copy flags the boss guard, wards and armour test;
   4. a nearly full entity table gets no clone shots, so spawns keep their slots;
@@ -16,10 +18,14 @@ room's monsters for 20 to 30 seconds. Checks:
   7. walking out of the room ends them;
   8. against a Colossus in Boss Rush, with the hero idle, they land no more
      than the two copy hits a volley allows;
-  9. a second long power-up on Easy adds time (the cap used to wrap a byte).
+  9. a second long power-up on Easy adds time (the cap used to wrap a byte);
+ 10. they spread out: five stay apart with one monster, eight or none, and
+     each keeps firing and hitting (#1826).
 
   uv run --with pyboy python scripts/test_hero_clones.py
 """
+import collections
+import itertools
 import sys
 from pathlib import Path
 
@@ -37,7 +43,12 @@ PU_ID, PU_TICKS = addr("_powerup_id"), addr("_powerup_ticks")
 N, CX, CY = map(addr, ("_hero_clones_n", "_hero_clones_x", "_hero_clones_y"))
 OAM, HIGH = addr("_shadow_OAM"), addr("_entity_oam_high")
 ANIM = addr("_entity_anim_counter")
+PAL1 = addr("_palette_obj_shadow") + 8
+ROOM_SCR = 5
 FAIL = []
+# Monsters, most overlap %, fewest shots and hits a second, with five clones.
+# Before #1826: overlap 45, 97, 81, 80%; shots -, 4.2, 4.7, 4.2; hits -, 3.0, 4.7, 4.2.
+SPREAD = ((0, 38, 0, 0), (1, 65, 6.0, 3.8), (4, 52, 5.8, 5.2), (8, 50, 3.0, 2.8))
 
 
 def check(ok, msg):
@@ -102,14 +113,51 @@ def line_max(m):
     return max(sum(1 for y in ys if y <= ln + 16 < y + 8) for ln in range(136))
 
 
-def clone_cells(m, hero_pal=1):
-    """The clones' cells: tagged, above the entity pass, hero walk tiles."""
+def ghost_tiles(cls):
+    """hero_clones_art.c: the two class slots of the idle and stride bands
+    that no view of the active hero uses."""
+    return {band + ((cls + 3 + b) % 5) * 4 + k
+            for band in (0, 82, 160) for b in (0, 1) for k in range(4)}
+
+
+def clone_cells(m, base=OAM):
+    """The clones' cells: ghost tiles of the active hero, VRAM bank 0."""
+    ghosts = ghost_tiles(m[PL])
     out = []
     for c in range(4, 40):
-        y, _, tile, prop = (m[OAM + c * 4 + k] for k in range(4))
-        if y and prop & 0x10 and not prop & 0x08 and (82 <= tile < 102 or 160 <= tile < 180):
-            out.append((c, tile, prop & 7))
+        y, x, tile, prop = (m[base + c * 4 + k] for k in range(4))
+        if y and tile in ghosts and not prop & 0x08:
+            out.append((c, tile, prop & 7, x, y, prop))
     return out
+
+
+def on_glass(pb, cells):
+    """Every clone pixel on the screen against the hero's palette: (seen as
+    the pale body or accent, seen as the dark outline colour, others). cells:
+    the clones in hardware OAM before the frame, which is what it drew."""
+    m = pb.memory
+    pal = [m[PAL1 + k * 2] | m[PAL1 + k * 2 + 1] << 8 for k in range(4)]
+    rgb = [tuple(((c >> s) & 31) * 255 // 31 for s in (0, 5, 10)) for c in pal]
+    img = pb.screen.image.convert("RGB")
+    pale = dark = other = 0
+    for _, tile, _, x, y, prop in cells:
+        for row in range(8):
+            lo, hi = m[0, 0x8000 + tile * 16 + row * 2], m[0, 0x8000 + tile * 16 + row * 2 + 1]
+            for col in range(8):
+                bit = col if prop & 0x20 else 7 - col
+                v = (lo >> bit & 1) | (hi >> bit & 1) << 1
+                px, py = x - 8 + col, y - 16 + row
+                if not v or not (0 <= px < 160 and 0 <= py < 136):
+                    continue
+                got = img.getpixel((px, py))
+                near = [max(abs(a - b) for a, b in zip(got, c)) < 10 for c in rgb]
+                if v == 2:
+                    dark += 1
+                elif near[v]:
+                    pale += 1
+                else:
+                    other += 1
+    return pale, dark, other
 
 
 def counts_and_look():
@@ -134,7 +182,7 @@ def counts_and_look():
             pb.tick()
             got = clone_cells(m)
             cells = max(cells, len(got))
-            pals |= {p for _, _, p in got}
+            pals |= {c[2] for c in got}
             held = max(held, sum(active(m, i) and m[ent(i)] not in (ENT_PROJECTILE, ENT_FX)
                                  for i in range(32)))
             by_build.setdefault(m[ANIM] & 1, []).append(len(got))
@@ -143,7 +191,123 @@ def counts_and_look():
         check(held == 0, f"hero {cls}: clones hold no entity slot")
         check(0 < cells <= 4 * ((n + 1) // 2) and all(any(v) for v in by_build.values()),
               f"hero {cls}: half of {n} clones a build (most {cells} cells)")
-        check(pals and 1 not in pals, f"hero {cls}: never the hero's palette (saw {sorted(pals)})")
+        check(pals == {1}, f"hero {cls}: the hero's own palette (saw {sorted(pals)})")
+        look(pb, f"hero {cls}")
+        # The pack screen loads every hero's art over the ghosts' tiles.
+        check(pack_trip(pb), f"hero {cls}: the pack opens and closes")
+        look(pb, f"hero {cls} after the pack")
+        pb.stop(save=False)
+
+
+def pack_trip(pb):
+    m = pb.memory
+    ok = True
+    for want in (False, True):
+        pb.button("start")
+        for _ in range(200):
+            pb.tick()
+            if (m[SCR] == ROOM_SCR) == want:
+                break
+        ok &= (m[SCR] == ROOM_SCR) == want
+        for _ in range(60):
+            pb.tick()
+    return ok
+
+
+def gear_and_solmar():
+    """Six beaten bosses: the last gear tier's colours and tops. Solmar: his
+    own art and palette over Wolfkin's slot. The pack trip loads either."""
+    for who, cls, at, value in (("Sauran, gear 3", 1, RS + 11, 6),
+                                ("Picsean, gear 3", 3, RS + 11, 6),
+                                ("Solmar", 0, PL + 52, 0x83)):
+        pb = boot(cls)
+        m = pb.memory
+        plain = [m[PAL1 + k] for k in range(8)]
+        p2.clear_entities(pb, EN)
+        m[at] = value
+        assert take(pb, CLONES)
+        check(pack_trip(pb) and [m[PAL1 + k] for k in range(8)] != plain,
+              f"{who}: other colours than the plain hero's")
+        look(pb, who)
+        pb.stop(save=False)
+
+
+def look(pb, who):
+    m = pb.memory
+    p2.clear_entities(pb, EN)
+    pale = dark = other = 0
+    for _ in range(60):
+        m[PU_TICKS] = 100
+        m[PL + 2] = m[PL + 1]
+        cells = clone_cells(m, 0xFE00)
+        pb.tick()
+        a, b, c = on_glass(pb, cells)
+        pale, dark, other = pale + a, dark + b, other + c
+    # A clone behind the hero, or a frame caught between two builds.
+    check(pale > 2000 and dark == 0 and other * 10 < pale,
+          f"{who}: a pale ghost in his own colours ({pale} px, {dark} dark, {other} off)")
+
+
+def open_spots(m, n):
+    """n places in view with plain floor all round, far apart and off the hero."""
+    w = m[addr("_room_world_width")] // 8
+    tm = addr("_room_tilemap")
+    count = collections.Counter(m[tm + y * w + x] for x in range(1, 18) for y in range(1, 15))
+    floor = {t for t, _ in count.most_common(2)}
+    ok = [(x * 8, y * 8) for x in range(2, 17) for y in range(2, 14)
+          if all(m[tm + (y + j) * w + x + i] in floor
+                 for i in range(-1, 3) for j in range(-1, 3))]
+    got = [(m[PL + 9], m[PL + 11])]
+    while len(got) <= n:
+        got.append(max(ok, key=lambda p: min(
+            max(abs(p[0] - q[0]), abs(p[1] - q[1])) for q in got)))
+    return got[1:]
+
+
+def spread_and_fire():
+    """The hero stands still for 12 s; five clones, tanky bodies."""
+    for mon, apart, shots_min, hits_min in SPREAD:
+        pb = boot(3)
+        m = pb.memory
+        p2.clear_entities(pb, EN)
+        for _ in range(80):
+            m[N] = m[PU_ID] = m[PU_TICKS] = 0
+            pb.tick()
+            assert take(pb, CLONES)
+            if m[N] == 5:
+                break
+        assert m[N] == 5
+        p2.clear_entities(pb, EN)
+        spots = open_spots(m, mon)
+        for s in range(mon):
+            body(m, s, *spots[s], hp=250)
+        hp, live, shots, hits, gap, piled = [250] * mon, set(), 0, 0, 0, 0
+        for f in range(720):
+            m[PL + 2] = m[PL + 1]
+            m[PU_TICKS] = max(m[PU_TICKS], 60)
+            pb.tick()
+            if f >= 60:
+                near = min(max(abs(m[CX + a] - m[CX + b]), abs(m[CY + a] - m[CY + b]))
+                           for a, b in itertools.combinations(range(5), 2))
+                gap += near
+                piled += near < 12
+            now = {i for i in range(32)
+                   if active(m, i, ENT_PROJECTILE) and m[ent(i) + 20] & 0x80}
+            shots += len(now - live)
+            live = now
+            for s in range(mon):
+                v = m[ent(s) + 14]
+                hits += v < hp[s]
+                hp[s] = v
+                if v < 60:
+                    body(m, s, *spots[s], hp=250)
+                    hp[s] = 250
+        gap, piled, shots, hits = gap / 660, piled / 6.6, shots / 12, hits / 12
+        check(piled <= apart, f"{mon} monsters: two clones overlap {piled:.0f}% of the time "
+                              f"(at most {apart}; nearest pair {gap:.0f} px)")
+        check(shots >= shots_min and hits >= hits_min,
+              f"{mon} monsters: {shots:.1f} shots and {hits:.1f} hits a second "
+              f"(at least {shots_min} and {hits_min})")
         pb.stop(save=False)
 
 
@@ -285,6 +449,8 @@ def easy_refresh():
 
 def main():
     counts_and_look()
+    gear_and_solmar()
+    spread_and_fire()
     hunt_and_expire()
     crowd()
     leave_room()

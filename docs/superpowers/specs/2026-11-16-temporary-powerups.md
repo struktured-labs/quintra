@@ -567,19 +567,31 @@ hero (random; three with eight or more monsters on screen) hunt the room.
 
 - **Time:** 160 beats (21 s), Easy 200 (27 s), a boss room 90 (12 s). Leaving
   the room ends them, and a suspend save never holds them.
-- **Not entities.** They have their own 24 bytes of state and take no slot of
-  the entity table, so they cannot hold up a spawn, be hit or block a shot.
+- **Not entities.** They have their own state (about 45 bytes) and take no slot
+  of the entity table, so they cannot hold up a spawn, be hit or block a shot.
   Only their shots are entities, and none is fired with 10 or fewer slots
   free.
-- **Mind:** every 16 frames each picks the nearest monster on screen, or one
-  time in four bolts somewhere at random. They circle a close target, slide
-  along walls and drift back to the hero when nothing is left. They cross pits.
-- **Shots:** half the hero's own damage, in the shape of the A weapon, flagged
-  `PROJ_FLAG_PU_COPY` like a Wingmate's. Boss guard, wards, armour and the cap
-  of two copy hits a volley all apply, so with the hero idle a Colossus takes
-  two hits in all.
-- **Look:** each is drawn on every other build in the room's cold blue (bone
-  white for Corvin and Picsean), tagged `OAM_CAP_LOW`: on a crowded line
-  they give way before any monster or shot.
+- **Mind (#1826):** every 16 frames each thinks. It takes the nearest monster
+  on screen that no other clone is after (the nearest one if all are taken)
+  and keeps it for four thinks. It walks to its own spot on a ring of eight,
+  30 pixels round the monster; the spots are three apart from clone to clone
+  and the ring turns one spot every 64 frames. A spot on the ring is in line
+  with the monster, so a clone standing there always has a shot. A wall on the
+  way, or a lower-numbered clone within 20 pixels, moves it on to another spot.
+  With nothing to hunt they patrol five posts, the corners and the middle of
+  the view. One think in sixteen is a bolt at random. They cross pits.
+- **Shots:** half the hero's own damage, in the shape of the A weapon, only
+  when the line is good: 78 pixels for shots, 42 for blades. At most one every
+  32 frames, 64 in a crowd (under 22 free slots). Flagged `PROJ_FLAG_PU_COPY`
+  like a Wingmate's: boss guard, wards, armour and the cap of two copy hits a
+  volley all apply, so with the hero idle a Colossus takes two hits in all.
+- **Look (#1826):** pale ghosts of the hero in his own OBJ palette (slot 1), so
+  gear hues and Solmar's colours follow and no palette slot is spent. The
+  ghosts' tiles are made from the hero's walk tiles in VRAM, one colour index
+  paler: outline to body, body to accent. For Vespine, Solmar and Sauran's
+  last gear tier the accent is another hue, so there the outline is left out
+  instead. The 24 tiles sit in the two class slots a room leaves free in the
+  idle and both stride bands. Each clone is drawn on every other build, tagged
+  `OAM_CAP_LOW`: on a crowded line they give way before any monster or shot.
 - **Drops:** they share the 10% rare band with Wingmates evenly, join the
   roulette and shrine faces, and add nothing to the drop chance.

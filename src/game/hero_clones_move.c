@@ -29,7 +29,8 @@ void hero_clones_fire(u8 i, u8 dir) BANKED {
     if (!dmg) dmg = 1;
     if (player.class_id == 0 && kind == PROJ_SPIKE) {
         idx = wolfkin_beam_spawn((i16)hero_clones_x[i] + 4,
-            (i16)hero_clones_y[i] + 4, dir, dmg, 14, PROJ_AUX_SWORD_PU);
+            (i16)hero_clones_y[i] + 4, dir, dmg, HERO_CLONES_LIFE_STEEL,
+            PROJ_AUX_SWORD_PU);
         if (idx != 0xFF)
             entities[idx].ai_data[3] = PROJ_FLAG_CONVERGENCE | PROJ_FLAG_PU_COPY;
         return;
@@ -49,12 +50,12 @@ void hero_clones_fire(u8 i, u8 dir) BANKED {
     e->ai_data[1] = g_shot_element;
     e->ai_data[3] = PROJ_FLAG_CONVERGENCE | PROJ_FLAG_PU_COPY;
     e->sprite_tile = SPR_BULLET;
-    e->state_timer = 24;
+    e->state_timer = HERO_CLONES_LIFE;
     if (kind == PROJ_SPIKE || kind == PROJ_SPEAR || kind == PROJ_FLAIL) {
         // Steel: its own art, pointed along the aim, and a shorter lunge.
         e->sprite_tile = kind == PROJ_SPEAR ? SPR_FX_SPEAR : SPR_FX_SWING;
         e->ai_data[2] = 1;
-        e->state_timer = 14;
+        e->state_timer = HERO_CLONES_LIFE_STEEL;
         v = 0;
         if (kind != PROJ_FLAIL) {
             if (dx < 0) v = PROJ_VIS_FLIP_X;
@@ -63,6 +64,11 @@ void hero_clones_fire(u8 i, u8 dir) BANKED {
     } else v = kind == PROJ_SHURIKEN ? PROJ_VIS_HSHOT_STAR
         : kind == PROJ_BUBBLE ? PROJ_VIS_HSHOT_BUBBLE : 0;
     e->ai_data[4] = v;
+}
+
+u8 hero_clones_steel(void) BANKED {
+    u8 kind = items[player.starter_weapon < N_ITEMS ? player.starter_weapon : 0].p2;
+    return kind == PROJ_SPIKE || kind == PROJ_SPEAR || kind == PROJ_FLAIL;
 }
 
 static u8 step(u8 i, i8 dx, i8 dy) {
@@ -80,19 +86,23 @@ u8 hero_clones_tick(void) BANKED {
     static u8 turn;
     u8 i, t = ++hero_clones_clock;
     if (hero_clones_room != magic_room_serial) return 0;
+    if (hero_clones_art < HERO_CLONES_ART_TILES) hero_clones_art_step();
     if (!(t & 1) && (i = (u8)((t & 15) >> 1)) < hero_clones_n) hero_clones_think(i);
     // A third of them step each frame, three pixels at a time: one or two
     // wall probes a frame, ~3.6k clocks each.
     if (++turn >= 3) turn = 0;
     for (i = turn; i < hero_clones_n; i += 3) {
         u8 d = hero_clones_dir[i];
-        i8 dx = STEP(dir8_dx[d]), dy = STEP(dir8_dy[d]);
+        i8 dx, dy;
         if (hero_clones_cool[i]) hero_clones_cool[i]--;
+        if (d & HERO_CLONES_STAND) continue;
+        dx = STEP(dir8_dx[d]);
+        dy = STEP(dir8_dy[d]);
         // A wall is slid along on one axis or the other, then turned from.
         if (step(i, dx, dy)) continue;
         if (t & 1) dx = 0; else dy = 0;
         if (!(d & 1) || !step(i, dx, dy))
-            hero_clones_dir[i] = (u8)((d + 3) & 7);
+            { hero_clones_dir[i] = (u8)((d + 3) & 7); ++hero_clones_skip[i]; }
     }
     return 1;
 }

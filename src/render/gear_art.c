@@ -2,6 +2,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"
+#include "game/hero_clones.h"
 #include "game/hero_dir.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -21,6 +22,7 @@ void gear_art_load(u8 tier, u8 portrait) BANKED {
     u8 style = tier >= 2 ? tier - 1 : 0;
     const u8 *tiles = tops + ((u16)hero * 3 + style) * 288u;
     u8 rank;
+    hero_clones_art = 0;                 // the clones copy these tops
     VBK_REG = 0;
     for (rank = 0; rank < 3; ++rank) {
         u8 off = (u8)(hero_dir_slot(slot, rank) * SPR_CLASS_STRIDE);
