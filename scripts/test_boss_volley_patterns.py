@@ -27,6 +27,8 @@ def main():
         for stage in range(9):
             if stage == 2:
                 continue  # Cinder's bespoke attack driver is qualified separately.
+            if stage == 5:
+                continue  # #1766: Duskharrow fires the bullet kit: test_bullet_kit.
             if stage in (3, 4):
                 # #1505: the Frost Wyrm holds the shared volley off; its bite,
                 # breath and icicles are test_frost_wyrm's and the breath

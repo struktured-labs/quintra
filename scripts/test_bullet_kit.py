@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""The shared bullet kit (#1766, bullet_kit.h), on the cart.
+
+- Every style flies straight at its own speed, needles at 2.25 px a frame, and
+  shows its own tile from OBJ bank 1; stars, diamonds, blades and bolts
+  animate, needles and shards point along their path.
+- An orb bursts into shards; a carrier fires needles on the way and ends in a
+  ring.
+- Duskharrow's four acts: each volley's bullets are recorded with the hero
+  untouchable, and a hero-sized box can then walk through them from where the
+  hero stood without a touch, with a margin on Normal and a wider one on Easy.
+- Budgets in the fight: never over 18 hostile shots (12 on Easy), 6 entity
+  slots stay free, at most 10 OBJs a line and 40 in all, and a loop pass
+  stays under 1.06 frames with the curtains up.
+- Shadow Keep's shooters throw a fan on Normal, single shots on Easy.
+
+  uv run --with pyboy python scripts/test_bullet_kit.py
+"""
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_boss_identity as tbi  # noqa: E402
+from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
+from test_enemy_shot_shapes import Caller  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+MARK, ENT = 0xD1, 28
+STYLES = ["needle", "bolt", "shard", "blade", "diamond", "star", "orb", "carrier"]
+SPEED = [2.25, 2.0, 1.5, 1.5, 1.25, 1.0, 0.625, 0.625]
+FAILS = []
+LFC, ACT = addr("_loop_frame_counter"), addr("_boss_act")
+DUSK = {k: addr(k) for k in ("_kit_stream", "_dk_mode")}
+
+
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what, flush=True)
+    if not ok:
+        FAILS.append(what)
+
+
+def kit(m):
+    """slot -> (x, y, style, tile, palette) of every live kit bullet."""
+    out = {}
+    for i in range(32):
+        b = EN + i * ENT
+        if m[b] == 1 and m[b + 1] & 0x91 == 0x81 and m[b + 23] == MARK:
+            out[i] = (m[b + 3] + m[b + 2] / 256, m[b + 7] + m[b + 6] / 256,
+                      m[b + 15], m[b + 12], m[b + 13], m[b + 25])
+    return out
+
+
+def arena(easy=False):
+    pb, core = enter_boss(5, keep_open=True, clock=777, easy=easy)
+    return pb, core
+
+
+def hold(m):
+    m[PL + 15] = 120               # i-frames
+    m[PL + 2] = m[PL + 1]
+
+
+def quiet(pb, core, frames=1):
+    """The reaper neither fires nor warps."""
+    m = pb.memory
+    for _ in range(frames):
+        m[core + 18] = 200
+        m[core + 10] = 200
+        m[DUSK["_kit_stream"]] = 0
+        hold(m)
+        pb.tick()
+
+
+def wipe(m):
+    for i in kit(m):
+        for k in range(ENT):
+            m[EN + i * ENT + k] = 0
+
+
+def styles():
+    pb, core = arena()
+    m = pb.memory
+    quiet(pb, core, 30)
+    call = Caller(pb)
+    shot, ready = addr("_kit_shot"), addr("_kit_ready")
+    call.call(ready)
+    tiles = {}
+    for k, name in enumerate(STYLES):
+        wipe(m)
+        # east (8), from the middle
+        call.call(shot, (60, 1), (70, 1), (8, 1), (k, 1))
+        got = [v for v in kit(m).values() if v[2] == k]
+        if not got:
+            check(False, f"{name}: one bullet")
+            continue
+        x0, y0 = got[0][:2]
+        seen, a = {(got[0][3], got[0][4] & 0x60)}, m[LFC]
+        for _ in range(24):
+            quiet(pb, core)
+            now = [v for v in kit(m).values() if v[2] == k]
+            if now:
+                seen.add((now[0][3], now[0][4] & 0x60))
+                x1, y1 = now[0][:2]
+        n = (m[LFC] - a) & 0xFF
+        v = (x1 - x0) / n
+        check(abs(v - SPEED[k]) < 0.14 * SPEED[k] and abs(y1 - y0) < 1,
+              f"{name}: {v:.2f} px a pass, straight")
+        tiles[name] = seen
+        check((len(seen) > 1) == (name in ("bolt", "blade", "diamond", "star")),
+              f"{name}: {len(seen)} frames of animation")
+        t = m[1, 0x8000 + got[0][3] * 16: 0x8000 + got[0][3] * 16 + 16]
+        check(got[0][4] & 8 and any(t) or k >= 6, f"{name}: its tile is loaded in bank 1")
+    small = [min(t)[0] for n, t in tiles.items() if n not in ("orb", "carrier")]
+    check(len(set(small)) == 6, f"six shapes, six tiles ({small})")
+    # The two that point: eight headings, eight looks.
+    for k in (0, 2):
+        looks = set()
+        for d in range(8):
+            wipe(m)
+            call.call(shot, (80, 1), (70, 1), (d * 4, 1), (k, 1))
+            looks |= {(v[3], v[4]) for v in kit(m).values()}
+        check(len(looks) == 8, f"{STYLES[k]}: {len(looks)} looks for eight headings")
+    # What the big ones turn into.
+    for k, want in ((6, {2}), (7, {0, 5})):
+        wipe(m)
+        call.call(shot, (100, 1), (70, 1), (8, 1), (k, 1))
+        turned, most = set(), 0
+        for _ in range(110):
+            quiet(pb, core)
+            now = kit(m)
+            turned |= {v[2] for v in now.values()} - {k}
+            most = max(most, sum(v[2] != k for v in now.values()))
+        check(turned == want and most >= 5,
+              f"{STYLES[k]}: turns into {[STYLES[t] for t in turned]}, {most} at once")
+    pb.stop(save=False)
+
+
+# ---- the walk -------------------------------------------------------------
+HURT = (5, 9, 6, 6)          # the hero's hurtbox inside the sprite
+
+
+def walkable(track, start, world, margin):
+    """Can a box walk 1 px a pass through `track` (a list of bullet boxes per
+    pass) from start, never within `margin` px of one? Positions on a 2 px
+    grid, two passes a step. The first dozen passes are free: a bullet may be
+    born beside the hero."""
+    w, h = world
+    live = {start}
+    for t in range(0, len(track) - 1, 2):
+        boxes = track[t] + track[t + 1]
+        nxt = set()
+        for x, y in live:
+            for dx, dy in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (2, 2), (2, -2), (-2, 2), (-2, -2)):
+                nx, ny = x + dx, y + dy
+                if not (8 <= nx <= w - 24 and 8 <= ny <= h - 24):
+                    continue
+                hx, hy = nx + HURT[0] - margin, ny + HURT[1] - margin
+                hw, hh = HURT[2] + 2 * margin, HURT[3] + 2 * margin
+                if t >= 12 and any(hx < bx + bw and hx + hw > bx and hy < by + bh and hy + hh > by
+                                   for bx, by, bw, bh in boxes):
+                    continue
+                nxt.add((nx, ny))
+        if not nxt:
+            return t
+        live = nxt
+    return None
+
+
+def fight(easy):
+    pb, core = arena(easy)
+    m = pb.memory
+    tag = "Easy" if easy else "Normal"
+    top = m[core + 23]
+    W, H = m[tbi.WORLD_W], m[tbi.WORLD_H]
+    cap = 12 if easy else 18
+    margin = 4 if easy else 2
+    peak = line = shown = 0
+    low_free = 32
+    seen = set()
+    for act in range(4):
+        m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
+        track, passes, frames, walks, stuck = [], m[LFC] | m[LFC + 1] << 8, 0, 0, []
+        start = None
+        for f in range(1500):
+            hold(m)
+            # Stand where a volley must come past: mid-floor, off the reaper.
+            before = m[LFC]
+            pb.tick()
+            frames += 1
+            if m[LFC] == before:
+                continue
+            now = kit(m)
+            seen |= {v[2] for v in now.values()}
+            hostile = sum(m[EN + i * ENT] == 1 and m[EN + i * ENT + 1] & 0x11 == 1 for i in range(32))
+            peak = max(peak, hostile)
+            if now:
+                low_free = min(low_free, sum(not m[EN + i * ENT + 1] & 1 for i in range(32)))
+            rows = [0] * 144
+            n = 0
+            for i in range(40):
+                y, x = m[0xFE00 + i * 4], m[0xFE01 + i * 4]
+                if 0 < y < 160 and 0 < x < 168:
+                    n += 1
+                    for r in range(max(0, y - 16), min(144, y - 8)):
+                        rows[r] += 1
+            line, shown = max(line, max(rows)), max(shown, n)
+            if now and m[DUSK["_dk_mode"]] == 0:
+                if start is None:
+                    start = (m[PL + 9] & ~1, m[PL + 11] & ~1)
+                track.append([(v[0], v[1], v[5] >> 4, v[5] & 15) for v in now.values()])
+            elif track:
+                if len(track) > 30:
+                    walks += 1
+                    at = walkable(track, start, (W, H), margin)
+                    if at is not None:
+                        stuck.append((len(track), at))
+                track, start = [], None
+        rate = frames / ((m[LFC] | m[LFC + 1] << 8) - passes & 0xFFFF)
+        check(m[ACT] == act or act == 0, f"{tag}: act {act + 1} ({m[ACT] + 1})")
+        check(walks >= 2 and not stuck,
+              f"{tag} act {act + 1}: a hero walks through all {walks} curtains "
+              f"with {margin} px to spare (stuck: {stuck})")
+        check(rate < 1.06, f"{tag} act {act + 1}: {rate:.3f} frames a pass")
+    check(8 <= peak <= cap, f"{tag}: at most {peak} hostile shots at once (cap {cap})")
+    check(low_free >= 6, f"{tag}: at least {low_free} entity slots free")
+    check(line <= 10 and shown <= 40, f"{tag}: {line} OBJs a line, {shown} in all")
+    check(len(seen) >= (6 if not easy else 5), f"{tag}: the fight showed {[STYLES[s] for s in sorted(seen)]}")
+    pb.stop(save=False)
+
+
+def keep(easy):
+    """An ordinary room's shot (the boss flag down): kit_echo's pair."""
+    pb, core = arena(easy)
+    m = pb.memory
+    quiet(pb, core, 30)
+    wipe(m)
+    m[addr("_procgen_current_room_is_boss")] = 0
+    b = EN + 20 * ENT
+    for k, v in {0: 1, 1: 3, 3: 60, 7: 70, 12: 208, 13: 3, 14: 1, 16: 110, 25: 0x66, 26: 1}.items():
+        m[b + k] = v
+    Caller(pb).call(addr("_kit_echo"), (20, 1))
+    got = [v[2] for v in kit(m).values()]
+    check(got == ([] if easy else [2, 2]),
+          f"Shadow Keep, {'Easy' if easy else 'Normal'}: a shot brings {len(got)} shards")
+    pb.stop(save=False)
+
+
+def main():
+    src = (ROOT / "src/game/bullet_kit.h").read_text()
+    assert int(re.search(r"#define KIT_CAP\s+(\d+)u", src).group(1)) == 18
+    styles()
+    keep(False)
+    keep(True)
+    fight(False)
+    fight(True)
+    if FAILS:
+        print(f"[bullet-kit] FAIL {len(FAILS)}")
+        return 1
+    print("[bullet-kit] PASS styles, bursts, four acts walkable and inside every budget")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

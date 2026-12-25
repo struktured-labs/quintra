@@ -166,7 +166,7 @@ def main():
     pb.memory[boss + 2] = 3
     pb.memory[boss + 6] = 127
     pb.memory[boss + 5] = 0
-    # Duskharrow's volley pause is 150 ticks longer (DK_VOLLEY_SLACK): due
+    # Duskharrow's volley pause is longer (DK_VOLLEY_SLACK): due
     # the next volley inside this window.
     pb.memory[boss + 18] = 12
     angles = set()

@@ -11,6 +11,7 @@
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
 #include "game/boss_rush.h"
 #include "game/duskharrow.h"
 #include "game/enemy_ai.h"
@@ -338,6 +339,7 @@ static void pools_tick(void) {
 
 static void harvest_begin(entity_t *e) {
     dk_mode = DM_ARRIVE;
+    kit_stream.left = 0;
     dk_t = 0;
     dk_hits = 0;
     dk_since = 0;
@@ -519,6 +521,7 @@ void dusk_spawn(entity_t *e) BANKED {
     for (k = 0; k < 4; ++k) dk_trail_x[k] = dk_trail_y[k] = 0;
     dk_wisp[0] = dk_wisp[1] = 0;
     dk_dark = 0;
+    kit_stream.left = 0;
     boss_doom_reset();
     boss_floor_reset();
     art_upload(dk_lantern_art, DK_LANTERN_W * DK_LANTERN_H, DK_LANTERN_TILE);
@@ -570,6 +573,7 @@ u8 dusk_tick(entity_t *e) BANKED {
     }
     wisps_tick(e, 1);
     stalk(e);
+    kit_stream_tick((u8)(e->x + 8), (u8)(e->y + 12));
     if (dk_act >= 2) pools_tick();
     // A teleport lands when the countdown runs out (enemy_boss_motion.c).
     // Latched: a tick whose motion did not run (hit-stop) keeps vx at 1.
