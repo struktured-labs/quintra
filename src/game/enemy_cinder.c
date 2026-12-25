@@ -54,10 +54,6 @@ static u8 cinder_hurt_flash;
 extern u8 entity_anim_counter;
 extern u8 sfx_will_active;
 
-static u8 cinder_abs_diff(u8 a, u8 b) {
-    return a > b ? (u8)(a - b) : (u8)(b - a);
-}
-
 static u8 cinder_step_toward(u8 value, u8 target, u8 speed) {
     if (value < target) {
         u8 gap = (u8)(target - value);

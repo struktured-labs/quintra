@@ -57,7 +57,7 @@ void room_load_stage_obj_identity(void) BANKED {
         for (i = 0; i < 16; ++i) set_sprite_data((u8)(128 + i), 1, zero_tile);
         VBK_REG = 0;
     }
-    if (stage == 2) cinder_big_load();   // 48x32 Rex + fire pool tiles
+    if (stage == 2) cinder_fire_tiles_load();
     if (stage == 0) crystal_pose_b_load();
     if (stage == 1) serpent_jaw_load();
     if (stage == 6) golem_pose_b_load();

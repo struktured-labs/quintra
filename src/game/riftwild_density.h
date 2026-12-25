@@ -6,6 +6,5 @@
 // lower of the rolled dungeon-style count and this field's band.
 u8 riftwild_field_enemy_count(u8 rolled) BANKED;
 // 1 when this field is one of the seeded quiet fields (no ambient hostiles).
-u8 riftwild_field_is_quiet(void) BANKED;
 
 #endif

@@ -526,21 +526,6 @@ void powerup_on_primary_fire(u8 primary, u8 dir, u8 damage) BANKED {
     }
 }
 
-// Blast Assist marks PROJ_FLAG_SPLASH; combat_shot_hit.c already blooms
-// on that flag (same path as Blast Seed). This helper is kept for tests
-// or a wall-expiry hook, and is safe to call more than once (clears the flag).
-void powerup_on_proj_impact(u8 idx, i16 x, i16 y) BANKED {
-    entity_t *e;
-    u8 dmg;
-    if (powerup_id != POWERUP_BLAST || idx >= MAX_ENTITIES) return;
-    e = &entities[idx];
-    if (!(e->ai_data[3] & PROJ_FLAG_SPLASH)) return;
-    dmg = half_dmg(e->damage);
-    if (g_player_attack_traits & ATTACK_TRAIT_SPLASH) dmg = (u8)(dmg + 1);
-    projectile_spawn_splash(x, y, dmg, idx);
-    e->ai_data[3] &= (u8)~PROJ_FLAG_SPLASH; // one bloom
-}
-
 u8 powerup_copy_hit_ok(void) BANKED {
     if (in_boss_room()) {
         if (volley_boss_hits >= 2) return 0;

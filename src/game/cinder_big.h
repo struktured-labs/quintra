@@ -33,8 +33,6 @@ extern u8 cinder_fire_size[8];
 extern u8 cinder_fire_delay[8];
 extern u8 cinder_fire_ttl[8];
 
-void cinder_big_load(void) BANKED;          /* Rex OBJ + fire BG tiles */
-void cinder_rex_big_load(void) BANKED;      /* generated: Rex OBJ only */
 void cinder_fire_tiles_load(void) BANKED;   /* fire BG tiles only (#1575) */
 void cinder_fire_reset(void) BANKED;        /* forget pools, no VRAM */
 void cinder_fire_clear_all(void) BANKED;    /* restore floor under pools */
@@ -56,17 +54,11 @@ void cinder_fire_add(u8 x, u8 y, u8 delay, u8 ttl, u8 size) BANKED;
    bx = 0xFF means no Rex. */
 void cinder_fire_add_fair(u8 x, u8 y, u8 delay, u8 ttl, u8 size,
     u8 bx, u8 by) BANKED;
-/* Furnace Breath lanes that reach the Rex body hop to its far edge. */
-void cinder_lanes_skip_body(i16 bx, i16 by) BANKED;
 /* Floor back under every pool overlapping the tile rectangle (#1480). */
 void cinder_fire_clear_rect(u8 tx, u8 ty, u8 w, u8 h) BANKED;
 /* Ages pools; returns 1 when the champion's feet stand in a lit pool. */
 u8 cinder_fire_tick(void) BANKED;
 /* Re-stamp every pool after the room renderer redrew the background. */
 void cinder_fire_repaint(void) BANKED;
-/* 6x4 Rex at screen (sx, sy) top-left. facing 1 = west (atlas), 0 = east.
-   pose bit0 = head band roars, bit1 = leg band strides. */
-void cinder_rex_big_draw(i16 sx, i16 sy, u8 facing, u8 pose, u8 prop) BANKED;
-void cinder_rex_big_park(void) BANKED;      /* hide OAM 16..39 */
 
 #endif

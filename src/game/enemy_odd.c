@@ -955,10 +955,6 @@ u8 odd_shot_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED {
 
 /* ------------------------------------------------------ room setup */
 
-static u8 is_odd(u8 id) {
-    return id >= ENEMY_CINDER_HOPPER && id < N_ENEMIES;
-}
-
 /* Turn an over-cap body into the room's themed species: same slot,
    position, alpha flag and stage HP/damage bonuses, no RNG. The themed
    primary already passed the director's fill filter, so it needs no

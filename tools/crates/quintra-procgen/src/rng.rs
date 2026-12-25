@@ -28,7 +28,7 @@ impl Xorshift32 {
         if n == 0 { 0 } else { self.next_u8() % n }
     }
 
-    /// Mirror of the cart's `rng_range16(u16 n)`.
+    /// A 16-bit range, as the cart's `rng_range` is an 8-bit one.
     pub fn range_u16(&mut self, n: u16) -> u16 {
         if n == 0 { 0 } else { ((self.next_u32() & 0xFFFF) as u16) % n }
     }

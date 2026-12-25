@@ -50,8 +50,6 @@ void sram_meta_set_flag(u8 bit, u8 on) BANKED;
 #define CROWN_TIER_NONE     0
 #define CROWN_TIER_EASY     1
 #define CROWN_TIER_NORMAL   2  /* Normal, and any future harder mode */
-u8   sram_meta_hero_wins(u8 class_id) BANKED;
-u8   sram_meta_hero_tier(u8 class_id) BANKED;
 // Fills CROWN_SLOTS entries: the five heroes, then Solmar.
 void sram_meta_hero_trophies(u8 *wins, u8 *tiers) BANKED;
 // Increment that hero's win count once and raise their tier if needed.

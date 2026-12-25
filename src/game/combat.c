@@ -62,18 +62,6 @@ u8 status_hostile_damage_taken(u8 idx) BANKED;
 // Global hit-stop: freezes the room loop for a few frames on impact for weight.
 u8 g_hitstop;
 
-// Knock an enemy 3px along a bullet's travel direction, unless it's too poised
-// (bosses, heavy enemies). Blocked by walls via enemy_try_step.
-static void knockback_enemy(entity_t *e, i8 bvx, i8 bvy, u8 poise) {
-    u8 n;
-    if (poise >= 3) return;                 // heavy: immovable
-    {
-        i8 kx = (bvx > 0) ? 1 : (bvx < 0) ? -1 : 0;
-        i8 ky = (bvy > 0) ? 1 : (bvy < 0) ? -1 : 0;
-        for (n = 0; n < 3; ++n) enemy_try_step(e, kx, ky);
-    }
-}
-
 static void score_add(u16 points) {
     u16 before = run_state.score;
     run_state.score = (u16)(before + points);

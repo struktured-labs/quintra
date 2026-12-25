@@ -65,10 +65,6 @@ static const char churn_layout[CHURN_H][CHURN_W + 1] = {
 };
 // CHURN-LAYOUT-END
 
-char churn_cell(u8 lx, u8 ly) BANKED {
-    return (lx < CHURN_W && ly < CHURN_H) ? churn_layout[ly][lx] : '#';
-}
-
 static void wset(u8 x, u8 y, u8 t) {
     if (y < ROOM_H) {
         if (x < ROOM_W) room_tilemap[y][x] = t;

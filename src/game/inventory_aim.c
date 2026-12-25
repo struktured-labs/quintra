@@ -86,10 +86,6 @@ void secondary_cycle_step(i8 dir) BANKED {
     player.active_item = items[cur];
 }
 
-void secondary_cycle(void) BANKED {
-    secondary_cycle_step(1);
-}
-
 
 static const char *item_name(u8 id) {
     if (id == ITEM_ID_BOOMERANG) return "BOOMERANG";
