@@ -35,13 +35,24 @@ def to_row(pb, row: int) -> None:
 
 
 def pick_hero(pb, hero: int) -> None:
-    """The HERO row to `hero` (0..4, or HERO_SOLMAR once unlocked)."""
+    """The HERO row to `hero` (0..4, or HERO_SOLMAR once unlocked). Locks and
+    tags it, the dealt hero too; the row starts on RANDOM (#1734)."""
     to_row(pb, OPT_HERO)
-    for _ in range(6):
-        if rush(pb.memory, R_HERO) == hero:
+    for _ in range(8):
+        if rush(pb.memory, R_PICKED) and rush(pb.memory, R_HERO) == hero:
             return
         tap(pb, "right")
     raise AssertionError(f"the HERO row never offered {hero}")
+
+
+def random_hero(pb) -> None:
+    """The HERO row back to RANDOM."""
+    to_row(pb, OPT_HERO)
+    for _ in range(8):
+        if not rush(pb.memory, R_PICKED):
+            return
+        tap(pb, "left")
+    raise AssertionError("the HERO row never came back to RANDOM")
 
 
 def toggle_mode(pb) -> None:

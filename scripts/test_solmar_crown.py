@@ -248,6 +248,15 @@ def rush() -> None:
         hw.wait_screen(pb, SCREEN_BOSS, 600)
         pb.tick(20)
         check(page.rush(pb.memory, page.R_HEROES) == 6, "unlocked: he joins the HERO row")
+        page.tap(pb, "left")
+        check(page.rush(pb.memory, page.R_HERO) == page.HERO_SOLMAR,
+              "LEFT from RANDOM lands on him, the last hero on the row")
+        page.tap(pb, "select")
+        check(pb.memory[PL + PL_SOLMAR] & 0x80 and page.rush(pb.memory, page.R_PICKED),
+              "a reroll keeps him: locked and PICKED")
+        page.tap(pb, "right")
+        check(not pb.memory[PL + PL_SOLMAR] and not page.rush(pb.memory, page.R_PICKED),
+              "RIGHT is RANDOM again: one of the five, untagged")
         page.pick_hero(pb, page.HERO_SOLMAR)
         seed = int.from_bytes(sram_read(pb, 3, 0xA000 + page.R_SEED, 4), "little")
         atk, mag = (seed >> 24) % 5, (seed >> 16 & 0xFF) % 5

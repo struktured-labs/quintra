@@ -14,7 +14,8 @@ controls. Over several seeds this checks that:
 - every colour survives a real CGB's palette rules (PyBoy keeps writes that
   hardware drops), and the page is up within ten frames;
 - the option rows (#1727) change hero and mode, and SELECT rerolls, in place:
-  after each the page is as whole, and the dealt hero gets the dealt kit back.
+  after each the page is as whole, and the dealt hero gets the dealt kit back;
+- the HERO row opens on RANDOM (#1734): rerolls there deal a new hero untagged.
 
   uv run --with pyboy python scripts/test_rush_build_screen.py
 """
@@ -96,7 +97,8 @@ def easy(e):
 def options(e, tag):
     """Each row reads its value; the lit one alone has cursor and arrows."""
     lit = page.rush(e.m, page.R_CURSOR)
-    hero = (HEROES + ["SOLMAR"])[page.rush(e.m, page.R_HERO)]
+    hero = ((HEROES + ["SOLMAR"])[page.rush(e.m, page.R_HERO)]
+            if page.rush(e.m, page.R_PICKED) else "RANDOM")
     k = page.rush(e.m, page.R_FIRST)
     rows = [("HERO", hero), ("BOSS", "DRAGMAR" if k == 9 else FOES[k]),
             ("MODE", "EASY" if easy(e) else "NORMAL")]
@@ -208,22 +210,46 @@ def struct(e):
     return bytes(e.m[PL:PL + 60])
 
 
+def tag_of(e):
+    return page.rush(e.m, page.R_PICKED), page.rush(e.m, page.R_HERO), page.rush(e.m, page.R_DEALT)
+
+
+def random_rolls(e, model):
+    """#1734: the page opens on RANDOM, and SELECT deals a new hero there."""
+    check(tag_of(e) == (0, e.m[PL], e.m[PL]), f"it opens on RANDOM, untagged {tag_of(e)}")
+    heroes, seeds, kits = set(), {e.live_seed()}, set()
+    for roll in range(14):
+        page.tap(e.pb, "select")
+        cls, kit = page_ok(e, f"random reroll {roll}", model)
+        check(tag_of(e) == (0, cls, cls) and e.live_seed() not in seeds,
+              f"random reroll {roll}: hero {cls}, a new seed, still untagged {tag_of(e)}")
+        heroes.add(cls)
+        seeds.add(e.live_seed())
+        kits.add(tuple(kit))
+    check(len(heroes) >= 4 and len(kits) >= 10,
+          f"fourteen rerolls on RANDOM: heroes {sorted(heroes)}, {len(kits)} kits")
+
+
 def in_place(e, model):
     """#1727: every hero, Easy, rerolls and reset without leaving the page."""
+    random_rolls(e, model)
     seed, dealt, was = e.live_seed(), e.m[PL], struct(e)
     left = []
-    for step in range(1, 6):
+    # RANDOM, then the five heroes, then RANDOM again.
+    for step, hero in enumerate([0, 1, 2, 3, 4, None], 1):
         page.tap(e.pb, "right")
         left.append(e.scr() != BOSS or e.m[VEIL])
         cls, _ = page_ok(e, f"hero {step}", model)
-        check(cls == (dealt + step) % 5 and e.live_seed() == seed,
+        check(cls == (dealt if hero is None else hero) and e.live_seed() == seed,
               f"RIGHT {step}: hero {cls} on the same seed")
-        check(bool(page.rush(e.m, page.R_PICKED)) == (step < 5),
-              f"RIGHT {step}: PICKED only while the hero is not the dealt one")
+        check(bool(page.rush(e.m, page.R_PICKED)) == (hero is not None),
+              f"RIGHT {step}: PICKED on a named hero, the dealt one too, not on RANDOM")
+        if hero == dealt:
+            check(struct(e) == was, "naming the dealt hero changes nothing but the tag")
     check(not any(left), "the page never leaves or blacks out")
     check(struct(e) == was, "round the row and back: the run exactly as dealt")
     page.tap(e.pb, "left")
-    check(e.m[PL] == (dealt + 4) % 5, "LEFT goes the other way")
+    check(tag_of(e)[:2] == (1, 4) and e.m[PL] == 4, "LEFT from RANDOM: the last hero")
     normal = e.m[PL + 1], e.m[PL + PL_ATK]
     page.toggle_mode(e.pb)
     page_ok(e, "easy", model)
@@ -235,16 +261,26 @@ def in_place(e, model):
         page.tap(e.pb, "select")
         _, kit = page_ok(e, f"reroll {roll}", model)
         check(e.m[PL] == hero and easy(e) and e.live_seed() not in seeds,
-              f"reroll {roll}: a new seed, the same hero and mode")
+              f"reroll {roll}: a new seed, the locked hero and mode")
         seeds.add(e.live_seed())
         kits.add(tuple(kit))
+    check(e.m[PL] == 4 and tag_of(e)[0] == 1, "a named hero stays through every reroll")
     check(len(kits) >= 8, f"twelve rerolls gave {len(kits)} kits")
-    check(page.rush(e.m, page.R_ROLLS) == 12, "the rerolls are counted for the record")
+    check(page.rush(e.m, page.R_ROLLS) == 26, "the rerolls are counted for the record")
+    # The seed on the page has its own hero: RANDOM shows that one.
+    rolls = page.rush(e.m, page.R_ROLLS)
+    page.random_hero(e.pb)
+    cls, _ = page_ok(e, "random again", model)
+    own = struct(e)
+    check(tag_of(e) == (0, cls, cls) and easy(e), f"back to RANDOM: untagged {tag_of(e)}")
+    page.tap(e.pb, "right")
+    page.to_row(e.pb, page.OPT_BOSS)
+    page.tap(e.pb, "right")
     page.tap(e.pb, "b")
     cls, _ = page_ok(e, "reset", model)
-    check(cls == dealt and not easy(e) and not page.rush(e.m, page.R_PICKED)
-          and page.rush(e.m, page.R_ROLLS) == 12,
-          "B: the dealt hero on Normal; the reroll tag stays")
+    check(tag_of(e) == (0, cls, cls) and not easy(e) and not page.rush(e.m, page.R_FIRST)
+          and page.rush(e.m, page.R_ROLLS) == rolls and struct(e) != own,
+          "B: RANDOM, the first boss and Normal; the reroll tag stays")
 
 
 def main():
