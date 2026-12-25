@@ -105,6 +105,7 @@ void kit_stream_tick(u8 x, u8 y) BANKED;
 // CURTAIN_STOP() when its omen, act or life ends.
 extern u8 ct_x, ct_y, ct_a, ct_ring, ct_style;
 #define CURTAIN_HARK 0u          // + act
+#define CURTAIN_BOG  4u
 #define CURTAIN_LIVE() (kit_stream.left | ct_ring)
 #define CURTAIN_STOP() (kit_stream.left = ct_ring = 0)
 void kit_curtain(u8 row, u8 beat) BANKED;

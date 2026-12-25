@@ -377,3 +377,13 @@ shared systems, so its doom looks and kills like the other Colossi's.
   gives **2/40 (median 6.6 min) and skilled 6/40 across four heroes**, and
   130 cut skilled to 2/40. Main before the retrofit: average 3/40, skilled
   12/40.
+
+## The bullet kit's curtains (#1766)
+
+The heart also pumps bullets now, as its valve shuts: see
+`2026-12-25-bullet-kit.md`. The spore marks, the flood, the bog water and
+Swallow are unchanged, and so is `BOG_PHASE_HP` (120).
+
+The win counts above came from a pilot blind to spore marks, which were nine of
+its ten hits. It sees them now (`_bog_spores`), and wins this fight without the
+curtains 35 times in 40 at the average tier.

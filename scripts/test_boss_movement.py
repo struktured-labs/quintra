@@ -160,7 +160,8 @@ def main():
     # Stage 5's Bogheart (#1575) replaced the Mire's pulse and six-lane
     # scatter: it is rooted (the core pinned at its valve never moves) and
     # the shared volley stays off; its beat, spores and flood are
-    # test_bogheart's.
+    # test_bogheart's, its curtains (kit bullets, #1766)
+    # test_bogheart_curtain's.
     pb, mire = enter_boss(4, keep_open=True)
     wait_boss_live(pb, mire)
     rooted = pos(pb, mire)
@@ -172,7 +173,8 @@ def main():
         assert pos(pb, mire) == rooted, f"Bogheart moved: {rooted} -> {pos(pb, mire)}"
         volleys += sum(1 for i in range(32)
                        if pb.memory[EN + i * 28] == 1 and pb.memory[EN + i * 28 + 1] & 1
-                       and not pb.memory[EN + i * 28 + 1] & 0x10)
+                       and not pb.memory[EN + i * 28 + 1] & 0x10
+                       and pb.memory[EN + i * 28 + 23] != 0xD1)
     assert volleys == 0, f"the shared volley fired under Bogheart ({volleys} shot-frames)"
     pb.stop(save=False)
 
