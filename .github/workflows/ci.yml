@@ -959,10 +959,10 @@ jobs:
   balance-contracts:
     name: mGBA balance-bot contracts
     runs-on: ubuntu-24.04
-    # The suite (23-29 min) plus the Victory and Final Sigil win-rate steps
-    # (#1423, #1485: about 8 min each, 25 min caps) must fit, or the job
-    # cancel skips the upload.
-    timeout-minutes: 90
+    # The suite (13-29 min) plus the win-rate steps (#1423, #1485) must fit, or
+    # the job cancel skips the upload. 37-78 min measured on Dec 25; an unclear
+    # Victory (#1807, about one run in four) adds 9-20.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -996,9 +996,9 @@ jobs:
           PYBOY_SUITE_TIMEOUT: "900"
         run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
 
-      - name: Picsean Victory over holds 0-23, at least 19 win, first winner replayed (#1423, #1495)
+      - name: Picsean Victory over 24 holds, or 48 if unclear, first winner replayed (#1423, #1495, #1807)
         if: (success() || failure()) && steps.contract_build.outcome == 'success'
-        timeout-minutes: 40
+        timeout-minutes: 60
         run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
 
       # 24 parallel holds: its own step, clear of the suite's 900 s per-script cap.

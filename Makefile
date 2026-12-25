@@ -336,6 +336,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_balance_hit_source.py
 	$(PYBOY_RUN) scripts/test_balance_hit_labels.py
 	$(PYBOY_RUN) scripts/test_balance_status_names.py
+	$(PYBOY_RUN) scripts/test_victory_rule.py
 	$(PYBOY_RUN) scripts/test_fold_star_unpin.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
