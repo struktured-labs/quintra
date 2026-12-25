@@ -48,7 +48,7 @@ def act_run(act, easy, frames=2400):
                      lambda _c: fired.append((m[ACT], m[OPEN])), None)
     margin, cap = (4, 12) if easy else (2, 18)
     peak = line = walks = omen = 0
-    kinds, near = set(), 0
+    kinds, near, fresh = set(), 0, []
     born, seen, stuck, track, start = [], set(), [], [], None
     t0 = f0 = beats = 0
     mode = m[MODE]
@@ -59,13 +59,17 @@ def act_run(act, easy, frames=2400):
         beats += mode == BM_SWELL and m[MODE] == BM_SLACK
         mode = m[MODE]
         if m[ACT] != act:
-            beats, seen = 0, set(kit(m))
+            beats, seen, fresh = 0, set(kit(m)), []
             continue
         if m[LFC] == before:
             continue
         if not f0:
             t0, f0 = lfc(), f
         now = kit(m)
+        # A frame can end while a bullet is being made, its style not yet
+        # written (0, a needle): read the style one pass later.
+        kinds.update(STYLES[now[i][2]] for i in fresh if i in now)
+        fresh = []
         for i, v in now.items():
             if i in seen:
                 continue
@@ -73,7 +77,7 @@ def act_run(act, easy, frames=2400):
             off = max(abs(v[0] + half - HEART[0]), abs(v[1] + half - HEART[1]))
             if off < 14:
                 born.append(off)
-                kinds.add(STYLES[v[2]])
+                fresh.append(i)
                 near += m[OPEN] > 0
                 omen += m[DOOM] == 1
         seen = set(now)
