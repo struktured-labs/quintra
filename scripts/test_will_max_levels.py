@@ -427,7 +427,8 @@ def vespine_levels():
               burst == (stinger if level >= 3 else 0),
               f"stinger={stinger} burst={burst}")
         check(f"Vespine L{level} leaks no carrier", not got["leaked"])
-        lodged = max(got["carrier"])
+        # Empty when an L1 stinger is spent before the first sampled tick.
+        lodged = max(got["carrier"], default=0)
         check(f"Vespine L{level} {'lodges' if level > 1 else 'never lodges'}",
               lodged >= life - 2 if level > 1 else lodged <= 6,
               f"carrier last seen at tick {lodged}")
