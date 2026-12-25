@@ -15,12 +15,13 @@
 /* Where hexa_bg's state lives in reach_queue (hexa_bg.c), and the two bytes
    the fight reads without a far call: a limb's pose on screen, and the limb
    being rewritten (0xFF none). Needs game/spawn_reach.h's reach_queue. */
-#define HEXA_BG_SCRATCH_OFS 614
+#define HEXA_BG_SCRATCH_OFS 646
 #define HEXA_BG_POSE_HAVE(l) (((u8 *)reach_queue)[HEXA_BG_SCRATCH_OFS + (l)])
-#define HEXA_BG_POSE_LIMB (((u8 *)reach_queue)[HEXA_BG_SCRATCH_OFS + 2 * HEXA_BG_LIMBS])
+#define HEXA_BG_POSE_LIMB (((u8 *)reach_queue)[HEXA_BG_SCRATCH_OFS + 2 * HEXA_BG_LIMBS + 1])
 #define HEXA_COIL_OFF 0
 #define HEXA_COIL_WARN 1
 #define HEXA_COIL_HOT 2
+#define HEXA_COIL_CALM 3       // the Doom's safe ground (#1586)
 
 /* Collision proxies (every cell floor) and a fresh pose/coil state. Call
    before room_draw_tilemap. */
@@ -47,6 +48,10 @@ void hexa_bg_coil_start(const u8 *segs) BANKED;
 // #1300 step 5: a floor mark (cells x0..x1, y0..y1, columns gap0..gap1
 // left clear) warns like a coil wave; hexa_bg_coil_hot/_end drive it too.
 void hexa_bg_mark_start(u8 x0, u8 y0, u8 x1, u8 y1, u8 gap0, u8 gap1) BANKED;
+/* The Six-fold Breath's safe ground (#1586): the floor and coil cells of the
+   box take palette 4, which the Doom has turned calm; heads and heart keep
+   their own colours. A wider box may follow; hexa_bg_coil_end clears it. */
+void hexa_bg_calm(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 u8 hexa_bg_mark_hits(u8 tx, u8 ty) BANKED;
 void hexa_bg_coil_hot(void) BANKED;
 void hexa_bg_coil_end(void) BANKED;

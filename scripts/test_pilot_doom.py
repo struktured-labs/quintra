@@ -294,7 +294,7 @@ def bramble_case():
 
 
 def observation_gates():
-    """obs['doom'] reads SCRATCH_DOOM only in a boss room that is not Hexa's."""
+    """obs['doom'] reads SCRATCH_DOOM only in a boss room."""
     class Mem(dict):
         def __getitem__(self, k):
             return self.get(k, 0)
@@ -318,8 +318,10 @@ def observation_gates():
         mem[base + k] = v
         check(env._doom(mem) is None, f"obs['doom'] ignores stale bytes: {what}")
         mem[base + k] = keep
+    mem[base + 6] = 9
+    check(env._doom(mem) is None, "no Colossus gives a 9-cell shelter")
     mem[0xC001] = 1
-    check(env._doom(mem) is None, "obs['doom'] is None in Hexa's sanctum")
+    check(env._doom(mem) is not None, "but a lane shut in Hexa's sanctum does (#1586)")
 
 
 def main():

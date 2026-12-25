@@ -23,6 +23,7 @@
 #include "core/types.h"
 #include "audio/sfx.h"
 #include "game/boss_arena.h"
+#include "game/boss_doom.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/hexa_brood_art.h"
@@ -90,6 +91,7 @@ static void stamp(u8 h, u8 pop) {
 
 void hexa_fall_start(void) BANKED {
     hexa_fall_t = 1;
+    boss_doom_cancel_now();          // #1586: a kill in the omen
     // Every cell idle (no pose, no lit coil or floor mark): the ids the
     // broken art reuses are then shown only by the faces it floors first.
     hexa_bg_paint();

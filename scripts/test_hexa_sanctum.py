@@ -72,7 +72,7 @@ class Rig:
         self.pb, self.m = pb, pb.memory
         a = th.addr
         q = a("_reach_queue")
-        self.have, self.want, self.segs = q + 614, q + 620, q + 630
+        self.have, self.want, self.segs = q + 646, q + 652, q + 661
         self.coil = a("_hexa_coil_phase")
         self.chirps, self.chirp_limb = a("_hexa_chirp_count"), a("_hexa_chirp_limb")
         self.mask = a("_hexa_chirp_mask")
@@ -236,6 +236,7 @@ def main():
         rig.check(sizes[0] == (0, 2) and sizes[1] == (1, 3) and sizes[2] == (2, 4),
                   f"phases: wave sizes {sizes}")
 
+        m[th.addr("_hexa_doom_force")] = 0xFF   # the ordinary attacks only (#1586)
         # off-view strikes: with the hero in a corner several heads (or the
         # tail) are out of view. Every one that is out of view at any point
         # of its wind-up must have chirped at least 30 frames before it

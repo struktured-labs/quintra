@@ -8,12 +8,14 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_arena.h"
+#include "game/boss_doom.h"
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/hexa_brood_art.h"
+#include "game/hexa_doom.h"
 #include "game/hexa_fall.h"
 #include "game/player.h"
 #include "game/procgen.h"
@@ -279,8 +281,8 @@ void hexa_refresh_attrs(void) BANKED {
     hexa_bg_stamp(hexa_spotlight_limb, hexa_phase);
     if (hexa_spotlight_limb < 5) load_spot(hexa_spotlight_limb);
     applied_spot = hexa_spotlight_limb;
+    boss_doom_repaint();
 }
-
 
 void hexa_boss_clear(void) BANKED {
     hexa_boss_active = 0;
@@ -406,6 +408,7 @@ void hexa_sanctum_enter(void) BANKED {
     hexa_audio_ch4_claims = 0;
     hexa_boss_active = 1;
     hexa_tell_reset();
+    hexa_doom_reset();
     load_body_pals();
     attack_noise(1);
 }
@@ -566,25 +569,6 @@ static void lock_mark(void) {
     }
     hexa_mark_x = (u8)x;
     hexa_mark_y = (u8)y;
-}
-
-static void shunt(void) {
-    u8 i, n = 0, min_t = 255, extra = 0;
-    u8 ids[5];
-    for (i = 0; i < 5; ++i) {
-        if (hexa_limb_state[i] != HEXA_LIMB_TELEGRAPH) continue;
-        if (hexa_limb_timer[i] < min_t) min_t = hexa_limb_timer[i];
-    }
-    for (i = 0; i < 5; ++i) {
-        if (hexa_limb_state[i] != HEXA_LIMB_TELEGRAPH) continue;
-        if ((u8)(hexa_limb_timer[i] - min_t) <= 6)
-            ids[n++] = i;
-    }
-    if (n < 3) return;
-    for (i = 2; i < n; ++i) {
-        extra = (u8)(extra + 10);
-        hexa_limb_timer[ids[i]] = (u8)(hexa_limb_timer[ids[i]] + extra);
-    }
 }
 
 // Limb `limb` summons its brood at its floor point, if the phase still owes
@@ -1005,11 +989,20 @@ void hexa_boss_tick(entity_t *e) BANKED {
     half_tick ^= 1;
     phase_tick(e);
     spotlight_tick();
-    shunt();
-    for (i = 0; i < 5; ++i) limb_tick(i);
-    tail_tick();
-    coil_tick();
-    converge_tick();
+    if (hexa_doom_tick()) {
+        // #1586: the Six-fold Breath holds every other attack.
+        for (i = 0; i < 5; ++i) place_head(i);
+        want_pose(5, (HEXA_DOOM_STATE == DOOM_OMEN) ? HEXA_POSE_ATTACK : HEXA_POSE_IDLE);
+        sauran_guard = 0;
+        tail_state = 0;
+        tail_timer = 60;
+    } else {
+        hexa_shunt();
+        for (i = 0; i < 5; ++i) limb_tick(i);
+        tail_tick();
+        coil_tick();
+        converge_tick();
+    }
     hexa_tell_tick();
     hexa_bg_tick();
 }
@@ -1035,6 +1028,12 @@ static u8 hero_hits(i16 x, i16 y, u8 w, u8 h) {
 u8 hexa_shot_overlap(const entity_t *shot) BANKED {
     hit_part = 0xFF;
     if (!hexa_boss_active) return 0;
+    // #1586: in the omen the spotlit head can be felled.
+    if (hexa_lane_hp && box_hit(shot, (i16)limb_cx[hexa_spotlight_limb] - LIMB_HALF,
+                                (i16)limb_cy[hexa_spotlight_limb] - LIMB_HALF, 24, 24)) {
+        hit_part = 0;
+        return 1;
+    }
     if (!hexa_heart_open) {
         hexa_tell_clink(shot);
         return 0;
@@ -1048,7 +1047,8 @@ u8 hexa_shot_overlap(const entity_t *shot) BANKED {
 
 u8 hexa_touches_player(void) BANKED {
     u8 i;
-    if (!hexa_boss_active) return 0;
+    // Nothing but the breath itself hurts in its omen and recovery (#1586).
+    if (!hexa_boss_active || HEXA_DOOM_STATE) return 0;
     for (i = 0; i < 5; ++i) {
         if (hero_hits((i16)limb_cx[i] - LIMB_HALF, (i16)limb_cy[i] - LIMB_HALF, 24, 24))
             return 1;
@@ -1069,6 +1069,7 @@ u8 hexa_touches_player(void) BANKED {
 // takes nothing, whatever path reached it.
 u8 hexa_filter_damage(u8 dmg) BANKED {
     if (!hexa_boss_active || hexa_core_entity >= MAX_ENTITIES) return dmg;
+    if (hit_part == 0) hexa_doom_hit(dmg);
     if (!hexa_heart_open || hit_part != 5) return 0;
     if (dmg > 3) dmg = 3;
     if (sauran_guard) dmg >>= 1;

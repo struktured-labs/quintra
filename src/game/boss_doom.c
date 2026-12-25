@@ -9,6 +9,7 @@
 #include "game/boss_doom.h"
 #include "game/combat.h"
 #include "game/entity.h"
+#include "game/hexa_boss.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -52,7 +53,10 @@
 #define AMBER_B 3u
 // The safe cells borrow the crystal slot: a cool colour no Colossus arena
 // floor uses, and loaded in every boss room.
-#define SAFE_PAL BGPAL_CRYSTAL
+// Hexa's sanctum (#1586) draws its floor on 5 and its marks on 4, and its
+// painter lays the safe cells (hexa_bg_calm).
+#define SAFE_PAL  (hexa_boss_active ? 4 : BGPAL_CRYSTAL)
+static u8 floor_pal(void) { return hexa_boss_active ? 5 : BGPAL_FLOOR; }
 
 static u8 hero_tx(void) { return (u8)((u8)(player.x + 8) >> 3); }
 static u8 hero_ty(void) { return (u8)((u8)(player.y + 12) >> 3); }
@@ -113,10 +117,12 @@ static u16 sink(u16 c, u8 h) {
 }
 
 void boss_pal_step(u8 slot, const u16 *c) BANKED {
-    u8 before = palette_bg_pending_commit;
+    u8 before = palette_bg_pending_commit, lock = palette_bg_lock;
+    palette_bg_lock = 0;               // Hexa's sanctum locks its slots
     palette_bg_defer = 1;
     palette_bg_load(slot, c);
     palette_bg_defer = 0;
+    palette_bg_lock = lock;
     // Passes another load still owes stay owed.
     if (palette_bg_pending_commit) palette_bg_pending_commit = before ? before : 1;
 }
@@ -130,18 +136,19 @@ static void floor_load(u8 step, u8 white) {
         // Colour 3 holds still: floor_ours reads it.
         if (h && !white && k < 3) c[k] = sink(c[k], h);
     }
-    boss_pal_step(BGPAL_FLOOR, c);
+    boss_pal_step(floor_pal(), c);
 }
 
 static void floor_save(void) {
     u8 k;
-    for (k = 0; k < 4; ++k) D_PAL[k] = palette_bg_shadow[BGPAL_FLOOR][k];
+    const u16 *p = palette_bg_shadow[floor_pal()];
+    for (k = 0; k < 4; ++k) D_PAL[k] = p[k];
     SET_SAVED(1);
 }
 
 // 1 while the floor still wears what this module last loaded.
 static u8 floor_ours(void) {
-    u16 c = palette_bg_shadow[BGPAL_FLOOR][3];
+    u16 c = palette_bg_shadow[floor_pal()][3];
     return D_FLASH ? c == 0x7FFF : c == amber(D_PAL[3], D_STEP);
 }
 
@@ -233,6 +240,8 @@ static void cell(u8 job, u8 cx, u8 cy) {
 // Run the cell job for up to `budget` cells (0: to the end).
 static void job_step(u8 budget) {
     u8 job = D_JOB;
+    if (hexa_boss_active) job = JOB_NONE;
+    if (job == JOB_NONE) SET_JOB(JOB_NONE);
     while (job != JOB_NONE) {
         u8 ri = (u8)(D_CUR >> 6), y = (u8)((D_CUR >> 3) & 7), x = (u8)(D_CUR & 7);
         const u8 *r;
@@ -251,28 +260,6 @@ static void job_step(u8 budget) {
 static void job_start(u8 job) {
     SET_JOB(job);
     D_CUR = 0;
-}
-
-// ------------------------------------------------------------ the strike
-
-static void strike(void) {
-    // A dodge-dash in flight carries the hero through the strike.
-    u8 hp = player.hp;
-    if (room_dash_timer) { sfx_play(SFX_WEAK); return; }
-    if (player.shield_timer) {
-        // A ward takes the edge off: an ordinary 2, and the ward breaks.
-        player.shield_timer = 0;
-        hp = hp > 2 ? (u8)(hp - 2) : 0;
-    } else {
-        hp = hp > 2 ? 2 : 0;           // one heart; on one heart, the fall
-    }
-    // Easy never kills: a hero on one heart or less keeps what they had.
-    if (EASY && !hp) hp = player.hp > 2 ? 2 : player.hp;
-    player.hp = hp;                    // 0: room.c gives Phoenix its chance
-    player.iframes = 60;
-    g_hitstop = 6;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
 }
 
 // Done: any cells still to restore go back now, then the floor colours.
@@ -391,7 +378,7 @@ u8 boss_doom_tick(void) BANKED {
         D_STATE = DOOM_RECOVER;
         D_T = DOOM_RECOVER_TICKS;
         if (safe) return DOOM_SPARED;
-        strike();
+        boss_doom_hurt();
         return DOOM_STRUCK;
     }
 }

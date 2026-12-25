@@ -94,6 +94,7 @@ void hexa_sanctum_enter(void) BANKED;
 void hexa_boss_clear(void) BANKED;
 void hexa_refresh_attrs(void) BANKED;
 void hexa_boss_tick(entity_t *e) BANKED;
+void hexa_shunt(void) BANKED;      // hexa_shunt.c
 u8 hexa_boss_draw(u8 oam) BANKED;
 u8 hexa_shot_overlap(const entity_t *shot) BANKED;
 u8 hexa_filter_damage(u8 dmg) BANKED;

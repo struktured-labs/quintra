@@ -133,11 +133,11 @@ def main():
 
         # Crow: the cells of the crow head's box use the yellow palette 3.
         # Read VRAM with the crow shown idle: its poses repaint part of the
-        # head (hexa_bg.c; pose_have at reach_queue + 614, the limb being
-        # rewritten at + 626).
+        # head (hexa_bg.c; pose_have at reach_queue + 646, the limb being
+        # rewritten at + 659).
         rq = addr("_reach_queue")
         for _ in range(600):
-            if pb.memory[rq + 614 + 2] == 0 and pb.memory[rq + 626] != 2:
+            if pb.memory[rq + 646 + 2] == 0 and pb.memory[rq + 659] != 2:
                 break
             hold_safe(pb)
             pb.tick()

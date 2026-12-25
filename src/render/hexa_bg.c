@@ -24,23 +24,27 @@
 #include "game/hexa_boss.h"
 #include "render/tiles.h"
 
-// Fight state in the spawn-reach scratch, bytes 614..641: the Kite
-// Kennel's and Tone Path's pocket bytes, which tick only inside their own
-// puzzle pockets, never in a boss room (spawn_reach.h). A brood spawn's
-// flood stays below byte 608, and the arena's cues hold 608..613.
+// Fight state in the spawn-reach scratch, bytes 646..666 (SCRATCH_GOLEM):
+// the huge Golem's and Hydra's, whose fights are never in this room, and the
+// room traps', which a boss room never has (spawn_reach.h). A brood spawn's
+// flood stays below byte 608, the arena's cues hold 608..613, and the Doom
+// Strike has 614..640 (#1586: this state sat on those bytes before).
 typedef struct {
     u8 pose_have[HEXA_BG_LIMBS];   // pose on screen per limb (0 idle, 1)
     u8 pose_want[HEXA_BG_LIMBS];
+    u8 pose_i;                     // cell cursor in the list being written.
+                                   // Byte 658 is the Golem's statue flag,
+                                   // which a room redraw clears: the stamp
+                                   // after it starts every swap over
     u8 pose_limb;                  // limb being rewritten, 0xFF none
-    u8 pose_from;                  // its old pose (those cells go back to idle)
-    u8 pose_to;
-    u8 pose_i;                     // cell cursor in the list being written
+    u8 coil_state;                 // HEXA_COIL_*
     u8 coil_seg[HEXA_COIL_MAX];    // the lit wave's segments, 0 unused
-    u8 coil_state;                 // HEXA_COIL_OFF / _WARN / _HOT
     u8 coil_slot;                  // segment slot being painted; MAX: done
     u8 coil_run;                   // run cursor in that segment
-    u8 flash;                      // the warning flash's frame count
 } hexa_bg_state_t;
+static u8 pose_from;           // its old pose (those cells go back to idle)
+static u8 pose_to;
+static u8 flash;               // the warning flash's frame count
 
 #define ST ((hexa_bg_state_t *)((u8 *)reach_queue + HEXA_BG_SCRATCH_OFS))
 
@@ -52,10 +56,11 @@ static u8 mark_on;
 static u8 mark_x0, mark_y0, mark_x1, mark_y1, mark_gap0, mark_gap1;
 static u8 mark_row;           // row being painted; past mark_y1: done
 static u8 mark_col;
-typedef char hexa_bg_fits[(HEXA_BG_SCRATCH_OFS + sizeof(hexa_bg_state_t) <= 642) ? 1 : -1];
+typedef char hexa_bg_fits[(HEXA_BG_SCRATCH_OFS + sizeof(hexa_bg_state_t) <= 667) ? 1 : -1];
 // HEXA_BG_POSE_HAVE / HEXA_BG_POSE_LIMB (hexa_bg.h) read these two fields.
 typedef char hexa_bg_pose_have_at_0[(offsetof(hexa_bg_state_t, pose_have) == 0) ? 1 : -1];
-typedef char hexa_bg_pose_limb_at[(offsetof(hexa_bg_state_t, pose_limb) == 2 * HEXA_BG_LIMBS) ? 1 : -1];
+typedef char hexa_bg_statue_byte[(offsetof(hexa_bg_state_t, pose_i) == 658 - HEXA_BG_SCRATCH_OFS) ? 1 : -1];
+typedef char hexa_bg_pose_limb_at[(offsetof(hexa_bg_state_t, pose_limb) == 2 * HEXA_BG_LIMBS + 1) ? 1 : -1];
 
 // Cells a frame may rewrite (a map byte and an attribute each, or one
 // attribute for a coil). A pose list is at most ~55 cells and a segment
@@ -86,6 +91,12 @@ static u8 in_mark(u8 x, u8 y) {
     return (x < mark_gap0 || x > mark_gap1) ? 1 : 0;
 }
 
+// Palette 4 for a marked cell. The calm leaves heads and heart alone.
+static u8 tint(u8 a) {
+    if (ST->coil_state == HEXA_COIL_CALM && (a & 7) != 5) return a;
+    return (u8)((a & 0x68) | 4);
+}
+
 // The attribute a cell should show now: its art's, the lit coil's, or a
 // floor mark's (palette 4, never over the sprites: the hero must see its
 // own feet in a slam).
@@ -96,7 +107,7 @@ static u8 live_attr(u16 idx, u8 x, u8 y) {
     u8 k;
     if (s->coil_state == HEXA_COIL_OFF) return a;
     if (mark_on && in_mark(x, y))
-        return (u8)((a & 0x68) | 4);
+        return tint(a);
     if (!seg) return a;
     for (k = 0; k < HEXA_COIL_MAX; ++k) {
         if (s->coil_seg[k] != seg) continue;
@@ -242,7 +253,7 @@ void hexa_bg_prepare(void) BANKED {
     s->coil_state = HEXA_COIL_OFF;
     s->coil_slot = HEXA_COIL_MAX;
     s->coil_run = 0;
-    s->flash = 0;
+    flash = 0;
     mark_on = 0;
     mark_row = 0xFF;
 }
@@ -320,7 +331,7 @@ void hexa_bg_coil_start(const u8 *segs) BANKED {
     mark_on = 0;
     for (k = 0; k < HEXA_COIL_MAX; ++k)
         s->coil_seg[k] = (segs[k] <= HEXA31_SEGS) ? segs[k] : 0;
-    s->flash = 0;
+    flash = 0;
     own_load(4, PAL_BODY);
     coil_repaint(HEXA_COIL_WARN);
 }
@@ -334,9 +345,14 @@ void hexa_bg_mark_start(u8 x0, u8 y0, u8 x1, u8 y1, u8 gap0, u8 gap1) BANKED {
     mark_x0 = x0; mark_y0 = y0; mark_x1 = x1; mark_y1 = y1;
     mark_gap0 = gap0; mark_gap1 = gap1;
     mark_on = 1;
-    s->flash = 0;
+    flash = 0;
     own_load(4, PAL_BODY);
     coil_repaint(HEXA_COIL_WARN);
+}
+
+void hexa_bg_calm(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
+    hexa_bg_mark_start(x0, y0, x1, y1, 0xFF, 0);
+    ST->coil_state = HEXA_COIL_CALM;
 }
 
 u8 hexa_bg_mark_hits(u8 tx, u8 ty) BANKED {
@@ -404,13 +420,13 @@ static u8 pose_step(u8 budget) {
                     if (s->pose_have[l] != s->pose_want[l]) break;
             if (l == HEXA_BG_LIMBS) return budget;
             s->pose_limb = l;
-            s->pose_from = s->pose_have[l];
-            s->pose_to = s->pose_want[l];
+            pose_from = s->pose_have[l];
+            pose_to = s->pose_want[l];
             s->pose_i = 0;
         }
         // The old pose's cells go back to idle first, then the new pose's
         // are written (a cell in both lists is written twice).
-        list_pose = s->pose_from ? s->pose_from : s->pose_to;
+        list_pose = pose_from ? pose_from : pose_to;
         if (!list_pose) {
             s->pose_have[s->pose_limb] = 0;
             s->pose_limb = 0xFF;
@@ -420,11 +436,11 @@ static u8 pose_step(u8 budget) {
         last = hexa31_pose_ofs[s->pose_limb + 1];
         while (budget && first + s->pose_i < last) {
             const u8 *c = &hexa31_pose_cells[(first + s->pose_i) << 2];
-            if (s->pose_from) {
+            if (pose_from) {
                 u16 idx = (u16)c[1] * HEXA31_N + c[0];
                 put_cell(c[0], c[1], hexa31_map[idx], live_attr(idx, c[0], c[1]));
             } else if (s->coil_state != HEXA_COIL_OFF && in_mark(c[0], c[1])) {
-                put_cell(c[0], c[1], c[2], (u8)((c[3] & 0x68) | 4));
+                put_cell(c[0], c[1], c[2], tint(c[3]));
             } else {
                 put_cell(c[0], c[1], c[2], c[3]);
             }
@@ -433,11 +449,11 @@ static u8 pose_step(u8 budget) {
         }
         if (first + s->pose_i < last) return 0;
         s->pose_i = 0;
-        if (s->pose_from) {
-            s->pose_from = 0;
+        if (pose_from) {
+            pose_from = 0;
             continue;
         }
-        s->pose_have[s->pose_limb] = s->pose_to;
+        s->pose_have[s->pose_limb] = pose_to;
         s->pose_limb = 0xFF;
     }
     return 0;
@@ -489,7 +505,7 @@ static void coil_step(u8 budget) {
                 if (s->coil_state == HEXA_COIL_OFF)
                     set_vram_byte(p, hexa31_attr[idx]);
                 else
-                    set_vram_byte(p, (u8)((get_vram_byte(p) & 0x68) | 4));
+                    set_vram_byte(p, tint(get_vram_byte(p)));
                 budget--;
             }
             p++;
@@ -526,9 +542,9 @@ void hexa_bg_tick(void) BANKED {
     // The warning flash: the lit segments blink between the body's colours
     // and the hot ones every 4 frames for the whole warning.
     if (s->coil_state == HEXA_COIL_WARN) {
-        s->flash++;
-        if ((s->flash & 3) == 0)
-            flash_load((s->flash & 4) ? PAL_HOT : PAL_BODY);
+        flash++;
+        if ((flash & 3) == 0)
+            flash_load((flash & 4) ? PAL_HOT : PAL_BODY);
     }
     budget = pose_step(CELL_BUDGET);
     if (budget) coil_step(budget);

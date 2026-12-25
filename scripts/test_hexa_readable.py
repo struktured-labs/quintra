@@ -139,7 +139,7 @@ def main():
         assert m[core() + 14] == hp, "a clink cost HP"
 
         # Mouths: wind-up to the end of the strike in one pose.
-        have = h.addr("_reach_queue") + 614
+        have = h.addr("_reach_queue") + 646
         flips, strikes, prev = 0, 0, h.limb_states(pb)
         for _ in range(900):
             h.hold_safe(pb)
