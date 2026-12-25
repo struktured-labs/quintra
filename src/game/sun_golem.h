@@ -16,7 +16,8 @@
 //             hero's trail
 //   grid      from Act III, the Solar Grid: a checkerboard of 4x4-tile
 //             blocks warns, then burns; Act IV flips it once straight after
-//   pillars   Act III drops two temple pillars that stop hostile shots
+//   pillars   Act III drops two temple pillars that stop hostile shots and
+//             the hero (#1741)
 //   idols     Acts II and IV: two Sun Idols in the side-wall sockets fire
 //             slow beams until broken
 //   the walk  Act IV cracks the torso, and it steps toward the hero's
@@ -64,6 +65,12 @@
 #define SG_WALK_TICKS    120
 #define SG_WALK_MAX        4     // tiles either way of the plinth
 
+// The temple pillars, in tiles: 2x2 each, clear of the shadows' rows 9..11
+// and the torso's 1..8, with a walkway below them.
+#define SG_PIL_X0          8
+#define SG_PIL_X1         18
+#define SG_PIL_Y          12
+
 // Bank-1 BG tile ids nothing loads in the Golden Temple arena (Riftwild-only
 // 64..99, past Cinder's 64..71): the pillar's four, then the torso cracks.
 #define SG_PILLAR_TILE    72
@@ -94,6 +101,13 @@ void sun_stamp(void) BANKED;
 u8 sun_draw(u8 oam) BANKED;
 // golem_huge_tick: the idol OBJ tiles, with the fists'.
 void sun_load_idols(void) BANKED;
+// #1741: 1 if a hero at (x, y) would stand in a standing pillar. The feet box
+// and the reason it is a box and not a tile are GOLEM_STATUE_BOX's
+// (golem_huge.h); its two callers ask only while a huge boss stands, and
+// SUN_PILLAR_NEAR spares them the far call off the pillars' rows.
+#define SUN_PILLAR_NEAR(y) (gh_statue_skin == 6 \
+    && (y) + 15 >= SG_PIL_Y * 8 && (y) + 8 < (SG_PIL_Y + 2) * 8)
+u8 sun_pillar_blocks(i16 x, i16 y) BANKED;
 // combat.c, the kill: the temple goes quiet.
 void sun_fall(void) BANKED;
 // combat_shot_hit.c: a shot on the open heart lands double.

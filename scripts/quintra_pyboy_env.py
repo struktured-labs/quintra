@@ -122,7 +122,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_kiln_mode",
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
-                 "_dk_mode", "_boss_link_active", "_sg_mode", "_sun_state",
+                 "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
                  # #1583: a floor patch's warning left (_golem_fists).
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
@@ -410,6 +410,19 @@ class QuintraPyBoyEnv:
         box = (mem[g + 15], mem[g + 16], mem[g + 17], mem[g + 18])
         return box if box[2] and box[3] else None
 
+    SUN_PILLARS = ((8, 12, 2, 2), (18, 12, 2, 2))   # sun_golem.h SG_PIL_X0/X1/Y
+
+    def _pillar_boxes(self, mem, statue) -> list[tuple[int, int, int, int]]:
+        """#1741: the Sun Golem's standing pillars as wall boxes in tiles
+        (x, y, w, h). Drawn straight to VRAM like the statue they stand by
+        (sun_pillar_blocks), so room_tilemap shows floor there."""
+        a = self.addrs
+        if (statue is None or "_sun_state" not in a or "_sg_live" not in a
+                or mem[a["_reach_queue"] + 646 + 14] != self.GOLEM_SKIN
+                or not mem[a["_sg_live"]] or mem[a["_sun_state"] + 36] != 2):
+            return []
+        return list(self.SUN_PILLARS)
+
     def observe(self, *, include_tiles: bool = True) -> dict[str, Any]:
         """Return the complete current-world player-visible observation.
 
@@ -608,6 +621,7 @@ class QuintraPyBoyEnv:
             # whose panels show a gold warning plate before they drop; the
             # plates are on screen and the event starts with a tick SFX.
             "statue_box": self._statue_box(mem, entities),
+            "pillar_boxes": self._pillar_boxes(mem, self._statue_box(mem, entities)),
             # #1659: boss bar v2 arena tile attacks (boss_floor.h), warning
             # or live: a person sees the cracked warning and the molten
             # floor, but the cart leaves the collision tile plain floor.

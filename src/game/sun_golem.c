@@ -79,10 +79,9 @@ extern u8 sun_state[];
 // Every floor cell is within 120 ticks of one (test_sun_golem.py).
 const u8 sg_lay_x[3][2] = { { 3, 21 }, { 6, 18 }, { 1, 23 } };
 const u8 sg_lay_y = 9;
-// The pillars: 2x2 at row 12, left and right of the centre, clear of the
-// shadows' rows 9..11 and the torso's 1..8.
-static const u8 pil_x[2] = { 8, 18 };
-#define PIL_Y 12
+// The pillars, left and right of the centre (sun_golem.h).
+static const u8 pil_x[2] = { SG_PIL_X0, SG_PIL_X1 };
+#define PIL_Y SG_PIL_Y
 // The idols' sockets: in the side walls' faces, 16x16 (world px).
 static const u8 idol_px[2] = { 8, 200 };
 #define IDOL_PY 64
@@ -335,11 +334,60 @@ static void meteor_tick(void) {
             return;
         }
     }
+    // Nor on a pillar (#1741): the rubble's unstamp would leave bare floor
+    // where a pillar still stands.
+    if (S(SS_PILLAR)) {
+        u8 k;
+        for (k = 0; k < 2; ++k)
+            if ((u8)(ox - pil_x[k]) < 3 && (u8)(oy - PIL_Y) < 3) {
+                S16(SS_MET_CD) = 40;
+                return;
+            }
+    }
     boss_floor_add(BF_COMET, (u8)(ox - 1), (u8)(oy - 1), 2, 2,
                    SG_METEOR_WARN, SG_METEOR_LIVE);
 }
 
 // ------------------------------------------------------------ pillars
+
+u8 sun_pillar_blocks(i16 x, i16 y) BANKED {
+    u8 k;
+    if (!sg_live || S(SS_PILLAR) != 2 || sg_room != run_state.room_counter) return 0;
+    if (y + 15 < PIL_Y * 8 || y + 8 >= (PIL_Y + 2) * 8) return 0;
+    for (k = 0; k < 2; ++k) {
+        i16 px = (i16)pil_x[k] * 8;
+        if (x + 13 >= px && x + 2 < px + 16) return 1;
+    }
+    return 0;
+}
+
+// A pillar landed on the hero: put them beside it, nearest clear side first,
+// or they could not step at all while it stands. The impact is the hit.
+static void pillar_shove(void) {
+    u8 k, i, d, best = 255;
+    i16 px, x, y, bx = 0, by = 0;
+    i16 hx = player.x, hy = player.y;
+    if (!sun_pillar_blocks(hx, hy)) return;
+    k = hx + 8 < (i16)pil_x[1] * 8 - 16 ? 0 : 1;
+    px = (i16)pil_x[k] * 8;
+    for (i = 0; i < 4; ++i) {
+        x = hx;
+        y = hy;
+        if (i == 0) x = px - 14;                    // its last column is x+13
+        else if (i == 1) x = px + 14;               // its first is x+2
+        else if (i == 2) y = PIL_Y * 8 - 16;        // its feet end at y+15
+        else y = (PIL_Y + 2) * 8 - 8;               // and start at y+8
+        d = (u8)((x < hx ? hx - x : x - hx) + (y < hy ? hy - y : y - hy));
+        if (d < best && room_player_position_clear(x, y)) {
+            best = d;
+            bx = x;
+            by = y;
+        }
+    }
+    if (best == 255) return;
+    player.x = (ppos_t)bx;
+    player.y = (ppos_t)by;
+}
 
 static void pillars_tick(void) {
     u8 k;
@@ -348,6 +396,7 @@ static void pillars_tick(void) {
     S(SS_PILLAR) = 2;
     pillar_upload();
     for (k = 0; k < 2; ++k) pillar_draw(k);
+    pillar_shove();
     room_shake(2, 12);
     sfx_play(SFX_HIT);
 }

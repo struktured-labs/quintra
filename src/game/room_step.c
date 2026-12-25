@@ -11,6 +11,7 @@
 #include "game/puzzle.h"
 #include "render/tiles.h"
 #include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/briar_snake.h"
 
 static u8 step_hidden_walk_at(u8 tx, u8 ty) {
@@ -93,8 +94,10 @@ static u8 body_row_clear(u8 ty) {
 }
 
 // #1306: out of line on purpose (golem_huge.h, GOLEM_STATUE_FLAG).
+// #1741: the Sun Golem's standing pillars are walls beside it.
 static u8 golem_statue_box(i16 x, i16 y) {
-    return GOLEM_STATUE_BOX(x, y) ? 1 : 0;
+    if (GOLEM_STATUE_BOX(x, y)) return 1;
+    return SUN_PILLAR_NEAR(y) ? sun_pillar_blocks(x, y) : 0;
 }
 
 // Walking and damage knockback now share the same complete collision

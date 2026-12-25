@@ -99,8 +99,18 @@ guest that the meteors use.
 When Act III begins, two pillars fall from the ceiling (a `BF_COMET`
 warning, then the impact) at fixed spots left and right of centre. They
 stay as **cover**: a 2x2-tile pillar stops hostile shots (the volley, idol
-beams) but not the hero, who walks past its base. A Solar Grid never burns
-under a pillar. They crumble with the wreck.
+beams), and it is a wall to the hero (#1741; until then the hero walked
+through it). The hero's own shots pass. A Solar Grid never burns under a
+pillar, and no meteor falls on one. They crumble with the wreck.
+
+- **Collision is a box, not tiles**, like the statue's (`sun_pillar_blocks`,
+  asked by `room_step.c` and `room_collision.c` only while the statue stands).
+  The tilemap and procgen parity are untouched, and nothing can be left behind.
+  The box is the feet box every wall uses, so the hero can stand in front.
+- **A pillar that lands on the hero** puts them beside it, nearest clear side
+  first. The impact is the hit; the shove adds none.
+- The walkway below the pillars stays open, and every floor cell still reaches a
+  shadow of every Judgment layout.
 
 ## Minions: Sun Idols (Acts II and IV)
 
@@ -211,7 +221,9 @@ wards as Sauran and Picsean).
   hero's feet at placement.
 - Solar Grid: the warned parity burns, the other does not; the floor comes
   back exactly (`room_floor_cell`); no grid under a pillar or the torso.
-- Pillars stop a hostile shot, and not the hero.
+- Pillars stop a hostile shot and not the hero's; they stop the hero on all four
+  sides and in a dash, put a hero they land on beside them, are never painted
+  over by a meteor, survive a Pack redraw, and leave nothing solid at the kill.
 - Sun Idols: at most two, beams, killable, gone in an omen.
 - The walk: the torso moves a tile, the floor comes back behind it, the
   wall box and core follow, and a hero in the way is pushed out.

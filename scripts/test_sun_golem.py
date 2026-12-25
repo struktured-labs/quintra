@@ -14,7 +14,10 @@ Spec: docs/superpowers/specs/2026-12-19-sun-golem-overhaul.md
   - the Solar Grid (Act III): only the warned parity burns, never on the
     torso or a pillar; the burn hurts and stumbles the hero out; the floor
     comes back cell for cell;
-  - the pillars (Act III) stop a hostile shot and not the hero's;
+  - the pillars (Act III) stop a hostile shot and not the hero's; standing,
+    they are walls to the hero from every side (#1741), one that lands on the
+    hero puts them beside it, no meteor ever paints one over, every floor
+    cell still reaches a shadow in time, and the kill leaves nothing solid;
   - Act IV: the torso cracks and walks, the floor back behind it, the core
     with it, a hero in its way pushed out;
   - the kill: no grid, patch or idol left; the wreck where it stopped,
@@ -43,8 +46,8 @@ def const(name, src=HDR):
 
 SS = {m.group(1): int(m.group(2))
       for m in re.finditer(r"#define SS_(\w+) +(\d+)", SRC)}
-PIL_X = [int(v) for v in re.search(r"pil_x\[2\] = \{ *(\d+), *(\d+)", SRC).groups()]
-PIL_Y = int(re.search(r"#define PIL_Y (\d+)", SRC).group(1))
+PIL_X = [const("SG_PIL_X0"), const("SG_PIL_X1")]
+PIL_Y = const("SG_PIL_Y")
 IDOL_PX = [int(v) for v in re.search(r"idol_px\[2\] = \{ *(\d+), *(\d+)", SRC).groups()]
 IDOL_PY = int(re.search(r"#define IDOL_PY (\d+)", SRC).group(1))
 LAY = re.search(r"sg_lay_x\[3\]\[2\] = \{(.*?)\};", SRC, re.S).group(1)
@@ -438,6 +441,245 @@ def test_grid_pillars(report):
     pb.stop(save=False)
 
 
+def hero(pb):
+    m = pb.memory
+    return m[PL + 9] | m[PL + 10] << 8, m[PL + 11] | m[PL + 12] << 8
+
+
+def put_hero(pb, x, y):
+    put16(pb, PL + 9, x)
+    put16(pb, PL + 11, y)
+
+
+def in_pillar(x, y):
+    """The hero's feet box (x+2..x+13, y+8..y+15) meets a pillar."""
+    return any(x + 13 >= p * 8 and x + 2 < p * 8 + 16
+               and y + 15 >= PIL_Y * 8 and y + 8 < PIL_Y * 8 + 16 for p in PIL_X)
+
+
+def whole(pb):
+    t0 = const("SG_PILLAR_TILE")
+    return all(t0 + dy * 2 + dx == bg(pb, 0, p + dx, PIL_Y + dy)
+               for p in PIL_X for dx in range(2) for dy in range(2))
+
+
+def quiet(pb):
+    """calm(), and the torso, fists' marks and grid out of the way."""
+    calm(pb)
+    pb.memory[SUN + SS["WALK_T"]] = 100
+
+
+def standing(act=2):
+    pb, boss = enter_boss(6, keep_open=True)
+    run(pb, 20, calm)
+    to_act(pb, boss, 2)
+    assert until(pb, lambda: s(pb, "PILLAR") == 2
+                 and not any(pb.memory[BF_KIND + k] for k in range(4)), 200, calm)
+    if act == 3:
+        to_act(pb, boss, 3)
+    return pb, boss
+
+
+def press_into(pb, start, key, frames=70):
+    """Hold `key` from a pose beside a pillar; where the hero ends up. The
+    hero must never be inside one on the way."""
+    put_hero(pb, *start)
+    run(pb, 2, quiet)
+    pb.button_press(key)
+    for _ in range(frames):
+        quiet(pb)
+        pb.tick()
+        assert not in_pillar(*hero(pb)), f"{key} from {start}: inside a pillar at {hero(pb)}"
+    pb.button_release(key)
+    run(pb, 4, quiet)
+    return hero(pb)
+
+
+def test_pillars_solid(report):
+    # Before they land the hero crosses the spot freely.
+    pb, boss = enter_boss(6, keep_open=True)
+    run(pb, 20, calm)
+    left = PIL_X[0] * 8
+    put_hero(pb, left - 30, PIL_Y * 8 - 4)
+    pb.button_press("right")
+    run(pb, 70, quiet)
+    pb.button_release("right")
+    assert hero(pb)[0] > left + 16, f"control: the bare floor stopped the hero at {hero(pb)}"
+    pb.stop(save=False)
+
+    pb, boss = standing()
+    for p in PIL_X:
+        x, y = p * 8, PIL_Y * 8
+        got = {
+            "right": press_into(pb, (x - 34, y - 4), "right")[0],
+            "left": press_into(pb, (x + 34, y - 4), "left")[0],
+            "down": press_into(pb, (x, y - 34), "down")[1],
+            "up": press_into(pb, (x, y + 16), "up")[1],
+        }
+        want = {"right": x - 14, "left": x + 14, "down": y - 16, "up": y + 8}
+        assert got == want, f"pillar at {p}: walked in from {got}, its faces are {want}"
+    # A dodge-dash does not go through either.
+    x, y = PIL_X[0] * 8, PIL_Y * 8
+    put_hero(pb, x - 30, y - 4)
+    run(pb, 40, quiet)
+    for gap in (3, 40):
+        pb.button_press("right")
+        for _ in range(gap):
+            quiet(pb)
+            pb.tick()
+            assert not in_pillar(*hero(pb)), f"a dash entered the pillar at {hero(pb)}"
+        pb.button_release("right")
+        run(pb, 3, quiet)
+    assert hero(pb)[0] == x - 14, f"the dash ended at {hero(pb)}"
+    # The way round is open: between the pillars, and below them.
+    put_hero(pb, x + 20, y + 16)
+    pb.button_press("left")
+    run(pb, 90, quiet)
+    pb.button_release("left")
+    assert hero(pb)[0] < x - 14, f"no walkway below the pillar: {hero(pb)}"
+    report.append("standing pillars stop the hero on all four sides, and a dash")
+
+    # Every open cell still reaches a shadow of every layout in the omen.
+    solid = lambda c, r: in_pillar(c * 8 - 2, r * 8 - 8)
+    bx = box_x(pb)
+    torso = lambda c, r: bx - 1 < c + 1 and c < bx + GH_W and r < GH_Y0 + GH_H
+    # A cell stands for the hero whose feet box covers columns c, c + 1, row r.
+    free = {(c, r) for c in range(1, 26) for r in range(3, 15)
+            if not solid(c, r) and not torso(c, r)}
+    worst = 0
+    for lay in LAY_X:
+        dist = {(c, r): 0 for tx in lay for c in range(tx, tx + SW - 1)
+                for r in range(LAY_Y, LAY_Y + SH) if (c, r) in free}
+        queue = list(dist)
+        for c, r in queue:
+            for n in ((c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1)):
+                if n in free and n not in dist:
+                    dist[n] = dist[(c, r)] + 8
+                    queue.append(n)
+        lost = free - set(dist)
+        assert not lost, f"layout {lay}: cells cut off from every shadow {sorted(lost)[:4]}"
+        worst = max(worst, max(dist.values()))
+    assert worst <= 120, f"a shadow is {worst} px away round the pillars (want <= 120)"
+    report.append(f"every shadow still within {worst} px")
+    pb.stop(save=False)
+
+
+def test_pilot_sees_pillars(report):
+    """The pilot's observation carries the walls the tilemap never shows."""
+    import io
+
+    import run_pyboy_checkpoints as pilot
+    from quintra_pyboy_env import QuintraPyBoyEnv
+    pb, _ = standing()
+    buf = io.BytesIO()
+    pb.save_state(buf)
+    pb.stop(save=False)
+    env = QuintraPyBoyEnv(ROOT / "rom/working/quintra.gbc")
+    buf.seek(0)
+    env.pb.load_state(buf)
+    obs = env.observe()
+    assert obs["pillar_boxes"] == [(p, PIL_Y, 2, 2) for p in PIL_X], obs["pillar_boxes"]
+    x, y = PIL_X[0] * 8, PIL_Y * 8
+    for overlays in (True, False):
+        assert not pilot.pose_open(obs, x - 1, y - 4, overlays), "the pilot walks into a pillar"
+        assert pilot.pose_open(obs, x - 14, y - 4, overlays), "the pilot shuns the cell beside it"
+    env.pb.memory[SUN + SS["PILLAR"]] = 0
+    assert env.observe()["pillar_boxes"] == [], "a pillar in the observation that is not there"
+    env.close()
+    report.append("the pilot's grid has them as walls")
+
+
+def test_pillar_lands_on_hero(report):
+    ends = set()
+    for dx, dy in ((0, 0), (-8, 0), (8, 0), (0, -9), (0, 7), (4, -4), (-11, 3)):
+        for p in PIL_X:
+            pb, boss = enter_boss(6, keep_open=True)
+            run(pb, 20, calm)
+            spot = p * 8 + dx, PIL_Y * 8 - 4 + dy
+            to_act(pb, boss, 2)
+
+            def under(pb):
+                calm(pb)
+                if s(pb, "PILLAR") == 1:
+                    put_hero(pb, *spot)
+            assert in_pillar(*spot), f"fixture: {spot} is not under the pillar"
+            assert until(pb, lambda: s(pb, "PILLAR") == 2, 200, under), "it never landed"
+            run(pb, 2, calm)
+            x, y = hero(pb)
+            assert not in_pillar(x, y), f"a pillar landed on {spot} and holds the hero at {x},{y}"
+            assert abs(x - spot[0]) + abs(y - spot[1]) <= 24, f"thrown from {spot} to {x},{y}"
+            ends.add((x - p * 8, y - PIL_Y * 8))
+            # And they can walk off.
+            free = [key for key in ("left", "right", "up", "down")
+                    if press_into(pb, (x, y), key, 24) != (x, y)]
+            assert len(free) >= 2, f"the hero is stuck at {x},{y}: only {free} move"
+            pb.stop(save=False)
+    assert len(ends) >= 4, f"always the same way out: {ends}"
+    report.append("a pillar landing on the hero puts them beside it")
+
+
+def test_meteors_spare_pillars(report):
+    pb, boss = standing(3)
+    m = pb.memory
+    was, fell = [False] * 4, []
+    ring = [(56, 100), (60, 116), (76, 118), (92, 108), (84, 90), (70, 88), (56, 92)]
+    ring += [(x + 80, y) for x, y in ring]
+    for t in range(4200):
+        hold(pb)
+        put16(pb, SUN + SS["SINCE"], 0)
+        put16(pb, SUN + SS["GRID_CD"], 600)
+        m[SUN + SS["WALK_T"]] = 100
+        m[SUN + SS["IDOL"]] = m[SUN + SS["IDOL"] + 1] = 0
+        if m[SUN + SS["MET_CD"]] > 60 or m[SUN + SS["MET_CD"] + 1]:
+            put16(pb, SUN + SS["MET_CD"], 60)
+        fx, fy = ring[(t // 20) % len(ring)]
+        place_feet(pb, fx, fy)
+        pb.tick()
+        for k in range(4):
+            on = m[BF_KIND + k] == 4
+            if on and not was[k]:
+                fell.append((m[BF["tx"] + k], m[BF["ty"] + k]))
+            was[k] = on
+        assert whole(pb), f"frame {t}: a pillar was painted over (meteors {fell[-3:]})"
+    near = [f for f in fell if any(abs(f[0] - p) <= 3 for p in PIL_X) and abs(f[1] - PIL_Y) <= 3]
+    assert len(fell) >= 8 and near, f"fixture: {len(fell)} meteors, {len(near)} by a pillar"
+    report.append(f"{len(fell)} meteors ({len(near)} beside a pillar) never paint one over")
+
+    # A menu and back: still drawn, still solid.
+    screen = addr("_loop_current_screen")
+    for key, want in (("start", 9), ("b", 5)):
+        pb.button_press(key)
+        for _ in range(120):
+            pb.tick()
+            if m[screen] == want:
+                break
+        pb.button_release(key)
+        pb.tick(30)
+    quiet(pb)
+    assert m[screen] == 5 and whole(pb), "the Pack round trip lost a pillar"
+    x, y = PIL_X[0] * 8, PIL_Y * 8
+    assert press_into(pb, (x - 34, y - 4), "right")[0] == x - 14, "no longer solid after the Pack"
+
+    # The kill: rubble, and floor to walk on.
+    m[boss + HP] = 1
+    for _ in range(40):
+        if not m[boss + 1] & 1:
+            break
+        hit_core(pb, boss, 3)
+    run(pb, 240, hold)
+    assert not m[SG["live"]], "the temple outlived the Golem"
+    assert not any(const("SG_PILLAR_TILE") <= bg(pb, 0, p + dx, PIL_Y + dy) < const("SG_PILLAR_TILE") + 4
+                   and bg(pb, 1, p + dx, PIL_Y + dy) & 8
+                   for p in PIL_X for dx in range(2) for dy in range(2)), "a pillar outlived the kill"
+    put_hero(pb, x - 34, y - 4)
+    pb.button_press("right")
+    run(pb, 90, hold)
+    pb.button_release("right")
+    assert hero(pb)[0] > x + 16, f"stale collision after the kill: stopped at {hero(pb)}"
+    report.append("solid through a Pack redraw; the kill leaves no stale collision")
+    pb.stop(save=False)
+
+
 def test_walk_kill(report):
     pb, boss = enter_boss(6, keep_open=True)
     m = pb.memory
@@ -517,6 +759,10 @@ def main():
     test_spared_half_easy(report)
     test_meteors(report)
     test_grid_pillars(report)
+    test_pillars_solid(report)
+    test_pilot_sees_pillars(report)
+    test_pillar_lands_on_hero(report)
+    test_meteors_spare_pillars(report)
     test_walk_kill(report)
     print("[sun-golem] PASS " + "; ".join(report))
 
