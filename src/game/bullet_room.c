@@ -17,7 +17,6 @@ u8 kit_ready(void) BANKED {
     if (kit_art_room != magic_room_serial) {
         kit_art_room = magic_room_serial;
         kit_load_art();
-        if (procgen_current_room_is_boss) kit_pearl_art();
     }
     return 1;
 }

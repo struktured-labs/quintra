@@ -758,10 +758,13 @@ function observe_trace(frame, room, world_mode, world_screen, px, py,
         target and target.y or 255, target and target.giant or 0,
         target and target.pattern or 0, threat and 1 or 0,
         threat and threat.hit_in or 255, threat and threat.x or 255,
-        threat and threat.y or 255, threat and threat.vx or 0,
-        threat and threat.vy or 0,
+        -- Whole pixels: a bullet-kit shot flies at a fraction (#1766), and
+        -- %d on one raises in Lua 5.4, which ended every traced run.
+        threat and threat.y or 255, threat and math.floor(threat.vx) or 0,
+        threat and math.floor(threat.vy) or 0,
         projectile and projectile.x or 255, projectile and projectile.y or 255,
-        projectile and projectile.vx or 0, projectile and projectile.vy or 0,
+        projectile and math.floor(projectile.vx) or 0,
+        projectile and math.floor(projectile.vy) or 0,
         projectile and projectile.d or 255, keys,
         room_age, weapon, active_charge, shield_timer, iframes)
     obs_last_room, obs_last_hp, obs_last_kind, obs_last_slot = room, hp, kind, slot

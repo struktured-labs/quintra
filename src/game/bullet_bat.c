@@ -1,4 +1,4 @@
-#pragma bank 16   /* pinned: see bullet_kit.h for the kit's banks */
+#pragma bank 6   /* pinned: see bullet_kit.h for the kit's banks */
 // The bullet kit's pearl (#1766): a slow 16x16 ring that any hero bats back
 // with a well-timed A, whatever the weapon. A press swings for KIT_BAT_SWING
 // passes and then rests, so holding A never bats and mashing often misses.

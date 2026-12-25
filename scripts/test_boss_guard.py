@@ -54,7 +54,12 @@ def main():
     # 32x32 core. The same 56 hits land about 2 s later (main fdaa9a4b:
     # 20.6/23.6/23.6 s; huge Hydra 25.6/25.9/25.8 s over phases 0-2, at 12,
     # 18 and 24 px from the head alike), so the ceiling moves 26 -> 28 s.
-    check(HYDRA, 0, 0, False, 3, floor=20 * 60, ceiling=28 * 60, phases=(0, 1, 2))
+    # #1797: the fight has since drifted to within 2 frames of 28 s, and the
+    # median of three phases tipped over on a cycle-only change. Frames over
+    # phases 0-11, 1647-1685 on every build: median 1673 before the Hydra's
+    # curtains (fa29668ef), 1678 with them. So six phases, and 28.5 s: 0.5 s
+    # over the measured pace, where 28 s once left 2 s.
+    check(HYDRA, 0, 0, False, 3, floor=20 * 60, ceiling=57 * 30, phases=range(6))
     check(0, 0, 15, False, 4, floor=20 * 60, phases=(0, 1, 2))  # Crystal: was uncapped
     print('[boss-guard] PASS')
 
