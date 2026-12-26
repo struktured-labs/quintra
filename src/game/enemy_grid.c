@@ -1,4 +1,4 @@
-#pragma bank 63   /* pinned: enemy_ai.c's bank has no room */
+#pragma bank 57   /* pinned: enemy_ai.c's bank has no room, and 63 is nearly full */
 // #1843: where a floating or wide body may stand, by map cell.
 //
 // enemy_try_step asked room_tile_at_px and room_tile_walkable at up to nine
