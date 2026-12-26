@@ -115,13 +115,13 @@ static u8 choir_role(u8 k, u8 w);
 
 // ------------------------------------------------------------ palettes
 
-// Colour 0 is the arena floor's main shade, so the stone's open pixels read
-// as floor (as the Golem's). The whole silhouette changes value and hue
+// Colour 0 is the live floor's main shade, so the stone's open pixels read
+// as floor (as the Golem's), in Act IV's darkness and under an omen too. The whole silhouette changes value and hue
 // on opening, so the player can watch incoming attacks and still see it.
 static void load_palettes(u8 lit) {
     u16 body[4], glow[4];
     const u16 *pal = boss_stage_pal[HARK_SKIN];
-    body[0] = glow[0] = boss_arena_floor_palette[2];
+    body[0] = glow[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     if (lit == 2) {
         // The hit flash: the whole stone goes pale for a beat.
         body[1] = glow[1] = 0x7FFF;

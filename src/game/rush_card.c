@@ -31,11 +31,14 @@
 #include "game/attract.h"
 #include "game/bark.h"
 #include "game/boss_rush.h"
+#include "game/player.h"
 #include "game/procgen.h"
 #include "game/run_state.h"
 #include "game/rush_card.h"
 #include "game/vignette.h"
+#include "game/will.h"
 #include "input/input.h"
+#include "render/hud.h"
 #include "render/tiles.h"
 
 #define RC_ARMED   0
@@ -145,15 +148,21 @@ static void rc_draw(u8 k) {
         rc_put(b, 11, "10", RC_PAL_TAG);
     }
     rc_put(b, 14, "OF 10", RC_PAL_TAG);
-    // Hexa's sanctum loads its body colours into palette 5 (hexa_bg.c).
+    // The boss may wear palettes 5 and 6 (hud_lent.c): the band is then all on
+    // the HUD's own. room_tick, which looks and redraws the
+    // Will lane, is held while the band is up.
     // Recolour in place: SDCC 4.5 garbled a stack-held palette passed as
     // rc_put's fourth argument.
-    if (k >= 9)
-        for (i = RC_ATTR; i < 40; ++i) b[i] = RC_PAL_EPI;
+    hud_redraw_action_charge(player.will_charge, WILL_MAX);
+    if (hud_lent & HUD_LENT_WILL)
+        for (i = RC_ATTR; i < 40; ++i) b[i] = RC_PAL_NAME;
     rc_flush(b, 1);
     rc_center(b, rc_name[k], RC_PAL_NAME);
     rc_flush(b, 2);
     rc_center(b, rc_epithet[k], RC_PAL_EPI);
+    if (hud_lent & HUD_LENT_MP)
+        for (i = RC_ATTR; i < 40; ++i)
+            b[i] = (u8)((b[i] & 0x08) | RC_PAL_NAME);    // Y is in bank 1
     rc_flush(b, 3);
     rc_clear(b, RC_PAL_NAME);
     rc_flush(b, 4);

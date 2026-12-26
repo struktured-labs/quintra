@@ -42,6 +42,13 @@ void hud_will_tile(u8 tier, u8 pips, u8 style) BANKED {
             hi |= 0x03;
             if (!locked) lo |= 0x03;
         }
+        // On palette 7 (hud_lent.c) the ink is gold, a hop's glow steel.
+        if (hud_lent & HUD_LENT_WILL) {
+            u8 ink = lo & hi;
+            if (locked) ink |= hi;             // the pips, colour 2 already
+            lo &= (u8)~ink;
+            hi = ink;
+        }
         buf[row++] = lo;
         buf[row++] = hi;
     }

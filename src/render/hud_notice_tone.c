@@ -27,7 +27,8 @@ void hud_notice_two_tone(u8 kind, u8 amount, u8 *attrs) BANKED {
         return;
     }
     // NOHEAL keeps the violet already in slot 5; the others want gold there.
-    if (kind != (u8)(HUD_TONE_STATUS | HUD_TONE_NOHEAL))
+    if (kind != (u8)(HUD_TONE_STATUS | HUD_TONE_NOHEAL)
+            && !(hud_lent & HUD_LENT_WILL))
         palette_bg_load(5, tone_gold);
     for (i = 0; i < 6; ++i) attrs[i] = (i < split) ? a : b;
 }

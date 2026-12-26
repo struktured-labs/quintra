@@ -20,6 +20,7 @@ WRITERS = [
     ("_lcd_veil_up", "_lcd_veil_font_min", 0, 0x50, {BG: 3, OBJ: 1}),
     ("_palette_bg_commit_vblank", None, 0x80, 0, {BG: 2}),
     ("_palette_obj_commit_vblank", None, 0x80, 0, {OBJ: 2}),
+    ("_hud_lent_floor", None, 0x90, 0, {BG: 2}),
     # Class select's half-bursts are statics just before its VBlank step.
     ("_class_select_vblank_step", None, 0, 0xA0, {BG: 2, OBJ: 2}),
 ]

@@ -78,7 +78,12 @@ def tile_bytes(g, tx, ty):
 BLANK = tuple([0] * 16)
 
 
-def cut(g, w=W, h=H):
+# The husk lies in the arena floor's palette, whose main shade is 2 and whose
+# darkest is 0: its open pixels and its outline trade places (#1842).
+IN_FLOOR = str.maketrans(".2", "2.")
+
+
+def cut(g, w=W, h=H, in_floor=False):
     """Map cells -> tile ids; unique tiles in id order. Blank cells are 0xFF."""
     uniq, cells = {}, []
     for ty in range(h):
@@ -87,6 +92,8 @@ def cut(g, w=W, h=H):
             if t == BLANK:
                 cells.append(0xFF)
                 continue
+            if in_floor:
+                t = tile_bytes([[c.translate(IN_FLOOR) for c in r] for r in g], tx, ty)
             if t not in uniq:
                 assert len(uniq) < len(TILE_IDS), "out of tile ids"
                 uniq[t] = TILE_IDS[len(uniq)]
@@ -128,7 +135,7 @@ def emit():
     maps = {}
     for k, name in enumerate(SETS):
         g = load(name, W * 8, H * 8)
-        uniq, cells = cut(g)
+        uniq, cells = cut(g, in_floor=name == "wreck")
         maps[k] = (uniq, cells)
         order = sorted(uniq.items(), key=lambda kv: kv[1])
         rs = runs([i for _, i in order])

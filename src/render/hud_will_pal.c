@@ -11,7 +11,6 @@
 #include "render/palette.h"
 
 u8 hud_will_pal;           // will_pal row in BG palette 5
-static u8 pal_foreign;     // a BG Colossus owns palette 5 in this room
 
 // Indexed by will_level 0..4, then the recast lock. The lock keeps lavender
 // in color 2 for the pips (mastery is not locked); its trough is color 0.
@@ -27,25 +26,11 @@ static const u16 will_pal[6][4] = {
 void hud_will_palette_reset(void) BANKED {
     palette_bg_load(5, will_pal[0]);
     hud_will_pal = 0;
-    pal_foreign = 0;
 }
 
 void hud_will_palette(u8 want) BANKED {
-    const u16 *pal;
-    if (pal_foreign) {
-        hud_will_pal = want;   // so the lane does not ask again every beat
-        return;
-    }
-    // Big BG-tile Colossi wear palette 5 and re-assert it every 8 ticks. Once
-    // one has replaced the lane's colors, leave them alone: a load here would
-    // flash the body.
-    if (hud_will_pal != HUD_WILL_PAL_NONE && run_state_is_boss_room()
-        && palette_bg_shadow[5][3] != will_pal[hud_will_pal][3]) {
-        pal_foreign = 1;
-        hud_will_pal = want;
-        return;
-    }
-    pal = will_pal[want];
-    palette_bg_load(5, pal);
+    // A lent slot stays the boss's; note the row so the lane does not ask
+    // again every beat.
+    if (!(hud_lent & HUD_LENT_WILL)) palette_bg_load(5, will_pal[want]);
     hud_will_pal = want;
 }

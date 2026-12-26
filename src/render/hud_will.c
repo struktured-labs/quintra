@@ -4,10 +4,10 @@
 // mastery pips, then a 21-step fill bar (#1683, #1740).
 //
 // Every state is a shape first, because the BG-tile Colossi and Hexa own BG
-// palette 5 (this lane's). Whatever palette is there, color 3 is the bright
-// ink (digit, fill), color 2 the dark trough, color 1 the frame and glint.
-// Outside those arenas the palette also climbs with the tier: violet, pink,
-// orange, gold, mint.
+// palette 5 (this lane's). Color 3 is the bright ink (digit, fill), color 2
+// the dark trough, color 1 the frame and glint, and the palette climbs with
+// the tier: violet, pink, orange, gold, mint. In those arenas the lane is on
+// the HUD's palette 7 instead (hud_lent.c): gold ink, black trough, steel.
 //
 //   charging   the fill is the charge, to the pixel, behind a lit leading
 //              edge: no easing, or a bar that lags the charge banks half
@@ -79,8 +79,10 @@ static void draw_bar(u8 fill, u8 glint, u8 look) {
             return;
         }
     }
-    hud_will_bar(fill, glint, look,
-                 hud_will_stale || ((look ^ bar_drawn[2]) & HUD_BAR_SOLID));
+    // On palette 7 a locked fill has its own ink: a new look is a new bar.
+    hud_will_bar(fill, glint, look, hud_will_stale
+                 || ((look ^ bar_drawn[2]) & ((hud_lent & HUD_LENT_WILL)
+                     ? (HUD_BAR_SOLID | HUD_BAR_LOCKED) : HUD_BAR_SOLID)));
     bar_drawn[0] = fill;
     bar_drawn[1] = glint;
     bar_drawn[2] = look;
@@ -198,7 +200,7 @@ void hud_will_lane(u8 cur) BANKED {
     if (glyph != hud_will_pal) hud_will_palette(glyph);
     if (locked) style = TIER_PLAIN;
     key = (u8)((style << 6) | (glyph << 3) | pips);
-    if (key != tile_key) {
+    if (key != tile_key || hud_will_stale) {
         tile_key = key;
         hud_will_tile(glyph, pips, style);
     }
