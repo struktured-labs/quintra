@@ -325,6 +325,44 @@ def rune_checks() -> None:
     check(state["lit"] == 0b111 and state["wrong"] == 1,
           f"falling phrase with 2 frames of input lag ({state})")
 
+    # #1688: a wrong opener pressed in a fight teaches the way too. Stage-6
+    # room 118 (Vespine, seed 0x2): the fight had the pad, so the solver
+    # never learned, both openers stayed "safe" and the fight crossed the
+    # same dark plate five times in 121 frames, half a heart each.
+    low, high = (10, 5), (14, 10)
+    beast = {"kind": 1, "slot": 3, "x": 88, "y": 40, "hp": 5, "giant": False}
+    for falling, wrong, right in ((True, low, high), (False, high, low)):
+        way = "falling" if falling else "rising"
+        for name, frames, hurt in (("a stand", 10, 0), ("a walk across", 5, 0),
+                                   ("a dash across", 1, 1)):
+            pp.reset()
+            obs = {**rune_obs(wrong[0] * 8 - 24, wrong[1] * 8 - 8, runes, 0), "hp": 10}
+            obs["hostiles"] = [{**beast, "x": obs["x"] + 10, "y": obs["y"]}]
+            solver = pp.puzzle_action(obs, 0)
+            free = pp.rune_trap_cells(obs)
+            for f in range(1, frames + 1):
+                on = {**obs, "x": wrong[0] * 8 - 2, "hp": 10 - hurt}
+                pp.puzzle_action(on, f)
+            off = {**obs, "x": wrong[0] * 8 + 14, "hp": 10 - hurt}
+            pp.puzzle_action(off, frames + 1)
+            traps = pp.rune_trap_cells(off)
+            check(solver is None and wrong not in free and right not in free
+                  and wrong in traps and right not in traps,
+                  f"{way} phrase, {name} the wrong opener in a fight: it is a trap from then on")
+        # The beast is gone: the solver opens on the right plate at once.
+        state.update(lit=0, wrong=0, last=None)
+        obs = {**off, "hostiles": []}
+        for f in range(20, 820):
+            action = rp.rune_guard(obs, pp.puzzle_action(obs, f) or 0)
+            dx, dy = rp.pad_delta(action & 0x0F)
+            if rp.pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+                obs = {**obs, "x": obs["x"] + dx, "y": obs["y"] + dy}
+            obs = make(obs, ((obs["x"] + 8) >> 3, (obs["y"] + 12) >> 3), f, falling)
+            if not obs["puzzle"]["locked"]:
+                break
+        check(state["lit"] == 0b111 and state["wrong"] == 0,
+              f"{way} phrase: the solver then makes no wrong press ({state})")
+
     # #1487: off the grid pose the route's start cell ((x + 2) >> 3) and the
     # cart's contact cell ((x + 8) >> 3) differ. The stage-2 rune court
     # (Picsean, seed 0x1) left the hero at x 108 with the low plate lit and
@@ -362,6 +400,28 @@ def rune_checks() -> None:
           f"reached through rune_guard, no wrong plate ({nstate})")
 
 
+def rune_dash_checks() -> None:
+    """#1688: two quick route taps are a dodge-dash; one that would cross a
+    dark plate is dropped (Corvin, room 118: 17 px below the plate, past
+    rune_guard's 4 px)."""
+    runes = [(16, 4, 1), (3, 4, 2), (15, 12, 3), (4, 12, 4), (9, 8, 0)]
+    saved = rp._pilot_action
+    try:
+        for what, lit, want in (("a dark plate", 0b01100, 0), ("a lit plate", 0b11100, rp.ACTION_UP)):
+            rp.reset_pilot()
+            pp.reset()
+            obs = {**rune_obs(68, 77, runes, lit), "hostiles": [], "projectiles": [], "hazards": [],
+                   "pickups": [], "screen": rp.SCREEN_ROOM, "hp": 5, "hp_max": 10, "mp": 0,
+                   "iframes": 0}
+            beats = [rp.ACTION_UP, 0, rp.ACTION_UP]
+            rp._pilot_action = lambda _obs, elapsed: beats[elapsed - 1]
+            got = [rp.controller_action({**obs, "loop_counter": 100 + 3 * f}, f) & 0x0F
+                   for f in (1, 2, 3)]
+            check(got == [rp.ACTION_UP, 0, want], f"a second tap toward {what} within the dash window ({got})")
+    finally:
+        rp._pilot_action = saved
+
+
 def sun_checks() -> None:
     check([pp.vane_turns(a, s) for a, s in ((3, 3), (3, 0), (0, 2), (2, 1), (1, 3))]
           == [0, 1, 1, 1, 1], "vane_turns follows SL_NEXT_ANG one strike a step")
@@ -396,6 +456,7 @@ def main() -> int:
     os.environ.setdefault("CARGO_TERM_QUIET", "true")
     prism_checks()
     rune_checks()
+    rune_dash_checks()
     sun_checks()
     if failures:
         print(f"[pilot-puzzles] FAIL {len(failures)}")

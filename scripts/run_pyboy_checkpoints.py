@@ -3163,11 +3163,11 @@ def leech_shed_pad(obs: dict) -> int:
     if (_dash["ready_at"] is not None
             and ((obs.get("loop_counter", 0) - _dash["ready_at"]) & 0xFFFF) >= 0x8000):
         return 0
-    traps = pilot_puzzles.rune_trap_cells(obs)
     others = [enemy for enemy in obs["hostiles"] if not enemy.get("latched")]
     best, best_key = 0, None
     for pad in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT):
         if (steps_out_door(obs, pad, DASH_EXIT_MARGIN) or dash_into_pit(obs, pad)
+                or dash_onto_rune(obs, pad)
                 or dash_into_strike(obs, pad) or onto_reaper(obs, pad, DASH_REACH)
                 or onto_thorn(obs, pad, DASH_TRAVEL + 4)
                 or onto_kiln(obs, pad, DASH_TRAVEL + 4)
@@ -3179,10 +3179,6 @@ def leech_shed_pad(obs: dict) -> int:
         run = 0
         while run < DASH_TRAVEL and pose_open(obs, x + dx, y + dy):
             x, y, run = x + dx, y + dy, run + 1
-            if traps and _rune_cell(x, y) in traps:
-                break
-        if traps and _rune_cell(x, y) in traps:
-            continue
         gap = min((max(abs(o["x"] - x), abs(o["y"] - y)) for o in others), default=99)
         key = (hazard_score(obs, x, y), gap < 20, -run, -gap)
         if best_key is None or key < best_key:
@@ -3423,6 +3419,20 @@ def rune_guard(obs: dict, action: int) -> int:
         if not lands_on_trap(side) and pose_open(obs, px + dx, py + dy):
             return (action & ~0x0F) | side
     return action & ~0x0F
+
+
+def dash_onto_rune(obs: dict, pad: int) -> bool:
+    """#1688: a dash on `pad` would carry the feet across a dark Rune plate
+    that is not the next note. Two route taps in 12 passes lunged Corvin
+    over one in room 118, from 17 px out: past RUNE_LOOKAHEAD."""
+    traps = pilot_puzzles.rune_trap_cells(obs)
+    if not traps:
+        return False
+    dx, dy = pad_delta(pad)
+    here = _rune_cell(obs["x"], obs["y"])
+    cells = {_rune_cell(obs["x"] + dx * k, obs["y"] + dy * k)
+             for k in range(1, DASH_REACH + 1)}
+    return bool((cells - {here}) & traps)
 
 
 PIT_LOOKAHEAD = 4
@@ -4018,6 +4028,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 and ((obs["hostiles"] and steps_out_door(
                         obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
                      or dash_into_pit(obs, bit)
+                     or dash_onto_rune(obs, bit)
                      or onto_kiln(obs, bit, DASH_TRAVEL + 4)
                      # #1621: a lunge carries the hero off the shelter, or
                      # into a thorn band.
@@ -4178,6 +4189,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         return dialog_action(elapsed)
     track_signature(obs)
     track_pace(obs)
+    pilot_puzzles.note_rune_press(obs, elapsed)   # #1688: fights and dashes too
     if _dash["seq"]:
         return _dash["seq"].pop(0)
     if _will_press:
