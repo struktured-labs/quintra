@@ -1934,21 +1934,24 @@ def onto_kiln(obs: dict, pad: int, travel: int = 2) -> bool:
     return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
 
 
-# How far a held pad carries the hero before the pilot sees it: a busy pass
-# walks up to 4 px. No more than that, or the hero stops short of its own reach:
-# at 8 px Wolfkin stood 2 px too far from the Sun Golem for whole fights.
-SHUT_BODY_STEP = 4
+# How far off a shut body the pilot's steps stop. The ones that jump or walk
+# (Harkstone, the bosses drawn as sprites) get a wide berth, and a wider one
+# from Wolfkin's stab: its lunge is all i-frames and ends where it began, but
+# its tap walks 1-2 px each time. A wall of a body ("solid") stays put and is
+# struck while it is shut: stop at its edge, a busy pass's walk off it. At 8 px
+# Wolfkin stood 2 px out of its own reach of the Sun Golem for whole fights.
+SHUT_BODY_WALK, SHUT_BODY_STAB, SOLID_BODY_STEP = 8, 16, 4
+SHUT_BODIES = ("harkstone", "solid", "body")
 
 
-def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
+def onto_shut_body(obs: dict, pad: int, travel: int, kinds=SHUT_BODIES) -> bool:
     """#1828: does `pad` carry the hero centre into a body that hurts now:
     Harkstone's shut stone, the shut Rimeweaver, Bogheart or Sun Golem, or a
     boss drawn as sprites (Briar's shut crown, Duskharrow, The Unnamer)?
-    A stab's lunge is not looked at: it is all i-frames and ends where it
-    began. But its tap walks 1-2 px each time, and that crept Wolfkin into the
-    stone (58% of its touches there). Already inside, evasion steers."""
+    Wolfkin's stabs at the shut stone crept into it from the pilot's margin:
+    58% of the touches it took there. Already inside, evasion steers."""
     boxes = [h for h in obs.get("hazards", ())
-             if h["kind"] in ("harkstone", "solid", "body") and not h["delay"]]
+             if h["kind"] in kinds and not h["delay"]]
     if not boxes:
         return False
     cx, cy = obs["x"] + 8, obs["y"] + 12
@@ -1962,9 +1965,13 @@ def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
     return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
 
 
+def onto_solid_body(obs: dict, pad: int, travel: int = SOLID_BODY_STEP) -> bool:
+    return onto_shut_body(obs, pad, travel, ("solid",))
+
+
 def make_room(obs: dict, pad: int) -> int:
-    """#1828: the step back from a body the hero has crept up to (an aim tap
-    walks 1-2 px), when aim tap `pad` has no room left; 0 when A alone does.
+    """#1828: the step back from a solid body the hero has crept up to (an aim
+    tap walks 1-2 px), when aim tap `pad` has no room left; 0 when A alone does.
     A hero turned away by a dodge has to turn back, or fires at nothing for the
     rest of the fight, and A alone is Wolfkin's spin, not the stab."""
     if obs.get("class_id") != 0 and KILN_FACE.get(pad) == obs.get("facing"):
@@ -1979,12 +1986,20 @@ def make_room(obs: dict, pad: int) -> int:
 def off_shut_body(obs: dict, action: int) -> int:
     """#1828: `action` without the pad bits that walk into a shut body."""
     pad = action & 0x0F
+    reach = (SHUT_BODY_STAB if action & ACTION_A and obs.get("class_id") == 0
+             else SHUT_BODY_WALK)
+
+    def blocked(move):
+        return (onto_shut_body(obs, move, reach, ("harkstone", "body"))
+                or onto_solid_body(obs, move))
+
     for bit in DIR_ACTIONS:
-        if action & bit and onto_shut_body(obs, bit, SHUT_BODY_STEP):
+        if action & bit and blocked(bit):
             action &= ~bit
-    if action & 0x0F and onto_shut_body(obs, action & 0x0F, SHUT_BODY_STEP):
+    if action & 0x0F and blocked(action & 0x0F):
         action &= ~0x0F
-    if pad and action & ACTION_A and not action & 0x0F:
+    if (pad and action & ACTION_A and not action & 0x0F
+            and onto_solid_body(obs, pad)):
         back = make_room(obs, pad)
         if back:
             return (action & ~ACTION_A) | back
@@ -3344,8 +3359,8 @@ def evade_filter(obs: dict, action: int) -> int:
         if (_first_hit(obs, poses[:3]) > 3
                 and not hazard_score(obs, *poses[1])):
             return action
-        # A shut body there (5 px is the widest margin) and no shot near: make room.
-        if (onto_shut_body(obs, pad, 7) and _first_hit(obs, poses[:8]) > 8
+        # A solid body there and no shot near: make room for the next tap.
+        if (onto_solid_body(obs, pad) and _first_hit(obs, poses[:8]) > 8
                 and not hazard_score(obs, obs["x"], obs["y"])):
             back = make_room(obs, pad)
             if back:
@@ -3420,7 +3435,7 @@ def evade_filter(obs: dict, action: int) -> int:
                                 if h["kind"] != "solid"]}
     if (best == 0 and pad and -base[0] > EVADE_HORIZON
             and not hazard_score(obs, obs["x"], obs["y"])
-            and not onto_shut_body(obs, pad, SHUT_BODY_STEP)
+            and not onto_solid_body(obs, pad)
             and not any(hazard_score(loose, x, y)
                         for x, y in _path(obs, pad)[:EVADE_NEAR])):
         _evade["still"] += 1
