@@ -3272,9 +3272,9 @@ including its outdoor label, residents, paths, and house frontage:
 Both galleries are captured from progression-matched Normal encounters in the
 current ROM. The still atlas picks each frame by what it shows: the whole
 Colossus in the colours it wears for most of the fight, its curtain out in the
-room, and the hero facing it, held steady for nine frames. The animated atlas
-runs the two seconds around that moment; the Kiln King's loop starts at the
-pack's fusion. Weak points, projectiles, palettes and bodies are cartridge
+room, both held steady for nine frames, and the hero in the picture. The
+animated atlas runs the two seconds around that moment; the Kiln King's panel
+shows the pack fusing into him instead, at twice the speed. Weak points, projectiles, palettes and bodies are cartridge
 output rather than concept art.
 
 ## Features

@@ -373,11 +373,83 @@ def stills() -> None:
     check(got == [(140, 64), (60, 64)],
           f"bullets count on the screen of a scrolled room, off the body, never the hero's own ({got})")
 
+    # The body's own parts, on the screen of a scrolled room: a live statue, a
+    # module's box and a boss OBJ. A bullet still on any of them is not out.
+    reach, scratch = 0xD000, 0xD000 + gallery.SCRATCH_GOLEM_OFFSET
+    mem = Room()
+    mem.flat.update({0xFF43: 64, 0xFF42: 8, scratch + gallery.GH_STATUE: gallery.GH_STATUE_UP,
+                     scratch + gallery.GH_STATUE + 1: 7})
+    for i, v in enumerate((10, 3, 4, 2)):
+        mem.flat[scratch + gallery.GH_BOX + i] = v
+    mem.obj(0, 50, 0, y=96, x=108)
+    mem.obj(1, 5, 0, y=96, x=60)
+    statue, module, tile = (16, 16, 48, 32), (80, 40, 96, 48), (100, 80, 108, 88)
+    parts = gallery.body_parts(mem, reach, 7, [(18, 6, 2, 1)])
+    check(sorted(parts) == [statue, module, tile], f"the body is its statue, its module and its OBJ ({parts})")
+    check(sorted(gallery.body_parts(mem, reach, 8, [])) == [tile], "a statue of another room is no body")
+    table[:] = bytes(len(table))
+    for slot, (x, y) in enumerate(((30, 24), (88, 44), (104, 84), (60, 100))):
+        shot(slot, x - 4 + 64, y - 4 + 8)
+    check(gallery.curtain_out(mem, entities, parts) == [(60, 100)],
+          "a bullet on any part of the body is not out yet")
+
+    span = gallery.ANIMATION_FRAMES * gallery.ANIMATION_STRIDE
+    loop = gallery.loop_frames(900, 0, 2300)
+    check(loop[len(loop) // 2] == 900, "a loop has its still in the middle")
+    check([gallery.loop_frames(at, 0, 2300)[0] for at in (10, 2299)] == [0, 2300 - span],
+          "...and stays inside the watch")
+    check(gallery.loop_frames(900, 2, 2300)[0] == gallery.FUSE_AT, "the Kiln King's starts at the fusion")
+
+
+class Spot(tuple):
+    """The hero's spot, as the facts keep it, with the bullets' own pixels as
+    OAM had them at that moment."""
+
+
+def spot_with_dots(mem, player):
+    spot = Spot(REAL_SPOT(mem, player))
+    spot.dots = set()
+    for slot in range(40):
+        y, x, tile, attr = (mem[0xFE00 + slot * 4 + i] for i in range(4))
+        if not (y and x) or 40 <= tile < 88 or attr & 7 == 1:
+            continue
+        for row, mask in enumerate(gallery.tile_opaque_rows(mem, attr >> 3 & 1, 0x8000 + tile * 16)):
+            py = y - 16 + (7 - row if attr & 0x40 else row)
+            for bit in range(8):
+                px = x - 8 + (bit if attr & 0x20 else 7 - bit)
+                if mask >> bit & 1 and 8 <= px < 152 and 16 <= py < 120:
+                    spot.dots.add((px, py))
+    return spot
+
+
+REAL_SPOT = gallery.hero_spot
+
+
+def drawn_share(facts, images, frames) -> float:
+    """Of the pixels bullets newly cover in each frame's facts, the share its
+    picture has drawn. A picture one frame off still shows floor there."""
+    drawn = total = 0
+    for i in frames:
+        new = facts[i]["at"].dots - facts[i - 1]["at"].dots
+        floor = max(images[i].getcolors())[1]
+        drawn += sum(images[i].getpixel(p) != floor for p in new)
+        total += len(new)
+    assert total > 100, f"only {total} new bullet pixels to look at"
+    return drawn / total
+
 
 def live_stills(rom, addrs) -> None:
     """Each fight entered seven frames late still gives a good still."""
     for stage, name in enumerate(gallery.NAMES):
-        facts, images = gallery.watch_boss(rom, addrs, stage, 7)
+        gallery.hero_spot = spot_with_dots if stage == 8 else REAL_SPOT
+        try:
+            facts, images = gallery.watch_boss(rom, addrs, stage, 7)
+        finally:
+            gallery.hero_spot = REAL_SPOT
+        quiet = gallery.REST
+        dirty = [f["clean"] for i, f in enumerate(facts)
+                 if any(g["jolt"] for g in facts[max(0, i - quiet + 1):i + 1])]
+        check(not any(dirty), f"stage {stage + 1} {name}: no clean frame after a jolt ({len(dirty)} looked at)")
         try:
             at = gallery.pick(facts, stage)
         except AssertionError as e:
@@ -389,8 +461,16 @@ def live_stills(rom, addrs) -> None:
               f"stage {stage + 1} {name}: a steady still at frame {at}")
         check(not any(f["jolt"] for f in facts[max(0, at - gallery.REST + 1):at + gallery.HOLD + 1]),
               f"stage {stage + 1} {name}: nobody has just been thrown or struck")
-        # The picture and its facts are of one frame: the hero's own sprite
-        # stands where OAM said, in colours the empty floor does not have.
+        check(len(facts[at]["look"][1]) == 8 * len(gallery.LOOK_SLOTS.get(stage, ())),
+              f"stage {stage + 1} {name}: its look has the colours of its BG slots")
+        if stage == 8:
+            right = drawn_share(facts, images, range(at - 40, at + 40))
+            early = drawn_share(facts, images[1:], range(at - 40, at + 40))
+            late = drawn_share(facts, images[:1] + images, range(at - 40, at + 40))
+            check(right > 0.95 > max(early, late),
+                  f"the picture and its facts are of one frame ({right:.2f}; one off: {early:.2f}, {late:.2f})")
+        # The hero's own sprite stands where OAM said, in colours the empty
+        # floor does not have.
         x, y = facts[at]["at"]
         spot = images[at].crop((x, y, x + 16, y + 16)).getcolors()
         check(len(spot) >= 4, f"stage {stage + 1} {name}: the hero is on the picture ({len(spot)} colours)")
