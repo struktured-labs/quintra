@@ -1934,16 +1934,19 @@ def onto_kiln(obs: dict, pad: int, travel: int = 2) -> bool:
     return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
 
 
-# A stab lunges about 14 px (wolfkin_sword.c); a walk is read a few px ahead.
-SHUT_BODY_WALK, SHUT_BODY_STAB = 8, 16
+# How far a held pad carries the hero before the pilot sees it: a busy pass
+# walks up to 4 px. No more than that, or the hero stops short of its own reach:
+# at 8 px Wolfkin stood 2 px too far from the Sun Golem for whole fights.
+SHUT_BODY_STEP = 4
 
 
 def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
     """#1828: does `pad` carry the hero centre into a body that hurts now:
     Harkstone's shut stone, the shut Rimeweaver, Bogheart or Sun Golem, or a
     boss drawn as sprites (Briar's shut crown, Duskharrow, The Unnamer)?
-    Wolfkin's stabs at the shut stone, begun from the pilot's margin, ended in
-    it: 58% of the touches it took there. Already inside, evasion steers."""
+    A stab's lunge is not looked at: it is all i-frames and ends where it
+    began. But its tap walks 1-2 px each time, and that crept Wolfkin into the
+    stone (58% of its touches there). Already inside, evasion steers."""
     boxes = [h for h in obs.get("hazards", ())
              if h["kind"] in ("harkstone", "solid", "body") and not h["delay"]]
     if not boxes:
@@ -1957,6 +1960,35 @@ def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
         return False
     dx, dy = pad_delta(pad)
     return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
+
+
+def make_room(obs: dict, pad: int) -> int:
+    """#1828: the step back from a body the hero has crept up to (an aim tap
+    walks 1-2 px), when aim tap `pad` has no room left; 0 when A alone does.
+    A hero turned away by a dodge has to turn back, or fires at nothing for the
+    rest of the fight, and A alone is Wolfkin's spin, not the stab."""
+    if obs.get("class_id") != 0 and KILN_FACE.get(pad) == obs.get("facing"):
+        return 0
+    dx, dy = pad_delta(pad)
+    x, y = obs["x"] - dx, obs["y"] - dy
+    if not pose_open(obs, x, y) or hazard_score(obs, x, y):
+        return 0
+    return (pad << 2 | pad >> 2) & 0x0F         # up 1, right 2, down 4, left 8
+
+
+def off_shut_body(obs: dict, action: int) -> int:
+    """#1828: `action` without the pad bits that walk into a shut body."""
+    pad = action & 0x0F
+    for bit in DIR_ACTIONS:
+        if action & bit and onto_shut_body(obs, bit, SHUT_BODY_STEP):
+            action &= ~bit
+    if action & 0x0F and onto_shut_body(obs, action & 0x0F, SHUT_BODY_STEP):
+        action &= ~0x0F
+    if pad and action & ACTION_A and not action & 0x0F:
+        back = make_room(obs, pad)
+        if back:
+            return (action & ~ACTION_A) | back
+    return action
 
 
 # A pad direction's player.facing (player.h: FACE_S 0, E 1, N 2, W 3).
@@ -3312,6 +3344,12 @@ def evade_filter(obs: dict, action: int) -> int:
         if (_first_hit(obs, poses[:3]) > 3
                 and not hazard_score(obs, *poses[1])):
             return action
+        # A shut body there (5 px is the widest margin) and no shot near: make room.
+        if (onto_shut_body(obs, pad, 7) and _first_hit(obs, poses[:8]) > 8
+                and not hazard_score(obs, obs["x"], obs["y"])):
+            back = make_room(obs, pad)
+            if back:
+                return (action & ~(ACTION_A | 0x0F)) | back
 
     depth: dict[int, int] = {}
 
@@ -3374,9 +3412,16 @@ def evade_filter(obs: dict, action: int) -> int:
     # no shot meets the route and its next EVADE_NEAR poses are clear, the
     # routed move goes through after EVADE_FREEZE_FRAMES held. It is judged
     # again every frame, so it stops as soon as the hazard is near.
+    # #1828: a wall of a body stays where it is, and off_shut_body stops the
+    # hero at its edge: it is near only within that guard's own step. With the
+    # evasion margin on top, Wolfkin stood for good a pixel short of its firing
+    # pose at the Sun Golem.
+    loose = {**obs, "hazards": [h for h in obs.get("hazards", ())
+                                if h["kind"] != "solid"]}
     if (best == 0 and pad and -base[0] > EVADE_HORIZON
             and not hazard_score(obs, obs["x"], obs["y"])
-            and not any(hazard_score(obs, x, y)
+            and not onto_shut_body(obs, pad, SHUT_BODY_STEP)
+            and not any(hazard_score(loose, x, y)
                         for x, y in _path(obs, pad)[:EVADE_NEAR])):
         _evade["still"] += 1
         if _evade["still"] > EVADE_FREEZE_FRAMES:
@@ -4093,13 +4138,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if action & 0x0F and onto_kiln(obs, action & 0x0F):
             action &= ~0x0F
         # #1828: nor into any other body that costs a heart.
-        reach = (SHUT_BODY_STAB if action & ACTION_A and obs.get("class_id") == 0
-                 else SHUT_BODY_WALK)
-        for bit in DIR_ACTIONS:
-            if action & bit and onto_shut_body(obs, bit, reach):
-                action &= ~bit
-        if action & 0x0F and onto_shut_body(obs, action & 0x0F, reach):
-            action &= ~0x0F
+        action = off_shut_body(obs, action)
         # Nor sideways or up into the Hydra's coil. With no pad left, go
         # down: the coil hangs from the top wall and the floor is below it.
         coil = [bit for bit in DIR_ACTIONS
