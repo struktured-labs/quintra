@@ -17,11 +17,15 @@
 // 31x31 rooms set it: a compact room leaves it as it was.
 extern u8 cache_court_corner;
 
-// Write the framing over the finished 31x31 terrain, or clear the corner.
+// Before the court draws its walls: choose this room. Nonzero when it is a
+// cache with large walls of its own, and the court should leave them out.
+u8 cache_court_plan(void) BANKED;
+// Over the finished 31x31 terrain of a cache: its own large walls, then turn
+// the whole inside, open the door lanes again and write the framing.
 void cache_court_stamp(void) BANKED;
 // Put relic `item` on its altar. Returns its entity, or 0xFF.
 u8 cache_court_spawn_relic(u8 item) BANKED;
-// Move any guard off the arriving hero.
+// Move any guard off the arriving hero or out of a gap he cannot enter.
 void cache_court_clear_doorway(void) BANKED;
 
 #endif

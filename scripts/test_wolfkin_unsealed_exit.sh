@@ -6,9 +6,15 @@
 # The world is fixed; the holds (balance_holds.sh) are different trajectories
 # through it. One trajectory could not carry this contract (#1702): any cycle
 # change reroutes the run, and an ordinary death in room 15 after the boundary
-# exit failed it. So 24 holds must give 21, as the Rope route does. Measured:
-# main (0f50586be) 24 of 24, #1702 22 of 24. A controller that succeeds 96% of
-# the time passes 98% of such samples, one at 70% passes 4%, at 60% under 1%.
+# exit failed it. So 24 holds must give 21, as the Rope route does.
+#
+# The holds are 7 frames apart (#1835). One frame apart they were not 24
+# trajectories: the controller's own rhythm absorbs a shift of a few frames, so
+# holds 0-3 crossed every door on the same frame and one early death counted
+# four times. 24 such holds held only 9-17 different runs; 7 apart, all 24
+# differ. Measured over 96 holds (0, 7 .. 665): main ad668a84a 93, #1835 94. A
+# controller that never yields the optional fight gets 8 of 24, one that stands
+# still instead of taking the open door 0 of 24.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,7 +23,7 @@ mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 OUT="$(mktemp "$QTMP/quintra-wolfkin-open-exit.XXXXXX")"
 trap 'rm -f "$OUT" "$OUT.lock"' EXIT
-HOLDS=(${QUINTRA_OPEN_EXIT_HOLDS:-$(seq 0 23)})
+HOLDS=(${QUINTRA_OPEN_EXIT_HOLDS:-$(seq 0 7 161)})
 NEED="${QUINTRA_OPEN_EXIT_NEED:-21}"
 
 # This is an exit-routing fixture, not a boss-survival gate. Use the coarse
@@ -34,10 +40,9 @@ awk -F, -v want="${#HOLDS[@]}" -v need="$NEED" '
   {
     rows++
     if ($(col["seed"]) != 2064128647) wrong_seed = 1
-    # With Road Echo support now hidden behind exploration, this fixed solo
-    # world still proves the optional boundary exit by reaching room 10, but
-    # visits seven rather than eight unique cells before later attrition.
-    ok = $(col["max_room"]) >= 10 && $(col["rooms_seen"]) >= 7
+    # Seven cells seen: the pilot left six rooms. The world starts in room 12,
+    # so the highest room number says nothing about leaving one.
+    ok = $(col["rooms_seen"]) >= 7
     passed += ok
     printf "[wolfkin-open-exit] hold %s: room %s, %s cells seen%s\n",
       $(col["hold"]), $(col["max_room"]), $(col["rooms_seen"]), ok ? "" : " (short)"

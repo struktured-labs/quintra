@@ -208,6 +208,9 @@ void room_generate_dungeon_court(u32 seed) BANKED {
         }
     }
 
+    // A Farfold Cache may have large walls of its own (#1820).
+    if (cache_court_plan()) goto doors;
+
     // Four seed-shifted landmark pairs give each repeated scrolling district
     // a stable silhouette without freezing every expedition to one arrangement.
     court_stamp_cluster((u8)(3 + shift), 3, accent);
@@ -315,6 +318,7 @@ void room_generate_dungeon_court(u32 seed) BANKED {
     court_set(27, 17, BGT_PILLAR);
     court_set(27, 18, BGT_PILLAR);
 
+doors:
     // Only reciprocal dungeon graph edges become doors. North/south retain
     // x=9..10 and east/west y=8..9 so one threshold grammar spans all rooms.
     if (run_state_dungeon_neighbor(DIR_N) != 0xFF) {
