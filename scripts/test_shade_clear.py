@@ -34,6 +34,7 @@ ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
 STATES = Path(os.environ.get("QUINTRA_STATE_DIR", ROOT / "tmp/stage-states"))
 STATE = "quintra-stage-06-entry-wolfkin.pyboy"
 SHADE = 7
+MOVERS = 1, 2               # entity.h ENT_PROJECTILE, ENT_ENEMY
 BLINK_RATE = 110            # content/src/enemies.rs SHADE blink_rate
 GONE_TICKS = 45             # teleport_tick's absence
 CLEAR = 6                   # enemy_ai.c SHADE_CLEAR
@@ -73,17 +74,20 @@ def main() -> int:
     if slot is None:
         print(f"[shade-clear] FAIL no Shade within {SEEK} frames of {STATE}")
         return 1
-    # One Shade only: the others' contact knockback would move the hero
-    # between a return and the check of its offset.
-    for s in shades():
-        if s != slot:
-            mem[ents + s * 28] = 0
+    # The Shade alone: a touch or a shot from anything else knocks the hero
+    # back, sometimes on the very tick of a return, and the offset would then be
+    # read from where the hero went, not from where the game measured it.
+    def clear_others():
+        for s in range(32):
+            if s != slot and mem[ents + s * 28] in MOVERS:
+                mem[ents + s * 28] = 0
     b = ents + slot * 28
     room = env.observe(include_tiles=False)["room"]
     returns, touching, bad = 0, 0, []
     prev = mem[b + 19]
     for f in range(FRAMES):
         mem[player + 2] = mem[player + 1]           # hold HP full
+        clear_others()
         env.pb.tick()
         if not mem[b] or mem[b + 17] != SHADE:
             print(f"[shade-clear] FAIL the Shade left slot {slot} at f{f}")
