@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 from quintra_sram import META_BANK, sram_byte, sram_read, sram_u16
 
 from test_boss_identity import EN, PL, RS, enter_boss
@@ -1009,10 +1010,7 @@ def test_palette_and_audio():
     try:
         # The spotlight (#1300 step 4): the limbs are BG art, so the spotlit
         # head glints (sparkle FX around it) and nothing is recoloured.
-        bg = []
-        for offset in range(56):
-            pb.memory[0xFF68] = offset
-            bg.append(pb.memory[0xFF69])
+        bg = cgb_bytes(pb, 0, 56)
         attrs = bytes(pb.memory[1, 0x9800 + i] for i in range(32 * 31))
         pb.memory[SPOT] = 0
         pb.memory[SPOT_T] = 120
@@ -1028,10 +1026,7 @@ def test_palette_and_audio():
                         near += 1
         assert pb.memory[SPOT] == 0
         assert near, "the spotlit Wolfkin head never sparkled"
-        after = []
-        for offset in range(56):
-            pb.memory[0xFF68] = offset
-            after.append(pb.memory[0xFF69])
+        after = cgb_bytes(pb, 0, 56)
         # Slot 4 (bytes 32..39) is the coil palette, which a wave may flash.
         assert after[:32] == bg[:32] and after[40:] == bg[40:], \
             "the spotlight rewrote a BG palette"

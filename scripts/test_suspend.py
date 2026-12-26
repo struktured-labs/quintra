@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 from quintra_vram import vram
 from quintra_topology import (
@@ -84,11 +85,7 @@ VRAM_TILE = 0x8000
 
 
 def obj_palette(pb, slot):
-    result = []
-    for index in range(8):
-        pb.memory[0xFF6A] = slot * 8 + index
-        result.append(pb.memory[0xFF6B])
-    return bytes(result)
+    return bytes(cgb_bytes(pb, slot * 8, 8, obj=True))
 
 
 def obj_tiles(pb, slot, count):

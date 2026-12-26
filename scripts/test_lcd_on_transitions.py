@@ -30,6 +30,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 
 import test_dialogue as td
 import test_doors as tdr
@@ -90,11 +91,7 @@ class Recorder:
 
 def bg_palette_ram(pb):
     """All 64 BG palette bytes, read through BCPS/BCPD between frames."""
-    out = []
-    for i in range(64):
-        pb.memory[0xFF68] = i
-        out.append(pb.memory[0xFF69])
-    return out
+    return cgb_bytes(pb, 0, 64)
 
 
 def assert_settled(pb, rec, label):

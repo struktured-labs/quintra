@@ -25,6 +25,7 @@ from pathlib import Path
 
 from test_hexa_dragmar import (PHASE, addr, clear_to_phase, hold_safe,  # noqa: E402
                                qualified_sanctum)
+from quintra_cgb import palette_words
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
@@ -49,23 +50,11 @@ def y_of(color):
 
 
 def bg_pal(pb, slot):
-    out = []
-    for i in range(4):
-        pb.memory[0xFF68] = slot * 8 + i * 2
-        lo = pb.memory[0xFF69]
-        pb.memory[0xFF68] = slot * 8 + i * 2 + 1
-        out.append(lo | (pb.memory[0xFF69] << 8))
-    return out
+    return palette_words(pb, slot)
 
 
 def obj_pal(pb, slot):
-    out = []
-    for i in range(4):
-        pb.memory[0xFF6A] = slot * 8 + i * 2
-        lo = pb.memory[0xFF6B]
-        pb.memory[0xFF6A] = slot * 8 + i * 2 + 1
-        out.append(lo | (pb.memory[0xFF6B] << 8))
-    return out
+    return palette_words(pb, slot, obj=True)
 
 
 def main():

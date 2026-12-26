@@ -12,6 +12,7 @@ import io
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes, palette_index_kept
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom" / "working" / "quintra.gbc"
@@ -37,17 +38,14 @@ SPIRIT_Y = 15
 
 
 def zero_obj_palettes(pb):
-    for slot in range(8):
-        pb.memory[0xFF6A] = 0x80 | (slot << 3)
-        for _ in range(8):
-            pb.memory[0xFF6B] = 0
+    with palette_index_kept(pb, obj=True) as port:
+        pb.memory[port] = 0x80
+        for _ in range(64):
+            pb.memory[port + 1] = 0
 
 
 def read_obj_palettes(pb):
-    data = []
-    for index in range(64):
-        pb.memory[0xFF6A] = index
-        data.append(pb.memory[0xFF6B])
+    data = cgb_bytes(pb, 0, 64, obj=True)
     slots = []
     for slot in range(8):
         colors = []

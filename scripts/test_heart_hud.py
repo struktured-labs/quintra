@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,11 +74,7 @@ def put32(pb, address, value):
 
 def heart_color(pb):
     """BG palette 7, color 3, as two little-endian bytes."""
-    pair = []
-    for offset in (6, 7):
-        pb.memory[0xFF68] = 0x80 | (7 * 8 + offset)
-        pair.append(pb.memory[0xFF69])
-    return tuple(pair)
+    return tuple(cgb_bytes(pb, 7 * 8 + 6, 2))
 
 
 def hearts(pb):

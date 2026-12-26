@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 from make_stage_states import boot_to_stage, advance_to_court, symbol_addresses, select_rom_topology
 from quintra_vram import vram
 
@@ -18,11 +19,7 @@ select_rom_topology(rom)
 
 def palette(pb):
     pb.memory[0xFF40] &= 0x7f
-    data=[]
-    for i in range(48,56):
-        pb.memory[0xFF6A]=i
-        data.append(pb.memory[0xFF6B])
-    return data
+    return cgb_bytes(pb,48,8,obj=True)
 
 pb,_,_=boot_to_stage(rom,a,0,'normal',0)
 advance_to_court(pb,a,0)

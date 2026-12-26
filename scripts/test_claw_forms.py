@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_will_max import PLAYER, TILEMAP, boot, clear_arena, addr  # noqa: E402
+from quintra_cgb import cgb_bytes
 from test_wolfkin_longsword import (  # noqa: E402
     drop_hp, face_east, fang_segs, fire_a, get16, player_xy, signed16,
     spawn_foe,
@@ -62,11 +63,7 @@ FORM_PAL = {
 
 
 def obj_palette(pb, slot):
-    out = []
-    for i in range(8):
-        pb.memory[0xFF6A] = slot * 8 + i
-        out.append(pb.memory[0xFF6B])
-    return bytes(out)
+    return bytes(cgb_bytes(pb, slot * 8, 8, obj=True))
 
 
 def set_cap(pb, cap):
@@ -551,18 +548,21 @@ def dive_palette(cap, weapon=None):
     try:
         M.cast(pb, "right")
         pb.button_release("a")
-        # The dive colour is up for the frame the art reaches t18. The art
-        # counts loop passes, so a pass that ends earlier in its frame can
-        # read t17 on that frame and t19 on the next (#1166): every frame
-        # around t18 is collected, and the caller looks for its colour there.
+        # The dive colour is up for one game pass, at t18, and no frame need
+        # end inside that pass (#1166). Look as each pass's tick begins: what
+        # the pass before it loaded is up by then.
         seen = []
         t = addr("_will_maxfx_t")
-        for _ in range(60):
-            pb.tick()
+        tick = addr("_will_maxfx_tick")
+
+        def look(_ctx):
             if 17 <= pb.memory[t] <= 19:
                 assert pb.memory[live], "dive fx ended before t19"
                 seen.append(obj_palette(pb, 2))
-            if pb.memory[t] > 19:
+        pb.hook_register(tick >> 16, tick & 0xFFFF, look, None)
+        for _ in range(60):
+            pb.tick()
+            if pb.memory[t] > 20:
                 break
         assert seen, "dive fx never reached t17-t19"
         return seen

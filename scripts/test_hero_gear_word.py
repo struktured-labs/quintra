@@ -16,6 +16,7 @@
 """
 
 from test_performance import PL, addr, boot_room
+from quintra_cgb import cgb_bytes
 from test_pickup_notices import (
     PICKUP_ITEM, TICKS, clear_entities, hud_text, prep, spawn_on_player,
     text, wait_quiet,
@@ -35,11 +36,7 @@ POWER_STONE_IDX, TOUGH_SKIN_IDX = 12, 13
 
 
 def obj_palette(pb, slot):
-    out = []
-    for i in range(8):
-        pb.memory[0xFF6A] = slot * 8 + i
-        out.append(pb.memory[0xFF6B])
-    return bytes(out)
+    return bytes(cgb_bytes(pb, slot * 8, 8, obj=True))
 
 
 def tap(pb, key, hold=4, after=10):
