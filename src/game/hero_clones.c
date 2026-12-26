@@ -86,7 +86,7 @@ static u8 heading(i16 x, i16 y) {
 // The heading a shot must take to touch the target, 0xFF when it would pass
 // beside it or fall short.
 static u8 aim(void) {
-    u8 ax, ay, off, tol = (u8)(wide + 7), reach = HERO_CLONES_REACH_STEEL;
+    u8 ax, ay, off, tol = (u8)(wide + 4), reach = HERO_CLONES_REACH_STEEL;
     if (to_x > 120 || to_x < -120 || to_y > 120 || to_y < -120) return 0xFF;
     ax = (u8)(to_x < 0 ? -to_x : to_x);
     ay = (u8)(to_y < 0 ? -to_y : to_y);
@@ -95,8 +95,9 @@ static u8 aim(void) {
     if (ax > reach || ay > reach) return 0xFF;
     if (ax < tol) return to_y < 0 ? 0 : 4;
     if (ay < tol) return to_x < 0 ? 6 : 2;
+    // On a diagonal the miss is shared by both axes.
     off = ax > ay ? (u8)(ax - ay) : (u8)(ay - ax);
-    if (off >= tol) return 0xFF;
+    if (off >= (u8)(tol + tol - 2)) return 0xFF;
     if (to_x < 0) return to_y < 0 ? 7 : 5;
     return to_y < 0 ? 1 : 3;
 }
@@ -106,9 +107,10 @@ static u8 aim(void) {
 // turns one spot every 64 frames.
 static const i8 ring_x[8] = {   0, 22, 30, 22,  0, -22, -30, -22 };
 static const i8 ring_y[8] = { -30, -22, 0, 22, 30,  22,   0, -22 };
-// With nothing to hunt: posts across the view, a corner each and the middle.
-static const u8 post_x[HERO_CLONES_MAX] = { 24, 120, 24, 120, 72 };
-static const u8 post_y[HERO_CLONES_MAX] = { 24,  96, 96,  24, 60 };
+// With nothing to hunt: posts in a circle round the view. All move on to the
+// next one together, so their ways never cross.
+static const u8 post_x[HERO_CLONES_MAX] = { 72, 124, 108, 36, 20 };
+static const u8 post_y[HERO_CLONES_MAX] = { 16,  48, 100, 100, 48 };
 
 // 1 when a clone with a lower number stands on this one: (to_x, to_y) then
 // leads away from it. The lower one stays and this one takes another spot,

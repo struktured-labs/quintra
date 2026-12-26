@@ -578,8 +578,8 @@ hero (random; three with eight or more monsters on screen) hunt the room.
   and the ring turns one spot every 64 frames. A spot on the ring is in line
   with the monster, so a clone standing there always has a shot. A wall on the
   way, or a lower-numbered clone within 20 pixels, moves it on to another spot.
-  With nothing to hunt they patrol five posts, the corners and the middle of
-  the view. One think in sixteen is a bolt at random. They cross pits.
+  With nothing to hunt they patrol five posts in a circle round the view, all
+  moving on together so their ways never cross. One think in sixteen is a bolt at random. They cross pits.
 - **Shots:** half the hero's own damage, in the shape of the A weapon, only
   when the line is good: 78 pixels for shots, 42 for blades. At most one every
   32 frames, 64 in a crowd (under 22 free slots). Flagged `PROJ_FLAG_PU_COPY`

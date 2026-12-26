@@ -26,6 +26,7 @@ room's monsters for 20 to 30 seconds. Checks:
 """
 import collections
 import itertools
+import statistics
 import sys
 from pathlib import Path
 
@@ -46,9 +47,13 @@ ANIM = addr("_entity_anim_counter")
 PAL1 = addr("_palette_obj_shadow") + 8
 ROOM_SCR = 5
 FAIL = []
-# Monsters, most overlap %, fewest shots and hits a second, with five clones.
-# Before #1826: overlap 45, 97, 81, 80%; shots -, 4.2, 4.7, 4.2; hits -, 3.0, 4.7, 4.2.
-SPREAD = ((0, 38, 0, 0), (1, 65, 6.0, 3.8), (4, 52, 5.8, 5.2), (8, 50, 3.0, 2.8))
+# Monsters, most overlap %, fewest shots and hits a second: five clones, means
+# over STARTS rooms. One room swings by 10 points of overlap with the clock.
+# Measured (24 starts): overlap 11, 42, 22, 29%; shots -, 6.8, 6.9, 4.5; hits
+# -, 4.9, 5.8, 3.6. Before #1826: 58, 90, 78, 65%; -, 4.5, 5.0, 4.3; -, 3.8,
+# 4.3, 3.7. The limits are three to four standard errors off.
+STARTS = 8
+SPREAD = ((0, 25, 0, 0), (1, 62, 5.6, 3.3), (4, 40, 5.9, 5.0), (8, 48, 3.7, 2.9))
 
 
 def check(ok, msg):
@@ -264,51 +269,57 @@ def open_spots(m, n):
     return got[1:]
 
 
-def spread_and_fire():
-    """The hero stands still for 12 s; five clones, tanky bodies."""
-    for mon, apart, shots_min, hits_min in SPREAD:
-        pb = boot(3)
-        m = pb.memory
-        p2.clear_entities(pb, EN)
-        for _ in range(80):
-            m[N] = m[PU_ID] = m[PU_TICKS] = 0
-            pb.tick()
-            assert take(pb, CLONES)
-            if m[N] == 5:
-                break
-        assert m[N] == 5
-        p2.clear_entities(pb, EN)
-        spots = open_spots(m, mon)
+def spread_run(mon, start):
+    """12 s in one room, the hero still, five clones, tanky bodies: overlap %
+    (some two clones within 12 px), shots and hits a second."""
+    pb = p2.boot_class(3, SCR, PL, wait=start * 13)
+    m = pb.memory
+    p2.clear_entities(pb, EN)
+    for _ in range(120):
+        m[N] = m[PU_ID] = m[PU_TICKS] = 0
+        pb.tick()
+        assert take(pb, CLONES)
+        if m[N] == 5:
+            break
+    assert m[N] == 5
+    p2.clear_entities(pb, EN)
+    spots = open_spots(m, mon)
+    for s in range(mon):
+        body(m, s, *spots[s], hp=250)
+    hp, live, shots, hits, piled = [250] * mon, set(), 0, 0, 0
+    for f in range(720):
+        m[PL + 2] = m[PL + 1]
+        m[PU_TICKS] = max(m[PU_TICKS], 60)
+        pb.tick()
+        if f >= 60:
+            piled += min(max(abs(m[CX + a] - m[CX + b]), abs(m[CY + a] - m[CY + b]))
+                         for a, b in itertools.combinations(range(5), 2)) < 12
+        now = {i for i in range(32)
+               if active(m, i, ENT_PROJECTILE) and m[ent(i) + 20] & 0x80}
+        shots += len(now - live)
+        live = now
         for s in range(mon):
-            body(m, s, *spots[s], hp=250)
-        hp, live, shots, hits, gap, piled = [250] * mon, set(), 0, 0, 0, 0
-        for f in range(720):
-            m[PL + 2] = m[PL + 1]
-            m[PU_TICKS] = max(m[PU_TICKS], 60)
-            pb.tick()
-            if f >= 60:
-                near = min(max(abs(m[CX + a] - m[CX + b]), abs(m[CY + a] - m[CY + b]))
-                           for a, b in itertools.combinations(range(5), 2))
-                gap += near
-                piled += near < 12
-            now = {i for i in range(32)
-                   if active(m, i, ENT_PROJECTILE) and m[ent(i) + 20] & 0x80}
-            shots += len(now - live)
-            live = now
-            for s in range(mon):
-                v = m[ent(s) + 14]
-                hits += v < hp[s]
-                hp[s] = v
-                if v < 60:
-                    body(m, s, *spots[s], hp=250)
-                    hp[s] = 250
-        gap, piled, shots, hits = gap / 660, piled / 6.6, shots / 12, hits / 12
-        check(piled <= apart, f"{mon} monsters: two clones overlap {piled:.0f}% of the time "
-                              f"(at most {apart}; nearest pair {gap:.0f} px)")
-        check(shots >= shots_min and hits >= hits_min,
-              f"{mon} monsters: {shots:.1f} shots and {hits:.1f} hits a second "
-              f"(at least {shots_min} and {hits_min})")
-        pb.stop(save=False)
+            v = m[ent(s) + 14]
+            hits += v < hp[s]
+            hp[s] = v
+            if v < 60:
+                body(m, s, *spots[s], hp=250)
+                hp[s] = 250
+    pb.stop(save=False)
+    return piled / 6.6, shots / 12, hits / 12
+
+
+def spread_and_fire():
+    for mon, apart, shots_min, hits_min in SPREAD:
+        piled, shots, hits = zip(*(spread_run(mon, k) for k in range(STARTS)))
+        mean = statistics.mean
+        check(mean(piled) <= apart,
+              f"{mon} monsters: two clones overlap {mean(piled):.0f}% of the time over "
+              f"{STARTS} rooms (at most {apart}; {' '.join(f'{v:.0f}' for v in piled)})")
+        if mon:
+            check(mean(shots) >= shots_min and mean(hits) >= hits_min,
+                  f"{mon} monsters: {mean(shots):.1f} shots and {mean(hits):.1f} hits a second "
+                  f"(at least {shots_min} and {hits_min}; hits {' '.join(f'{v:.1f}' for v in hits)})")
 
 
 def hunt_and_expire():
