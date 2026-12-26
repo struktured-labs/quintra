@@ -3071,6 +3071,7 @@ def reset_pilot() -> None:
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
     _pearl["held"] = 0
+    _talk.update(leaving=False, last_a=0)
     _blocked_doors.clear()
     _blocked_world_edges.clear()
     _world_arrival.update(screen=None, calls=0)
@@ -3146,6 +3147,107 @@ def dash_macro(obs: dict, pad: int) -> None:
         return
     _dash["seq"] = [pad, pad, 0, 0, pad, pad]
     _dash["ready_at"] = obs.get("loop_counter", 0) + DASH_COOLDOWN_PASSES
+
+
+# #1853: who answers a fresh A press (pickup.c pickup_nearby_speaker): the
+# town residents and the Wayfarer, up to 20 px away on both axes. The cart
+# lets a hero at the edge of that box fire with its back turned; the pilot
+# treats the whole box as talking range.
+SPEAKERS = frozenset({7, 8, 9, 10, 12, 15, 17, 18, 21})
+PICKUP_SHOP = 4
+WARE_STANCE = 12           # at a shop's ware, A buys: nobody answers
+TALK_REACH = 20
+TALK_CLEAR = TALK_REACH + 4    # a press lands a pass or two late: 4 px of walking
+TALK_ARM = TALK_CLEAR + 10     # start holding A this far out in a fight
+_talk = {"leaving": False, "last_a": 0}
+
+
+def talk_gap(obs: dict, x: int, y: int) -> int:
+    """Px from pose (x, y) to the nearest speaker, on the longer axis."""
+    pickups = obs.get("pickups") or ()
+    if any(p["kind"] == PICKUP_SHOP
+           and max(abs(p["x"] - x), abs(p["y"] - y)) <= WARE_STANCE for p in pickups):
+        return 255
+    return min((max(abs(p["x"] - x), abs(p["y"] - y))
+                for p in pickups if p["kind"] in SPEAKERS), default=255)
+
+
+def a_is_down(obs: dict) -> bool:
+    """A is held and the cart has read it: holding on is no fresh press."""
+    return bool(_talk["last_a"] and obs.get("input_keys", ACTION_A) & ACTION_A)
+
+
+def leave_talk_step(obs: dict) -> int:
+    """The first step of the shortest walk out of talking range, or 0."""
+    straight = []
+    for pad in DIR_ACTIONS:
+        dx, dy = pad_delta(pad)
+        x, y = obs["x"], obs["y"]
+        for n in range(1, 2 * TALK_CLEAR + 2):
+            x, y = x + dx, y + dy
+            if not pose_open(obs, x, y):
+                break
+            if talk_gap(obs, x, y) > TALK_CLEAR:
+                if not steps_out_door(obs, pad, n + 2):
+                    straight.append((n, pad))
+                break
+    if straight:
+        return min(straight)[1]
+    tiles, room_w, room_h = observation_grid(obs)
+    goals = {(x, y) for y in range(room_h - 1) for x in range(room_w - 1)
+             if cell_open(tiles, room_w, room_h, x, y)
+             and talk_gap(obs, x * 8 - 2, y * 8 - 8) > TALK_CLEAR}
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    found, parent = _bfs(tiles, room_w, room_h, start, goals - {start})
+    if found is None:
+        return 0
+    while parent[found] != start:
+        found = parent[found]
+    return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+
+
+def talk_guard(obs: dict, action: int) -> int:
+    """#1853: fight beside a speaker without talking to it.
+
+    Only a fresh A press talks; A held from outside goes on firing. A firing
+    pose beside a Wayfarer opened the dialog, dialog_action closed it with A
+    up, and the next shot opened it again: 66 talks in 3,000 frames with the
+    target untouched. Do what a player does: step out, press A there, and
+    come back in with it held."""
+    if not obs["hostiles"]:
+        _talk["leaving"] = False
+        return action
+    gap = talk_gap(obs, obs["x"], obs["y"])
+    if gap > TALK_ARM:
+        _talk["leaving"] = False
+        return action
+    if a_is_down(obs):
+        _talk["leaving"] = False
+    elif gap <= TALK_CLEAR and action & ACTION_A:
+        _talk["leaving"] = True
+    if _talk["leaving"]:
+        if gap > TALK_CLEAR:
+            return ACTION_A            # out: stand until the cart reads the press
+        step = leave_talk_step(obs)
+        if step:
+            return step
+        _talk["leaving"] = False       # walled in with it
+        return action
+    # B's own beats need A up (the A+B chord); evade and dashes keep their pads.
+    if gap > TALK_CLEAR or a_is_down(obs):
+        if not action & ACTION_B:
+            action |= ACTION_A
+    return action
+
+
+def talk_mute(obs: dict, action: int) -> int:
+    """#1853: the last word on A: no fresh press inside talking range."""
+    if (action & ACTION_A and not a_is_down(obs)
+            and talk_gap(obs, obs["x"], obs["y"]) <= TALK_REACH
+            and not (obs.get("puzzle") or {}).get("locked")):
+        action &= ~ACTION_A
+    return action
 
 
 def leech_shed_pad(obs: dict) -> int:
@@ -4054,6 +4156,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _taps["last_pad"] = action & 0x0F
     if in_room:
         action = ward_overlay(obs, action)
+        action = talk_mute(obs, action)
+    _talk["last_a"] = action & ACTION_A
     action = confusion_premap(obs, action)
     if action & 0x0F:
         same = _taps["aim"] == action & 0x0F
@@ -4209,6 +4313,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         if (not action & 0x0F and obs["hostiles"]
                 and not corner_holding(obs, elapsed)):
             action |= unstick_step(obs)
+        action = talk_guard(obs, action)
     routed = action
     action = evade_filter(obs, action)
     action = reaper_guard(obs, action)
@@ -4274,6 +4379,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         # #1253: a MAX beat steps into the lane toward the core; mid-charge it
         # walked Wolfkin from the pocket's edge into the Void Lord's body.
         will = 0
+    if will and talk_gap(obs, obs["x"], obs["y"]) <= TALK_CLEAR:
+        will = 0     # #1853: a MAX needs a fresh A press, and here it talks
     if will and not (action & ACTION_B):
         # First beat: let A go (aiming down the lane) so the next press is
         # a fresh edge; holding A through, as the fire stream does, never
