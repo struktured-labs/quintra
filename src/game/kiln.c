@@ -112,7 +112,7 @@ static const u16 heat_line[5] = {
 static void load_palettes(void) {
     u16 body[4], door[4];
     u8 h = kiln_heat > 4 ? 4 : kiln_heat;
-    body[0] = door[0] = boss_arena_floor_palette[2];
+    body[0] = door[0] = palette_bg_shadow[BGPAL_FLOOR][2];   // the live floor
     body[1] = door[1] = heat_brick[h];
     body[2] = door[2] = heat_line[h];
     body[3] = door[3] = BGR555(31, 30, 10);

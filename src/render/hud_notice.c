@@ -154,22 +154,27 @@ static u8 status_word(u8 status, u8 *row) {
     }
 }
 
+// Palette 5 for a notice, unless a boss wears it (hud_lent.c).
+static void own_pal(const u16 *pal) {
+    if (!(hud_lent & HUD_LENT_WILL)) palette_bg_load(5, pal);
+}
+
 static u8 notice_palette(u8 kind, u8 amount) {
     u8 value = kind & 0x7F;
     if (!(kind & HUD_NOTICE_STATUS)) {
         if (kind == HUD_NOTICE_BOOMERANG || kind == HUD_NOTICE_HOOKSHOT
             || kind == HUD_NOTICE_SECONDARY) {
-            palette_bg_load(5, notice_gold); return 5;
+            own_pal(notice_gold); return 5;
         }
         if (kind == HUD_NOTICE_STATMAX) value = amount;
         if (value == STAT_MP || value == STAT_SPD) return 6;
-        if (value == STAT_DEF) { palette_bg_load(5, notice_violet); return 5; }
-        if (value == STAT_LCK) { palette_bg_load(5, notice_gold); return 5; }
+        if (value == STAT_DEF) { own_pal(notice_violet); return 5; }
+        if (value == STAT_LCK) { own_pal(notice_gold); return 5; }
         return 7;
     }
     if (value == QSTATUS_POISON || value == QSTATUS_REGEN
         || value == HUD_NOTICE_CURED) {
-        palette_bg_load(5, notice_green); return 5;
+        own_pal(notice_green); return 5;
     }
     if (value == QSTATUS_BURN || value == QSTATUS_BRITTLE
         || value == QSTATUS_BLEED) return 7;
@@ -178,7 +183,7 @@ static u8 notice_palette(u8 kind, u8 amount) {
         || value == HUD_NOTICE_IMMUNE) return 7;
     if (value == QSTATUS_SLOW || value == QSTATUS_STOP
         || value == QSTATUS_HASTE || value == HUD_NOTICE_TIRED) return 6;
-    palette_bg_load(5, notice_violet);
+    own_pal(notice_violet);
     return 5;
 }
 
@@ -200,9 +205,9 @@ static u8 stat_word(u8 stat, u8 *row) {
 }
 
 static u8 pal_code(u8 code) {
-    if (code == 0) { palette_bg_load(5, notice_gold); return 5; }
-    if (code == 1) { palette_bg_load(5, notice_violet); return 5; }
-    if (code == 2) { palette_bg_load(5, notice_green); return 5; }
+    if (code == 0) { own_pal(notice_gold); return 5; }
+    if (code == 1) { own_pal(notice_violet); return 5; }
+    if (code == 2) { own_pal(notice_green); return 5; }
     return code;
 }
 
@@ -215,7 +220,7 @@ static void draw_notice(u8 kind, u8 amount) {
     u8 i;
     u8 pal;
     if (kind == HUD_NOTICE_BOSS_LINK) {
-        palette_bg_load(5, amount == 0 ? notice_gold
+        own_pal(amount == 0 ? notice_gold
             : amount == 1 ? notice_violet : notice_green);
         pal = 5;
     } else pal = notice_palette(kind, amount);
@@ -311,9 +316,11 @@ static void draw_notice(u8 kind, u8 amount) {
     }
     for (i = 0; i < 6; ++i) attrs[i] = pal;
     hud_notice_two_tone(kind, amount, attrs);   // #740, bank 36
-    VBK_REG = 0; set_win_tiles(10, 0, 6, 1, row);
-    VBK_REG = 1; set_win_tiles(10, 0, 6, 1, attrs);
-    VBK_REG = 0;
+    hud_notice_put(row, attrs);
+}
+
+void hud_notice_redraw(void) BANKED {
+    if (hud_notice_ticks) draw_notice(notice_kind, notice_amount);
 }
 
 static void begin_notice(u8 kind, u8 amount) {

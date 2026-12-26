@@ -20,7 +20,7 @@ import os
 import sys
 
 from test_boss_bar import bar_cells
-from test_boss_identity import EN, PL, enter_boss
+from test_boss_identity import EN, PL, addr, enter_boss
 from test_late_minibosses import boot, warden_of
 
 SHOT_DIR = os.environ.get('QUINTRA_SHOT_DIR')
@@ -30,6 +30,7 @@ HUD_WILL_TIER = 123
 HUD_WILL_BAR = [26, 27, 124]    # the bar's three cells (#1740)
 WILL_PAL = 5
 LANE = 0x9C00 + 12
+LENT = addr("_hud_lent")   # a boss wears palette 5: the lane is on 7 (#1842)
 
 
 def tick(pb, n):
@@ -50,7 +51,7 @@ def will_lane_ok(pb):
     glyph = [pb.memory[0, 0x9000 + HUD_WILL_TIER * 16 + i] for i in range(16)]
     return (tiles[0] == HUD_WILL_TIER and any(b & 0xF8 for b in glyph)
             and tiles[1:] == HUD_WILL_BAR
-            and all(p == WILL_PAL for p in pals))
+            and all(p == (7 if pb.memory[LENT] & 1 else WILL_PAL) for p in pals))
 
 
 def assert_will_lane(pb, label):

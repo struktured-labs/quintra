@@ -39,6 +39,7 @@ EPITHETS = ["IT HEARS YOUR NAME", "COIL OF THE ROOTS", "THE KILN KING",
             "THE SIXTH"]
 MUTE, BARK = T.sym("_attract_mute"), T.sym("_bark_state")
 VEIL = T.sym("_palette_veil")
+SHADOW = T.sym("_palette_bg_shadow")
 WY = 0xFF4A
 Y_TILE = 250
 RS_TIMER = 7          # run_state.run_timer (u16)
@@ -116,8 +117,12 @@ def fight(e, k):
     head = f"COLOSSUS   {k + 1} OF 10" if k < 9 else "FINAL     10 OF 10"
     T.check(rows[0].strip() == head, f"{tag}: row 1 {rows[0].strip()!r}")
     pal = {e.pb.memory[1, 0x9C00 + 32 + x] for x in range(20)}
-    want = {5} if k < 9 else {6}     # Hexa owns palette 5 in its sanctum
+    # On 7 where the body wears 5 (#1842). The Kiln King's pack comes first.
+    want = {7} if k in (0, 3, 4, 6, 7, 9) else {5}
     T.check(pal == want, f"{tag}: row 1 palette {sorted(pal)}")
+    colour0 = [e.m[SHADOW + (e.pb.memory[1, 0x9C00 + 32 * y + x] & 7) * 8 + b]
+               for y in range(5) for x in range(20) for b in (0, 1)]
+    T.check(not any(colour0), f"{tag}: the whole band stands on black")
     T.check(rows[1].strip() == NAMES[k], f"{tag}: name {rows[1].strip()!r}")
     T.check(rows[2].strip() == EPITHETS[k],
             f"{tag}: epithet {rows[2].strip()!r}")

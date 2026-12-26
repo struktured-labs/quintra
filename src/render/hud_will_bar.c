@@ -26,6 +26,19 @@ static u8 columns(u8 n, u8 c) {
     return n > 7 ? 0xFF : left_bits[n];
 }
 
+// On palette 7 (hud_lent.c): the bright ink is gold, the trough black, the
+// frame and glint steel; a locked fill is steel.
+static void lent_ink(u8 *buf, u8 n, u8 look) {
+    u8 lo;
+    for (; n; n -= 2, buf += 2) {
+        lo = buf[0];
+        if (look & HUD_BAR_LOCKED) { buf[1] = 0; continue; }
+        if (look & HUD_BAR_SOLID) { buf[1] = lo; buf[0] = 0; continue; }
+        buf[0] = (u8)(lo & (u8)~buf[1]);
+        buf[1] &= lo;
+    }
+}
+
 void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED {
     u8 buf[16];
     u8 c, k, lo, hi, lit, white;
@@ -53,6 +66,7 @@ void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED {
             buf[1] = buf[13] = buf[14] = buf[15] = 0;
             for (k = 2; k < 12; k += 2) { buf[k] = lo; buf[k + 1] = hi; }
         }
+        if (hud_lent & HUD_LENT_WILL) lent_ink(buf, 16, look);
         set_bkg_data(bar_tile[c], 1, buf);
         // The right cell shares its tile with the Aegis charge pips.
         if (c == 2) powerup_pips_loaded = 0xFF;
@@ -60,7 +74,7 @@ void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED {
 }
 
 // Rows 1..5 of one cell; the frame rows above and below never change.
-static void step_cell(u8 c, u8 lo, u8 hi) {
+static void step_cell(u8 c, u8 lo, u8 hi, u8 look) {
     u8 buf[10];
     u8 *p = buf;
     cell_lo[c] = lo;
@@ -70,6 +84,7 @@ static void step_cell(u8 c, u8 lo, u8 hi) {
     *p++ = lo; *p++ = hi;
     *p++ = lo; *p++ = hi;
     *p++ = lo; *p = hi;
+    if (hud_lent & HUD_LENT_WILL) lent_ink(buf, 10, look);
     vmemcpy((u8 *)0x9002 + ((u16)bar_tile[c] << 4), buf, 10);
 }
 
@@ -83,8 +98,8 @@ void hud_will_bar_step(u8 fill, u8 look) BANKED {
     if (look & HUD_BAR_LOCKED) hi &= lit;
     // The leading edge is the new column, unless the bar is full.
     if (fill < HUD_BAR_STEPS) hi &= (u8)~(lit ^ before);
-    step_cell(c, (u8)(lit | bar_side[c]), hi);
+    step_cell(c, (u8)(lit | bar_side[c]), hi, look);
     // The old edge stood in the cell before.
-    if (!bit) step_cell((u8)(c - 1), 0xFF, bar_inner[(u8)(c - 1)]);
+    if (!bit) step_cell((u8)(c - 1), 0xFF, bar_inner[(u8)(c - 1)], look);
     if (c == 2) powerup_pips_loaded = 0xFF;
 }

@@ -52,8 +52,9 @@ def cells(pb):
 
 
 def solid(pb):
-    c = cells(pb)
-    return bool(c) and all(col == (1, 1) for col in c[:23])
+    # Beside a boss that wears palette 5 the block is gold, colour 2 (#1842).
+    c, ink = cells(pb), 2 if pb.memory[addr("_hud_lent")] & 1 else 1
+    return bool(c) and all(col == (ink, ink) for col in c[:23])
 
 
 def fill(pb):

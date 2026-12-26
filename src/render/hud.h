@@ -17,6 +17,20 @@ void hud_show(void) BANKED;          // SHOW_WIN
 void hud_hide(void) BANKED;          // HIDE_WIN
 void hud_redraw_hp(void) BANKED;     // call when player.hp / hp_max changes
 void hud_redraw_mp(void) BANKED;     // call when player.mp changes (blue digits)
+// hud_lent.c: palettes 5 and 6 a boss's body wears in this room. The HUD
+// neither writes nor shows a lent slot again until the next room.
+#define HUD_LENT_WILL 1    // palette 5: the Will lane and most notices
+#define HUD_LENT_MP   2    // palette 6: the magic digits
+#define HUD_LENT_BOTH 3
+#define HUD_LENT_LOCK 4    // by Hexa's sanctum, whose art and floor differ
+extern u8 hud_lent;
+void hud_lent_check(void) BANKED;    // note them and redraw what they touch
+void hud_lent_reset(void) BANKED;    // hud_init
+extern u8 hud_lane_palette;          // hud.c: the palette cols 12..15 are on
+void hud_lent_floor(void) BANKED;    // the body's see-through colour, live
+#define HUD_MP_PAL_1 BGR555(10, 14, 20)   // both magic palettes' colour 1
+void hud_notice_put(u8 *row, u8 *attrs) BANKED;   // cols 10..15
+void hud_notice_redraw(void) BANKED;              // hud_notice.c
 void hud_redraw_coins(void) BANKED;  // call when player.coins changes
 void hud_redraw_depth(void) BANKED;  // call when run_state.room_counter changes
 void hud_show_offer(u8 ware, u8 price) BANKED; // icon + market price in cols 12..15

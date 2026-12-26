@@ -92,14 +92,13 @@ static void pillars_paint(void);
 
 // ------------------------------------------------------------ palettes
 
-// Colour 0 is the live floor palette's base (stage 4 has its own floor, so
-// the generic boss_arena_floor_palette left a lighter box round the body),
-// so the art's open pixels read as floor; 1 ice, 2 outline, 3 frost (the stage's boss ramp). Palette 6 is the
+// Colour 0 is the live floor's main shade (2 in every arena), so the art's
+// open pixels read as floor, in the whiteout too; 1 ice, 2 outline, 3 frost (the stage's boss ramp). Palette 6 is the
 // head's: it glows while the head is open and flashes on a tell.
 static void load_palettes(u8 lit) {
     u16 body[4], head[4];
     const u16 *pal = boss_stage_pal[WYRM_SKIN];
-    body[0] = head[0] = palette_bg_shadow[BGPAL_FLOOR][0];
+    body[0] = head[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     body[1] = head[1] = pal[2];
     body[2] = head[2] = pal[1];
     body[3] = head[3] = pal[3];

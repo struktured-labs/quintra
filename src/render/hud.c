@@ -43,31 +43,12 @@ static void write_heart_phase(u8 phase) {
     palette_bg_load(7, pal);
 }
 
-// MP variant: same tiles, color 3 flips to magic blue. Assigned to the
-// MP digit columns via per-tile attributes — no extra tile data needed.
-static const u16 hud_palette_mp[4] = {
-    BGR555( 0,  0,  0),
-    BGR555(10, 14, 20),
-    BGR555(31, 20,  6),
-    BGR555( 8, 22, 31),    // 3: MP blue
-};
-
-// A full meter is also the readiness condition for the shared A/B Spirit
-// Convergence chord. Brighten only the existing MP digits so the HUD teaches
-// "charged" without consuming another tile lane or flashing the whole frame.
-static const u16 hud_palette_mp_full[4] = {
-    BGR555( 0,  0,  0),
-    BGR555(10, 14, 20),
-    BGR555(31, 20,  6),
-    BGR555(24, 31, 31),    // 3: icy-white, ready to ascend
-};
-
 // Shops call hud_show_offer every frame while the hero is nearby. Cache the
 // rendered price so this context hint costs no repeated VRAM traffic.
 static u8 offer_price = 0xFF;
 static u8 offer_ware = 0xFF;
 static u8 loot_seconds = 0xFF;
-static u8 lane_palette = 0xFF;
+u8 hud_lane_palette = 0xFF;
 static u8 will_beat;
 static u8 hud_hp_seen;
 extern u8 hud_notice_ticks;
@@ -77,12 +58,12 @@ void hud_notice_load_glyphs(void) BANKED;
 static void hud_set_lane_palette(u8 palette) {
     u8 attrs[4];
     u8 i;
-    if (lane_palette == palette) return;
+    if (hud_lane_palette == palette) return;
     for (i = 0; i < 4; ++i) attrs[i] = palette;
     VBK_REG = 1;
     set_win_tiles(12, 0, 4, 1, attrs);
     VBK_REG = 0;
-    lane_palette = palette;
+    hud_lane_palette = palette;
 }
 
 // 1-row HUD layout (20 tiles wide):
@@ -95,12 +76,12 @@ void hud_init(void) BANKED {
     tiles_load_hud();
     hud_notice_load_glyphs();
     // Place HUD on BG palette slot 7 (won't collide with room pal 0);
-    // slot 6 is the blue MP variant for the MP digit columns.
+    // slot 6 is the blue MP variant for the MP digit columns (hud_lent.c).
     palette_bg_load(7, hud_palette);
     heart_phase = 0;
-    palette_bg_load(6, hud_palette_mp);
     hud_will_reset();
-    lane_palette = 5;
+    hud_lent_reset();
+    hud_lane_palette = 5;
     loot_seconds = 0xFF;
     hud_hp_seen = player.hp;
     hud_notice_reset();
@@ -108,13 +89,12 @@ void hud_init(void) BANKED {
     if (!room_resume_flag) bark_reset();
 
     // Fill all 20 WIN tiles with blank, then set palette attribute = 7
-    // (except the MP columns 8-9, which take the blue palette 6)
+    // (hud_redraw_mp gives the MP columns 8-9 theirs)
     {
         u8 row[20];
         u8 attr[20];
         u8 i;
         for (i = 0; i < 20; ++i) { row[i] = HUD_BLANK; attr[i] = 0x07; }
-        attr[8] = attr[9] = 0x06;
         attr[12] = attr[13] = attr[14] = attr[15] = 0x05;
         VBK_REG = 0; set_win_tiles(0, 0, 20, 1, row);
         VBK_REG = 1; set_win_tiles(0, 0, 20, 1, attr);
@@ -189,26 +169,6 @@ void hud_redraw_coins(void) BANKED {
     set_win_tiles(16, 0, 4, 1, row);
 }
 
-void hud_redraw_mp(void) BANKED {
-    // MP as blue digits (cols 8-9), left-aligned: a one-digit MP leaves
-    // col 9 blank so it never runs into the weapon box or a notice word
-    // (#740: the HUD read "8FREEMP").
-    u8 row[2];
-    u8 m = player.mp;
-    if (m > 99) m = 99;
-    if (m >= 10) {
-        row[0] = (u8)(HUD_DIGIT_0 + (m / 10));
-        row[1] = (u8)(HUD_DIGIT_0 + (m % 10));
-    } else {
-        row[0] = (u8)(HUD_DIGIT_0 + m);
-        row[1] = HUD_BLANK;
-    }
-    VBK_REG = 0;
-    set_win_tiles(8, 0, 2, 1, row);
-    palette_bg_load(6, (player.mp_max && player.mp >= player.mp_max)
-        ? hud_palette_mp_full : hud_palette_mp);
-}
-
 void hud_redraw_depth(void) BANKED {
     // Cols 10-11 show the equipped B item (letter + icon). Hunger still
     // takes this slot so "hearts cannot heal" never feels like a bug.
@@ -244,7 +204,7 @@ void hud_show_offer(u8 ware, u8 price) BANKED {
     u8 row[4];
     u8 icon;
     if (hud_notice_ticks) return;
-    if (lane_palette != 7) hud_set_lane_palette(7);
+    if (hud_lane_palette != 7) hud_set_lane_palette(7);
     if (price == offer_price && ware == offer_ware) return;
     offer_price = price;
     offer_ware = ware;
@@ -291,8 +251,8 @@ void hud_clear_offer(void) BANKED {
 }
 
 // Power-up lane: [icon][secs][secs][charges]. The custom per-cell palette
-// marks lane_palette 0xFE so every other lane writer re-asserts its own.
-// Uninitialised on purpose (no bank-0 initializer bytes): lane_palette starts
+// marks hud_lane_palette 0xFE so every other lane writer re-asserts its own.
+// Uninitialised on purpose (no bank-0 initializer bytes): hud_lane_palette starts
 // at 0xFF, so the first call always draws.
 static u8 pu_icon, pu_secs, pu_hits, pu_blink;
 void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
@@ -300,7 +260,7 @@ void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
     u8 attrs[4];
     if (hud_notice_ticks) return;
     if (secs > 99) secs = 99;
-    if (lane_palette == 0xFE && icon == pu_icon && secs == pu_secs
+    if (hud_lane_palette == 0xFE && icon == pu_icon && secs == pu_secs
         && hits == pu_hits && blink == pu_blink) return;
     pu_icon = icon; pu_secs = secs; pu_hits = hits; pu_blink = blink;
     row[0] = blink ? HUD_BLANK : icon;
@@ -311,17 +271,18 @@ void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
     // stays above the 256-byte floor. Col 15 is never an Arabic numeral.
     row[3] = (hits == 0xFF) ? HUD_BLANK : HUD_AEGIS_PIPS;
     attrs[0] = attrs[1] = attrs[2] = 7;
-    attrs[3] = 6;   // MP blue: charges never read as part of the seconds
+    // MP blue: charges never read as part of the seconds
+    attrs[3] = (hud_lent & HUD_LENT_MP) ? 7 : 6;
     VBK_REG = 0; set_win_tiles(12, 0, 4, 1, row);
     VBK_REG = 1; set_win_tiles(12, 0, 4, 1, attrs);
     VBK_REG = 0;
-    lane_palette = 0xFE;
+    hud_lane_palette = 0xFE;
 }
 
 void hud_powerup_release(void) BANKED {
     static const u8 row[4] = { HUD_BLANK, HUD_BLANK, HUD_BLANK, HUD_BLANK };
     pu_icon = pu_secs = pu_hits = pu_blink = 0xFF;
-    lane_palette = 0xFF;
+    hud_lane_palette = 0xFF;
     if (hud_notice_ticks) return;
     VBK_REG = 0; set_win_tiles(12, 0, 4, 1, row);
 }
@@ -330,7 +291,7 @@ void hud_show_loot_timer(u8 seconds) BANKED {
     u8 row[4];
     if (hud_notice_ticks) return;
     if (seconds > 99) seconds = 99;
-    if (lane_palette != 7) hud_set_lane_palette(7);
+    if (hud_lane_palette != 7) hud_set_lane_palette(7);
     if (seconds == loot_seconds) return;
     loot_seconds = seconds;
     // A relic silhouette makes the digits unambiguously describe the vault
@@ -353,6 +314,15 @@ void hud_clear_loot_timer(void) BANKED {
 }
 
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
+    u8 lane;
+    // A boss's body took a slot of ours (hud_lent.c)? Briar Crown's room has
+    // no time to spare: with 6 gone there, look for 5 now and then.
+    if ((hud_lent & HUD_LENT_BOTH) != HUD_LENT_BOTH
+        && (hud_lent != HUD_LENT_MP || !((u8)sys_time & 15))
+        && (palette_bg_shadow[5][0] || palette_bg_shadow[6][1] != HUD_MP_PAL_1
+            || palette_bg_lock)) hud_lent_check();
+    if ((hud_lent & (HUD_LENT_WILL | HUD_LENT_LOCK)) == HUD_LENT_WILL
+        && palette_bg_shadow[5][0] != palette_bg_shadow[0][2]) hud_lent_floor();
     if (hud_notice_ticks || max == 0) return;
     // The timed door run owns this lane until timeout or the gold seal.
     if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE && room_puzzle_locked && prism_seconds) {
@@ -360,9 +330,10 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
         return;
     }
     if (powerup_id) { powerup_hud(); return; }
-    // Shop, power-up and loot writers change lane_palette: take the cells back.
-    if (lane_palette != 5) {
-        hud_set_lane_palette(5);
+    // Shop, power-up and loot writers change hud_lane_palette: take the cells back.
+    lane = (hud_lent & HUD_LENT_WILL) ? 7 : 5;
+    if (hud_lane_palette != lane) {
+        hud_set_lane_palette(lane);
         hud_will_stale = 1;
     }
     // Every second tick is plenty for the show, and half the cost of a lane
@@ -389,7 +360,7 @@ void hud_notice_restore_context(void) BANKED {
     offer_price = 0xFF;
     offer_ware = 0xFF;
     loot_seconds = 0xFF;
-    lane_palette = 0xFF;
+    hud_lane_palette = 0xFF;
     // Notices borrow BG palette 5; the Will lane reloads its own.
     hud_will_pal = HUD_WILL_PAL_NONE;
     hud_redraw_depth();

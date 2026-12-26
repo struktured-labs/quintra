@@ -91,13 +91,13 @@ void hydra_huge_spawn(entity_t *core) BANKED {
     gh_fists_loaded = 0;
 }
 
-// The coil's palette (BG 5 and 6): colour 0 is the arena floor's main
+// The coil's palette (BG 5 and 6): colour 0 is the live floor's main
 // shade, 1..3 the Bloodmoon Colossus ramp its heads wear.
 static void load_palette(void) {
     u16 body[4];
     const u16 *pal = boss_stage_pal[HYDRA_SKIN];
     u8 i;
-    body[0] = boss_arena_floor_palette[2];
+    body[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     for (i = 1; i < 4; ++i) body[i] = pal[i];
     palette_bg_load(5, body);
     palette_bg_load(6, body);

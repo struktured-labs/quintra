@@ -63,6 +63,16 @@ def bg(pb, bank, x, y):
     return vram(pb, bank, 0x9800 + y * 32 + x)
 
 
+def settle_notice(pb):
+    """A notice inks its glyphs into the B box's tiles (hud_lent.c)."""
+    for _ in range(1500):
+        if not pb.memory[addr("_hud_notice_ticks")]:
+            break
+        pb.memory[addr("_player") + 2] = pb.memory[addr("_player") + 1]
+        pb.tick()
+    pb.tick(4)
+
+
 def hud_tiles(pb):
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
@@ -296,6 +306,7 @@ def main():
     pb.screen.image.save(SHOTS / "bogheart-raw.png")
 
     # 8. The kill: the husk stands where the heart was, from its own tiles.
+    settle_notice(pb)
     hud_b = hud_tiles(pb)
     pb.memory[boss + 14] = 1
     for _ in range(60):
@@ -305,6 +316,7 @@ def main():
     assert pb.memory[BOG["dead"]], "the heart never fell"
     settle(pb, 30)
     assert not body_at(pb, MAPS[3], wreck=True), f"husk cells wrong: {body_at(pb, MAPS[3], True)[:4]}"
+    settle_notice(pb)
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
     base = 0x8000 if lcdc & 0x10 else 0x9000
