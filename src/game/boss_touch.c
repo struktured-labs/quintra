@@ -150,10 +150,12 @@ void boss_touch_pack(u8 count) BANKED {
         u8 x = cinder_pack_x[i], y = cinder_pack_y[i];
         if (px < (u8)(x + 1) || px >= (u8)(x + 15)
             || py < (u8)(y + 4) || py >= (u8)(y + 18)) continue;
+        // Half a heart, not the King's own full one: at a heart each the pack
+        // left the skilled pilot no win on stage 3 (#1828).
         // #1753: one still walking to its place (no tell yet), or standing by
-        // while the vent is open (the close heroes' way in), only grazes.
-        boss_touch_at(x + 8, y + 8,
-            (u8)(cinder_timer - 36) >= 84 ? TOUCH_GRAZE : TOUCH_BODY);
+        // while the vent is open (the close heroes' way in), does not throw.
+        if (boss_touch_hurt(TOUCH_GRAZE) && (u8)(cinder_timer - 36) < 84)
+            boss_touch_throw(x + 8, y + 8);
         return;
     }
 }

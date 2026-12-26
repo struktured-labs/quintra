@@ -12,7 +12,7 @@ Sun Golem's torso had no touch at all.
 | a touch of any boss's body | 2 half-hearts, one full heart | 1 |
 | the Golem's fused slam; any strike of Hexa's | 3 | 1 |
 | Rimeweaver's fangs (#1756) | 4 | 1 |
-| the Kilnbacks standing by, not attacking | 1 | 1 |
+| the Kilnbacks, the Kiln King's pack | 1 | 1 |
 
 - A floor: DEF, the stage's share and the hero's share never take it lower.
   Brittle and an incoming-damage curse still add to it.
@@ -38,6 +38,9 @@ Sun Golem's torso had no touch at all.
   corners of the box never hurt. Duskharrow, The Unnamer and Briar's crown,
   drawn as sprites, hurt where the body is drawn, not in a 13 px square at its
   top-left corner; Duskharrow's scythe and torn hem do not.
+- **The Kilnbacks cost half a heart**, the King's own body the full one. At a
+  heart each, the pack left the skilled pilot no win on stage 3. Standing by
+  or walking to their place, they do not throw either (#1753).
 - **Two of Rimeweaver's moves keep the stage's share**, as they did: the coils
   beside the jaws, which catch the player who stepped out of them (2), and her
   rise through the ice under the hero in Act III (3). At a full heart the rise

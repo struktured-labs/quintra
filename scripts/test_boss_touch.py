@@ -28,7 +28,7 @@ from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E4
 
 # Parts that hurt only while they strike.
 STRIKES = {(6, "fist"), (7, "head")}
-# The pack standing by while the vent is open: one half-heart, no throw.
+# The Kilnbacks: one half-heart (#1828).
 GRAZES = {(2, "pack")}
 CORVIN, WOLFKIN = 2, 0
 
@@ -106,6 +106,8 @@ def main():
                     if (s, part) not in STRIKES:
                         bad.append(f"{who}: never hurt")
                     continue
+                if graze and high > 1:
+                    bad.append(f"{who}: a Kilnback's touch cost {high}, not half a heart")
                 if low < (1 if graze else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:

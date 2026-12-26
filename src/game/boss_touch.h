@@ -15,7 +15,7 @@
 #define TOUCH_BODY      1         // ran into it, or it landed on the hero
 #define TOUCH_FLOOR     2         // not the body: Hexa's lit coil. An ordinary hit
 #define TOUCH_STRIKE    3         // a heavy strike: worse than a touch
-#define TOUCH_GRAZE     4         // a body at rest: one half-heart, no throw
+#define TOUCH_GRAZE     4         // the Kilnbacks: one half-heart
 #define TOUCH_SIGNATURE 5         // the boss's own great blow
 
 // Half-hearts a touch costs in this fight. DEF, the stage's share and the
