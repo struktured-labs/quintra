@@ -71,6 +71,11 @@ def harness(spd, walls=True, old_search=False):
         body_goal_quantum_misses = {{}}
         function puzzle_kind_now() return 0 end
         function body_on_spike(_, _) return false end
+        -- The route field compares the terrain; this map never changes.
+        KILN_ON = 0
+        function tile_at_px(_, _) return 1 end
+        function walkable(_) return true end
+        function pixel_full_body_obstacle(_, _) return false end
         function can_step(px, py, key)
             local nx, ny = px, py
             if key == KEY_RIGHT then nx = nx + 1
