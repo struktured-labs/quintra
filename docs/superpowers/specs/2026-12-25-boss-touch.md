@@ -38,8 +38,13 @@ Sun Golem's torso had no touch at all.
   corners of the box never hurt. Duskharrow, The Unnamer and Briar's crown,
   drawn as sprites, hurt where the body is drawn, not in a 13 px square at its
   top-left corner; Duskharrow's scythe and torn hem do not.
-- The coils beside Rimeweaver's jaws keep their old brush (2, under the
-  stage's share): they catch the player who stepped out of the jaws.
+- **Two of Rimeweaver's moves keep the stage's share**, as they did: the coils
+  beside the jaws, which catch the player who stepped out of them (2), and her
+  rise through the ice under the hero in Act III (3). At a full heart the rise
+  alone cost 3.6 half-hearts a fight, and Corvin and Vespine never won.
+- **Briar's crown crawls the whole arena**, over whoever stands there. Her
+  crawl throws them clear for nothing; walking into her, or her lunge, costs
+  the heart.
 - The ward, Aegis and a Doom Strike's shelter work as before.
 
 ## The pilot

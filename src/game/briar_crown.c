@@ -48,7 +48,7 @@
 #define ACT_WITHER   BR_ACT_WITHER
 // States past the Storm Serpent's feed 0, constrict 1 and unwind 2.
 #define ST_TELL      3              // the lunge lane is marked
-#define ST_DASH      4
+#define ST_DASH      BRIAR_ST_DASH
 #define ST_SNAG      5              // tangled in its own briar, open
 #define ST_LAST      6              // Last Bloom at the arena centre
 #define ST_DOOM      7              // Crown of Thorns' omen (briar_bar.c, #1579)

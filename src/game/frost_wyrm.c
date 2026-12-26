@@ -290,9 +290,10 @@ static u8 crush(u8 bite) {
             break;
         }
     room_shake(2, 10);
-    if (bite == 1) {                          // the lunge, or a surfacing bite
-        boss_touch_hurt(wy_mode == WM_BITE ? TOUCH_SIGNATURE : TOUCH_BODY);  // #1828
-        return 2;
+    if (bite == 1) {
+        if (wy_mode == WM_BITE) boss_touch_hurt(TOUCH_SIGNATURE);   // #1828
+        else hurt(3);             // up through the ice, under the hero: its own
+        return 2;                 // move, under the stage's share as ever
     }
     // The coils only brush a hero who stepped out of the jaws: the one body
     // hit that keeps the stage's share (#1756, #1828).

@@ -23,6 +23,7 @@
 #include "game/run_state.h"
 #include "game/status.h"
 #include "game/sun_golem.h"
+#include "input/input.h"
 #include "render/reaper_anim.h"
 #include "render/tiles.h"
 
@@ -171,6 +172,13 @@ u16 boss_open_at;
 
 u8 boss_sprite_slot = 255;
 
+// The pad pushes the hero toward (cx, cy).
+static u8 walks_into(i16 cx, i16 cy) {
+    i16 dx = (i16)player.x + 8 - cx, dy = (i16)player.y + 12 - cy;
+    return (dx < 0 && (input_keys & J_RIGHT)) || (dx > 0 && (input_keys & J_LEFT))
+        || (dy < 0 && (input_keys & J_DOWN)) || (dy > 0 && (input_keys & J_UP));
+}
+
 u8 boss_touch_armed(u8 open) BANKED {
     BOSS_LIES_OPEN(open);
     return (u16)(sys_time - boss_open_at) >= BOSS_TOUCH_ARM;
@@ -188,7 +196,17 @@ u8 boss_touch_sprite(const entity_t *e) BANKED {
         // The hero's 6x6 middle, x + 5 and y + 9 (entity.c's contact box).
         x += 11 - b[0];
         y += 15 - b[2];
-        return x > 0 && x < (i16)(b[1] + 6) && y > 0 && y < (i16)(b[3] + 6);
+        if (x <= 0 || x >= (i16)(b[1] + 6) || y <= 0 || y >= (i16)(b[3] + 6))
+            return TOUCH_NONE;
+        // Briar's crown crawls the whole arena, over whoever stands there. As
+        // with a wall of a body that slides up: the hero is thrown clear for
+        // nothing, unless they walked into it or it lunged.
+        if (sprite_skin[k] == 1 && e->state != BRIAR_ST_DASH
+            && !walks_into(e->x + 16, e->y + 12)) {
+            boss_touch_throw(e->x + 16, e->y + 12);
+            return TOUCH_NONE;
+        }
+        return TOUCH_BODY;
     }
     return TOUCH_NONE;
 }
