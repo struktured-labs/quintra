@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import re
+from collections import Counter
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -169,13 +170,12 @@ def body_tiles_in_frame(mem, tilemap: int, reach_queue: int,
 
 # Body pixels (#1649). Every reaper pose is the same 20 OBJ tiles (bank-1
 # 40..59), so a tile count cannot tell the standing reaper from its thin
-# teleport wisp: the gallery kept a wisp, a 20-tile sliver. Pixels can: the
-# panel is the frame with the most drawn body pixels, and each must clear
-# BODY_PIXEL_FLOOR.
+# teleport wisp: the gallery kept a wisp, a 20-tile sliver. Pixels can: they
+# say when the whole body is drawn, and each panel must clear
+# BODY_PIXEL_FLOOR. The reaper's wisp draws at most 152 body pixels, its fold
+# 435, its standing poses up to 766; the stills draw 559 (The Unnamer) to
+# about 3000 (the Sun Golem).
 TILE_BYTES = 16
-# Measured on #1650's ROM over the reaper's live window: its wisp draws at
-# most 152 body pixels, its fold 435, its standing poses up to 766. The nine
-# panels draw 487 (Briar's coil) to 2962 (the Sun Golem).
 BODY_PIXEL_FLOOR = 300
 REAPER_POSE_FOLD = 4             # reaper_anim.h: fold and wisp are the warp
 
@@ -237,6 +237,129 @@ def body_pixels_in_frame(mem, tilemap: int, reach_queue: int,
             + obj_body_pixels(mem))
 
 
+# --- Which frame is the still (#1692) ---------------------------------------
+# A fixed window at the door showed every boss before it had fired, and the
+# frame with the most body pixels moved with the slightest change in timing.
+# The still is chosen by what it shows instead: the whole boss in the look it
+# wears most of the fight, its curtain out in the room, the hero drawn, no
+# notice in the HUD, no veil. All of that must hold for HOLD frames each side,
+# and the moment whose *worst* frame shows the most bullets wins, so a fight
+# that runs a few frames early or late gives the same kind of picture.
+SETTLE = 240                    # the door's dimming, the entry notice
+WATCH = 2100                    # 35 seconds: several of every boss's cycles
+HOLD = 4
+CLEAR = 6                       # px a bullet must be clear of the body to count
+FULL_BODY = 0.85                # of the most body pixels seen in the watch
+ENOUGH = 20                     # frames that would do, or the choice is luck
+GOOD_CURTAIN = 3                # bullets on the worst frame of any still
+REST = 60                       # frames after a blow or a throw: flash, shake, HUD
+SAFE = 0xFB                     # i-frames; room.c hides the hero while bit 2 is set
+ENT_BYTES, ENT_SLOTS = 28, 32
+ENT_PROJECTILE, EF_ACTIVE, EF_PLAYER_PROJ = 1, 0x01, 0x10
+
+
+def curtain_out(mem, entities: int, body) -> list[tuple[int, int]]:
+    """Centres of the hostile bullets in the room, clear of every part of the body."""
+    table = mem[entities:entities + ENT_SLOTS * ENT_BYTES]
+    out = []
+    for b in range(0, len(table), ENT_BYTES):
+        if (table[b] != ENT_PROJECTILE or not table[b + 1] & EF_ACTIVE
+                or table[b + 1] & EF_PLAYER_PROJ):
+            continue
+        # The room is wider than the LCD: from the world to the screen.
+        x = table[b + 3] + (table[b + 4] << 8) + 4 - mem[0xFF43]
+        y = table[b + 7] + (table[b + 8] << 8) + 4 - mem[0xFF42]
+        if not (8 <= x < 152 and 12 <= y < 128):
+            continue            # leaving, or on the wall
+        if any(x0 - CLEAR <= x < x1 + CLEAR and y0 - CLEAR <= y < y1 + CLEAR
+               for x0, y0, x1, y1 in body):
+            continue
+        out.append((x, y))
+    return out
+
+
+def body_parts(mem, reach_queue: int, room_counter: int, boxes) -> list:
+    """The body on the LCD, part by part: its BG box, and each OBJ tile. One
+    box round all of them would reach to the Golem's far fist."""
+    parts = []
+    scratch = reach_queue + SCRATCH_GOLEM_OFFSET
+    cells = list(boxes)
+    if (mem[scratch + GH_STATUE] == GH_STATUE_UP
+            and mem[scratch + GH_STATUE + 1] == room_counter):
+        cells.append(tuple(mem[scratch + GH_BOX + i] for i in range(4)))
+    for bx, by, bw, bh in cells:
+        x, y = (bx * 8 - mem[0xFF43]) & 255, (by * 8 - mem[0xFF42]) & 255
+        parts.append((x, y, x + bw * 8, y + bh * 8))
+    for slot in range(40):
+        y, x, tile = (mem[0xFE00 + slot * 4 + i] for i in range(3))
+        if y and x and 40 <= tile < 88:
+            parts.append((x - 8, y - 16, x, y - 8))
+    return parts
+
+
+def hedge_cells(mem) -> list[int]:
+    """Briar Crown's living hedge: the shown map cells on palette 6."""
+    base = 0x9C00 if mem[0xFF40] & 0x08 else 0x9800
+    return [base + y * 32 + x for x, y in visible_map_cells(mem)
+            if mem[1, base + y * 32 + x] & 7 == 6]
+
+
+def body_look(mem, bg_shadow: int, slots) -> tuple:
+    """What the body wears: its OBJ palettes and, for a body in BG tiles, the
+    colours of the given BG slots. A tell or a shut crown changes it. The
+    white of a hit does not (boss_flash.h: palette RAM only): `clean` has it."""
+    objs = {mem[0xFE00 + s * 4 + 3] & 7 for s in range(40)
+            if mem[0xFE00 + s * 4] and 40 <= mem[0xFE00 + s * 4 + 2] < 88}
+    colours = tuple(mem[bg_shadow + slot * 8 + k] for slot in slots for k in range(8))
+    return tuple(sorted(objs)), colours
+
+
+def hero_spot(mem, player: int) -> tuple[int, int]:
+    """The hero's top left corner on the LCD."""
+    return ((mem[player + 9] | mem[player + 10] << 8) - mem[0xFF43],
+            (mem[player + 11] | mem[player + 12] << 8) - mem[0xFF42])
+
+
+def hero_drawn(mem, player: int) -> bool:
+    """Any OBJ in the hero's palette (1) on the hero's own spot: the safety
+    blink leaves it out of OAM every few frames."""
+    hx, hy = hero_spot(mem, player)
+    return any(mem[0xFE00 + s * 4 + 3] & 7 == 1
+               and abs(mem[0xFE00 + s * 4 + 1] - 8 - hx) <= 8
+               and abs(mem[0xFE00 + s * 4] - 16 - hy) <= 8
+               for s in range(40) if mem[0xFE00 + s * 4])
+
+
+def rested(facts: list[dict]) -> list[dict]:
+    """No frame is clean until REST frames after a `jolt`: a blow that landed,
+    or the hero moved. Nobody holds the pad in the watch, so only a boss moves
+    the hero: a body or Briar's hedge throws it clear, safe or not (#1828)."""
+    since = REST
+    for f in facts:
+        since = 0 if f["jolt"] else since + 1
+        f["clean"] = f["clean"] and since >= REST
+    return facts
+
+
+def choose_still(frames: list[dict], hold: int = HOLD) -> tuple[int, int, int]:
+    """(index, bullets on its window's worst frame) of the still, and how many
+    frames would have done. `frames` is
+    the watch in order: pixels, look, bullets, clean, hero."""
+    full = FULL_BODY * max(f["pixels"] for f in frames)
+    looks = Counter(f["look"] for f in frames if f["pixels"] >= full)
+    look = looks.most_common(1)[0][0]
+    worth = [f["bullets"] if f["pixels"] >= full and f["look"] == look
+             and f["clean"] else -1 for f in frames]
+    best, good = (-1, hold), 0
+    for mid in range(hold, len(frames) - hold):
+        worst = min(worth[mid - hold:mid + hold + 1])
+        if frames[mid]["hero"]:
+            good += worst >= GOOD_CURTAIN
+            if worst > best[0]:
+                best = (worst, mid)
+    return best[1], best[0], good
+
+
 def gallery_canvas(panels: list[Image.Image]) -> Image.Image:
     """Compose nine native LCD frames with labels in a stable 3x3 atlas."""
     label_h = 16
@@ -252,275 +375,157 @@ def gallery_canvas(panels: list[Image.Image]) -> Image.Image:
     return canvas
 
 
+def live_core(mem, entities: int, stage: int) -> int:
+    giants = [entities + slot * ENT_BYTES for slot in range(ENT_SLOTS)
+              if mem[entities + slot * ENT_BYTES] == 2
+              and mem[entities + slot * ENT_BYTES + 1] & 1
+              and mem[entities + slot * ENT_BYTES + 20] & 1]
+    assert len(giants) == 1, \
+        f"stage {stage + 1} gallery expected one live weak point"
+    assert mem[giants[0] + 19] == stage, \
+        f"stage {stage + 1} gallery loaded the wrong boss pattern"
+    return giants[0]
+
+
+def watch_boss(rom: Path, addrs: dict[str, int], stage: int,
+               late: int = 0) -> tuple[list[dict], list[Image.Image]]:
+    """One live fight: every frame's facts and picture, from the door on.
+    The hero stands there, safe, and never shoots. `late` holds the
+    hero that many frames at the last door, so that the whole fight falls
+    differently: for the timing test."""
+    tilemap, entities, player, screen = (addrs[k] for k in (
+        "_room_tilemap", "_entities", "_player", "_loop_current_screen"))
+    (reach_queue, run_state, phase, reaper, veil, notice, flash, shadow) = (
+        symbol_address(rom, name) for name in (
+            "_reach_queue", "_run_state", "_cinder_phase", "_reaper_loaded",
+            "_palette_veil", "_hud_notice_ticks", "_boss_flash_t",
+            "_palette_bg_shadow"))
+    syms = {name: symbol_address(rom, name) for name in MODULE_SYMBOLS}
+    pyboy, _, _ = boot_to_stage(rom, addrs, stage, "normal", 0)
+    facts: list[dict] = []
+    images: list[Image.Image] = []
+    try:
+        advance_to_sanctuary(pyboy, addrs, stage)
+        if late:
+            pyboy.tick(late)
+        advance_to_boss(pyboy, addrs, stage)
+        mem = pyboy.memory
+        core = live_core(mem, entities, stage)
+        mem[player + 2] = mem[player + 1]
+        hearts = [(c, mem[0, c], mem[1, c]) for c in range(0x9C00, 0x9C08)]
+        shown = None
+        stood = bytes(mem[player + 9:player + 13])
+        for frame in range(SETTLE + WATCH):
+            assert mem[screen] == 5, \
+                f"stage {stage + 1} left its live boss room during capture"
+            mem[player + 15] = SAFE
+            healed = mem[player + 2] != mem[player + 1]
+            if healed:
+                # A Doom Strike goes past i-frames. Heal the hero, and put
+                # back the hearts the HUD drew for this same health.
+                mem[player + 2] = mem[player + 1]
+                for cell, tile, attr in hearts:
+                    mem[0, cell], mem[1, cell] = tile, attr
+            if stage == 2 and frame == FUSE_AT:
+                # The pack fuses into the Kiln King at three quarters of its
+                # health (enemy_cinder.c): the fight's own next act.
+                full = mem[core + 23]
+                mem[core + 14] = full - (full >> 2)
+            pyboy.tick()
+            # The heart is gone on the glass until the frame after the heal.
+            struck = healed or mem[player + 2] != mem[player + 1]
+            stands_at = bytes(mem[player + 9:player + 13])
+            jolt, stood = struck or stands_at != stood, stands_at
+            boxes = module_boxes(mem, syms, stage)
+            pixels = body_pixels_in_frame(mem, tilemap, reach_queue, run_state, boxes)
+            tiles = body_tiles_in_frame(mem, tilemap, reach_queue, run_state, boxes)
+            if stage == 1:
+                # Briar Crown's head is OBJ; her hedge is BG cells anywhere in
+                # the room. It is body to look at, not a place bullets hide.
+                hedge = hedge_cells(mem)
+                tiles += len(hedge)
+                pixels += sum(bg_cell_pixels(mem, cell) for cell in hedge)
+            stands = (mem[phase] == 2 if stage == 2
+                      else mem[reaper] < REAPER_POSE_FOLD if stage == 5 else True)
+            now = dict(
+                pixels=pixels if stands else 0,
+                tiles=tiles,
+                look=body_look(mem, shadow, LOOK_SLOTS.get(stage, ())),
+                bullets=len(curtain_out(mem, entities, body_parts(
+                    mem, reach_queue, mem[run_state + 1], boxes))),
+                clean=not (mem[veil] or mem[notice] or mem[flash]),
+                jolt=jolt,
+                hero=hero_drawn(mem, player),
+                at=hero_spot(mem, player))
+            # The OAM read here is what the next tick draws; the screen in
+            # hand was drawn from the previous tick's. Pair them (#687).
+            if shown is not None:
+                facts.append(shown)
+                images.append(pyboy.screen.image.convert("RGB").copy())
+            shown = now
+    finally:
+        pyboy.stop(save=False)
+    return rested(facts), images
+
+
+MODULE_SYMBOLS = ("_kiln_on", "_kiln_dead", "_kiln_tx", "_kiln_ty", "_wy_dead",
+                  "_wy_sunk", "_wy_tx", "_wy_ty", "_bog_dead")
+# BG palette slots a body in BG tiles is painted with. The Sun Golem's slot 6
+# is his heart's idle glow: it changes every 8 ticks and is no tell.
+LOOK_SLOTS = {0: (5, 6), 2: (5, 6), 3: (5, 6), 4: (5, 6), 6: (5,), 7: (5, 6)}
+FUSE_AT = 40
+
+
+def pick(facts: list[dict], stage: int) -> int:
+    """The still's index in the watch, checked."""
+    at, bullets, good = choose_still(facts[SETTLE:])
+    at += SETTLE
+    f = facts[at]
+    name = NAMES[stage]
+    assert f["tiles"] >= 16, f"{name} drew no Colossus body: {f['tiles']} tiles"
+    assert f["pixels"] >= BODY_PIXEL_FLOOR, \
+        f"{name} panel shows a sliver: {f['pixels']} body pixels, floor {BODY_PIXEL_FLOOR}"
+    assert bullets >= GOOD_CURTAIN, \
+        f"{name} never held a curtain of {GOOD_CURTAIN} clear of its body ({bullets})"
+    assert good >= ENOUGH, \
+        f"{name}: only {good} frames would do, so the next change in timing may leave none"
+    print(f"[boss-gallery] {stage + 1} {name}: {f['tiles']} body tiles, "
+          f"{f['pixels']} body pixels, {bullets} bullets or more within "
+          f"{HOLD} frames of frame {at}; {good} frames would do")
+    return at
+
+
+def loop_frames(at: int, stage: int, length: int) -> range:
+    """The panel's loop. The still sits in the middle of it; the Kiln King's
+    runs at half the rate, from the pack through the fusion to his first fire."""
+    stride = ANIMATION_STRIDE * (2 if stage == 2 else 1)
+    span = ANIMATION_FRAMES * stride
+    first = FUSE_AT if stage == 2 else max(0, min(at - span // 2, length - span))
+    return range(first, first + span, stride)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, default=DEFAULT_ROM)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--animated-out", type=Path,
                         default=DEFAULT_ANIMATED_OUT)
+    parser.add_argument("--late", type=int, default=0,
+                        help="wait this many frames before each arena")
     args = parser.parse_args()
     args.rom = args.rom.resolve()
     select_rom_topology(args.rom)
     addrs = symbol_addresses(args.rom)
-    tilemap = addrs["_room_tilemap"]
-    entities = addrs["_entities"]
-    player = addrs["_player"]
-    screen = addrs["_loop_current_screen"]
-    reach_queue = symbol_address(args.rom, "_reach_queue")
-    run_state = symbol_address(args.rom, "_run_state")
-    frame_counter = symbol_address(args.rom, "_loop_frame_counter")
-    serpent_tail_visible = symbol_address(args.rom, "_serpent_tail_visible")
-    cinder_phase = symbol_address(args.rom, "_cinder_phase")
-    cinder_timer = symbol_address(args.rom, "_cinder_timer")
-    reaper_loaded = symbol_address(args.rom, "_reaper_loaded")
-    module_syms = {name: symbol_address(args.rom, name) for name in (
-        "_kiln_on", "_kiln_dead", "_kiln_tx", "_kiln_ty", "_wy_dead",
-        "_wy_sunk", "_wy_tx", "_wy_ty", "_bog_dead")}
 
     panels: list[Image.Image] = []
     animated_panels: list[list[Image.Image]] = []
-    counts: list[int] = []
-    pixel_counts: list[int] = []
-    for stage, name in enumerate(NAMES):
-        pyboy, _, _ = boot_to_stage(args.rom, addrs, stage, "normal", 0)
-        try:
-            advance_to_sanctuary(pyboy, addrs, stage)
-            advance_to_boss(pyboy, addrs, stage)
-            giants = [entities + slot * 28 for slot in range(32)
-                      if pyboy.memory[entities + slot * 28] == 2
-                      and pyboy.memory[entities + slot * 28 + 1] & 1
-                      and pyboy.memory[entities + slot * 28 + 20] & 1]
-            assert len(giants) == 1, \
-                f"stage {stage + 1} gallery expected one live weak point"
-            assert pyboy.memory[giants[0] + 19] == stage, \
-                f"stage {stage + 1} gallery loaded the wrong boss pattern"
-            body_tiles = 0
-            body_pixels = 0
-            selected_frame = 0
-            selected_core = (0, 0)
-            image = pyboy.screen.image.convert("RGB").copy()
-            stage_animation: list[Image.Image] = []
-            # Several bodies animate their footprint. In particular, Mire
-            # deliberately clenches at 64x48 before expanding to 96x64; a
-            # single entry-frame capture falsely presented it as the roster's
-            # one small boss. Sample two seconds and retain the live frame
-            # with the largest Colossus body on screen.
-            measured = (0, 0, False, (0, 0))
-            for frame in range(121):
-                assert pyboy.memory[screen] == 5, \
-                    f"stage {stage + 1} left its live boss room during capture"
-                if stage == 2:
-                    # A full fair fight takes far longer than a gallery loop.
-                    # Cross the real half-health threshold after five sampled
-                    # pack frames, then let the cartridge execute its complete
-                    # five-husk convergence and the Kiln King rising from it.
-                    pyboy.memory[player + 15] = 255
-                    if frame == 40:
-                        # Just under the latched max HP's midpoint (ai_data[6]):
-                        # Normal and Easy differ (#579), 120 assumed 240.
-                        pyboy.memory[giants[0] + 14] = max(
-                            1, (pyboy.memory[giants[0] + 23] >> 1) - 8)
-                if frame % ANIMATION_STRIDE == 0:
-                    stage_animation.append(
-                        pyboy.screen.image.convert("RGB").copy())
-                # A Colossus body is drawn as a BG projection (Colossus BG
-                # tiles 55..63), as boss-atlas OBJ tiles (40..87, either VRAM
-                # bank: Crystal is 16 bank-0 tiles, the large bodies 24
-                # bank-1 tiles), or both. Count whichever is in frame (#659);
-                # the old check assumed a BG body for every stage but 2-3.
-                boxes = module_boxes(pyboy.memory, module_syms, stage)
-                current_tiles = body_tiles_in_frame(
-                    pyboy.memory, tilemap, reach_queue, run_state, boxes)
-                current_pixels = body_pixels_in_frame(
-                    pyboy.memory, tilemap, reach_queue, run_state, boxes)
-                if stage == 2 and pyboy.memory[cinder_phase] != 2:
-                    # Select the Kiln King, risen from the fused pack, for
-                    # the static panel.
-                    current_tiles = current_pixels = 0
-                # #1649: the teleport tell and arrival (fold, wisp) are the
-                # reaper's own 20 tiles drawn thin. Keep the still to a
-                # standing pose; the animation keeps the warp. The fold (435
-                # pixels) clears BODY_PIXEL_FLOOR: this gate, not the floor,
-                # keeps it out. A pose's tiles are uploaded in the boss tick,
-                # so the screen can already show the next pose: accept a
-                # frame only when both its own sample and the next one stand.
-                standing = (stage != 5
-                            or pyboy.memory[reaper_loaded] < REAPER_POSE_FOLD)
-                # The OAM read here is what the next tick draws; the screen
-                # in hand was drawn from the previous tick's OAM. Judge the
-                # screen by the OAM it actually shows, or a panel can be
-                # saved one frame before its body appears (Void Lord did).
-                (shown_tiles, shown_pixels, shown_stands, shown_core), \
-                    measured = measured, (
-                    current_tiles, current_pixels, standing,
-                    (pyboy.memory[giants[0] + 3]
-                     | pyboy.memory[giants[0] + 4] << 8,
-                     pyboy.memory[giants[0] + 7]
-                     | pyboy.memory[giants[0] + 8] << 8),
-                )
-                # The most drawn body wins (#1649); tiles break a tie.
-                if (shown_stands and standing and
-                        (shown_pixels, shown_tiles) > (body_pixels, body_tiles)):
-                    body_tiles = shown_tiles
-                    body_pixels = shown_pixels
-                    selected_frame = frame
-                    selected_core = shown_core
-                    image = pyboy.screen.image.convert("RGB").copy()
-                if frame != 120:
-                    # Metamorphosis is deliberately a long 64-gameplay-beat
-                    # silhouette sequence. Sample twice as much cartridge time
-                    # for Ember and compress it into the same 16-panel loop.
-                    pyboy.tick(2 if stage == 2 else 1)
-            if stage == 1 and pyboy.memory[giants[0] + 21] < 4:
-                # The eight-row live upload deliberately spans safe VBlanks,
-                # so a later compressed meal can land while the previous one
-                # is still returning. Finish any missing meals one at a time,
-                # synchronized to a complete gameplay loop, for the static
-                # "final boss" panel. The 16-frame animation above remains a
-                # truthful excerpt of the same growth process.
-                while pyboy.memory[giants[0] + 21] < 4:
-                    before_loop = (pyboy.memory[frame_counter]
-                                   | pyboy.memory[frame_counter + 1] << 8)
-                    for _ in range(240):
-                        pyboy.tick()
-                        now_loop = (pyboy.memory[frame_counter]
-                                    | pyboy.memory[frame_counter + 1] << 8)
-                        if now_loop != before_loop:
-                            break
-                    meal = pyboy.memory[giants[0] + 21]
-                    food = ((60, 88), (76, 76), (92, 68), (100, 60))[meal]
-                    pyboy.memory[giants[0] + 3] = food[0] - 12
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = food[1] - 12
-                    pyboy.memory[giants[0] + 8] = 0
-                    # A compressed animation beat may have landed while the
-                    # previous banked BG upload was still returning. Restore
-                    # the exact pre-meal state used by the live-ROM contract.
-                    pyboy.memory[giants[0] + 15] = 0
-                    pyboy.memory[giants[0] + 16] = 1
-                    pyboy.memory[giants[0] + 21] = meal
-                    pyboy.memory[giants[0] + 11] = 3
-                    target = meal + 1
-                    for _ in range(240):
-                        pyboy.tick()
-                        if pyboy.memory[giants[0] + 21] == target:
-                            break
-                    assert pyboy.memory[giants[0] + 21] == target, \
-                        (f"gallery could not resolve Serpent meal {target}: "
-                         f"state={pyboy.memory[giants[0] + 15]} "
-                         f"timer={pyboy.memory[giants[0] + 16]} "
-                         f"growth={pyboy.memory[giants[0] + 21]} "
-                         f"flags={pyboy.memory[giants[0] + 1]:02x}")
-                for _ in range(240):
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick()
-                    if pyboy.memory[serpent_tail_visible] == 20:
-                        break
-                if pyboy.memory[serpent_tail_visible] < 20:
-                    # The Serpent's growth pacing has changed since this
-                    # staging was written; pose whatever body it grew (#659).
-                    print(f"[boss-gallery] note: Serpent grew "
-                          f"{pyboy.memory[serpent_tail_visible]} of 20 scales")
-                # Fill the full history with an inner loop plus a substantial
-                # second coil. Verdant owns twenty repeated OBJ scales and
-                # every synthetic step preserves their eight-pixel connection.
-                pyboy.memory[giants[0] + 15] = 1
-                pyboy.memory[giants[0] + 10] = 220
-                for y in range(40, 57, 8):
-                    pyboy.memory[giants[0] + 3] = 120
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = y
-                    pyboy.memory[giants[0] + 8] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick(4)
-                for x in range(112, 79, -8):
-                    pyboy.memory[giants[0] + 3] = x
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = 56
-                    pyboy.memory[giants[0] + 8] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick(4)
-                for y in range(48, 31, -8):
-                    pyboy.memory[giants[0] + 3] = 80
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = y
-                    pyboy.memory[giants[0] + 8] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick(4)
-                for x in range(88, 105, 8):
-                    pyboy.memory[giants[0] + 3] = x
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = 32
-                    pyboy.memory[giants[0] + 8] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick(4)
-                for y in range(40, 49, 8):
-                    pyboy.memory[giants[0] + 3] = 104
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = y
-                    pyboy.memory[giants[0] + 8] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick(4)
-                for x in range(96, 87, -8):
-                    pyboy.memory[giants[0] + 3] = x
-                    pyboy.memory[giants[0] + 4] = 0
-                    pyboy.memory[giants[0] + 7] = 48
-                    pyboy.memory[giants[0] + 8] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick(4)
-                # Capture the authored hood without an FX ring covering the
-                # face. Damage now palette-flashes the hood without hiding it;
-                # the animated gallery retains that live pulse.
-                for slot in range(32):
-                    ep = entities + slot * 28
-                    if pyboy.memory[ep] == 4:
-                        pyboy.memory[ep] = pyboy.memory[ep + 1] = 0
-                pyboy.memory[giants[0] + 10] = 223
-                # Let a complete banked draw beat land before taking the still.
-                for _ in range(8):
-                    pyboy.memory[giants[0] + 24] = 0
-                    pyboy.memory[player + 15] = 255
-                    pyboy.tick()
-                body_tiles = max(body_tiles, pyboy.memory[serpent_tail_visible])
-                # The staged coil is the still: judge its own pixels, not the
-                # best of the unstaged window (#1649 review).
-                body_pixels = body_pixels_in_frame(
-                    pyboy.memory, tilemap, reach_queue, run_state)
-                selected_frame = 121
-                selected_core = (
-                    pyboy.memory[giants[0] + 3]
-                    | pyboy.memory[giants[0] + 4] << 8,
-                    pyboy.memory[giants[0] + 7]
-                    | pyboy.memory[giants[0] + 8] << 8,
-                )
-                image = pyboy.screen.image.convert("RGB").copy()
-            if stage == 2:
-                # The module count sees the Kiln King's BG body (#1637): it
-                # meets the same 16-tile floor as every other Colossus.
-                assert body_tiles >= 16, \
-                    ("stage 3 never raised its Kiln King from the Kilnback "
-                     f"pack: phase={pyboy.memory[cinder_phase]} "
-                     f"timer={pyboy.memory[cinder_timer]} "
-                     f"hp={pyboy.memory[giants[0] + 14]}")
-            else:
-                assert body_tiles >= 16, \
-                    (f"stage {stage + 1} drew no Colossus body in frame "
-                     f"(BG 55..63 cells, huge-body stamp, bar-v2 body, boss OBJ): "
-                     f"{body_tiles}")
-            assert body_pixels >= BODY_PIXEL_FLOOR, \
-                (f"stage {stage + 1} panel shows a sliver: {body_pixels} body "
-                 f"pixels ({body_tiles} tiles), floor {BODY_PIXEL_FLOOR}")
-            assert len(stage_animation) == ANIMATION_FRAMES
-            assert image.size == (160, 144)
-            panels.append(image)
-            animated_panels.append(stage_animation)
-            counts.append(body_tiles)
-            pixel_counts.append(body_pixels)
-            print(f"[boss-gallery] {stage + 1} {name}: {body_tiles} body tiles, "
-                  f"{body_pixels} body pixels at frame {selected_frame}, "
-                  f"core={selected_core}")
-        finally:
-            pyboy.stop(save=False)
+    for stage in range(len(NAMES)):
+        facts, images = watch_boss(args.rom, addrs, stage, args.late)
+        at = pick(facts, stage)
+        loop = [images[f] for f in loop_frames(at, stage, len(images))]
+        assert len(loop) == ANIMATION_FRAMES
+        panels.append(images[at])
+        animated_panels.append(loop)
 
     hashes = [digest(panel) for panel in panels]
     assert len(set(hashes)) == 9, "boss gallery contains duplicate live frames"
@@ -546,7 +551,7 @@ def main() -> None:
     )
     animated_temp.replace(args.animated_out)
     print(f"[boss-gallery] wrote {args.out} and {args.animated_out} "
-          f"frames={ANIMATION_FRAMES} bodies={counts} pixels={pixel_counts}")
+          f"frames={ANIMATION_FRAMES}")
 
 
 if __name__ == "__main__":

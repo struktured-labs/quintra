@@ -41,6 +41,11 @@ Live part (needs rom/working/quintra.gbc):
     body_tiles_in_frame and module_boxes (stage 3 after the pack fuses);
   * stage 6 (#1649): over the window, a standing reaper frame clears
     BODY_PIXEL_FLOOR and every wisp frame stays under it.
+
+The still (#1692): chosen by what it shows, not by a fixed frame. Synthetic:
+a held curtain wins; a short burst, a flash or tell, half a body, a notice
+and a blinked-out hero do not. Live: all nine fights, entered seven frames
+late, still give a steady still and a loop that moves.
 """
 from __future__ import annotations
 
@@ -298,6 +303,102 @@ def pixels() -> None:
     check(got == 52 * 64, f"...and {52 * 64} from full tiles at 0x8000 ({got})")
 
 
+def stills() -> None:
+    """#1692: the still is chosen by what it shows."""
+    def frame(bullets=0, pixels=1000, look="own", clean=True, hero=True):
+        return dict(pixels=pixels, look=look, bullets=bullets, clean=clean, hero=hero)
+    quiet = [frame() for _ in range(40)]
+
+    def chosen(at, width, **kind):
+        watch = [dict(f) for f in quiet]
+        for i in range(at, at + width):
+            watch[i] = frame(**kind)
+        return gallery.choose_still(watch)[:2]
+    check(chosen(10, 11, bullets=9) == (14, 9), "a curtain held for 11 frames is the still")
+    check(chosen(10, 5, bullets=9)[1] == 0, "a burst shorter than the hold is not")
+    for what, kind in (("a flash or a tell", dict(look="grey")), ("half a body", dict(pixels=500)),
+                       ("a notice or a veil", dict(clean=False))):
+        at, worst = chosen(10, 11, bullets=9, **kind)
+        check(worst == 0 and not 6 <= at <= 24, f"{what} is never the still, nor beside it ({at})")
+    watch = [frame(bullets=9, hero=i == 22) if 10 <= i < 30 else frame() for i in range(40)]
+    check(gallery.choose_still(watch)[:2] == (22, 9), "the hero is drawn in the still itself")
+
+    # A boss's body throws even a safe hero clear (#1828), and a blow shakes
+    # the room: neither, nor what follows them, is a clean frame.
+    watch = [dict(frame(), jolt=i == 50) for i in range(50 + gallery.REST + 20)]
+    clean = [f["clean"] for f in gallery.rested(watch)]
+    check(all(clean[:50]) and not any(clean[50:50 + gallery.REST]) and all(clean[50 + gallery.REST:]),
+          f"no still for {gallery.REST} frames after a throw or a blow")
+
+    shadow = 0xC800
+    mem = FakeMemory()
+    mem.obj(0, 40, 0x0E)
+    was = [gallery.body_look(mem, shadow, s) for s in ((5, 6), (5,), ())]
+    mem.flat[shadow + 50] = 9
+    now = [gallery.body_look(mem, shadow, s) for s in ((5, 6), (5,), ())]
+    check([a == b for a, b in zip(was, now)] == [False, True, True],
+          "a new colour in slot 6 is a new look, but not where that slot is an idle glow")
+    check(6 not in gallery.LOOK_SLOTS[6], "the Sun Golem's glow (slot 6) is not his look")
+    mem.obj(0, 40, 0x0A)
+    check(gallery.body_look(mem, shadow, ()) != was[2], "a new OBJ palette on the body is a new look")
+
+    hero = 0xC900
+    mem = FakeMemory()
+    mem.flat.update({hero + 9: 200, hero + 11: 47, 0xFF43: 64})
+    check(not gallery.hero_drawn(mem, hero), "a blinked-out hero is not drawn")
+    mem.obj(3, 5, 0x21, y=63, x=144)
+    check(gallery.hero_drawn(mem, hero), "the hero is found on the screen of a scrolled room")
+    mem.obj(3, 5, 0x21, y=63, x=60)
+    check(not gallery.hero_drawn(mem, hero), "...and not somewhere else on it")
+    mem.obj(3, 5, 0x22, y=63, x=144)
+    check(not gallery.hero_drawn(mem, hero), "...nor in another palette")
+
+    entities = 0xC100
+    table = bytearray(gallery.ENT_SLOTS * gallery.ENT_BYTES)
+
+    def shot(slot, x, y, flags=1):
+        b = slot * gallery.ENT_BYTES
+        table[b:b + 9] = bytes((1, flags, 0, x & 255, x >> 8, 0, 0, y, 0))
+    shot(0, 200, 60)
+    shot(1, 120, 60)
+    shot(2, 210, 60, 0x11)
+    shot(3, 190, 30)
+
+    class Room(FakeMemory):
+        def __getitem__(self, key):
+            return table if isinstance(key, slice) else super().__getitem__(key)
+    mem = Room()
+    mem.flat[0xFF43] = 64
+    got = gallery.curtain_out(mem, entities, [(120, 20, 140, 40)])
+    check(got == [(140, 64), (60, 64)],
+          f"bullets count on the screen of a scrolled room, off the body, never the hero's own ({got})")
+
+
+def live_stills(rom, addrs) -> None:
+    """Each fight entered seven frames late still gives a good still."""
+    for stage, name in enumerate(gallery.NAMES):
+        facts, images = gallery.watch_boss(rom, addrs, stage, 7)
+        try:
+            at = gallery.pick(facts, stage)
+        except AssertionError as e:
+            check(False, f"stage {stage + 1}: {e}")
+            continue
+        near = facts[at - gallery.HOLD:at + gallery.HOLD + 1]
+        check(all(f["clean"] and f["look"] == facts[at]["look"]
+                  and f["bullets"] >= gallery.GOOD_CURTAIN for f in near) and facts[at]["hero"],
+              f"stage {stage + 1} {name}: a steady still at frame {at}")
+        check(not any(f["jolt"] for f in facts[max(0, at - gallery.REST + 1):at + gallery.HOLD + 1]),
+              f"stage {stage + 1} {name}: nobody has just been thrown or struck")
+        # The picture and its facts are of one frame: the hero's own sprite
+        # stands where OAM said, in colours the empty floor does not have.
+        x, y = facts[at]["at"]
+        spot = images[at].crop((x, y, x + 16, y + 16)).getcolors()
+        check(len(spot) >= 4, f"stage {stage + 1} {name}: the hero is on the picture ({len(spot)} colours)")
+        loop = [images[f].tobytes() for f in gallery.loop_frames(at, stage, len(images))]
+        check(len(loop) == gallery.ANIMATION_FRAMES and len(set(loop)) > 8,
+              f"stage {stage + 1} {name}: its loop moves ({len(set(loop))} of {len(loop)} differ)")
+
+
 def live_all(rom, addrs) -> None:
     from make_stage_states import advance_to_boss, advance_to_sanctuary, boot_to_stage
     tilemap, entities, player = (addrs["_room_tilemap"], addrs["_entities"],
@@ -324,12 +425,12 @@ def live_all(rom, addrs) -> None:
             best = 0
             standing = wisp = 0
             shown_pose = shown_px = None
-            # The gallery's own window: 121 frames (stage 3 at two ticks each).
+            # Two seconds from the door; the stills are live_stills()'s.
             for frame in range(240 if stage == 2 else 121):
                 pyboy.memory[player + 15] = 255
                 if stage == 2 and frame == 10:
                     # Cross the pack's half-HP line: the husks fuse and the
-                    # Kiln King rises 64 ticks later (the gallery's staging).
+                    # Kiln King rises 64 ticks later.
                     pyboy.memory[core + 14] = max(
                         1, (pyboy.memory[core + 23] >> 1) - 8)
                 pyboy.tick()
@@ -350,7 +451,7 @@ def live_all(rom, addrs) -> None:
                     pyboy.memory, tilemap, reach, run_state,
                     gallery.module_boxes(pyboy.memory, syms, stage)))
             if stage == 1:
-                # Briar grows its crown meal by meal; the gallery stages it.
+                # Briar's head alone: her hedge is not boss-atlas tiles.
                 check(best > 0, f"stage 2 {name}: {best} body tiles (> 0)")
                 continue
             check(best >= 16, f"stage {stage + 1} {name}: {best} body tiles "
@@ -392,12 +493,14 @@ def live() -> None:
         finally:
             pyboy.stop(save=False)
     live_all(rom, addrs)
+    live_stills(rom, addrs)
 
 
 def main() -> int:
     synthetic()
     bar_v2()
     pixels()
+    stills()
     live()
     print(f"{'FAIL' if failures else 'PASS'} test_boss_gallery_body_count "
           f"({len(failures)} failure{'s' if len(failures) != 1 else ''})")
