@@ -16,6 +16,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/bogheart.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
@@ -879,6 +880,7 @@ void bog_stamp(void) BANKED {
 void bog_tick(entity_t *core, u8 busy) BANKED {
     u8 lit, b;
     if (bog_dead) return;
+    BOSS_LIES_OPEN(bog_open);
     if (!bog_loaded) {
         upload(bog_set);
         draw_body();

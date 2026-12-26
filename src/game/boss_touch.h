@@ -6,6 +6,7 @@
 
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/entity.h"
 
 // What a body's contact test answers (large_boss_contact, hexa_touches_player),
@@ -37,8 +38,13 @@ u8 boss_touch_hurt(u8 touch) BANKED;
 void boss_touch_pack(u8 count) BANKED;
 // boss_touch_hurt, then the throw off (cx, cy). A graze throws nobody.
 u8 boss_touch_at(i16 cx, i16 cy, u8 touch) BANKED;
-// Called on every contact test with whether the body lies open to be hit: 0
-// while it does and for BOSS_TOUCH_ARM ticks after.
+// The clock when a body last lay open to be hit. Each boss's own tick stamps
+// it (BOSS_LIES_OPEN), not the contact test: that does not run while the hero
+// is safe, and missed a window that shut in the meantime.
+extern u16 boss_open_at;
+#define BOSS_LIES_OPEN(open) do { if (open) boss_open_at = sys_time; } while (0)
+// A contact test's own look at it: 0 while the body lies open and for
+// BOSS_TOUCH_ARM ticks after.
 u8 boss_touch_armed(u8 open) BANKED;
 // The bosses drawn as sprites (Duskharrow, The Unnamer, Briar's crown): does
 // the hero stand in the drawing? combat.c's own box is 13 px in the top-left

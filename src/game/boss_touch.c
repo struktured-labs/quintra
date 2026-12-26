@@ -164,11 +164,11 @@ static const u8 sprite_box[3][4] = {
     { 3, 26, 4, 17 }, { 7, 20, 2, 26 }, { 2, 30, 4, 22 }
 };
 
-static u16 open_at;              // the clock when a body last lay open
+u16 boss_open_at;
 
 u8 boss_touch_armed(u8 open) BANKED {
-    if (open) open_at = sys_time;
-    return (u16)(sys_time - open_at) >= BOSS_TOUCH_ARM;
+    BOSS_LIES_OPEN(open);
+    return (u16)(sys_time - boss_open_at) >= BOSS_TOUCH_ARM;
 }
 
 u8 boss_touch_sprite(const entity_t *e) BANKED {

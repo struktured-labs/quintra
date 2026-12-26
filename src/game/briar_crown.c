@@ -7,6 +7,7 @@
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "game/boss_touch.h"
 #include "game/boss_phase.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -843,6 +844,7 @@ void briar_tick(entity_t *e) BANKED {
         br_shut_at = (u8)run_state.run_timer;
         br_auto_open = 0;
     }
+    BOSS_LIES_OPEN(br_bloom);
     if (!br_bloom) was_open = rest = 0;
     else if (!was_open) { was_open = 1; hush(); }
     act_tick(e);

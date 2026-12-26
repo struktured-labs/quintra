@@ -799,6 +799,7 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     // never run: their timers are held.
     core->vx = 90;
     core->ai_data[1] = 200;
+    BOSS_LIES_OPEN(wy_open || wy_sunk);
     if (!wy_loaded) {
         // The stage's art lands after the room draw on a stage change
         // (room.c): the tiles go up on the first tick.
