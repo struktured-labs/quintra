@@ -508,6 +508,7 @@ scripts/test_oam_cap_will_over_body.py
 scripts/test_bot_body_dash_lane.py
 scripts/test_bot_doom_shelter.py
 scripts/test_bot_fang_lane.py
+scripts/test_bot_wall_sweep.py
 scripts/test_bot_glitch_avoid.py
 scripts/test_bot_harkstone_windows.py
 scripts/test_bot_lane_clear.py

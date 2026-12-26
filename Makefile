@@ -365,6 +365,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
 	uv run --quiet --with lupa python scripts/test_bot_harkstone_windows.py
 	uv run --quiet --with lupa python scripts/test_bot_fang_lane.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_wall_sweep.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
