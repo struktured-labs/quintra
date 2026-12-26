@@ -6,14 +6,13 @@ floor's dark, 1..3 = the head's BG palette colours 1..3). The art came from the
 sprite-eval pipeline (gpt-image-2.6-sunburst, Claude judges only):
 tools/sprite_eval/quintra-hexa-ko-heads.yaml.
 
-At the kill a head breaks: its live cells are floored, then its broken art is
-stamped over the head's centre. The art has no VRAM of its own. It goes into
-the ids the fight no longer shows:
-  * the head's own idle tiles (ids no other cell of the sanctum uses), and
-  * the pose-only tiles (the TELEGRAPH / ATTACK cells), shared out in head order,
-so a head's art may use at most len(own) + its pose share distinct tiles. A
-blank 8x8 of the art is the floor and costs nothing. If the art needs more,
-the closest tiles are merged until it fits (the merge error is printed).
+A head shot down (#1818) breaks for good: its live cells are floored, then its
+broken art is stamped over the head's centre. The art has no VRAM of its own. It
+goes into the ids only that head showed: its own idle tiles (ids no other cell
+of the sanctum uses) and the tiles only its own strike pose uses. So all five
+can stay broken at once, in any order. A blank 8x8 of the art shows the coil
+behind the head and costs nothing. If the art needs more tiles than the head
+frees, the closest are merged until it fits (the merge error is printed).
 
   --import HEAD:RUN:ID ...  write assets/hexa/ko/<head>.png (HEAD debris:
                             debris.png, 8x8) from a sprite-eval run's candidate grid
@@ -91,15 +90,9 @@ def budgets(d):
             for pose in poses:
                 for x, y, (t, _a) in pose:
                     assert t not in own[h], f"{h}'s tile {t} is in {limb}'s pose at {x},{y}"
-    # The beat breaks the heads in ORDER and each pops (its art floored)
-    # before the head after next breaks, so at most two show at once: they
-    # alternate between two halves of the pose-only tiles, the first half
-    # with the free bank-0 ids the sanctum leaves.
-    n1 = min(len(d["tiles"]), len(gs.B1_IDS))
-    spare = [("b0", i) for i in gs.B0_IDS[len(d["tiles"]) - n1:]]
-    half = (len(pose_only) + 1) // 2
-    pools = [list(pose_only[:half]) + spare, list(pose_only[half:])]
-    share = {HEADS[ORDER[k]]: pools[k & 1] for k in range(len(ORDER))}
+    # The tiles only head h's strike pose shows (it is out: no pose again).
+    share = {h: [t for t in pose_only if t in posed[h]
+                 and not any(t in p for limb, p in posed.items() if limb != h)] for h in HEADS}
     # The face: every cell of the head's box drawn in a head palette (not the
     # body's 5), and every cell on one of its own tiles (those ids get the
     # broken art). The beat floors these; the rest of the box is the coil.
@@ -207,8 +200,7 @@ def render() -> tuple[str, str, list[str]]:
     own, share, floor_cells = budgets(d)
     report = []
     data, ids, maps, pops, origin, floors, fofs, counts = [], [], [], [], [], [], [0], []
-    def slot(x):
-        return (0, x[1]) if isinstance(x, tuple) else vram[x]
+    slot = vram.__getitem__
 
     for h in HEADS:
         pool = own[h] + share[h]
@@ -221,12 +213,13 @@ def render() -> tuple[str, str, list[str]]:
             bank, vid = slot(ti)
             ids += [vid, bank]
         pal = HEAD_PAL[h]
+        art = []
         for c in cmap:
             if c < 0:
-                maps += [0xFF, 0]
+                art.append(None)
             else:
                 bank, vid = slot(pool[c])
-                maps += [vid, pal | (0x08 if bank else 0)]
+                art.append([vid, pal | (0x08 if bank else 0)])
         cx, cy = d["centres"][h]
         ox, oy = max(0, round(cx / 8 - CELLS / 2)), max(0, round(cy / 8 - CELLS / 2))
         ox, oy = min(ox, gs.N - CELLS), min(oy, gs.N - CELLS)
@@ -237,12 +230,14 @@ def render() -> tuple[str, str, list[str]]:
             for xx in range(ox, ox + CELLS):
                 t, a = d["cells"][yy][xx]
                 if (xx, yy) in face or t == d["floor_tile"]:
-                    pops += [0xFF, 0]
+                    behind = [0xFF, 0]
                 else:
                     # A restored cell must not show an id some head's art reuses.
                     assert not any(t in own[g] for g in HEADS), f"{h} pop restores {t} at {xx},{yy}"
                     bank, vid = vram[t]
-                    pops += [vid, (a & 0x67) | (0x08 if bank else 0)]
+                    behind = [vid, (a & 0x67) | (0x08 if bank else 0)]
+                pops += behind
+                maps += art[(yy - oy) * CELLS + xx - ox] or behind
         for x, y in floor_cells[h]:
             floors += [x, y]
         fofs.append(len(floors) // 2)
@@ -283,8 +278,7 @@ def render() -> tuple[str, str, list[str]]:
 // hexa_fall.c, which shares the bank.
 #define HEXA_KO_HEADS {len(HEADS)}
 #define HEXA_KO_CELLS {CELLS}          // a head's art is CELLS x CELLS cells
-// The beat breaks them in this order; heads k and k+2 share VRAM ids, so a
-// head's art must be floored before the head two later loads its tiles.
+// The death scene drops them in this order.
 #define HEXA_KO_ORDER {{ {", ".join(str(o) for o in ORDER)} }}
 #define HEXA_KO_FLOOR_ID {fvid}        // the sanctum floor tile and its attr
 #define HEXA_KO_FLOOR_ATTR {floor_attr}
@@ -294,7 +288,8 @@ def render() -> tuple[str, str, list[str]]:
 extern const unsigned char hexa_ko_tiles[{len(data)}];
 extern const unsigned char hexa_ko_ids[{len(ids)}];
 extern const unsigned char hexa_ko_tile_ofs[{len(tofs)}];
-// Per head CELLS*CELLS (tile id, attr) pairs; id 0xFF is floor.
+// Per head CELLS*CELLS (tile id, attr) pairs, the coil where the art is blank;
+// id 0xFF is floor.
 extern const unsigned char hexa_ko_map[{len(maps)}];
 // The same boxes once the head pops: the idle sanctum with the face floored.
 extern const unsigned char hexa_ko_pop[{len(pops)}];
@@ -306,6 +301,8 @@ extern const unsigned char hexa_ko_floor[{max(1, len(floors))}];
 extern const unsigned char hexa_ko_floor_ofs[{len(fofs)}];
 // Per head its BG palette's 4 colours (the debris flies in them).
 extern const unsigned int hexa_ko_pal[{4 * len(HEADS)}];
+// The heart's own, for its chunks.
+#define HEXA_KO_HEART_PAL {{ {", ".join(f"0x{gs.bgr555(c):04X}" for c in d["palettes"][PAL_KEY[6]])} }}
 // The debris chunk: one 8x8 OBJ tile (index 0 clear, 1 dark .. 3 light).
 extern const unsigned char hexa_ko_debris[16];
 

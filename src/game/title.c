@@ -23,6 +23,7 @@
 #include "render/tiles.h"
 #include "game/boss_rush.h"
 #include "render/lcd_veil.h"
+#include "render/title_page.h"
 
 BANKREF(title_enter)
 
@@ -168,9 +169,8 @@ static void render_title(void) {
 }
 
 static void render_help(void) {
-    cls();
+    title_help_dress(showing_records);
     if (showing_records == 2) {
-        gotoxy(5, 1); text_write("- CONTROLS -");
         gotoxy(1, 3); text_write("D PAD   MOVE / AIM");
         gotoxy(1, 5); text_write("A       PRIMARY/MAX");
         gotoxy(1, 7); text_write("B TAP   SPELL 1 MP");
@@ -181,7 +181,6 @@ static void render_help(void) {
         gotoxy(1, 15); text_write("START PACK SEL MAP");
         gotoxy(2, 17); text_write("A NEXT   B BACK");
     } else {
-        gotoxy(5, 1); text_write("- JOURNEY -");
         gotoxy(1, 3); text_write("FIND THE SIGIL KEY");
         gotoxy(1, 5); text_write("CLEAR THE COLOSSUS");
         gotoxy(1, 7); text_write("CROSS RIFTWILD");
@@ -234,8 +233,7 @@ void title_enter(void) {
         // Back from WATCH INTRO: land where it was launched.
         title_reopen_records = 0;
         showing_records = 1;
-        title_hide_spirits();
-        title_records_render();
+        title_records_render(1);
     }
 
     music_play_title();
@@ -253,6 +251,15 @@ void title_exit(void) {
     title_hide_spirits();
 }
 
+// Back from a page that title_page_restore() has left black: the main title.
+static screen_id_t title_back(void) {
+    showing_records = showing_stage_warp = 0;
+    render_title();
+    title_draw_spirits();
+    lcd_veil_down_sprites();
+    return SCREEN_SELF;
+}
+
 screen_id_t title_tick(u8 keys, u8 pressed) {
     // Attract: 12 s untouched on the main title plays the intro or a demo.
     if (showing_records || showing_stage_warp) title_idle = 0;
@@ -265,11 +272,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         result = title_cheat_tick(pressed);
         if (result == SCREEN_TITLE) {
             // It left the page black, in the title's colours (rift_index.c).
-            showing_stage_warp = 0;
-            render_title();
-            title_draw_spirits();
-            lcd_veil_down_sprites();
-            return SCREEN_SELF;
+            return title_back();
         }
         return result;
     }
@@ -278,23 +281,32 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     if (showing_records) {
         if (showing_records == 1 && (pressed & J_RIGHT)) {
             showing_records = 4;
+            sfx_play_cue(SFX_CUE_CURSOR);
             rush_records_render();
             return SCREEN_SELF;
         }
-        if (showing_records == 4 && (pressed & J_A))
+        if (showing_records == 4 && (pressed & J_A)) {
+            title_page_leave();
             return rush_start_from_title();
+        }
         if (showing_records == 1 && (pressed & J_START)) {
             // Rewatch the lore intro; A, B or START skip it, and the title
             // reopens on this page when it ends.
             sfx_play_cue(SFX_CUE_CONFIRM);
             title_reopen_records = 1;
+            title_page_restore();
+            lcd_veil_down();
             return intro_watch();
         }
-        if (pressed & (J_B | J_START)) {
-            showing_records = 0;
+        if (pressed & (J_B | J_START | J_SELECT)) {
             sfx_play_cue(SFX_CUE_CANCEL);
-            render_title();
-            title_draw_spirits();
+            title_page_restore();
+            return title_back();
+        }
+        if (showing_records == 4 && (pressed & J_LEFT)) {
+            showing_records = 1;
+            sfx_play_cue(SFX_CUE_CURSOR);
+            title_records_render(0);
         } else if (showing_records == 1 && (pressed & J_A)) {
             showing_records = 2;
             sfx_play(SFX_DOOR);
@@ -306,12 +318,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         } else if (showing_records == 3 && (pressed & J_A)) {
             showing_records = 1;
             sfx_play(SFX_DOOR);
-            title_records_render();
-        } else if (pressed & J_SELECT) {
-            showing_records = 0;
-            sfx_play_cue(SFX_CUE_CANCEL);
-            render_title();
-            title_draw_spirits();
+            title_records_render(0);
         }
         return SCREEN_SELF;
     }
@@ -336,8 +343,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         sfx_play_cue(SFX_CUE_CONFIRM);
         // The records page owns the whole text field. Park the title tableau
         // instead of letting the five heroes float over personal statistics.
-        title_hide_spirits();
-        title_records_render();
+        title_records_render(1);
         return SCREEN_SELF;
     }
     // Resume the suspended run (room regenerates from the saved seed +
@@ -388,15 +394,16 @@ void title_draw(void) {
 
     // The Rift Index has all eight BG palettes.
     if (showing_stage_warp) { title_cheat_draw(); return; }
+    if (showing_records) return;         // and so have Records and its pages
 
     // OAM updates are deliberately coarse: the tableau reads as a living
     // procession at 7.5 Hz while leaving nearly all title frames untouched.
-    if (!showing_records && (pulse_phase & 7) == 0)
+    if ((pulse_phase & 7) == 0)
         title_draw_spirits();
 
     // Change the vow every three pulse cycles. The palette continues moving
     // between beats, giving the lore tableau a simple hardware-cheap animation.
-    if (pulse_phase == 0 && !showing_records) {
+    if (pulse_phase == 0) {
         if (++lore_hold >= 3) {
             lore_hold = 0;
             lore_beat = (u8)((lore_beat + 1) % N_LORE_BEATS);

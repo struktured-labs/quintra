@@ -24,6 +24,19 @@
 #define PAGE_T_GEM  105u
 #define PAGE_T_ARROW 107u    // over the results ladder's ring
 
+// BG palettes 1..7 of the Boss Rush build screen, Records and Boss Rush's
+// records. Colour 0 is the panel's floor, 1 and 2 the frame's inner and outer
+// line, 3 the text; the _GOLD ones are the same panel with gold text.
+#define PAGE_PAL_BROWN       1u
+#define PAGE_PAL_TEAL        2u
+#define PAGE_PAL_PURPLE      3u
+#define PAGE_PAL_RED         4u
+#define PAGE_PAL_GOLD        5u   // on the page's navy: title rule, button names
+#define PAGE_PAL_PURPLE_GOLD 6u
+#define PAGE_PAL_BROWN_GOLD  7u
+#define PAGE_NAVY BGR555(2, 1, 6)
+void page_palettes(void) BANKED;
+
 // font_min, loaded at tile 0: space, 0-9, A-Z.
 #define PAGE_FONT(c) ((u8)((c) < '0' ? 0 : (c) < 'A' ? (c) - '0' + 1 : (c) - 'A' + 11))
 

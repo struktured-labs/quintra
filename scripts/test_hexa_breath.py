@@ -8,7 +8,8 @@ Spec: docs/superpowers/specs/2026-12-24-hexa-sixfold-breath.md
   * the loop spares the hero; outside it they drop to one heart, a hero on one
     heart falls, and Easy never kills;
   * the spotlit head takes hits, and felled it shuts its lane: the ground from
-    the loop out past that head is safe, and nowhere else;
+    the loop out past that head is safe, and nowhere else (test_hexa_heads.py
+    has the open head's look, and the heads that are out);
   * the slowest hero can walk to the loop from every corner;
   * map and palettes are the sanctum's own again after a strike, a strike with
     a shut lane, and a Pack visit in the omen; a kill in the omen ends it;
@@ -179,7 +180,8 @@ def main():
         a = attrs(pb)
         loop = [(x, y) for y in range(Y0, Y0 + SIDE) for x in range(X0, X0 + SIDE)]
         for x, y in loop:
-            want = 6 if MAP_ATTR[y * N + x] & 7 == 6 else 4
+            # The shut heart is on the body's palette while a head is open (#1818).
+            want = 5 if MAP_ATTR[y * N + x] & 7 == 6 else 4
             assert a[y * 32 + x] & 7 == want, f"loop cell {x},{y} on palette {a[y * 32 + x] & 7}"
         out = sum(1 for y in range(N) for x in range(N) if a[y * 32 + x] & 7 == 4 and (x, y) not in loop)
         assert not out, f"{out} calm cells outside the loop"
@@ -193,8 +195,10 @@ def main():
             run(pb, 1, IN_LOOP)
             assert not hostile_shots(pb), "a shot in the omen"
             assert m[COIL] == 0, "an area attack in the omen"
-            mouths = max(mouths, sum(m[h.addr("_reach_queue") + 646 + i] for i in range(6)))
-        assert mouths == 6, f"only {mouths} of 6 mouths open"
+            # One head is out by the second act; the open one is hexa_open.c's.
+            mouths = max(mouths, sum(m[h.addr("_reach_queue") + 646 + i] for i in range(6))
+                         + (m[h.HEAD_OPEN] < 5) + sum(s == h.OUT for s in h.limb_states(pb)))
+        assert mouths == 6, f"only {mouths} of 6 mouths open or out"
         pb.screen.image.save(shots / "hexa-breath-loop.png")
         # 2. The loop spares; the map and colours come back.
         assert strike(pb, IN_LOOP, 5) == 5, f"struck in the loop: {m[HP]}"

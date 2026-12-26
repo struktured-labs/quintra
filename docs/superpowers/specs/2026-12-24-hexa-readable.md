@@ -1,5 +1,9 @@
 # Hexa Dragmar at a glance (#1765, part 1)
 
+> **Changed Dec 25 (#1818):** the heads can be shot down once their own hatchlings are
+> cleared: `2026-12-25-hexa-heads.md`. Where this file calls them armour for the whole
+> fight, that one holds.
+
 The rules of the fight are unchanged (`2026-12-15-hexa-dragmar-epic.md`): the
 heads are armour, killing a phase's hatchlings ends the phase, and the heart
 takes hits only once the third phase is done. A first run showed none of that.

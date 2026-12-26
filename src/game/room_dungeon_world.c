@@ -2,6 +2,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/cache_court.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
@@ -314,25 +315,6 @@ void room_generate_dungeon_court(u32 seed) BANKED {
     court_set(27, 17, BGT_PILLAR);
     court_set(27, 18, BGT_PILLAR);
 
-    if (local == run_state_dungeon_cache_cell()) {
-        // One generated dead-end owns a recognizable southeast reliquary.
-        // It sits well away from the cardinal cross, making the scrolling
-        // acreage mechanically optional rather than decorative padding.
-        // Join the altar to the lower processional hall with a body-wide
-        // cloister. The old visual apron was open locally but could become a
-        // disconnected island when the Inner district walls overlapped it.
-        court_floor_rect(25, 19, 4, 10);
-        // Four pylons frame a walkable altar on the guaranteed cloister.
-        court_set(24, 23, BGT_CRYSTAL);
-        court_set(29, 23, BGT_CRYSTAL);
-        court_set(24, 28, BGT_CRYSTAL);
-        court_set(29, 28, BGT_CRYSTAL);
-        court_set(26, 25, BGT_RUBBLE);
-        court_set(27, 25, BGT_RUBBLE);
-        court_set(26, 26, BGT_RUBBLE);
-        court_set(27, 26, BGT_SWITCH);
-    }
-
     // Only reciprocal dungeon graph edges become doors. North/south retain
     // x=9..10 and east/west y=8..9 so one threshold grammar spans all rooms.
     if (run_state_dungeon_neighbor(DIR_N) != 0xFF) {
@@ -400,6 +382,9 @@ void room_reopen_dungeon_court_seams(u32 seed) BANKED {
                 court_set(x, y, BGT_FLOOR);
         court_set(px, py, BGT_PORTAL);
     }
+    // The reliquary comes last: the stage silhouette above may cross its
+    // corner (#1820).
+    cache_court_stamp();
     // False-gap normalization runs once after every terrain-writing role in
     // procgen has finished. Running it here as well made the second pass see
     // the first pass's intentional fill as fresh scenery and could shrink a

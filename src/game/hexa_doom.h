@@ -6,8 +6,9 @@
 // Once in the second and third phases and once with the heart open: the
 // hatchlings go back into their heads, every head opens its mouth on the
 // hero's quarter, and only the coil's open loop round the heart stays calm.
-// The spotlit head (the nearest one) takes hits: felled in the omen, its lane
-// shuts, and the calm spreads from the loop out to that head.
+// The nearest head has the spotlight and lies open (#1818, hexa_heads.h).
+// Struck hard enough in the omen, its lane shuts, and the calm spreads from the
+// loop out to that head. A head that is out has no lane.
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/spawn_reach.h"
@@ -32,8 +33,10 @@ void hexa_doom_reset(void) BANKED;
 // Once a boss tick, after the phase rules. 1 while it holds every other
 // attack (the omen and the recovery).
 u8 hexa_doom_tick(void) BANKED;
-// A shot met the spotlit head in the omen.
+// The spotlit head took dmg in the omen, its lane still open.
 void hexa_doom_hit(u8 dmg) BANKED;
+// Head k's lane is shut: the calm reaches past it.
+void hexa_doom_shut(u8 k) BANKED;
 // Its parts, in other banks: the first tick, and one lane's spark.
 void hexa_doom_begin(void) BANKED;
 void hexa_doom_lane(u8 t) BANKED;

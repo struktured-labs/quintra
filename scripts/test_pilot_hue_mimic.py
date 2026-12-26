@@ -29,8 +29,8 @@ from test_will_max import addr  # noqa: E402
 
 CORVIN = 2
 STAGE = 4                    # stage 5: Mimics appear in stages 5-9
-SEED = 0xCAFE1234            # cell 1 holds a Mimic (#1157 probe)
-CELL = 1
+SEED = 0xCAFE123C            # an ordinary court with a Mimic in view of the door (#1819)
+CELL = 5
 PLAY_FRAMES = 3000
 FAILS: list[str] = []
 

@@ -9,7 +9,7 @@ ROM is hooked, and a single call fails the render, so "no SFX" is measured,
 not assumed.
 
 For each boss (and Hexa Dragmar, #1529) it writes one complete 32-section
-form, normal, then the frantic variant (the hero held at two hearts) over
+form, normal, then the low-HP variant (the hero held at two hearts, #1827) over
 the same complete form, as 16-bit 48 kHz stereo WAVs plus a manifest.json
 with the timings and the section-0 sync proof.
 
@@ -32,7 +32,7 @@ from pyboy import PyBoy
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/music-render/quintra.gbc"
 SAMPLE_RATE = 48_000
-FRANTIC_HP = 4  # MUSIC_FRANTIC_HP: two hearts, in half hearts
+LOW_HP = 4  # MUSIC_LOW_HP: two hearts, in half hearts
 BOSSES = ("Crystal Colossus", "Briar Crown", "Kilnback / Cinder Rex",
           "Frost Wyrm", "Mire Sovereign", "Shadow Reaper", "Sun Golem",
           "Blood Hydra", "Void Lord", "Hexa Dragmar")  # Hexa: 0x40 | 7 (#1529)
@@ -135,7 +135,7 @@ class Renderer:
             if frame is not None:
                 chunks.append(frame)
         pcm = np.concatenate(chunks, axis=0)
-        return pcm, dict(track_id=track_id, frames=frames, frantic_frames=0,
+        return pcm, dict(track_id=track_id, frames=frames, heart_frames=0,
                          seconds=round(len(pcm) / SAMPLE_RATE, 2))
 
     def full_form(self, stage: int, hp: int, context: int | None = None) -> tuple[np.ndarray, dict]:
@@ -152,7 +152,7 @@ class Renderer:
                 break
         else:
             raise RuntimeError(f"stage {stage} never reached section 0")
-        chunks, frames, frantic_frames, seen_last = [], 0, 0, False
+        chunks, frames, heart_frames, seen_last = [], 0, 0, False
         for _ in range(60 * 150):
             frame = self.tick()
             step = self.pb.memory[self.form_step]
@@ -164,14 +164,14 @@ class Renderer:
             if seen_last and step == 0 and row == 1:
                 break
             frames += 1
-            frantic_frames += bool(self.pb.memory[self.layers] & 0x80)
+            heart_frames += bool(self.pb.memory[self.layers] & 0x80)
             if frame is not None:
                 chunks.append(frame)
         else:
             raise RuntimeError(f"stage {stage}: form did not wrap in 150 s")
         pcm = np.concatenate(chunks, axis=0)
         return pcm, dict(track_id=boss_id, frames=frames,
-                         frantic_frames=frantic_frames,
+                         heart_frames=heart_frames,
                          seconds=round(len(pcm) / SAMPLE_RATE, 2))
 
 
@@ -198,7 +198,7 @@ def main() -> int:
                          "(default all)")
     ap.add_argument("--theme", choices=("boss", "stage", "miniboss", "cue", "field"),
                     default="boss",
-                    help="the Colossus themes (normal + frantic), the stage "
+                    help="the Colossus themes (normal + low HP), the stage "
                          "themes (normal only), a stage theme in the miniboss "
                          "context (#1501), the home cues (--stage 1-3: title, "
                          "game over, victory) or the field scores (--stage "
@@ -213,7 +213,7 @@ def main() -> int:
     manifest = dict(rom=str(args.rom),
                     rom_sha256=hashlib.sha256(args.rom.read_bytes()).hexdigest(),
                     sfx_hooks=r.hooked, tracks=[])
-    variants = (("normal", 20), ("frantic", FRANTIC_HP)) if args.theme == "boss" \
+    variants = (("normal", 20), ("low-hp", LOW_HP)) if args.theme == "boss" \
         else (("normal", 20),)
     for stage in stages:
         name = names[stage - 1]
@@ -231,10 +231,10 @@ def main() -> int:
             r.context = None
             for k in range(28):                  # clear the planted elite
                 r.pb.memory[r.entities + k] = 0
-            if variant == "normal" and info["frantic_frames"]:
-                raise RuntimeError(f"{name}: frantic at full HP")
-            if variant == "frantic" and info["frantic_frames"] < info["frames"] - 60:
-                raise RuntimeError(f"{name}: frantic layer did not hold: {info}")
+            if variant == "normal" and info["heart_frames"]:
+                raise RuntimeError(f"{name}: a heartbeat at full HP")
+            if variant == "low-hp" and info["heart_frames"] < info["frames"] - 130:
+                raise RuntimeError(f"{name}: the heartbeat did not hold: {info}")
             peak = int(np.abs(pcm.astype(np.int16)).max())
             if peak < 8:
                 raise RuntimeError(f"{name} {variant}: silent take")

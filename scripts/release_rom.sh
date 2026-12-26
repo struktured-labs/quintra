@@ -8,9 +8,8 @@
 # rom/working/quintra.gbc is a local build product. It is gitignored and is
 # not a GitHub Release asset. preflight still builds it so the SHA-256 below
 # is the cartridge this commit produced. The tag workflow in
-# .github/workflows/release.yml also creates a Release (itch zip only) when
-# the tag push arrives, so do not run this and that creator against the same
-# new tag.
+# .github/workflows/release.yml starts when the tag push arrives. It keeps the
+# Release made here (tools/github_release.sh) and pushes the build to itch.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

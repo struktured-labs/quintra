@@ -49,6 +49,16 @@ SEG = array("hexa31_seg")
 POSE_CELLS = array("hexa31_pose_cells")
 
 
+def rows(art, name, n):
+    text = (ROOT / f"src/render/{art}.c").read_text()
+    body = re.search(rf"\b{name}\[\d+\] = \{{([^}}]*)\}}", text).group(1)
+    v = [int(t, 0) for t in body.replace("\n", " ").split(",") if t.strip()]
+    return [tuple(v[i:i + n]) for i in range(0, len(v), n)]
+
+
+FLOOR = (127, 5)            # HEXA_KO_FLOOR_ID, _ATTR
+
+
 def allowed_cells():
     """Per cell index, the set of (tile, attr) the screen may show."""
     ok = []
@@ -61,6 +71,21 @@ def allowed_cells():
     for k in range(0, len(POSE_CELLS), 4):
         x, y, t, a = POSE_CELLS[k:k + 4]
         ok[y * N + x].add((t, a))
+    # #1818: a head's open pictures, and its broken face with the floor and
+    # coil round it.
+    for x, y, *v in rows("hexa_open_art", "hexa_open_cells", 8):
+        ok[y * N + x] |= {(v[0], v[1]), (v[2], v[3]), (v[4], v[5])}
+    for x, y, a in rows("hexa_open_art", "hexa_open_heart", 3):
+        ok[y * N + x] |= {(MAP[y * N + x], (a & 0xF8) | 5)}
+    ko, org = rows("hexa_ko_art", "hexa_ko_map", 2), rows("hexa_ko_art", "hexa_ko_origin", 2)
+    for i, (t, a) in enumerate(ko):
+        ox, oy = org[i // 36]
+        at = (oy + i % 36 // 6) * N + ox + i % 6
+        ok[at].add((t, a) if t != 0xFF else FLOOR)
+        if SEG[at] and t != 0xFF:      # a burning coil lights what lies on it
+            ok[at].add((t, (a & 0x68) | 4 | 0x80))
+    for x, y in rows("hexa_ko_art", "hexa_ko_floor", 2):
+        ok[y * N + x].add(FLOOR)
     # #1300 step 5: a floor mark (a slam's square, the tail's band) may lie
     # over any cell: palette 4, flips and bank kept, never BG priority.
     for cell in ok:

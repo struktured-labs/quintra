@@ -56,9 +56,21 @@ def main():
         door_hp, runs0 = m[pl + 2], runs()
         core_hp = m[en + m[th.HEXA_CORE] * th.ENTITY + 14]
 
-        # Fight a little, then one fatal hostile shot through combat_resolve.
-        for _ in range(120):
+        # Fight a little: three heads out and the next one open (#1818). Then
+        # one fatal hostile shot through combat_resolve.
+        th.clear_to_phase(pb, 2)
+        for _ in range(900):
+            if m[th.SPOT] < 5 and m[th.OWED]:
+                break
+            th.hold_safe(pb)
             pb.tick()
+        th.quiet(pb)
+        m[th.UNSPAWNED] = m[th.OWED] = 0
+        for _ in range(60):
+            th.hold_safe(pb)
+            pb.tick()
+        heads = [m[th.LIMB_STATE + i] == th.OUT for i in range(5)]
+        check(sum(heads) == 3 and m[th.HEAD_OPEN] < 5, f"no fight to lose: out {heads}, open {m[th.HEAD_OPEN]}")
         m[pl + 2], m[pl + 15] = 1, 0
         px = m[pl + 9] | (m[pl + 10] << 8)
         py = m[pl + 11] | (m[pl + 12] << 8)
@@ -109,6 +121,16 @@ def main():
               "CONTINUE did not resume in the sanctum")
         check(hp_now == core_hp, f"the retried Hexa is not fresh: {hp_now} vs {core_hp}")
         check(m[pl + 2] == door_hp, f"the retry did not restore the entry HP: {m[pl + 2]} vs {door_hp}")
+        # #1818: every head whole again, drawn and in the rules.
+        states = [m[th.LIMB_STATE + i] for i in range(5)]
+        hps = [m[th.HEAD_HP_AT + i] for i in range(5)]
+        check(th.OUT not in states and len(set(hps)) == 1 and hps[0] and m[th.HEAD_OPEN] == 255
+              and not m[th.HEADS_OUT] and not m[th.HEART] and m[th.PHASE] == 0,
+              f"the retry kept the old fight: heads {states}, HP {hps}, open {m[th.HEAD_OPEN]}, "
+              f"out {m[th.HEADS_OUT]}, heart {m[th.HEART]}, act {m[th.PHASE]}")
+        import test_hexa_carapace as carapace
+        check(not carapace.tile_faults(m) and not carapace.map_faults(m),
+              f"the retry shows the old fight: {carapace.tile_faults(m)[:3]} {carapace.map_faults(m)[:3]}")
         # #1529: the retried fight plays Hexa's own theme (MUSIC_HEXA).
         track = m[th.addr("_music_track_id")]
         check(track == 25, f"the retried sanctum plays track {track}, not Hexa's theme (25)")

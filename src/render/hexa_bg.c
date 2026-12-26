@@ -22,6 +22,8 @@
 #include "render/palette.h"
 #include "game/boss_flash.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_fall.h"
+#include "game/hexa_heads.h"
 #include "render/tiles.h"
 
 // Fight state in the spawn-reach scratch, bytes 646..666 (SCRATCH_GOLEM):
@@ -97,12 +99,20 @@ static u8 tint(u8 a) {
     return (u8)((a & 0x68) | 4);
 }
 
+// The attribute the art has in a cell: a broken head's own (#1818), or the
+// idle sanctum's.
+static u8 art_attr(u16 idx, u8 x, u8 y) {
+    u8 a;
+    if (hexa_heads_out && (a = hexa_fall_attr(x, y)) != 0xFF) return a;
+    return hexa31_attr[idx];
+}
+
 // The attribute a cell should show now: its art's, the lit coil's, or a
 // floor mark's (palette 4, never over the sprites: the hero must see its
 // own feet in a slam).
 static u8 live_attr(u16 idx, u8 x, u8 y) {
     hexa_bg_state_t *s = ST;
-    u8 a = hexa31_attr[idx];
+    u8 a = art_attr(idx, x, y);
     u8 seg = hexa31_seg[idx];
     u8 k;
     if (s->coil_state == HEXA_COIL_OFF) return a;
@@ -497,7 +507,7 @@ static void coil_step(u8 budget) {
         while (budget && mark_col <= mark_x1) {
             if (mark_col < mark_gap0 || mark_col > mark_gap1) {
                 if (s->coil_state == HEXA_COIL_OFF)
-                    set_vram_byte(p, hexa31_attr[idx]);
+                    set_vram_byte(p, art_attr(idx, mark_col, mark_row));
                 else
                     set_vram_byte(p, tint(get_vram_byte(p)));
                 budget--;

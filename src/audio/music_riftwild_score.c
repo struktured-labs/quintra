@@ -192,9 +192,9 @@ void music_play_riftwild_den(void) BANKED {
     // #1530: the den's Suno take whole, in song mode (#1528); this
     // provisional 8-bar cut plays only without it.
     // A field theme: no low-HP tempo step, as the form version
-    // never opts in (LAYER_FRANTIC_OK is a boss's).
+    // never opts in (LAYER_HEART_OK is a boss's).
     if (music_song_select(MUSIC_RIFTWILD_DEN)) {
-        music_layers &= (u8)~LAYER_FRANTIC_OK;
+        music_layers &= (u8)~LAYER_HEART_OK;
         return;
     }
     music_load_wave(den_music.wave_shape);

@@ -104,7 +104,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_spotlight_limb", "_hexa_phase", "_hexa_limb_state",
                  "_hexa_limb_ox", "_hexa_limb_oy",
                  # #1300 step 4: the heart opens once the broods are cleared.
-                 "_hexa_heart_open",
+                 "_hexa_heart_open", "_hexa_head_open",   # #1818
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
                  # #1300 step 5: the area attack's floor mark.
@@ -787,10 +787,10 @@ class QuintraPyBoyEnv:
     HEXA_AIM = os.environ.get("QUINTRA_HEXA_AIM", "nearest")
 
     def _hexa_brood_points(self) -> list[tuple[int, int]]:
-        """Each limb's summoning point (enemy_hexa.c hexa_brood_x/_y)."""
+        """Each limb's summoning point (hexa_heads.c hexa_brood_x/_y)."""
         if not hasattr(self, "_brood_points"):
             text = (Path(__file__).resolve().parents[1]
-                    / "src/game/enemy_hexa.c").read_text()
+                    / "src/game/hexa_heads.c").read_text()
             xs, ys = (
                 [int(v) for v in re.search(
                     rf"hexa_brood_{axis}\[5\] = \{{([^}}]*)\}}", text).group(1).split(",")]
@@ -801,11 +801,11 @@ class QuintraPyBoyEnv:
     def _mark_hexa_target(self, mem, hostiles: list[dict], player: int) -> None:
         """Where the pilot aims in Hexa's sanctum (#1300 step 4).
 
-        The limbs are not targets. Until the heart opens, the core hostile is
+        A shut head is no target. Until the heart opens, the core hostile is
         ``hexa_idle`` (pick_target prefers any brood) and its ``hexa_target``
-        is the spotlit limb's summoning point, where the next brood appears;
-        once the heart is open the core itself is the target. Body avoidance
-        keeps using the core entity.
+        is the spotlit limb's summoning point, where the next brood appears.
+        While a head lies open (#1818) the core stands on it and is the
+        target, ``hexa_open``; at the end the core is the open heart.
         """
         a = self.addrs
         if "_hexa_boss_active" not in a or not mem[a["_hexa_boss_active"]]:
@@ -821,7 +821,11 @@ class QuintraPyBoyEnv:
         # Each limb's centre: its 24x24 box hurts on touch (the pilot walls
         # it off, run_pyboy_checkpoints.hexa_limb_cells).
         core["hexa_limbs"] = [(self.HEXA_LIMB_X[i] + 8, self.HEXA_LIMB_Y[i] + 8)
-                              for i in range(5)]
+                              for i, _, _ in self._hexa_live_limbs(mem)]
+        if "_hexa_head_open" in a and mem[a["_hexa_head_open"]] < 5:
+            core["hexa_open"] = True
+            core["hexa_target"] = (core["x"], core["y"])
+            return
         if "_hexa_heart_open" in a and mem[a["_hexa_heart_open"]]:
             core["hexa_target"] = (core["x"], core["y"])
             return
@@ -1251,13 +1255,15 @@ class QuintraPyBoyEnv:
         }
 
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
-        """(index, top-left x, top-left y) of every unbroken Hexa limb."""
+        """(index, top-left x, top-left y) of every Hexa head that hurts to
+        touch: not one that is out, nor the open one (#1818)."""
         a = self.addrs
         if "_hexa_boss_active" not in a or not mem[a["_hexa_boss_active"]]:
             return []
         live = []
         for i in range(5):
-            if mem[a["_hexa_limb_state"] + i] == self.HEXA_LIMB_BROKEN:
+            if (mem[a["_hexa_limb_state"] + i] == self.HEXA_LIMB_BROKEN
+                    or mem[a["_hexa_head_open"]] == i):
                 continue
             x = self.HEXA_LIMB_X[i] + self._i8(mem[a["_hexa_limb_ox"] + i])
             y = self.HEXA_LIMB_Y[i] + self._i8(mem[a["_hexa_limb_oy"] + i])

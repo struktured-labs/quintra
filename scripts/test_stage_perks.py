@@ -95,8 +95,8 @@ def claim(pb, relic):
     ticks(pb, 6)
     clear_hostiles(pb)
     ticks(pb, 30)
-    put16(pb, PL + 9, 212)
-    put16(pb, PL + 11, 200)
+    put16(pb, PL + 9, pb.memory[relic + 3])
+    put16(pb, PL + 11, pb.memory[relic + 7])
     ticks(pb, 12)
     assert pb.memory[DUNGEON_PHASE] & RUN_FARFOLD_CACHE_BIT, "cache not claimed"
     assert not farfold_entities(pb), "claimed relic stayed"

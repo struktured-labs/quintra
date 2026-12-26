@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #include "core/types.h"
+#include "game/cache_court.h"
 #include "game/entity.h"
 #include "game/late_miniboss.h"
 #include "game/player.h"
@@ -111,6 +112,7 @@ void procgen_repair_enemy_spawns(void) BANKED {
     // is walkable, so a repair above could move a body onto one, and no
     // lane may start under an enemy. Every room build runs this after
     // stage_event_prepare_room (the traps and the magma swells).
+    cache_court_clear_doorway();   // #1820, the Farfold Cache only
     trap_drift_prepare();
 }
 

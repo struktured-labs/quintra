@@ -58,7 +58,7 @@ void music_song_begin(u8 id) BANKED {
     music_song_fx = 0;
     expr_group = 0xFFFFu;
     music_song_expr_reset();
-    music_layers = LAYER_SONG | LAYER_FRANTIC_OK;
+    music_layers = LAYER_SONG | LAYER_HEART_OK;
     music_track_id = id;
     music_section_fx = 0;
     music_motif = 0;
@@ -70,8 +70,7 @@ void music_song_begin(u8 id) BANKED {
     music_playing = 1;
 }
 
-// One frame of a song: the next row when its time is due. LOW HP plays the
-// same song an eighth faster (the form's tempo step) and nothing else.
+// One frame of a song: the next row when its time is due.
 // A row's place in its bar, by mask (#1669): rows a bar = 1 << bar_shift.
 static const u8 song_bar_mask[8] = { 0, 1, 3, 7, 15, 31, 63, 127 };
 // The current bar, refreshed at each bar start and at the loop wrap, so a
@@ -85,7 +84,6 @@ void music_song_frame(void) BANKED {
     u8 in_bar;
     u8 rows_bank = music_song_bank;
     music_song_expr_frame();
-    if (music_layers & MUSIC_LAYER_FRANTIC) step -= step >> 3;
     music_song_acc += 0x1000;
     if (music_song_acc < step) return;
     music_song_acc -= step;
@@ -137,12 +135,9 @@ void music_song_frame(void) BANKED {
     // Telemetry for the row being played: its row in the bar, and the bar.
     music_pattern_row = in_bar;
     music_form_step = song_bar;
-    if ((music_song_row & 0x07) == 0) {
-        music_layers &= (u8)~MUSIC_LAYER_FRANTIC;
-        if ((music_layers & LAYER_FRANTIC_OK)
-            && player.hp && player.hp <= MUSIC_FRANTIC_HP)
-            music_layers |= MUSIC_LAYER_FRANTIC;
-    }
+    // A bar of music: half of the take's own where its rows are sixteenths.
+    if (!in_bar || (in_bar == 16 && music_song_row_q12 >= 0x4000u))
+        music_fx_heart();
     music_row++;
     if (++music_song_row >= music_song_count) {
         music_song_row = music_song_loop;

@@ -315,7 +315,7 @@ static void solve(void) {
     run_state.dungeon_seen_hi = 0xFF;
     run_state.dungeon_seen_xhi = 0xFF;
     run_state.dungeon_seen_xxhi = 0x3F;
-    run_state.chart_flags = RUN_CHART_ACTIVE_BIT;
+    run_state.chart_flags |= RUN_CHART_ACTIVE_BIT;
     hud_show_word(NW_CHART);
     sfx_play(SFX_PUZZLE);
     room_shake(1, 18);

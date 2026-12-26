@@ -1203,7 +1203,6 @@ void room_enter(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
-    bomb_wall_prepare_room();
     dungeon_law_apply_room(0);
     stage_event_prepare_room();
     dungeon_director_activate();

@@ -2783,6 +2783,8 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
         # held a hero beside the east wall still for minutes.
         if g.get("kiln_target"):
             continue
+        if g.get("hexa_open"):
+            continue            # #1818: a stunned head does not bite
         if g.get("giant") and (g["x"] - 6 <= cx < g["x"] + 34
                                and g["y"] - 2 <= cy < g["y"] + 30):
             hits += 1

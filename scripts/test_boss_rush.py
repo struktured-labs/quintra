@@ -46,9 +46,9 @@ SCR, PL, RS = sym("_loop_current_screen"), sym("_player"), sym("_run_state")
 ENT, HEXA_ON = sym("_entities"), sym("_hexa_boss_active")
 HEXA_CORE = sym("_hexa_core_entity")
 # #813: fight 10 keeps RUSH_FINALE_HP_PCT (boss_rush.c, 35) as the share of
-# Hexa's heart and every brood's HP (#1300 step 4), never as more broods.
-# The core's HP is the boss bar's remaining foreground: the heart plus
-# HEXA_BROOD_UNIT per brood owed (hexa_boss.h), the same as its max.
+# Hexa's heart, every head's and every hatchling's HP, never as more of them.
+# The core's HP is the boss bar: the heart, the heads and a point a hatchling
+# of each head's first brood (hexa_heads.c, #1818), the same as its max.
 _HB = (ROOT / "src/game/hexa_boss.h").read_text()
 
 
@@ -57,8 +57,9 @@ def _hb(name):
 
 
 RUSH_HEART_HP = _hb("HEXA_HEART_HP") * 35 // 100
-RUSH_FINALE_HP = RUSH_HEART_HP + _hb("HEXA_BROOD_UNIT") * sum(
-    _hb(f"HEXA_QUOTA_{i}") for i in range(3))
+RUSH_FINALE_HP = (RUSH_HEART_HP + 5 * (int(re.search(
+    r"#define HEXA_HEAD_HP\s+(\d+)", (ROOT / "src/game/hexa_heads.h").read_text()).group(1)) * 35 // 100)
+    + _hb("HEXA_BROOD_1") + 2 * _hb("HEXA_BROOD_2") + 2 * _hb("HEXA_BROOD_3"))
 HEXA_BROOD_SLOT = sym("_hexa_brood_slot")
 # The broods' content HP (src/generated/enemies.c), by enemy id.
 _ENC = (ROOT / "src/generated/enemies.c").read_text()
@@ -248,20 +249,20 @@ def full_run():
     check(rec is not None and rec["k"] == 10 and rec["tries"] == 1
           and rec["clears"] == 1 and rec["seed"] == e.live_seed(),
           f"record after a clear: {rec}")
-    # Records shows the >RUSH hint; RIGHT opens the rush page; B leaves.
+    # Records points to the rush page; RIGHT opens it; B leaves.
     e.tick(20)
     e.tap("select")
-    e.tick(10)
-    check(e.shows(2, 5, "- RECORDS -") and e.shows(17, 0, "A HELP B BACK >RUSH"),
-          "main records page carries the >RUSH hint")
+    e.tick(60)
+    check(e.shows(0, 6, "RECORDS") and e.shows(17, 0, "A HELP B BACK  RUSH"),
+          "main records page points to the rush page")
     e.tap("right")
-    e.tick(10)
-    check(e.shows(1, 3, "- BOSS  RUSH -") and e.shows(3, 1, "BEST  CLEARED"),
-          f"rush records page shows the clear: row3={e.row(3)}")
-    check(e.shows(13, 1, "RUSHES 1") and e.shows(14, 1, "CLEARS 1"),
+    e.tick(20)
+    check(e.shows(0, 5, "BOSS RUSH") and e.shows(2, 7, "CLEARED"),
+          f"rush records page shows the clear: row2={e.row(2)}")
+    check(e.shows(12, 1, "RUSHES           1") and e.shows(13, 1, "CLEARS           1"),
           "rush records page counts rushes and clears")
     e.tap("b")
-    e.tick(10)
+    e.tick(60)
     check(e.scr() == TITLE and e.shows(15, 4, "B  BOSS RUSH"),
           "B on the rush page returns to the title")
     e.pb.stop(save=False)
@@ -307,10 +308,10 @@ def death_run():
     e.until(lambda: e.scr() == TITLE, 300)
     e.tick(20)
     e.tap("select")
-    e.tick(10)
+    e.tick(60)
     e.tap("right")
-    e.tick(10)
-    check(e.shows(3, 1, "BEST  0 OF 10") and e.shows(4, 1, "DIED  HARKSTONE"),
+    e.tick(20)
+    check(e.shows(2, 7, "0 OF 10") and e.shows(3, 7, "FELL TO") and e.shows(4, 7, "HARKSTONE"),
           f"rush records page shows the death: row4={e.row(4)}")
     e.pb.stop(save=False)
 
@@ -327,12 +328,12 @@ def records_run():
         e.m[3, 0xA100 + i] = 0xFF
     e.tick(20)
     e.tap("select")
-    e.tick(10)
+    e.tick(60)
     e.tap("right")
-    e.tick(10)
-    check(e.scr() == TITLE and e.shows(6, 3, "NO RUSH YET"),
-          f"blank record reads NO RUSH YET: row6={e.row(6)}")
-    check(e.shows(16, 1, "A  START A RUSH"), "rush records page offers A START")
+    e.tick(20)
+    check(e.scr() == TITLE and e.shows(5, 5, "NO RUSH YET"),
+          f"blank record reads NO RUSH YET: row5={e.row(5)}")
+    check(e.shows(16, 3, "A START A RUSH"), "rush records page offers A START")
     e.tap("a")
     check(e.until(lambda: e.scr() == BOSS, 600) >= 0 and e.m[RUSH_STATE] != 0,
           "Records > RIGHT > A starts a rush")
@@ -376,10 +377,10 @@ def pick_run():
     e.until(lambda: e.scr() == TITLE, 300)
     e.tick(20)
     e.tap("select")
-    e.tick(10)
+    e.tick(60)
     e.tap("right")
-    e.tick(10)
-    check(e.shows(9, 7, "PICKED") and e.shows(10, 7, "REROLL"), "and so does the records page")
+    e.tick(20)
+    check(e.shows(8, 1, "PICKED") and e.shows(8, 13, "REROLL"), "and so does the records page")
     e.pb.stop(save=False)
 
 

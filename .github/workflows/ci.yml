@@ -77,6 +77,11 @@ jobs:
           node tools/test_itch_pad_calibration.mjs web/itch/player.js
           node tools/test_itch_telemetry.mjs web/itch/player.js
 
+      # The release runs of beta127 to beta145 stopped before their itch push:
+      # a lane had already made the GitHub Release, and the create step failed.
+      - name: Release step keeps a GitHub Release that already exists
+        run: tools/test_github_release.sh
+
       # #1142: the release's itch step downloads butler. Fetch and verify the
       # same pinned build here (no key, no push) so a moved host or a changed
       # archive fails a PR, not the next release tag.

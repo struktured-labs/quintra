@@ -255,6 +255,24 @@ def dungeon_cache_cell(size: int, run_seed: int, stage: int) -> int:
     return next(cell for cell in range(1, size - 3) if cell not in fixtures)
 
 
+def cache_court(run_seed: int, bosses_beaten: int, cell: int) -> tuple[int, int]:
+    """The Farfold Cache's (corner, framing), as src/game/cache_court.c picks
+    them (#1820). Corner bit 0 is east, bit 1 south. A room that may hold a
+    disguised secret keeps the north-west free for it."""
+    mask = 0xFFFFFFFF
+    x = run_seed ^ ((0x46415246 ^ bosses_beaten) * 0x9E3779B9 & mask)
+    x ^= x >> 16
+    x = x * 0x7FEB352D & mask
+    x ^= x >> 15
+    x = x * 0x846CA68B & mask
+    x ^= x >> 16
+    corner = x & 3
+    room_seed = run_seed ^ (STAGE_START[bosses_beaten] + cell) * 0x9E3779B9 & mask
+    if corner == 0 and (room_seed >> 16 & 31) <= 2:
+        corner = 1
+    return corner, (x >> 8 & 0xFF) % 6
+
+
 def dungeon_direction(source: int, target: int) -> int:
     sx, sy = dungeon_cell_xy(source)
     tx, ty = dungeon_cell_xy(target)
@@ -291,7 +309,7 @@ _POOL = (
 
 
 def puzzle_slot_kind(run_seed: int, stage: int, slot: int) -> int:
-    """Mirror puzzle_slot_kind() in src/game/puzzle.c (slot 0 Trial, 1 Waystone)."""
+    """Mirror puzzle_slot_kind() in src/game/puzzle_pool.c (slot 0 Trial, 1 Waystone)."""
     mix = (run_seed ^ (run_seed >> 8) ^ (run_seed >> 16) ^ (run_seed >> 24)) & 0xFF
     mix = (mix + stage * 51) & 0xFF
     first = mix % 3

@@ -558,7 +558,9 @@ def wolfkin_dive(level, reach):
             else:
                 gap += 1
             most_scars = max(most_scars, n)
-            if n == 6:
+            # The line cap takes turns with the sixth to third scar, so ask for
+            # any: most_scars holds the six, blinks that none goes missing.
+            if n:
                 last_scar_t = pb.memory[ART_T]
             stop = max(stop, pb.memory[HITSTOP])
             pb.tick()

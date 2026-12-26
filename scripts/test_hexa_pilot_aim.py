@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#839, #1300 step 4: where the PyBoy pilot aims in Hexa Dragmar's sanctum.
 
-The limbs are no targets (enemy_hexa.c hexa_shot_overlap): the broods are,
+A shut head is no target (enemy_hexa.c hexa_shot_overlap): the broods are,
 then the open heart. quintra_pyboy_env.observe() marks the closed core
 ``hexa_idle`` (pick_target prefers any brood) with a ``hexa_target`` on the
 next summoning point, aims at the core once the heart opens, and lists every
@@ -135,8 +135,29 @@ def main():
                                        player_x=x * 8 - 2, player_y=y * 8 - 8)]
     check(len(poses) > 0, f"a 52 px kit has a firing pose on a summoning point ({len(poses)})")
 
+    # #1818: an open head is the target, and no hazard; a head that is out is
+    # neither wall nor hazard.
+    pb.memory[H.LIMB_STATE + 1] = H.OUT
+    pb.memory[env.addrs["_hexa_head_open"]] = 0
+    for _ in range(3):
+        H.hold_safe(pb)
+        pb.tick()
+    obs = env.observe(include_tiles=False)
+    core = core_of(obs)
+    check(core.get("hexa_open") and not core.get("hexa_idle")
+          and tuple(core["hexa_target"]) == (LIMB_CX[0] - 8, LIMB_CY[0] - 4),
+          f"the open head is the target ({core['hexa_target']})")
+    check(len(core["hexa_limbs"]) == 3 and hazard_score(obs, LIMB_CX[0] - 8, LIMB_CY[0] - 12) == 0
+          and hazard_score(obs, LIMB_CX[1] - 8, LIMB_CY[1] - 12) == 0,
+          f"an open head and one that is out do not bite ({core['hexa_limbs']})")
+    pb.memory[H.LIMB_STATE + 1] = 0
+    pb.memory[env.addrs["_hexa_head_open"]] = 255
+
     # The open heart is the target.
     pb.memory[env.addrs["_hexa_heart_open"]] = 1
+    for _ in range(3):                      # the core goes back to the heart
+        H.hold_safe(pb)
+        pb.tick()
     obs = env.observe(include_tiles=False)
     core = core_of(obs)
     check(tuple(core["hexa_target"]) == CORE and not core.get("hexa_idle"),

@@ -6,12 +6,29 @@
 #include "core/types.h"
 #include "game/rush_gift.h"
 #include "render/page_panel.h"
+#include "render/palette.h"
 #include "render/tiles.h"
 
 static const u8 arrow_tile[16] = {
     0x00,0x00, 0x30,0x30, 0x38,0x38, 0x3C,0x3C,
     0x3C,0x3C, 0x38,0x38, 0x30,0x30, 0x00,0x00
 };
+
+// Moved from rush_build.c (#1824).
+static const u16 panel_pal[7][4] = {
+    { BGR555(7, 3, 1), BGR555(16, 9, 2), BGR555(31, 22, 6), BGR555(31, 30, 22) },
+    { BGR555(0, 4, 7), BGR555(2, 11, 15), BGR555(6, 26, 27), BGR555(28, 31, 31) },
+    { BGR555(5, 1, 10), BGR555(13, 5, 21), BGR555(24, 12, 31), BGR555(31, 29, 31) },
+    { BGR555(8, 1, 2), BGR555(17, 3, 4), BGR555(31, 9, 8), BGR555(31, 28, 25) },
+    { PAGE_NAVY, BGR555(14, 8, 2), BGR555(26, 18, 4), BGR555(31, 26, 10) },
+    { BGR555(5, 1, 10), BGR555(13, 5, 21), BGR555(24, 12, 31), BGR555(31, 25, 8) },
+    { BGR555(7, 3, 1), BGR555(16, 9, 2), BGR555(31, 22, 6), BGR555(31, 23, 5) },
+};
+
+void page_palettes(void) BANKED {
+    u8 i;
+    for (i = 0; i < 7u; ++i) palette_bg_load((u8)(i + 1u), panel_pal[i]);
+}
 
 static u8 *page_map(void) {
     return (LCDC_REG & LCDCF_BG9C00) ? (u8 *)0x9C00 : (u8 *)0x9800;

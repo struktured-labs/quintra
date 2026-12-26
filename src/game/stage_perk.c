@@ -13,6 +13,7 @@
 #include <gb/cgb.h>
 #include <gbdk/console.h>
 #include "core/types.h"
+#include "game/cache_court.h"
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -88,12 +89,10 @@ void stage_perk_spawn_cache(u8 roll) BANKED {
     // pay nothing, so those caches keep the class stat relic.
     if (stage < STAGE_PERK_LIVE && run_state.bosses_beaten < BOSSES_TO_WIN
         && !STAGE_PERK_HAS(stage)) {
-        idx = pickup_spawn_farfold_relic((u8)(STAGE_PERK_TOPIC + stage),
-            FIX8(216), FIX8(208));
+        idx = cache_court_spawn_relic((u8)(STAGE_PERK_TOPIC + stage));
         if (idx != 0xFF) entities[idx].sprite_tile = perk_sprites[stage];
     } else {
-        pickup_spawn_farfold_relic(pickup_farfold_relic_for_class(roll),
-            FIX8(216), FIX8(208));
+        cache_court_spawn_relic(pickup_farfold_relic_for_class(roll));
     }
 }
 
