@@ -1,6 +1,5 @@
-#pragma bank 8
+#pragma bank 61
 // Hero Clones (#1743): calling them up (see hero_clones.h).
-// Bank 8: 42 went under its floor once #1774 and #1781 were in.
 #include <gb/gb.h>
 #include "core/rng.h"
 #include "core/types.h"
@@ -11,8 +10,8 @@
 #include "game/room.h"
 
 void hero_clones_begin(void) BANKED {
-    static const i8 ox[HERO_CLONES_MAX] = { -18, 18,   0,  0, -18 };
-    static const i8 oy[HERO_CLONES_MAX] = {   0,  0, -18, 18, -18 };
+    static const i8 ox[HERO_CLONES_MAX] = { -16, 16,   0,  0, -16 };
+    static const i8 oy[HERO_CLONES_MAX] = {   0,  0, -16, 16, -16 };
     u8 i, k, n = (u8)(HERO_CLONES_MIN
         + rng_range(HERO_CLONES_MAX - HERO_CLONES_MIN + 1));
     // A busy screen gets the fewest: five beside eight monsters cost 3-7% of
@@ -21,6 +20,7 @@ void hero_clones_begin(void) BANKED {
         if (entities[i].flags & EF_ON_SCREEN) ++k;
     if (k >= 8) n = HERO_CLONES_MIN;
     if (hero_clones_room != magic_room_serial) hero_clones_n = 0;
+    hero_clones_art = 0;
     hero_clones_room = magic_room_serial;
     // Taken again: the ones still out stay where they are.
     for (i = hero_clones_n; i < n; ++i) {
@@ -29,6 +29,9 @@ void hero_clones_begin(void) BANKED {
         if (!room_player_position_clear(x, y)) {
             x = (i16)player.x;
             y = (i16)player.y;
+        } else if (room_player_position_clear((i16)(x + ox[i]), (i16)(y + oy[i]))) {
+            x += ox[i];                 // room for two bodies' width (#1826)
+            y += oy[i];
         }
         hero_clones_x[i] = (u8)x;
         hero_clones_y[i] = (u8)y;

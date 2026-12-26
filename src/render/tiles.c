@@ -2,6 +2,7 @@
 #include <gb/gb.h>
 
 #include "core/types.h"
+#include "game/hero_clones.h"
 #include "render/tiles.h"
 #include "game/run_state.h"
 #include "render/sprites_gen.h"
@@ -118,6 +119,7 @@ void tiles_load_town_lore_callout_sprite(void) BANKED {
 }
 
 void tiles_load_all_class_sprites(void) BANKED {
+    hero_clones_art = 0;                 // their ghost tiles sit in this range
     // Each class metasprite = 4 tiles (64 bytes). Load all 5 contiguously
     // at SPR_CLASS_BASE so class N's first tile is SPR_CLASS_BASE + N*4.
     set_sprite_data((u8)(SPR_CLASS_BASE + 0 * SPR_CLASS_STRIDE), 4, sprite_class_wolfkin);
