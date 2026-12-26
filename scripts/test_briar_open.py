@@ -108,7 +108,15 @@ def touch(pb, boss, seg, side=(0, 0), hold=8, keys=()):
         pb.button_release(k)
     if safe:
         pb.tick(2, render=True, sound=False)
+    # A frame can end inside the throw, on a way it tries and takes back: read
+    # the hero once two frames agree.
     nx, ny = g16(pb, PL + 9), g16(pb, PL + 11)
+    for _ in range(12):
+        pb.tick(1, render=True, sound=False)
+        was, (nx, ny) = (nx, ny), (g16(pb, PL + 9), g16(pb, PL + 11))
+        safe = max(safe, pb.memory[PL + 15])       # or the hit lands only now
+        if was == (nx, ny):
+            break
     on = abs(nx + 8 - x) <= 7 and abs(ny + 12 - y) <= 7
     return 6 - pb.memory[PL + 2], safe, abs(nx - hx) + abs(ny - hy), on
 
