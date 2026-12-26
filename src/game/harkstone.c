@@ -1324,7 +1324,8 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
 u8 harkstone_contact(void) BANKED {
     // A one-pixel overlap at the four movement stops. Keep the melee
     // opening safe and don't identify the real stone among Choir echoes.
-    if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
+    // Nor in the moment after it shuts or lands (#1828).
+    if (!boss_touch_armed(hk_window || hk_stagger || hk_rows < HK_H || hk_choir)) return 0;
     // The last well leaves only one walkable row underneath it. Allow
     // escape along that row, but pushing up into the armour still hurts.
     if (hk_well == HK_WELLS - 1 && !(input_keys & J_UP)

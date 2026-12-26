@@ -2518,6 +2518,8 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  # #1828: the shut Rimeweaver, Bogheart and Sun Golem. The
                  # box is exact, and their open spots are hit from its edge.
                  "solid": 2,
+                 # The bosses drawn as sprites: they move, so keep more off.
+                 "body": 5,
                  # #1628: the obs box is the cart's own; 2 px of margin.
                  "icicle": 2,
                  # #1766: Bogheart's spore marks, likewise.
@@ -2812,12 +2814,16 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
     return hits
 
 
+DASH_KEEP_OFF = frozenset({"hydra_head", "body", "solid", "harkstone", "tail"})
+
+
 def dash_into_strike(obs: dict, bit: int) -> bool:
     """#1659: a dodge-dash along `bit` (DASH_TRAVEL px) would end in, or
     cross, a Hydra head's marked strike (its tell or lunge column). An aim
     tap re-pressed 8 frames after stepping out of a tell dashed the hero
-    20 px back under the head for the bite."""
-    marks = [h for h in obs.get("hazards", ()) if h.get("kind") == "hydra_head"]
+    20 px back under the head for the bite. #1828: nor into a boss's body,
+    where the dash's i-frames lapse (Duskharrow's robe)."""
+    marks = [h for h in obs.get("hazards", ()) if h.get("kind") in DASH_KEEP_OFF]
     if not marks:
         return False
     dx, dy = pad_delta(bit)

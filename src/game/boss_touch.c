@@ -10,6 +10,7 @@
 #include "game/boss_floor.h"
 #include "game/boss_touch.h"
 #include "game/bogheart.h"
+#include "game/briar_crown.h"
 #include "game/curse.h"
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
@@ -43,8 +44,8 @@
 #define BOSS_SIGNATURE_EXTRA 2
 // Passes without another hit: time to walk 60 px away.
 #define BOSS_TOUCH_IFRAMES      60
-// Ticks after a solid body shuts before it hurts: a hero who was in close,
-// striking it open, has time to step off.
+// Ticks after a body shuts (or lands) before it hurts: a hero who was in
+// close, striking it open, has time to step off.
 #define BOSS_TOUCH_ARM          48
 #define BOSS_TOUCH_IFRAMES_EASY 180
 
@@ -163,12 +164,20 @@ static const u8 sprite_box[3][4] = {
     { 3, 26, 4, 17 }, { 7, 20, 2, 26 }, { 2, 30, 4, 22 }
 };
 
+static u16 open_at;              // the clock when a body last lay open
+
+u8 boss_touch_armed(u8 open) BANKED {
+    if (open) open_at = sys_time;
+    return (u16)(sys_time - open_at) >= BOSS_TOUCH_ARM;
+}
+
 u8 boss_touch_sprite(const entity_t *e) BANKED {
     const u8 *b = sprite_box[0];
     i16 x = player.x - e->x, y = player.y - e->y;
     u8 k;
     for (k = 0; k < 3; ++k, b += 4) {
         if (sprite_skin[k] != e->ai_data[2]) continue;
+        if (!boss_touch_armed(sprite_skin[k] == 1 && br_bloom)) return TOUCH_NONE;
         // Folding away or a wisp: nothing there to run into.
         if (sprite_skin[k] == 5 && reaper_loaded >= REAPER_POSE_FOLD) return TOUCH_NONE;
         // The hero's 6x6 middle, x + 5 and y + 9 (entity.c's contact box).
@@ -191,8 +200,6 @@ static const u8 wyrm_span[6] = { 0x27, 0x18, 0x18, 0x09, 0x09, 0x18 };
 static const u8 bog_span[7]  = { 0x27, 0x18, 0x08, 0x18, 0x18, 0x27, 0x36 };
 static const u8 golem_span[8] = { 0x25, 0x25, 0x07, 0x07, 0x07, 0x07, 0x16, 0x16 };
 
-static u16 solid_open_at;        // the clock when a solid body last lay open
-
 u8 boss_touch_solid(u8 skin) BANKED {
     const u8 *span;
     u8 open;
@@ -209,8 +216,7 @@ u8 boss_touch_solid(u8 skin) BANKED {
         open = sg_open || sg_fuse || sg_mode;
         span = golem_span;
     }
-    if (open) solid_open_at = sys_time;
-    if ((u16)(sys_time - solid_open_at) < BOSS_TOUCH_ARM) return TOUCH_NONE;
+    if (!boss_touch_armed(open)) return TOUCH_NONE;
     l = (i16)(gh_box_x * 8);
     r = l + (i16)(gh_box_w * 8);
     t = (i16)(gh_box_y * 8);

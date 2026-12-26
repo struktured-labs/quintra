@@ -37,6 +37,9 @@ u8 boss_touch_hurt(u8 touch) BANKED;
 void boss_touch_pack(u8 count) BANKED;
 // boss_touch_hurt, then the throw off (cx, cy). A graze throws nobody.
 u8 boss_touch_at(i16 cx, i16 cy, u8 touch) BANKED;
+// Called on every contact test with whether the body lies open to be hit: 0
+// while it does and for BOSS_TOUCH_ARM ticks after.
+u8 boss_touch_armed(u8 open) BANKED;
 // The bosses drawn as sprites (Duskharrow, The Unnamer, Briar's crown): does
 // the hero stand in the drawing? combat.c's own box is 13 px in the top-left
 // corner of a body up to 40 px tall.

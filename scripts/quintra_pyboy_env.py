@@ -129,7 +129,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
-                 "_sg_fuse", "_sg_open", "_bog_doom",
+                 "_sg_fuse", "_sg_open", "_bog_doom", "_reaper_loaded",
                  # #1583: a floor patch's warning left (_golem_fists).
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
@@ -697,7 +697,8 @@ class QuintraPyBoyEnv:
             "hazards": (self._hazards(mem) + self._wyrm_icicles(hostiles)
                         + self._bog_spores(hostiles)
                         + self._harkstone(mem, hostiles)
-                        + self._solid_body(mem, hostiles)),
+                        + self._solid_body(mem, hostiles)
+                        + self._sprite_body(mem, hostiles)),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -1103,6 +1104,27 @@ class QuintraPyBoyEnv:
             return []
         return [{"kind": "solid", "x0": x - 6, "x1": x + w + 7,
                  "y0": y - 4, "y1": y + h + 5, "delay": 0}]
+
+    # boss_touch.c sprite_box, by skin: x, width, y, height from the core.
+    SPRITE_BODY = {1: (3, 26, 4, 17), 5: (7, 20, 2, 26), 8: (2, 30, 4, 22)}
+
+    def _sprite_body(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1828: Briar's crown, Duskharrow and The Unnamer hurt where they
+        are drawn. Only a 13 px corner of them used to, and the pilot walked
+        through Duskharrow's robe. Not the open crown, nor a folded reaper.
+        In hero-centre space (the cart tests the hero's middle 6x6)."""
+        a = self.addrs
+        core = next((h for h in hostiles if h["giant"]
+                     and h["pattern"] in self.SPRITE_BODY), None)
+        if core is None or not mem[a["_procgen_current_room_is_boss"]]:
+            return []
+        if core["pattern"] == 1 and "_br_bloom" in a and mem[a["_br_bloom"]]:
+            return []
+        if core["pattern"] == 5 and "_reaper_loaded" in a and mem[a["_reaper_loaded"]] >= 4:
+            return []
+        x, w, y, h = self.SPRITE_BODY[core["pattern"]]
+        return [{"kind": "body", "x0": core["x"] + x - 2, "x1": core["x"] + x + w + 3,
+                 "y0": core["y"] + y - 2, "y1": core["y"] + y + h + 3, "delay": 0}]
 
     # harkstone.h: the core's anchor in each well.
     HARK_WELLS = ((24, 48), (96, 32), (176, 72))
