@@ -255,7 +255,7 @@ def bramble_case():
                 rpc.reset_pilot()
                 env.observe()                    # the env sees the walls idle
                 pb.memory[T.CREEP_T] = 1         # the creep starts on the hero
-                on_thorn = frames = 0
+                on_thorn = frames = was = 0
                 out_at_live = None
                 for n in range(2 * 48 + T.HOLD + 200):
                     pb.memory[HP] = 10
@@ -274,7 +274,12 @@ def bramble_case():
                                 and h["y0"] <= o["y"] + 12 < h["y1"] for h in o["hazards"])
                         frames += 1
                         _, a = vram_cell(pb, rpc.doom_feet_cell(env.observe()))
-                        on_thorn += a == T.ATTR_LIVE
+                        # Two frames running: a throw off the hedge tries its
+                        # ways inside one pass, and a frame can end in a try
+                        # it takes back (#1828).
+                        live = a == T.ATTR_LIVE
+                        on_thorn += live and was
+                        was = live
                     if frames and ph == 0:
                         break
                     if n == 60 and not frames and ph == 0:
