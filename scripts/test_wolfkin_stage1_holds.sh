@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # The Wolfkin pilot plays on past Harkstone through stage 1's last rooms
-# without a stall or a death on the holds that once had one (#1513).
+# without a stall or a death, on at least 22 of 24 different runs (#1513).
 #
-#  - Hold 1 stabbed under a Rope in room 29 for 3,678 frames. The firing-lane
-#    test (fold_star_shot_lane) modelled the Fang Stab as a shot, [+2, +9)
-#    across the lane, but its segments cover [+4, +12): 3 px below a Rope's
-#    6 px box was a "lane" and a 1 px miss. test_bot_fang_lane.py checks the
-#    lane test against the cartridge's boxes.
-#  - Hold 10, once that was fixed, died in room 27: a Hornet wingmate parked
-#    12 px below the hero at the north wall, and the edge rule's inward step
-#    (DOWN, no A) replaced the #603 unpin's A pulses every frame.
+# This used to play holds 1 and 10, which once stalled under a Rope (room 29)
+# and died to a Hornet wingmate (room 27). Two holds are two single runs: any
+# cycle change sends them elsewhere. #1847 went red on hold 1 alone, the only
+# failure in 216 holds of that ROM. And they no longer guard those two faults:
+# on main 57b24601f both holds pass with either one put back. The Rope's lane is
+# test_bot_fang_lane.py's (run below).
+#
+# A hold passes when the pilot is alive at the end, never fought 3,600 frames
+# without a hit, and saw at least 10 rooms. Without the room count, a pilot
+# that stood in one spot from Harkstone on would pass.
+#
+#   pilot, on main 57b24601f                   holds that pass   verdict
+#   as shipped                                    216 of 216      pass
+#   frozen one second in two                        2 of 24       fail
+#   walks into the body it fights                  18 of 24       fail
+#   stands still instead of leaving a fight        20 of 24       fail
+#   either #1513 fault put back                    95 of 96       pass
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,30 +34,33 @@ fi
 bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
 OUT="$(mktemp "$QTMP/quintra-wolfkin-stage1-holds.XXXXXX")"
 trap 'rm -f "$OUT"' EXIT
-HOLDS=(${QUINTRA_STAGE1_HOLDS:-1 10})
+HOLDS=(${QUINTRA_STAGE1_HOLDS:-$(seq 0 7 161)})
+NEED="${QUINTRA_STAGE1_NEED:-22}"
 
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=11 QUINTRA_BALANCE_CLASSES=0 \
   QUINTRA_BALANCE_FRAMES=12000 QUINTRA_BALANCE_HOST_TIMEOUT=900 \
   bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$OUT" "${HOLDS[@]}"
 
-awk -F, -v want="${#HOLDS[@]}" '
+awk -F, -v want="${#HOLDS[@]}" -v need="$NEED" '
   NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
   {
     rows++
-    h = $(col["hold"]); stall = $(col["max_target_stall_frames"])
-    printf "[wolfkin-stage1-holds] hold %s: longest stall %s (room %s), min HP %s, rooms %s\n",
-      h, stall, $(col["max_target_stall_room"]), $(col["min_hp"]), $(col["rooms_cleared"])
-    if ($(col["death_source"]) != 255) {
-      print "[wolfkin-stage1-holds] hold " h " died (source " $(col["death_source"]) ")" > "/dev/stderr"; bad = 1
-    }
-    if (stall > 3600 && $(col["min_hp"]) > 0) {
-      print "[wolfkin-stage1-holds] hold " h " stalled " stall " frames" > "/dev/stderr"; bad = 1
-    }
+    stall = $(col["max_target_stall_frames"]) + 0; why = ""
+    if ($(col["death_source"]) != 255)
+      why = why ", died in room " $(col["death_room"]) " (source " $(col["death_source"]) ")"
+    if (stall > 3600) why = why ", stalled"
+    if ($(col["rooms_seen"]) + 0 < 10) why = why ", too few rooms"
+    if (why == "") passed++
+    printf "[wolfkin-stage1-holds] hold %s: %s rooms seen, min HP %s, longest stall %s (room %s)%s\n",
+      $(col["hold"]), $(col["rooms_seen"]), $(col["min_hp"]), stall,
+      $(col["max_target_stall_room"]), why
   }
   END {
-    if (rows != want) { print "[wolfkin-stage1-holds] expected " want " rows, got " rows > "/dev/stderr"; exit 1 }
-    if (bad) exit 1
-    print "[wolfkin-stage1-holds] PASS the once-stalled and once-fallen holds play on alive, without a stall"
+    if (rows != want) { print "[wolfkin-stage1-holds] expected " want " rows, got " rows+0 > "/dev/stderr"; exit 1 }
+    if (passed + 0 < need + 0) {
+      print "[wolfkin-stage1-holds] only " passed+0 " of " want " holds play on past Harkstone, need " need > "/dev/stderr"; exit 1
+    }
+    print "[wolfkin-stage1-holds] PASS " passed " of " want " holds play on past Harkstone, alive and without a stall"
   }
 ' "$OUT"
