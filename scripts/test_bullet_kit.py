@@ -320,10 +320,10 @@ def gaps():
         # The shards alone: not the stage's third-shot needle or room volley.
         for name, v in (("_kit_beat", 0), ("_kit_caster", 0), ("_kit_wait", 99)):
             m[addr(name)] = v
+        # Nor the reaper's own needles: 32 sides outlast one hold of his clocks.
+        quiet(pb, core)
         first = echo(pb, core, call, (sx, sy))
-        for _ in range(12):
-            hold(m)
-            pb.tick()
+        quiet(pb, core, 12)
         last = kit(m)
         dx, dy = m[PL + 9] + 8 - sx - 3, m[PL + 11] + 8 - sy - 3
         line = math.atan2(dx, -dy)
