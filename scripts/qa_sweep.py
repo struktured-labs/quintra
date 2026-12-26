@@ -197,7 +197,10 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     feet are on floor while its top overlaps the law crystal row in front of
     it is legal, and the hitbox centre named it a wall.
 
-    #1461: a hovering body (HOVERERS) over a hole (HOLE_TILES) is open."""
+    #1461: a hovering body (HOVERERS) over a hole (HOLE_TILES) is open.
+
+    #1675: a latched Gloam Leech is pinned to the hero at (+4, +1), so beside
+    a wall its centre is over the wall cell. It is skipped."""
     hx, hy = h["x"], h["y"]
     ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
     tiles, tw, th = obs["tiles"], 20, 17
@@ -214,6 +217,9 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
             or not (0 <= cx < tw and 0 <= cy < th)):
         return None
     slot = h.get("slot", -1)
+    if h.get("latched"):
+        counts[slot] = 0        # #1675: a Gloam Leech riding the hero
+        return None
     if wide and not h.get("on_screen", True):
         counts[slot] = 0        # #1063: asleep off camera, frozen by design
         return None

@@ -667,6 +667,67 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     return _walk_beat(obs, start, arg)
 
 
+RUNE_PRESS_WAIT = 8   # frames on a dark opener before it is the wrong one
+RUNE_PRESS_MIN = 3    # frames that make a crossing a press
+
+
+def _enter_room(obs: dict) -> None:
+    key = _room_key(obs)
+    if _state.get("room") != key:
+        _state.clear()
+        _state["room"] = key
+
+
+def note_rune_press(obs: dict, elapsed: int) -> None:
+    """#1688: learn which way the phrase runs from any press, whoever steers.
+
+    With nothing lit, the phrase opens on its lowest or its highest note. An
+    opener that is stepped on and stays dark was the wrong one: it cost
+    half a heart, and a player heard why. The solver learned that only on
+    its own beats, so a note pressed during a fight taught nothing: the
+    fight crossed the same wrong plate again (stage-6 room 118, Vespine:
+    five penalties in 121 frames), and the solver then opened with it once
+    more. Call it every frame; a second call in a frame changes nothing."""
+    puzzle = obs.get("puzzle") or {}
+    if (puzzle.get("kind") != PUZZLE_RUNE or not puzzle.get("locked")
+            or obs.get("world_mode")):
+        return
+    _enter_room(obs)
+    runes, lit = puzzle.get("runes") or [], puzzle.get("rune_lit", 0)
+    if len(runes) < 2:
+        return
+    top = max(pitch for _, _, pitch in runes)
+    lit_pitches = {runes[i][2] for i in range(len(runes)) if lit >> i & 1}
+    hp, hp_was = obs.get("hp", 0), _state.get("rune_hp", obs.get("hp", 0))
+    _state["rune_hp"] = hp
+    if lit_pitches:
+        if (0 in lit_pitches) != (top in lit_pitches):
+            _state["rune_falling"] = top in lit_pitches
+            _state["rune_known"] = True
+        _state.pop("rune_press", None)
+        return
+    # The cart's own contact tile (puzzle_update_player), not a grid pose.
+    cell = ((obs["x"] + 8) >> 3, (obs["y"] + 12) >> 3)
+    on = next((pitch for x, y, pitch in runes if (x, y) == cell), None)
+    press = _state.get("rune_press")
+    if press is None or press["cell"] != cell:
+        left, press = press, None
+        # Left dark: a real press if it lasted a few frames or cost HP (a
+        # dash crosses a plate in two).
+        if left is not None and not left["judged"] and (
+                left["hurt"] or hp < hp_was or elapsed - left["since"] >= RUNE_PRESS_MIN):
+            _state.update(rune_falling=left["pitch"] == 0, rune_known=True)
+        _state.pop("rune_press", None)
+        if on in (0, top):
+            _state["rune_press"] = dict(cell=cell, pitch=on, since=elapsed,
+                                        hurt=hp < hp_was, judged=False)
+        return
+    press["hurt"] = press["hurt"] or hp < hp_was
+    if not press["judged"] and elapsed - press["since"] >= RUNE_PRESS_WAIT:
+        press["judged"] = True
+        _state.update(rune_falling=press["pitch"] == 0, rune_known=True)
+
+
 def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     runes, lit = puzzle.get("runes") or [], puzzle.get("rune_lit", 0)
@@ -694,15 +755,6 @@ def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     # match restarted the wrong-note timer every frame (stage 1 room 13,
     # seed 0xDEC13001).
     trigger = ((obs["x"] + 8) >> 3, (obs["y"] + 12) >> 3)
-    if not lit and trigger == goal:
-        # On the opening plate and it stayed dark: the phrase runs the
-        # other way. A player hears the wrong note and learns the same.
-        since = _state.setdefault("rune_on_first", elapsed)
-        if elapsed - since >= 8:
-            _state["rune_falling"] = not falling
-            _state.pop("rune_on_first", None)
-        return 0
-    _state.pop("rune_on_first", None)
     forbidden = {(runes[i][0], runes[i][1]) for i in range(n)
                  if not lit >> i & 1 and i != nxt_plate}
     if not lit and _state.get("rune_falling") is not None and start in forbidden:
@@ -747,7 +799,8 @@ def rune_trap_cells(obs: dict) -> frozenset:
     0xC0FFEE01's room 21 relit two plates and lost them on the third for
     4,000+ frames until the hero died. A trap is any dark plate that is not
     the next note. With nothing lit, both ends of the scale may open the
-    phrase (rising or falling), so neither is a trap; a lit plate is safe.
+    phrase (rising or falling), so neither is a trap until a press has told
+    which (#1688: note_rune_press); a lit plate is safe.
     """
     puzzle = obs.get("puzzle") or {}
     if (puzzle.get("kind") != PUZZLE_RUNE or not puzzle.get("locked")
@@ -760,7 +813,10 @@ def rune_trap_cells(obs: dict) -> frozenset:
     by_pitch = sorted(range(n), key=lambda i: runes[i][2])
     safe = {i for i in range(n) if lit >> i & 1}
     if not lit:
-        safe |= {by_pitch[0], by_pitch[-1]}
+        if _state.get("rune_known") and _state.get("room") == _room_key(obs):
+            safe.add(by_pitch[-1] if _state.get("rune_falling") else by_pitch[0])
+        else:
+            safe |= {by_pitch[0], by_pitch[-1]}
     else:
         lit_pitch = sorted(runes[i][2] for i in safe)
         rising = lit_pitch[0] == runes[by_pitch[0]][2]
@@ -1228,14 +1284,12 @@ def puzzle_action(obs: dict, elapsed: int) -> int | None:
     puzzle = obs.get("puzzle") or {}
     if puzzle.get("kind") not in PUZZLE_KINDS or not puzzle.get("locked"):
         return None
+    note_rune_press(obs, elapsed)
     if obs.get("world_mode") or threatened(obs, puzzle):
         return None
     if puzzle["kind"] == PUZZLE_SUN and not sun_fixtures_here(obs, puzzle):
         return None
-    key = _room_key(obs)
-    if _state.get("room") != key:
-        _state.clear()
-        _state["room"] = key
+    _enter_room(obs)
     if puzzle["kind"] == PUZZLE_PRISM:
         return prism_beat(obs, puzzle, elapsed)
     if puzzle["kind"] == PUZZLE_RUNE:
