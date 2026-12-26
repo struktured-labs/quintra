@@ -87,6 +87,18 @@ def shots(pb, aux=None):
     return out
 
 
+def shot_spots(pb) -> dict:
+    return {e: (pos(pb, e, OFF_X), pos(pb, e, OFF_Y)) for e in shots(pb)}
+
+
+def fired(before: dict, now: dict) -> bool:
+    """A shot that was not there before. The count alone misses a bolt fired
+    on the frame an old one goes; a reused slot shows as a jump."""
+    return any(e not in before
+               or max(abs(x - before[e][0]), abs(y - before[e][1])) > 8
+               for e, (x, y) in now.items())
+
+
 def fx_tiles(pb) -> set:
     return {pb.memory[ENTITIES + i * ENTITY_SIZE + OFF_SPRITE] for i in range(32)
             if pb.memory[ENTITIES + i * ENTITY_SIZE] == 4
@@ -292,7 +304,7 @@ def veil_blink() -> None:
             # The hero at the bottom of the view: more than 20 px (its
             # larger axis) from every in-view spot, so no ring there.
             hold_hero(pb, (cam[0] + 8, cam[1] + 120), iframes=120)
-            before = len(shots(pb))
+            before = shot_spots(pb)
             pb.tick()
             phase = pb.memory[e + OFF_AI2] & 3
             ring |= pb.memory[e + OFF_RING] != 0
@@ -302,7 +314,7 @@ def veil_blink() -> None:
             if phase == 1 and phase_was != 1:
                 hold_start = f
                 inview_at_bolt = bool(pb.memory[e + 1] & 0x04)
-                shot = len(shots(pb)) > before
+                shot = fired(before, shot_spots(pb))
                 ring = False
             if phase == 2 and phase_was == 1 and hold_start is not None:
                 cycles.append((f - hold_start, inview_at_bolt, shot, ring))
