@@ -521,12 +521,18 @@ def acts():
     put16(pb, PL + 11, hy * 8 - 10)
     wait_jump(pb, boss)
     assert pb.memory[boss + 15] == dest
-    for _ in range(6):
+    # The cracks run out one radius a game pass, and a pass here can take more
+    # than a frame: count passes, not frames.
+    clock = addr("_loop_frame_counter")
+    start = pb.memory[clock]
+    for _ in range(24):
         pb.memory[PL + 15] = 255
         put16(pb, PL + 9, hx * 8 - 4)
         put16(pb, PL + 11, hy * 8 - 10)
         clear_hostile_shots(pb)
         pb.tick()
+        if (pb.memory[clock] - start) & 0xFF >= 6:
+            break
     cracked = [c for c in cells[5] if bg(pb, 0, *c) == 19]
     assert cracked == cells[5], f"ripple cracks at radius 5: {cracked} of {cells[5]}"
     pb.memory[PLAYER_HP] = 12

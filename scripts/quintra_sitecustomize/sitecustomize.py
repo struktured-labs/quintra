@@ -46,6 +46,14 @@ harmless change moved the counter by a frame or two and gave every
 boot-scripted test another seed. TITLE_CLOCK_AT frames after power-on, with
 the title idle, the counter is set to what it read on Dec 25 2026. On that
 ROM this writes the value already there. QUINTRA_RAW_CLOCK=1 opts out.
+
+And every test meets the title on the same frame. The boot is the only part
+whose length moves, so tick TITLE_UP does not end before the title is up, nor
+tick TITLE_RUNS before its clock counts: a slower boot runs its extra frames
+inside those two ticks, unseen. From there on the same input meets the same
+game, counted from power-on or from the title. The numbers are the frames of
+the Dec 25 ROM, where neither waits. Not for the lore intro
+(QUINTRA_KEEP_INTRO=1), which has no title there; same opt-out.
 """
 import os
 import re
@@ -58,6 +66,7 @@ except Exception:
 
 _SVBK = 0xFF70
 TITLE_CLOCK_AT, TITLE_CLOCK = 200, 120
+TITLE_UP, TITLE_RUNS, BOOT_SLACK = 71, 82, 60
 _SCREEN_TITLE = 1
 
 
@@ -294,11 +303,30 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 self.memory[syms["clock"]] = TITLE_CLOCK & 0xFF
                 self.memory[syms["clock"] + 1] = TITLE_CLOCK >> 8
 
+        def _quintra_boot_done(self):
+            """False while tick TITLE_UP or TITLE_RUNS has to wait."""
+            if (self._quintra_frames not in (TITLE_UP, TITLE_RUNS)
+                    or os.environ.get("QUINTRA_RAW_CLOCK") == "1"
+                    or os.environ.get("QUINTRA_KEEP_INTRO") == "1"):
+                return True
+            syms = self._quintra_load_syms()
+            if not (syms and syms.get("clock") and syms.get("screen")):
+                return True
+            screen = self.memory[syms["screen"]]
+            if self._quintra_frames == TITLE_UP:
+                return screen != 0          # 0: SCREEN_BOOT
+            return screen != _SCREEN_TITLE or bool(
+                self.memory[syms["clock"]] | self.memory[syms["clock"] + 1])
+
         def _quintra_tick1(self, *rest, **kwargs):
-            self._quintra_svbk_restore()
-            result = super().tick(1, *rest, **kwargs)
-            self._quintra_svbk_bank1()
             self._quintra_frames += 1
+            for _ in range(BOOT_SLACK):
+                self._quintra_svbk_restore()
+                result = super().tick(1, *rest, **kwargs)
+                self._quintra_svbk_bank1()
+                if self._quintra_boot_done():
+                    break
+                self._quintra_mute_intro()
             if self._quintra_frames == TITLE_CLOCK_AT:
                 self._quintra_title_clock()
             return result

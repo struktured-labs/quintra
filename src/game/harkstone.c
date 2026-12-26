@@ -13,6 +13,7 @@
 // Like the Golem's torso, the stone goes straight to VRAM and never into
 // room_tilemap: procgen parity and tile behaviour are untouched, and the
 // hero is kept out by the statue box (golem_huge.h), which follows the well.
+#include <stddef.h>
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -872,20 +873,54 @@ static void pylon_shatter(u8 p) {
     sfx_play(SFX_TICK);
 }
 
+// The next active hero shot from slot `e` on, or 0. The C walk over the 32
+// slots cost 7,700 clocks a pass from Act II on, nearly all of it stepping.
+// The table's end is told by its low byte alone: 28 k is a new one for every
+// k under 64. sdcccall(1): e in DE, the answer in BC.
+typedef char next_shot_layout[(MAX_ENTITIES == 32 && sizeof(entity_t) == 28
+    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1
+    && ENT_PROJECTILE == 1 && (EF_ACTIVE | EF_PLAYER_PROJ) == 0x11) ? 1 : -1];
+static entity_t *next_shot(entity_t *e) __naked {
+    (void)e;
+    __asm
+        ld  h, d
+        ld  l, e
+        ld  de, #28
+    1$:
+        ld  a, l
+        cp  a, #<(_entities + 896)
+        jr  z, 9$
+        ld  a, (hl+)            ; type
+        dec a                   ; ENT_PROJECTILE
+        ld  a, (hl-)            ; flags
+        jr  nz, 7$
+        and a, #0x11
+        cp  a, #0x11
+        jr  z, 8$
+    7$:
+        add hl, de
+        jr  1$
+    8$:
+        ld  b, h
+        ld  c, l
+        ret
+    9$:
+        ld  bc, #0
+        ret
+    __endasm;
+}
+
 // The hero's shots against the pylons: tune, then shatter; the shot is spent.
 static void pylons_shots(void) {
-    u8 i, p;
-    entity_t *e = entities;
-    for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
-        i16 x0, y0, x1, y1;
-        if (e->type != ENT_PROJECTILE || !(e->flags & EF_ACTIVE)
-            || !(e->flags & EF_PLAYER_PROJ)) continue;
-        x0 = e->x; y0 = e->y;
-        x1 = x0 + (e->hitbox >> 4); y1 = y0 + (e->hitbox & 15);
+    u8 p;
+    entity_t *e;
+    for (e = entities; (e = next_shot(e)) != 0; ++e) {
+        // Each axis: -size < shot - pylon < 16, as one unsigned range test.
+        u8 w = (u8)(e->hitbox >> 4), h = (u8)(e->hitbox & 15);
         for (p = 0; p < HK_PYLONS; ++p) {
-            i16 bx = (i16)pylon_tx[p] * 8, by = (i16)pylon_ty[p] * 8;
             if (hk_pylon[p] != PYLON_UP && hk_pylon[p] != PYLON_TUNED) continue;
-            if (x1 <= bx || x0 >= bx + 16 || y1 <= by || y0 >= by + 16) continue;
+            if ((u16)(e->x - (u8)(pylon_tx[p] << 3) + w - 1) >= (u8)(w + 15)
+                || (u16)(e->y - (u8)(pylon_ty[p] << 3) + h - 1) >= (u8)(h + 15)) continue;
             if (hk_pylon[p] == PYLON_UP) {
                 hk_pylon[p] = PYLON_TUNED;
                 pylon_paint(p);
@@ -893,7 +928,7 @@ static void pylons_shots(void) {
             } else {
                 pylon_shatter(p);
             }
-            entity_kill(i);
+            entity_kill((u8)(e - entities));
             break;
         }
     }
@@ -1082,7 +1117,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // judges the core alone, which can sit off screen beside visible art.
     // In the Choir any standing body counts: a shot into a visible echo
     // must reach harkstone_shot while the real stone is out of view.
-    {
+    if (!(core->flags & EF_ON_SCREEN)) {
         u8 k;
         for (k = 0; k < HK_WELLS; ++k) {
             i16 bx;
