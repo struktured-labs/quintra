@@ -160,19 +160,24 @@ def run_seed(seed, shots):
         rx, ry = get16(pb, relic + 3), get16(pb, relic + 7)
         guards = enemies(pb)
         assert guards, f"seed {seed:08x}: cache spawned unguarded"
-        stand = (rx - 12, ry - 8)
+        # From inside the room: the relic may lie in any corner (#1820).
+        side = 1 if rx < 124 else -1
+        # The relic reaches 16 px to the hero's right and 6 to his left.
+        reach = 4 if side > 0 else 12
+        stand = (rx + reach * side, ry)
         # Walk in with real input so the camera follows the hero.
-        put16(pb, PL + 9, rx - 40)
-        put16(pb, PL + 11, ry - 8)
+        put16(pb, PL + 9, rx + 24 * side)
+        put16(pb, PL + 11, ry)
         settle(pb, 60)
         if shots:
             pb.screen.image.save(shots / f"redgem-approach-{seed:08x}.png")
-        pb.button_press("right")
+        way = "left" if side > 0 else "right"
+        pb.button_press(way)
         for _ in range(90):
             settle(pb, 1)
-            if get16(pb, PL + 9) >= rx - 12:
+            if (get16(pb, PL + 9) - rx) * side <= reach:
                 break
-        pb.button_release("right")
+        pb.button_release(way)
         saw_notice = False
         for _ in range(40):
             settle(pb, 3, hold=stand)

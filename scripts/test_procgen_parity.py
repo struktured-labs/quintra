@@ -142,6 +142,34 @@ def authored_overlay_cells(seed, counter, bosses_beaten=0):
     }
 
 
+def cache_rooms():
+    """The Farfold Cache (#1820): the corner, the framing and all 90 tiles
+    around the relic, ROM against the Rust reference, on every stage."""
+    from test_cache_court import Stage, seeds
+    failures = 0
+    for stage in range(9):
+        s = Stage(stage)
+        try:
+            for seed in seeds(3 * stage + 3)[3 * stage:]:
+                got = s.room(seed)["map"]
+                out = subprocess.run(
+                    [str(DUMP.with_name("cache-dump")), str(seed), str(stage)],
+                    capture_output=True, text=True, check=True,
+                ).stdout.splitlines()
+                corner, frame, _, _ = map(int, out[0].split())
+                bad = [(x, y, got[y][x], t) for x, y, t in
+                       (map(int, line.split()) for line in out[1:])
+                       # An ambient Law switch may stand on the open lane.
+                       if got[y][x] != t and (x, y) != (3, 8)]
+                print(f"  {'FAIL' if bad else 'PASS'} cache stage={stage + 1} "
+                      f"seed={seed:08x} corner={corner} framing={frame}"
+                      f"{f': {bad[:4]}' if bad else ''}")
+                failures += bool(bad)
+        finally:
+            s.pb.stop(save=False)
+    return failures
+
+
 def main():
     from pyboy import PyBoy
 
@@ -276,7 +304,9 @@ def main():
                   f"({bad // ROOM_W},{bad % ROOM_W}) rom={raw_got[bad]} ref={want[bad]}")
             failures += 1
 
-    print(f"[procgen-parity] {len(CASES) - failures}/{len(CASES)} passed")
+    failures += cache_rooms()
+    total = len(CASES) + 27
+    print(f"[procgen-parity] {total - failures}/{total} passed")
     sys.exit(1 if failures else 0)
 
 

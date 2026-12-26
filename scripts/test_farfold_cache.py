@@ -8,7 +8,7 @@ from pyboy import PyBoy
 import quintra_map_view
 from test_stage_archetypes import generated_room
 from quintra_topology import (
-    STAGE_START, dungeon_cache_cell, dungeon_maze_neighbor, dungeon_size,
+    STAGE_START, cache_court, dungeon_cache_cell, dungeon_maze_neighbor, dungeon_size,
 )
 
 
@@ -186,23 +186,28 @@ def main():
         relics = farfold_entities(pb)
         assert len(relics) == 1, f"cache spawned {len(relics)} relics"
         relic = relics[0]
-        # The altar's visible switch occupies the authored center. The shared
-        # pickup safety pass snaps the orb one floor cell east, still inside
-        # the shrine but never on top of an interactive terrain tile.
-        assert (get16(pb, relic + 3), get16(pb, relic + 7)) == (224, 208)
+        # One of four corners (#1820; test_cache_court.py holds every corner
+        # and framing to its place).
+        rx, ry = get16(pb, relic + 3), get16(pb, relic + 7)
+        corner, _ = cache_court(seed, 0, cache)
+        assert (rx > 124, ry > 124) == (bool(corner & 1), bool(corner & 2)), (
+            f"relic at {rx},{ry}, not in corner {corner}")
         item_index = pb.memory[relic + 18]
         # Stage 1's cache pays the Prism Shard stage relic (#256), not a
         # class stat orb; test_stage_perks.py covers the relics themselves.
         assert item_index == 0xA0, item_index
-        # The southeast altar is real collision-world architecture, beyond
-        # both former viewport seams—not a host-only marker.
-        assert pb.memory[BOTTOM + (26 - 17) * 31 + 27] == 33
+        # The altar is real collision-world architecture, not a marker.
+        tx, ty = rx >> 3, ry >> 3
+        assert pb.memory[
+            BOTTOM + (ty - 17) * 31 + tx if ty >= 17
+            else TM + ty * 20 + tx if tx < 20
+            else addr("_room_world_extension") + ty * 11 + tx - 20] == 23
 
         guards = [EN + slot * ENTITY_SIZE for slot in range(MAX_ENTITIES)
                   if pb.memory[EN + slot * ENTITY_SIZE] == ENT_ENEMY]
         assert len(guards) >= 4, f"cache only has {len(guards)} guards"
-        put16(pb, PL + 9, 212)
-        put16(pb, PL + 11, 200)
+        put16(pb, PL + 9, rx)
+        put16(pb, PL + 11, ry)
         settle(pb, 12)
         assert farfold_entities(pb) == [relic], "relic could be stolen before combat"
         assert not (pb.memory[RS + 28] & RUN_FARFOLD_CACHE_BIT)
@@ -233,8 +238,8 @@ def main():
         pb.memory[bubble + 19] = ENEMY_AUX_BUBBLE_IMMORTAL
 
         inventory_before = bytes(pb.memory[PL + 24 + i] for i in range(16))
-        put16(pb, PL + 9, 212)
-        put16(pb, PL + 11, 200)
+        put16(pb, PL + 9, rx)
+        put16(pb, PL + 11, ry)
         settle(pb, 12)
         assert pb.memory[RS + 28] & RUN_FARFOLD_CACHE_BIT
         assert not farfold_entities(pb), "claimed cache relic remained active"

@@ -164,9 +164,12 @@ def main():
             assert not disconnected, (
                 f"district {district} left disconnected floor: "
                 f"{disconnected[:12]}")
-            assert (23, 6) in seen, (
+            # The Farfold Cache's framing may cover the apron's middle (#1820);
+            # its own floor then runs down columns 20 and 21.
+            cached = pb.memory[addr("_cache_court_corner")] == 1
+            assert (20 if cached else 23, 6) in seen, (
                 f"district {district} sealed the eastern encounter apron")
-            assert (29, 6) in seen, (
+            assert cached or (29, 6) in seen, (
                 f"district {district} pocketed the far side of the east ruin")
             assert (15, 25) in seen, (
                 f"district {district} pocketed the lower ruin cloister: "
