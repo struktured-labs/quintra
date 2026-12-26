@@ -371,7 +371,7 @@ shared systems, so its doom looks and kills like the other Colossi's.
     and frames.
 - **Pilot:** the generic doom shelter (#1621) answers Swallow. The bog-water
   floor read joins the per-fight list once #1627 lands.
-- **Balance:** `BOG_PHASE_HP` 85 → 120, the length knob (never hero
+- **Balance** (since changed: §16): `BOG_PHASE_HP` 85 → 120, the length knob (never hero
   damage). Stage-5 arena, 8 seeds a hero, two leeches an act:
   phase 85 gave average 10/40 wins (median 5.4 min), 110 gave 5/40, 120
   gives **2/40 (median 6.6 min) and skilled 6/40 across four heroes**, and
@@ -387,3 +387,27 @@ Swallow are unchanged, and so is `BOG_PHASE_HP` (120).
 The win counts above came from a pilot blind to spore marks, which were nine of
 its ten hits. It sees them now (`_bog_spores`), and wins this fight without the
 curtains 35 times in 40 at the average tier.
+
+## 16. Phase HP 90 (#1823)
+
+`BOG_PHASE_HP` 120 → 90, for the fight's length only. Attacks, timings and
+damage are unchanged. `balance_arena.py`, stage 5 boss, Normal, seeds 17-32 for
+each of the five heroes (80 fights a tier and build, the same seeds each time),
+20 minutes allowed, with the finished pilot (#1864, #1865):
+
+| Build | Skilled wins | Median | Over 8 min | Longest | Average wins | Median | Over 8 min |
+|---|---|---|---|---|---|---|---|
+| phase HP 120 | 76 | 6.9 min | 19 | 10.9 min | 42 | 7.2 min | 15 |
+| phase HP 105 | 78 | 6.4 min | 16 | 10.4 min | 49 | 7.0 min | 16 |
+| **phase HP 90** | 79 | 6.2 min | **5** | 9.2 min | 49 | 6.8 min | 14 |
+| valve 6 ticks longer | 80 | 6.5 min | 11 | 11.8 min | 44 | 6.0 min | 11 |
+| valve 12 ticks longer | 76 | 5.7 min | 10 | 8.8 min | 55 | 6.8 min | 13 |
+
+Fight by fight, 90 took 18 skilled wins off the over-8 list and added 4 (sign
+test p = 0.004); no other build moved it as clearly. Its 7 extra average wins
+are within chance (18 gained, 11 lost, p = 0.27). Twelve more ticks of valve did
+raise average wins (p = 0.02). No fight hit the limit.
+
+Average-tier wins still run long at 90, mostly Vespine's and Sauran's. How hard
+the fight should be is a separate question, left to the nine-boss table and to
+playing it.

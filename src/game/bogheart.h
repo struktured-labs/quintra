@@ -35,7 +35,10 @@
 // 85 -> average 10/40, 110 -> 5/40, 120 -> 2/40 (skilled 6/40, four heroes),
 // 130 -> skilled 2/40. That pilot did not see spore marks; one that does wins
 // 6/40 average and 33/40 skilled at 120 with the curtains on top (#1766).
-#define BOG_PHASE_HP 120
+// 90 since #1823, for length: with the finished pilot (16 seeds a hero, 20
+// minutes allowed) 19 of 76 skilled wins ran past 8 minutes at 120, and 5 of
+// 79 at 90. Spec section 16.
+#define BOG_PHASE_HP 90
 // A ripe bladder left alone drains back up its vein and heals this much
 // (Normal only).
 #define BOG_HEAL 4
