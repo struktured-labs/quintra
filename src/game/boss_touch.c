@@ -58,8 +58,8 @@ static const u8 cost_normal[10] = BOSS_TOUCH_NORMAL;
 static const u8 cost_easy[10] = BOSS_TOUCH_EASY;
 
 u8 boss_touch_cost(u8 touch) BANKED {
-    u8 k = hexa_boss_active ? 9 : run_state.bosses_beaten;
-    if (k > 9) k = 8;                       // the descent's bosses
+    // The descent meets the nine again, in order.
+    u8 k = hexa_boss_active ? 9 : (u8)(run_state.bosses_beaten % 9);
     if (RUN_IS_EASY()) return cost_easy[k];
     k = cost_normal[k];
     if (touch == TOUCH_STRIKE) k += BOSS_STRIKE_EXTRA;
@@ -149,8 +149,10 @@ u8 boss_touch_at(i16 cx, i16 cy, u8 touch) BANKED {
 
 u8 boss_touch_walks_into(i16 cx, i16 cy) BANKED {
     i16 dx = (i16)player.x + 8 - cx, dy = (i16)player.y + 12 - cy;
-    return (dx < 0 && (input_keys & J_RIGHT)) || (dx > 0 && (input_keys & J_LEFT))
-        || (dy < 0 && (input_keys & J_DOWN)) || (dy > 0 && (input_keys & J_UP));
+    i16 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    // The longer way alone: a hero who runs along a body is not walking in.
+    if (ax >= ay && (input_keys & (dx < 0 ? J_RIGHT : J_LEFT))) return ax != 0;
+    return ay >= ax && ay && (input_keys & (dy < 0 ? J_DOWN : J_UP));
 }
 
 void boss_touch_pack(u8 count) BANKED {

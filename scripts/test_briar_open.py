@@ -154,6 +154,10 @@ def body(easy):
         ok(not lost and not safe and moved >= 8 and not on,
            f"{name}, {'thorn wall' if wall else 'slack vine'}: a still hero goes {moved} px clear, unhurt")
         bc.run(pb, boss, 2)
+        # Running along a strand that came up beside them is not walking in.
+        lost, safe, moved, _ = touch(pb, boss, kinds()["across"], (-3, -6), 3, ("right",))
+        ok(not lost and moved >= 8, f"{name}: a hero running along it goes {moved} px clear, unhurt")
+        bc.run(pb, boss, 12)            # the pad's release, and any dash, are over
     seg = kinds()["across"]
     for what, a, v in (("withered twigs", WITHER, seg - 1), ("the stretched neck", STRETCH, seg + 2)):
         for _ in range(6):
@@ -197,6 +201,17 @@ def body(easy):
         assert plain[2] >= 8 and not plain[0] and not got[0], (plain, got)
         ok(cell not in spots and got[2] >= 8,
            f"{name}: thorn on the {'upper' if way < 0 else 'lower'} side, the throw lands elsewhere {cell}")
+    # Live thorn on every side: the free throw ends on it, with time to leave.
+    spots = [((x >> 3) + dx, (y >> 3) + dy) for dx in range(-4, 5) for dy in range(-4, 5)]
+    old = [bc.vram_cell(pb, c) for c in spots]
+    for c in spots:
+        paint(pb, *c, 9, 6 | 8)
+    lost, _, _, _ = touch(pb, boss, seg)
+    pb.tick(2, render=True, sound=False)      # the pass that threw them ends
+    safe = pb.memory[PL + 15]
+    for c, (t, a) in zip(spots, old):
+        paint(pb, *c, t, a)
+    ok(not lost and 25 <= safe <= 30, f"{name}: thorn all round costs nothing at once, {safe} i-frames")
     # Against a wall: out the other side.
     x, y = bc.trail_point(kinds()["down"])
     cells = [((x + 12) // 8 + dx, y // 8 + dy) for dx in (0, 1) for dy in (-2, -1, 0, 1)]

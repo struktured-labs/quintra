@@ -156,6 +156,8 @@ void serpent_tail_contact(void) BANKED {
                                   (i16)(serpent_tail_y[seg] & 0xF8) + 4))
             boss_touch_hurt(TOUCH_BODY);
         fling(seg);
+        // Boxed in, a free throw can end on live thorn: time to step off it.
+        if (player.iframes < 30 && serpent_bad_landing()) player.iframes = 30;
         return;
     } while (--i);
 }

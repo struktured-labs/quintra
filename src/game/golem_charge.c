@@ -67,7 +67,8 @@ void golem_fuse_charge(void) BANKED {
     burst();
     if (S(SS_FUSE_HELD)) {               // worse than any touch (#1828)
         S(SS_FUSE_HELD) = 0;
-        player.iframes = 0;
+        // Nothing raised while carried helps: the ward's turn was the catch.
+        player.iframes = player.shield_timer = 0;
         boss_touch_hurt(TOUCH_STRIKE);
         if (player.iframes < 75) player.iframes = 75;   // out of the corner
     }

@@ -33,6 +33,7 @@ STRIKES = {(6, "fist"), (7, "head")}
 # The Kilnbacks: one half-heart (#1828).
 GRAZES = {(2, "pack")}
 CORVIN, WOLFKIN = 2, 0
+BOSSES_BEATEN = 11                    # in run_state_t
 
 
 def ward(pb):
@@ -40,10 +41,10 @@ def ward(pb):
     pb.memory[PL + 20] = 60
 
 
-def held(t):
+def held(t, frames=audit.FRAMES):
     stage, hero, easy, warded = t
     rows = audit.job((stage, hero, easy, ""), defs=(1 if easy else 10,),
-                     before=ward if warded else None)
+                     before=ward if warded else None, frames=frames)
     return [(r[1], r[5], r[7], r[8], r[9]) for r in rows]
 
 
@@ -134,9 +135,23 @@ def walked_over():
         assert lost == 0 and moved >= 8, (what, lost, moved)
 
 
+def descent(pb):
+    """The descent's Briar: eleven Colossi in, her own price again."""
+    from test_boss_identity import addr
+    pb.memory[addr("_run_state") + BOSSES_BEATEN] = 10
+
+
+def descent_briar():
+    rows = audit.job((1, WOLFKIN, False, ""), defs=(10,), before=descent)
+    print("  Briar in the descent:", [(r[1], r[5], r[7], r[8]) for r in rows])
+    assert all(r[5] and r[7] >= NORMAL[1] for r in rows), rows
+    assert min(r[7] for r in rows) < 2 or NORMAL[1] >= 2, rows
+
+
 def main():
     pilot_keeps_off()
     walked_over()
+    descent_briar()
     assert set(EASY) == {1} and NORMAL == [2, 1] + [2] * 8, (NORMAL, EASY)   # stage 2: Briar
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
@@ -176,10 +191,10 @@ def main():
             print(f"  {audit.NAMES[s]}: the empty corners cost {got}")
             if any(got):
                 bad.append(f"{audit.NAMES[s]}: an empty corner hurt {got}")
-        # Five seconds can pass between two strikes: the other heroes' fights.
+        # Five seconds can pass between two strikes: twenty of other heroes'.
         for s, part in STRIKES - struck:
             if any(r[0] == part and r[1] for h in (1, 3, 4)
-                   for r in pool.submit(held, (s, h, False, False)).result()):
+                   for r in pool.submit(held, (s, h, False, False), 1200).result()):
                 struck.add((s, part))
     bad += [f"{audit.NAMES[s]}'s {part} never struck" for s, part in STRIKES - struck]
     assert not bad, "\n".join(bad)

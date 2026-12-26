@@ -204,6 +204,8 @@ def test_fusion(report):
             ticks += 1
             if fuse(pb, "HELD"):
                 hits.append(hero(pb)[0])
+                if x == 60:
+                    m[SHIELD] = 60           # raised once caught: too late (#1857)
             assert ticks < 90, "the charge never ended"
         assert hits, "the giant missed a hero who stood in its row"
         assert m[FUSE] == K["FU_STUCK"] and fuse(pb, "X") == end, "not stuck in the far wall"

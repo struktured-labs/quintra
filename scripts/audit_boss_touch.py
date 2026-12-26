@@ -97,7 +97,7 @@ PARTS = {0: ("body",), 1: ("body", "crown"), 2: ("pack", "body"), 3: ("body",), 
          5: ("body",), 6: ("body", "fist"), 7: ("body", "head"), 8: ("body",), 9: ("heart", "head")}
 
 
-def job(t, defs=DEFS, before=None):
+def job(t, defs=DEFS, before=None, frames=FRAMES):
     """``before(pb)`` runs ahead of every frame (test_boss_touch.py's ward)."""
     stage, hero, easy, rom = t
     if rom:
@@ -136,7 +136,7 @@ def job(t, defs=DEFS, before=None):
             base.seek(0)
             pb.load_state(base)
             hits, costs, last, held, throws, start = 0, [], 0, None, [], None
-            for f in range(FRAMES):
+            for f in range(frames):
                 for i in range(32):
                     e = EN + i * 28
                     if m[e] == 1 or (m[e] == 2 and e != core and stage != 9):
