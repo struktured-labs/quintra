@@ -28,6 +28,8 @@ explicitly shelved for later.
   damage +4 for the centre and +3 for the flanks. Each piece pierces 4
   bodies and hits a given body at most once. All pieces carry the MAX
   convergence limiter, so a Colossus is not deleted in one frame.
+  In a full room the muzzle flashes at the hero's hand, all on one pixel, give
+  up their entity slots: six free slots are enough for the whole wave (#1858).
 - **No knockback.** A body that survives a wave hit is not moved: the
   pieces carry `PROJ_FLAG_WILL_WAVE`, which skips the generic 3px hit nudge.
   The claw lanes keep the game's ordinary hit nudge.
@@ -50,7 +52,7 @@ explicitly shelved for later.
   every cast because the 0x8800 block is shared with menus.
 
 ## Code
-`src/game/wolfkin_wave.c` is a new file (`#pragma bank 255`, BANKED). The
+`src/game/wolfkin_wave.c` is a new file (bank 57 since #1858, BANKED). The
 hooks are: `will_fire_max` (Moonfang branch), `combat_resolve` (tick before
 hostile contact, absorb on a touching hostile), `combat_shot_hit.c` (skip
 knockback), and `room.c` (the rush's 16 i-frames are removed).
