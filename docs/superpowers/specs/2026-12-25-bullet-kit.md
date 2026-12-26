@@ -268,7 +268,7 @@ The shared pilot had two faults here, both fixed. It held its ward up against
 curtains, and a live ward pauses Will. And it did not see spore marks.
 
 `balance_arena.py`, stage 5 boss, Normal, 40 fights a tier, both builds with the
-fixed pilot, `BOG_PHASE_HP` 120:
+fixed pilot, `BOG_PHASE_HP` 120 (90 since #1823):
 
 | Tier | Before | Now |
 |---|---|---|

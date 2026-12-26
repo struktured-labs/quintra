@@ -160,6 +160,17 @@ def under_bladder(pb, b):
     return (pb.memory[BOG["bl_x"] + b] * 8, (pb.memory[BOG["bl_y"] + b] + 2) * 8 + 1)
 
 
+PHASE_HP = 90            # #1823: 120 let a quarter of the skilled wins pass 8 minutes
+
+
+def phase_hp(pb, boss, line, act):
+    """The act's refill, in full. Act II's is clamped at 255 whatever it is, so
+    only Acts III and IV show the amount. A drain may add its few HP."""
+    hp, want = pb.memory[boss + 14], line + PHASE_HP
+    assert want - 6 <= hp <= want + 12, (
+        f"Act {act} refilled the heart to {hp}, want about {want}")
+
+
 def main():
     SHOTS.mkdir(exist_ok=True)
     pb, boss = enter_boss(4, keep_open=True)
@@ -293,11 +304,13 @@ def main():
     pb.memory[boss + 14] = max_hp // 2 - 1
     settle(pb, 60)
     assert pb.memory[BOSS_ACT] == 2, f"no Act III at 50% (act {pb.memory[BOSS_ACT]})"
+    phase_hp(pb, boss, max_hp // 2 - 1, "III")
     assert palette_word(pb, 4, 1) != crack_before, "the mire did not rise (no bog palette)"
     pb.screen.image.save(SHOTS / "bogheart-flood.png")
     pb.memory[boss + 14] = max_hp // 4 - 1
     settle(pb, 160)
     assert pb.memory[BOSS_ACT] == 3, f"no Act IV at 25% (act {pb.memory[BOSS_ACT]})"
+    phase_hp(pb, boss, max_hp // 4 - 1, "IV")
     assert palette_word(pb, 4, 1) == crack_before, "the flood did not recede"
     assert pb.memory[BOG["set"]] == 2, f"Act IV is not raw (set {pb.memory[BOG['set']]})"
     assert not any(pb.memory[BOG["bl"] + b] for b in range(4)), "Act IV kept bladders"
