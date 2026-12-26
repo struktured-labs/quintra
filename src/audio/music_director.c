@@ -119,7 +119,7 @@ void music_adaptive_prepare_section(u8 base, u8 base_wave,
         volume -= 0x20;
     else if (music_context == MUSIC_CONTEXT_MERCHANT && volume >= 0x10)
         volume -= 0x10;
-    // #1283: a boss lead stays heroic at low HP (the frantic layer adds).
+    // #1283: a boss lead stays heroic at low HP (the heartbeat adds).
     if (music_health_tier >= 2 && !boss && volume >= 0x10) volume -= 0x10;
     if (music_threat_tier >= 2 && volume < 0xF0) volume += 0x10;
     if (music_power_tier && volume < 0xF0) volume += 0x10;
@@ -151,7 +151,7 @@ void music_adaptive_prepare_section(u8 base, u8 base_wave,
 
     // #1283: a boss's healthy arrangement is the heroic one: a harmony stab
     // on each beat, a syncopated three a half bar under heavy pressure, never
-    // the old wash on every other row; the frantic layer owns density.
+    // the old wash on every other row.
     if (boss && !music_relic_tier)
         music_mix_harmony_mask = music_threat_tier >= 3 ? 0x92 : 0x11;
 

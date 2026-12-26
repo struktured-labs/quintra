@@ -18,9 +18,15 @@
 #define MUSIC_RIFTWILD_DEN 24     // hidden mini-dungeons (#279)
 #define MUSIC_HEXA        25      // Hexa Dragmar's sanctum, the final boss (#1529)
 #define MUSIC_STOPPED     0xFF
-// #1283: at or below this many half-hearts (2 hearts) a boss theme turns
-// frantic; above it, back to the heroic arrangement.
-#define MUSIC_FRANTIC_HP  4
+// #1827: at or below this many half-hearts (2 hearts) a soft heartbeat comes
+// in under a boss theme; above it, it fades out again. The song itself never
+// changes: until #1827 it sped up by a frame a row and drummed twice as dense
+// (#1283), which Carmelo found too abrupt.
+#define MUSIC_LOW_HP  4
+// How strong it is, the one number to tune: the lub's peak volume of 15 once
+// it is all the way in. The dub is two thirds of it. A kick is 15. Both follow
+// the song's own mix, bar by bar.
+#define MUSIC_HEART_VOL  8
 // A boss theme: the nine Colossi (9..17) and Hexa Dragmar. The sequencer
 // drums from the first bar and arranges the sections as a fight for these.
 #define MUSIC_IS_BOSS(id) ((u8)((id) - MUSIC_BOSS_BASE) < MUSIC_STAGE_COUNT \
@@ -57,8 +63,10 @@ extern u8 music_relic_target;
 extern u8 music_drum_timbre;
 extern u8 music_drum_strong;
 extern u8 music_drum_soft;
-extern u8 music_layers;          // MUSIC_LAYER_FRANTIC: the low-HP layer plays (#1283)
-#define MUSIC_LAYER_FRANTIC 0x80
+extern u8 music_layers;          // MUSIC_LAYER_HEART: the low-HP heartbeat plays
+#define MUSIC_LAYER_HEART  0x80
+#define MUSIC_HEART_STEP   0x10  // its level, 1..3 in bits 4-5
+#define MUSIC_HEART_LEVEL  0x30
 
 void music_play_stage(void);    // unique ids 0..8
 void music_play_boss(void);     // matching boss ids 9..17
