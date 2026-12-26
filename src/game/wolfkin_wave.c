@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 57   /* pinned: autobank put it in 7, which had no room for #1858 */
 
 #include <gb/gb.h>
 
@@ -71,9 +71,24 @@ void wolfkin_wave_guard(u8 dir, u8 ticks) BANKED {
     wolfkin_wave_guard_ticks = ticks;
 }
 
+// #1858: every claw and every piece leaves a muzzle flash, all on this one
+// pixel at the hero's hand, and each holds an entity slot. In a full room six
+// flashes that look like one kept the wave itself from being thrown.
+static void drop_flashes(void) {
+    u8 i;
+    entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_FX && e->sprite_tile == SPR_FX_MUZZLE
+            && e->x == player.x + 2 && e->y == player.y + 2) entity_kill(i);
+}
+// Still to come at the wave: three pieces with their flashes, the impact and
+// the dive's blade of four.
+#define WAVE_SLOTS 11
+
 void wolfkin_wave_begin(u8 dir, u8 damage) BANKED {
     i8 k;
     u8 vertical;
+    u8 full = entity_free_slots() < WAVE_SLOTS;
     wolfkin_wave_guard(dir, WOLFKIN_WAVE_GUARD_FRAMES);
     vertical = wave_dx == 0;
     set_sprite_data(SPR_FX_WAVE_E_A, 4, wave_tiles);
@@ -87,6 +102,7 @@ void wolfkin_wave_begin(u8 dir, u8 damage) BANKED {
             px -= wave_dx * 4;
             py -= wave_dy * 4;
         }
+        if (full) drop_flashes();       // the last one stays
         shot = projectile_spawn_player(wave_dx, wave_dy,
             (u8)(damage + (k ? 1 : 2)), PROJ_SPIKE);
         wave_slot[k + 1] = shot;

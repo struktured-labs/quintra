@@ -128,6 +128,39 @@ def check(label, cond, detail=""):
     print(f"  ok  {label}")
 
 
+def full_room(pb):
+    """#1858: with few entity slots left the wave is still thrown whole. The
+    muzzle flashes of the claws and pieces, all on one pixel, gave way to it:
+    11 free slots were needed before, and with 6 no piece came out."""
+    thrown = []
+    after = addr("_will_maxfx_begin")            # will.c calls it right after the wave
+    pb.hook_register(after >> 16, after & 0xFFFF, lambda _: thrown.append(len(
+        [s for s in wave_pieces(pb) if pb.memory[s + 1] & 1])), None)
+    got = {}
+    for free in (6, 7, 9, 11, 20):
+        arm(pb)
+        slots = [ENTITIES + i * ENTITY_SIZE for i in range(32)]
+        empty = [e for e in slots if not pb.memory[e + 1] & 1]
+        for e in empty[:len(empty) - free]:      # effects that last out the cast
+            for i in range(ENTITY_SIZE):
+                pb.memory[e + i] = 0
+            put_fix8(pb, e + 2, 20)
+            put_fix8(pb, e + 6, 20)
+            pb.memory[e], pb.memory[e + 1], pb.memory[e + 16] = 4, 0x03, 255
+        thrown.clear()
+        fire_max(pb)
+        got[free] = thrown[0]
+        held = sum(pb.memory[e] == 4 and pb.memory[e + 16] > 100 for e in slots)
+        assert held == len(empty) - free, f"{free} free slots: only {held} fillers stood"
+        for e in slots:
+            if pb.memory[e] == 4:
+                pb.memory[e] = pb.memory[e + 1] = 0
+        pb.tick(240)                             # the dive lands
+    pb.hook_deregister(after >> 16, after & 0xFFFF)
+    check("full room: all three pieces from 6 free slots up",
+          all(n == 3 for n in got.values()), f"free slots: pieces {got}")
+
+
 def main():
     pb = boot(0)
     try:
@@ -239,10 +272,14 @@ def main():
         check("dodge dash: keeps its i-frames", pb.memory[IFRAMES] >= 8,
               f"iframes={pb.memory[IFRAMES]}")
         check("dodge dash: no wave guard", pb.memory[GUARD] == 0)
+
+        # 7) A crowded room.
+        full_room(pb)
     finally:
         pb.stop(save=False)
     print("[wolfkin-will-wave] PASS wave hits wide in front without knockback; "
-          "frontal shot eaten; dive untouchable out and back; landing hurts")
+          "frontal shot eaten; dive untouchable out and back; landing hurts; "
+          "whole in a full room")
 
 
 if __name__ == "__main__":
