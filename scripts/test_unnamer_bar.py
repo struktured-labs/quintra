@@ -148,6 +148,10 @@ def main():
         # 4. A tenth of its health torn away in the omen breaks it.
         collapse(pb, boss, hp)
         cut = hp - top // 10 - 2
+        # Off the body: touching it costs a heart and pauses the fight (#1828).
+        tx, ty, w, h = corner_rect(pb)
+        spot = next(c for c in ((14, 13), (6, 13), (21, 13))
+                    if not (tx <= c[0] < tx + w and ty <= c[1] < ty + h))
         hero_at_tile(pb, *spot)
         pb.memory[HP] = 10
         pb.memory[IFRAMES] = 0
