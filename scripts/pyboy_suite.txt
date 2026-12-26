@@ -285,6 +285,7 @@ scripts/test_pilot_puzzles.py timeout=1200
 scripts/test_pilot_kit_wards.py
 scripts/test_pilot_rune_route.py
 scripts/test_pilot_leybeam.py
+scripts/test_pilot_leech.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_puzzle_spawner.py

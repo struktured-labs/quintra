@@ -3148,6 +3148,48 @@ def dash_macro(obs: dict, pad: int) -> None:
     _dash["ready_at"] = obs.get("loop_counter", 0) + DASH_COOLDOWN_PASSES
 
 
+def leech_shed_pad(obs: dict) -> int:
+    """#1675: the dash that shakes off a latched Gloam Leech, or 0.
+
+    The Leech rides the hero and drains 1 HP every 45 passes, and only the
+    i-frames of a dodge-dash release it (enemy_ai.c leech_tick). It sits
+    inside every weapon's reach, so the pilot stood at a wall under one for
+    900 frames, down to 1 HP. The i-frames come with the launch, so a dash
+    that a wall cuts short still works; take the longest open lunge that
+    ends far from the other bodies and never one into a hazard, a pit, a
+    door or a dark Rune plate."""
+    if not any(enemy.get("latched") for enemy in obs["hostiles"]):
+        return 0
+    if (_dash["ready_at"] is not None
+            and ((obs.get("loop_counter", 0) - _dash["ready_at"]) & 0xFFFF) >= 0x8000):
+        return 0
+    traps = pilot_puzzles.rune_trap_cells(obs)
+    others = [enemy for enemy in obs["hostiles"] if not enemy.get("latched")]
+    best, best_key = 0, None
+    for pad in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT):
+        if (steps_out_door(obs, pad, DASH_EXIT_MARGIN) or dash_into_pit(obs, pad)
+                or dash_into_strike(obs, pad) or onto_reaper(obs, pad, DASH_REACH)
+                or onto_thorn(obs, pad, DASH_TRAVEL + 4)
+                or onto_kiln(obs, pad, DASH_TRAVEL + 4)
+                or onto_hydra_coil(obs, pad, DASH_TRAVEL + 4)
+                or onto_fading_plate(obs, pad, DASH_TRAVEL + 4)):
+            continue
+        dx, dy = pad_delta(pad)
+        x, y = obs["x"], obs["y"]
+        run = 0
+        while run < DASH_TRAVEL and pose_open(obs, x + dx, y + dy):
+            x, y, run = x + dx, y + dy, run + 1
+            if traps and _rune_cell(x, y) in traps:
+                break
+        if traps and _rune_cell(x, y) in traps:
+            continue
+        gap = min((max(abs(o["x"] - x), abs(o["y"] - y)) for o in others), default=99)
+        key = (hazard_score(obs, x, y), gap < 20, -run, -gap)
+        if best_key is None or key < best_key:
+            best, best_key = pad, key
+    return best
+
+
 def evade_filter(obs: dict, action: int) -> int:
     """Keep the chosen move unless a visible shot or boss-part hazard is
     on it; then take the pad direction that stays clear longest (#202).
@@ -4142,6 +4184,10 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         # Second beat of a MAX: the fresh A press along the lane.
         _will_press = 0
         return _will_lane | ACTION_A
+    shed = leech_shed_pad(obs)
+    if shed:
+        dash_macro(obs, shed)
+        return _dash["seq"].pop(0)
     _evade["best_hit"] = EVADE_HORIZON + 1
     # #1061: a locked Trial puzzle (Prism / Rune / Sun) comes first, outside
     # the dither breaker: a strike waits in place for the puzzle to answer.

@@ -64,6 +64,7 @@ BLANK_SRAM_BYTES = 32 * 1024
 KIT_MARKER = 0xD1             # a bullet-kit shot's ai_data[6] (bullet_kit.h)
 KIT_PEARL = 8                 # its state: the shot a hero can bat back
 ENEMY_STONE_SENTINEL = 1
+ENEMY_GLOAM_LEECH = 13
 ENEMY_HUE_MIMIC = 51           # #1157: hue_mimic.c, enemy id 51
 
 
@@ -550,6 +551,10 @@ class QuintraPyBoyEnv:
                 "charging": bool(is_giant and mem[base + 20] & 0x40),
             })
             hostiles[-1]["slot"] = slot
+            if mem[base + 17] == ENEMY_GLOAM_LEECH:
+                # #1675: ai_data[6], the Leech rides the hero (enemy_ai.c
+                # leech_tick). On screen it sits on the hero and drains.
+                hostiles[-1]["latched"] = bool(mem[base + 23])
 
         # #1157: the Hue Mimic (enemy 51) takes hits only while it wears the
         # hero's starting colour (OBJ palette 1, hue_mimic.c). The colour is
