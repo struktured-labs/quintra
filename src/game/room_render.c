@@ -63,8 +63,15 @@ static void present_labels(void) {
     u8 directive;
     u8 district = 0;
     // A colossus arena paints its attack on the same BG map. A district
-    // card, and the row restore that clears it, erase that overlay.
-    if (procgen_current_room_is_boss) return;
+    // card, and the row restore that clears it, erase that overlay. So does
+    // the end of a card the room before still had up: it goes here, or its
+    // restore cut the top row out of a dead Hydra's wreck.
+    if (procgen_current_room_is_boss) {
+        room_district_label_ticks = 0;
+        room_label_phase = 0;
+        room_pending_directive = 0;
+        return;
+    }
     if (RUN_IN_RIFT_DEN()) return;
     if (run_state.world_mode) {
         // #739: a field wider or taller than the screen pans, and a sign

@@ -71,6 +71,7 @@ static void heat_tick(void) {
     // A new level, or a room draw (the Pack) put the amber back.
     if (bf_heat == (u8)(k + 1) && palette_bg_shadow[BGPAL_CRACK][2] == heat[k][2]) return;
     if (!crack_ours()) { bf_heat = 0; return; }
+    if (!bf_heat) PALETTE_BG_NOW();      // the first flare is the warning
     bf_heat = (u8)(k + 1);
     crack_load(heat[k]);
 }

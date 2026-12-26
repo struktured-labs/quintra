@@ -9,6 +9,8 @@ After a real kill, a huge Golem's statue (stage 6) and a huge Hydra's coil
   - once it settles, every body cell shows the wreck map's ids and attrs,
     the rest of the box is floor, and the VRAM tile data behind those ids is
     the wreck's, not the live body's (the shapes change, not only colours);
+  - it stays so for ten seconds: no arrival card of the room before runs out
+    over it (a warp from a room whose card is still up, as enter_boss does);
   - the wreck does not collide: the hero walks north through the box;
   - the wreck draws in BG palette 2, which nothing else in the arena uses
     (the live body's 5 is the HUD's, and turned the dead body purple);
@@ -187,6 +189,13 @@ def check(stage, name):
 
         SHOTS.mkdir(exist_ok=True)
         pb.screen.image.save(SHOTS / f"boss-wreck-{name}.png")
+
+        for f in range(600):
+            hold_safe(pb)
+            pb.tick()
+            now = box(pb, art) if f % 4 == 0 else settled
+            lost = [(art["x0"] + i % w, art["y0"] + i // w) for i in range(len(now)) if now[i] != settled[i]]
+            assert not lost, f"{name}: {f + 1} frames after it settled the wreck changed at {lost[:6]}"
 
         # 3. No collision: walk north from under the box to its top half.
         put16(pb, PL + 9, art["x0"] * 8 + w * 4 - 8)

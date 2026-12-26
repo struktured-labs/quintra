@@ -76,6 +76,14 @@ extern volatile u8 palette_bg_dirty;
 extern volatile u8 palette_bg_pending_commit;
 void palette_bg_commit_vblank(void) BANKED;
 
+// A loop pass that overran waits for the next VBlank to pay an owed BG pass,
+// except that a single pass (a floor warning's blink) may be put off this
+// many late passes in a row. PALETTE_BG_NOW: the colours loaded this tick may
+// not (a warning's start, step or end).
+#define PALETTE_BG_LATE_MAX 2
+extern u8 palette_bg_late;
+#define PALETTE_BG_NOW() (palette_bg_late = PALETTE_BG_LATE_MAX)
+
 
 // Set every visible background cell to one known CGB palette. Text screens
 // must call this after font setup so dungeon attributes cannot leak through.
