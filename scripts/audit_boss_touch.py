@@ -161,7 +161,9 @@ def job(t, defs=DEFS, before=None):
                 at = m[PL + 9], m[PL + 11]
                 pb.tick()
                 # Safety time without a hit (a body that just landed) is no touch.
-                if m[PL + 15] > was + 5 and (touches if entry else m[PL + 2] < hp or m[quiet]):
+                # The Kilnbacks' half heart does not ask the table.
+                if m[PL + 15] > was + 5 and (touches if entry and part != "pack"
+                                             else m[PL + 2] < hp or m[quiet]):
                     hits += 1
                     start, last = at, f
                     costs.append(hp - m[PL + 2])
