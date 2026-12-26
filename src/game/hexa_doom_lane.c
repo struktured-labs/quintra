@@ -20,6 +20,7 @@ void hexa_doom_lane(u8 t) BANKED {
     u8 l = t & 7, k = (u8)(7 - ((t >> 3) & 7));
     i16 dx = (u8)player.x < 116 ? 62 : 186, dy = (u8)player.y < 116 ? 62 : 186;
     if (l == hexa_spotlight_limb && !hexa_lane_hp) return;   // shut
+    if (l < 5 && hexa_limb_state[l] == HEXA_LIMB_BROKEN) return;
     dx -= head_x[l];
     dy -= head_y[l];
     fx_spawn(SPR_FX_IMPACT, 7, (i16)head_x[l] - 4 + (i16)((dx * k) >> 3),

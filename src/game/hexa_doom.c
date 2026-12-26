@@ -9,6 +9,7 @@
 #include "game/hexa_boss.h"
 #include "game/hexa_curtain.h"
 #include "game/hexa_doom.h"
+#include "game/hexa_heads.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
 
@@ -34,6 +35,7 @@ u8 hexa_doom_tick(void) BANKED {
         if (k == DOOM_STRUCK || k == DOOM_SPARED) {
             // Spent, the heads hang for the recovery.
             for (k = 0; k < 5; ++k) {
+                if (hexa_limb_state[k] == HEXA_LIMB_BROKEN) continue;
                 hexa_limb_state[k] = HEXA_LIMB_RECOVERY;
                 hexa_limb_timer[k] = (u8)(k << 3);
             }
@@ -58,7 +60,7 @@ u8 hexa_doom_tick(void) BANKED {
     if (hexa_doom_force == 0xFF) return 0;
     // A curtain ends first, and an area attack burns out: it shares the calm's palette.
     if (((!used && !wait_t) || hexa_doom_force)
-        && !hexa_curtain_on && hexa_coil_phase == HEXA_COIL_OFF && hexa_bg_coil_state() == HEXA_COIL_OFF) {
+        && !hexa_heads_busy && !hexa_curtain_on && hexa_coil_phase == HEXA_COIL_OFF && hexa_bg_coil_state() == HEXA_COIL_OFF) {
         hexa_doom_force = 0;
         used = 1;
         wait_t = HD_GAP;

@@ -82,6 +82,7 @@ def play(pb, n, at, easy, shot=None):
         if not step:
             continue
         states = [m[h.LIMB_STATE + i] for i in range(5)]
+        states = [st for st in states if st != h.OUT]          # #1818
         assert m[ON] != 2 or not any(states) and not m[h.addr("_hexa_coil_phase")], (
             f"{NAMES[n]}: another attack ran in it ({states})")
         now = K.kit(m)
@@ -140,6 +141,8 @@ def main():
                             (r["peak"] <= cap, f"{r['peak']} hostile shots over {cap}"),
                             (r["full"] >= want - 2, f"only {r['full']} bullets"),
                             (r["warn"] >= WARN - 6, f"warned {r['warn']} ticks"),
+                            # #1818: heads that are out must not hold it up.
+                            (r["gather"] <= 180, f"gathered for {r['gather']} frames"),
                             (r["stuck"] is None, f"no way through at pass {r['stuck']}"),
                             (r["line"] <= 10 and r["objs"] <= 40, f"line {r['line']}, OBJ {r['objs']}"),
                             (r["drawn"] >= 0.8, f"only {r['drawn']:.0%} of its bullets drawn"),

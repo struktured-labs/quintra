@@ -41,7 +41,7 @@ assert len(SLOTS) == 2 * LOOKS, "every brood tile has its own slot"
 
 
 def _brood_eids():
-    hexa = (ROOT / "src/game/enemy_hexa.c").read_text()
+    hexa = (ROOT / "src/game/hexa_heads.c").read_text()
     names = re.search(r"const u8 hexa_brood_eid\[5\] = \{([^}]*)\}", hexa).group(1).split(",")
     ids = (ROOT / "src/generated/enemies.h").read_text()
     return [int(re.search(rf"#define {n.strip()}\s+(\d+)", ids).group(1)) for n in names]
@@ -107,7 +107,7 @@ def test_looks_and_hurt():
         last_hp = {}
         hit_at = {}
         shown_at = {}
-        for f in range(8000):
+        for f in range(16000):
             H.hold_safe(pb)
             for b, limb in broods(pb):
                 if limb not in seen:
@@ -135,15 +135,16 @@ def test_looks_and_hurt():
                 since = f - hit_at.get(b, -999)
                 # The face counts boss ticks, and a tick can trail the hit or
                 # skip frames under load (measured: starts 1-2 frames late,
-                # 16 ticks = 18 frames), so: it must appear within 6 frames
+                # 16 ticks = 18 frames), and a hatchling's face is looked at every
+                # fourth tick (#1818), so: it must appear within 10 frames
                 # of a hit, and be gone by twice its tick count.
-                if since <= 6 and tile == HURT[limb]:
+                if since <= 10 and tile == HURT[limb]:
                     shown_at.setdefault(b, {})[hit_at[b]] = f
                     if any(o[2] == HURT[limb] and not (o[3] >> 3) & 1 for o in oam):
                         hurt_seen.add(limb)
-                if since == 7 and b in hit_at:
+                if since == 11 and b in hit_at:
                     assert hit_at[b] in shown_at.get(b, {}), (
-                        f"limb {limb}: no hurt face within 6 frames of the hit at frame {hit_at[b]}")
+                        f"limb {limb}: no hurt face within 10 frames of the hit at frame {hit_at[b]}")
                 if since > 2 * HURT_FRAMES:
                     assert tile == IDLE[limb], f"limb {limb}: {since} frames after a hit, tile {tile} not idle"
                     if pb.memory[b + 24]:

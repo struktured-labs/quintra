@@ -7,9 +7,10 @@
 #include "game/boss_arena.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
-#include "game/hexa_doom.h"
+#include "game/hexa_heads.h"
 #include "game/room.h"
 #include "render/hexa_bg.h"
+#include "render/hexa_open.h"
 #include "render/hexa_sanctum_art.h"
 #include "render/hexa_tell.h"
 #include "render/hud.h"
@@ -23,6 +24,21 @@ static u8 word_t;                // the opening word waits for the HUD
 
 static const u8 head_x[6] = HEXA31_LIMB_X;
 static const u8 head_y[6] = HEXA31_LIMB_Y;
+
+// What can be hurt now: the open head (#1818), hanging a cell low, or the heart.
+u8 hexa_aim_x, hexa_aim_y;
+#define tx hexa_aim_x
+#define ty hexa_aim_y
+static u8 aim(void) {
+    if (hexa_head_open != HEXA_NO_HEAD) {
+        tx = head_x[hexa_head_open];
+        ty = (u8)(head_y[hexa_head_open] + 6);
+        return 1;
+    }
+    tx = HEXA31_HEART_X;
+    ty = HEXA31_HEART_Y;
+    return hexa_heart_open;
+}
 
 void hexa_tell_reset(void) BANKED {
     lit_t = beat_t = rest_t = hexa_clinks = hexa_beats = 0;
@@ -46,21 +62,23 @@ void hexa_tell_fell(void) BANKED {
 }
 
 void hexa_tell_phase(void) BANKED {
+    u8 open = aim(), k;
     lit_t = 0;
-    hud_show_word(hexa_heart_open ? NW_HEART : NW_BROOD);
-    if (!hexa_heart_open) return;
+    hud_show_word(!open ? NW_BROOD : hexa_heart_open ? NW_HEART : NW_HEAD);
+    if (!open) return;
     beat_t = 0;
-    fx_spawn(SPR_FX_IMPACT, 3, HEXA31_HEART_X - 12, HEXA31_HEART_Y - 12, 20);
-    fx_spawn(SPR_FX_IMPACT, 3, HEXA31_HEART_X + 4, HEXA31_HEART_Y - 12, 20);
-    fx_spawn(SPR_FX_IMPACT, 3, HEXA31_HEART_X - 12, HEXA31_HEART_Y + 4, 20);
-    fx_spawn(SPR_FX_IMPACT, 3, HEXA31_HEART_X + 4, HEXA31_HEART_Y + 4, 20);
+    for (k = 0; k < 4; ++k)
+        fx_spawn(SPR_FX_IMPACT, 3, (i16)tx + ((k & 1) ? 4 : -12),
+                 (i16)ty + ((k & 2) ? 4 : -12), 20);
 }
 
 void hexa_tell_tick(void) BANKED {
+    u8 k;
     if (word_t && !--word_t) hud_show_word(NW_BROOD);
     if (rest_t) --rest_t;
-    if (lit_t && !--lit_t) hexa_bg_set_phase(hexa_phase, 0);
-    if (!hexa_heart_open) return;
+    k = aim();                     // once a tick, for hexa_tell_draw too
+    if (lit_t && !--lit_t && !k) hexa_bg_set_phase(hexa_phase, 0);
+    if (!k || (!hexa_heart_open && !hexa_open_ready)) return;
     // Lub-dub: two white-hot beats, the second softer, then a rest.
     if (beat_t == 0 || beat_t == 12) {
         hexa_bg_heart_lit(2);
@@ -71,7 +89,7 @@ void hexa_tell_tick(void) BANKED {
     }
     if (++beat_t >= HEXA_BEAT_TICKS) beat_t = 0;
     // Out of view, an arrow at the screen's edge points at it.
-    if (!(beat_t & 15)) (void)boss_arena_cue(HEXA31_HEART_X, HEXA31_HEART_Y, 40, 0);
+    if (!(beat_t & 15)) (void)boss_arena_cue(tx, ty, 40, 0);
 }
 
 static u8 meets(const entity_t *shot, u8 cx, u8 cy, u8 half) {
@@ -84,46 +102,12 @@ void hexa_tell_clink(const entity_t *shot) BANKED {
     if (rest_t) return;
     if (!meets(shot, HEXA31_HEART_X, HEXA31_HEART_Y, 12)) {
         for (k = 0; k < 5; ++k)
-            if (meets(shot, head_x[k], head_y[k], 14)) break;
+            if (hexa_limb_state[k] != HEXA_LIMB_BROKEN && k != hexa_head_open
+                && meets(shot, head_x[k], head_y[k], 14)) break;
         if (k == 5) return;
     }
     rest_t = HEXA_CLINK_REST;
     sfx_play(SFX_BLOCK);
     fx_spawn(SPR_FX_IMPACT, 2, shot->x, shot->y, 6);
     if (hexa_clinks < 255) hexa_clinks++;
-}
-
-// The arena's down arrow (OBJ bank 0), bobbing two pixels, in OBJ 7's solid
-// golds (enemy_hexa.c tele_obj); the edge arrows, dark with a white rim, are
-// for what is off screen.
-static u8 marker(u8 oam, i16 wx, i16 wy) {
-    i16 x = wx - room_camera_x + 8, y = wy - room_camera_y + 16;
-    if (entity_anim_counter & 8) y -= 2;
-    if (x < 1 || x > 167 || y < 9 || y > ROOM_VIEW_H_PX + 8) return oam;
-    set_sprite_tile(oam, ARENA_CUE_TILE);
-    set_sprite_prop(oam, 7);
-    move_sprite(oam, (u8)x, (u8)y);
-    return (u8)(oam + 1);
-}
-
-u8 hexa_tell_draw(u8 oam) BANKED {
-    u8 k;
-    if (hexa_lane_hp)                     // #1586: the head to fell
-        oam = marker(oam, (i16)head_x[hexa_spotlight_limb] - 4,
-                     (i16)head_y[hexa_spotlight_limb] - 28);
-    if (hexa_heart_open)
-        return marker(oam, HEXA31_HEART_X - 4, HEXA31_HEART_Y - 24);
-    for (k = 0; k < HEXA_BROOD_CAP; ++k) {
-        const entity_t *b;
-        if (hexa_brood_slot[k] == 0xFF) continue;
-        b = &entities[hexa_brood_slot[k]];
-        if (!(b->flags & EF_ON_SCREEN)) continue;
-        if ((u8)((u8)b->y - room_camera_y) < 12) {
-            // At the top of the view there is no room above: from below.
-            u8 at = oam;
-            oam = marker(oam, (i16)b->x + 4, (i16)b->y + 13);
-            if (oam != at) set_sprite_prop(at, 7 | S_FLIPY);
-        } else oam = marker(oam, (i16)b->x + 4, (i16)b->y - 11);
-    }
-    return oam;
 }

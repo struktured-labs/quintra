@@ -60,7 +60,7 @@ WORLD_W = addr("_room_world_width")
 WORLD_H = addr("_room_world_height")
 CAM_X = addr("_room_camera_x")
 CAM_Y = addr("_room_camera_y")
-# #1300 step 4: the fight rules (enemy_hexa.c, hexa_boss.h).
+# #1300 step 4, #1818: the fight rules (hexa_heads.c, hexa_boss.h).
 HEART = addr("_hexa_heart_open")
 OWED = addr("_hexa_brood_owed")
 UNSPAWNED = addr("_hexa_brood_unspawned")
@@ -68,6 +68,7 @@ BROOD_SLOT = addr("_hexa_brood_slot")
 FIGHT_MAX = addr("_hexa_fight_max")
 _HB = (ROOT / "src/game/hexa_boss.h").read_text()
 _EH = (ROOT / "src/game/enemy_hexa.c").read_text()
+_HH = (ROOT / "src/game/hexa_heads.c").read_text()
 
 
 def _define(name):
@@ -75,12 +76,16 @@ def _define(name):
 
 
 def _table(name):
-    body = re.search(rf"\b{name}\[5\] = \{{([^}}]*)\}}", _EH).group(1)
+    body = re.search(rf"\b{name}\[5\] = \{{([^}}]*)\}}", _HH).group(1)
     return [v.strip() for v in body.split(",")]
 
 
-QUOTA = [_define(f"HEXA_QUOTA_{i}") for i in range(3)]
-UNIT = _define("HEXA_BROOD_UNIT")
+HEAD_HP_AT = addr("_hexa_head_hp")
+HEAD_OPEN = addr("_hexa_head_open")
+HEADS_OUT = addr("_hexa_heads_out")
+HEADS_BUSY = addr("_hexa_heads_busy")
+OUT = 4                       # HEXA_LIMB_BROKEN
+RING = [1, 0, 2, 4, 3]        # the challengers' order (hexa_heads.c)
 HEART_HP = _define("HEXA_HEART_HP")
 CAP = _define("HEXA_BROOD_CAP")
 _ENH = (ROOT / "src/generated/enemies.h").read_text()
@@ -535,9 +540,9 @@ def test_budget_and_stalls():
         assert presented >= 520, f"only {presented} frames finished a draw"
         assert stall <= 4, f"phase 0 stalled for {stall} frames"
         assert shot and peak_shots >= 1, "limbs never produced a hostile shot"
-        # Densest phase: phase 3 (hexa_phase 2), reached the real way, by
-        # clearing phase 2's broods (written: none owed), then left to run
-        # so the spotlight summons up to the cap of live broods.
+        # Densest phase: phase 3 (hexa_phase 2), reached the real way, with
+        # three heads out, then left to run so the challenger, Vespine's head,
+        # summons up to its cap of live hatchlings (two hornets, #1818).
         clear_to_phase(pb, 2)
         peak_broods = 0
         previous = pb.memory[CLOCK]
@@ -562,14 +567,14 @@ def test_budget_and_stalls():
         # Three summons need three spotlight turns, about as long as that
         # window: give the last one time (#1765 moved the phase of it).
         for _ in range(500):
-            if peak_broods == CAP:
+            if peak_broods == HORNETS:
                 break
             hold_safe(pb)
             pb.tick()
             peak_broods = max(peak_broods, live_broods(pb))
         pb.screen.image.save(ART / "hexa-phase2.png")
         assert pb.memory[PHASE] == 2, f"clearing phase 2 did not reach phase 3 ({pb.memory[PHASE]})"
-        assert peak_broods == CAP, f"phase 3 peaked at {peak_broods} live broods, wanted {CAP}"
+        assert peak_broods == HORNETS, f"phase 3 peaked at {peak_broods} live broods, wanted {HORNETS}"
         assert updates >= 480, f"phase 2 updated only {updates}/600 frames"
         assert longest <= 8, f"phase 2 stalled for {longest} frames"
         print(
@@ -582,6 +587,9 @@ def test_budget_and_stalls():
         return peak_shots, phase_shots, longest, updates
     finally:
         pb.stop(save=False)
+
+
+HORNETS = CAP - 1             # the most of Vespine's at once (hexa_heads.c summon)
 
 
 def live_broods(pb):
@@ -619,161 +627,25 @@ def plant_shot(pb, x, y, dmg=255):
 
 
 def clear_to_phase(pb, phase):
-    """Reach hexa_phase `phase` (1, 2) the real way: the phase before owes
-    no more broods, so the next boss tick recoils into it. 3 opens the heart."""
-    pb.memory[PHASE] = phase - 1
-    pb.memory[UNSPAWNED] = 0
-    pb.memory[OWED] = 0
-    # The broods still alive leave with their phase (so a later prune can't
-    # cut the new phase's count). Their slots go back to the table.
+    """Reach hexa_phase `phase` (1, 2; 3 opens the heart) the real way: heads
+    lose their last HP until enough are out (#1818), and break in their turn."""
+    m = pb.memory
+    # The hatchlings alive leave first. Their slots go back to the table.
     for k in range(CAP):
-        slot = pb.memory[BROOD_SLOT + k]
+        slot = m[BROOD_SLOT + k]
         if slot != 0xFF:
-            pb.memory[EN + slot * ENTITY + 1] = 0
-            pb.memory[BROOD_SLOT + k] = 0xFF
-
-
-def bar_expected(pb):
-    later = sum(QUOTA[pb.memory[PHASE] + 1:])
-    return HEART_HP + (pb.memory[OWED] + later) * UNIT
-
-
-def test_fight_rules():
-    """#1300 step 4: limbs are no targets, each limb summons its brood at
-    its point, at most CAP live, a phase's clear advances it, phase 3's
-    opens the heart, and the bar is the fight's remaining foreground."""
-    pb = qualified_sanctum()
-    try:
-        core = EN + pb.memory[HEXA_CORE] * ENTITY
-        total = HEART_HP + sum(QUOTA) * UNIT
-        assert pb.memory[FIGHT_MAX] == total and pb.memory[core + 23] == total, (
-            f"bar max {pb.memory[FIGHT_MAX]}/{pb.memory[core + 23]} != {total}")
-        assert pb.memory[core + 14] == total, f"core HP {pb.memory[core + 14]} != {total}"
-        assert pb.memory[HEART] == 0 and pb.memory[OWED] == QUOTA[0]
-        # A killing shot on every limb's centre passes over it: the shot
-        # is not spent and the core does not move.
-        planted = []
-        for i in range(5):
-            cx, cy = art_xy(i)
-            slot = plant_shot(pb, cx - 4, cy - 4)
-            assert slot is not None
-            planted.append(slot)
-        for _ in range(3):
-            hold_safe(pb)
-            pb.tick()
-        spent = [i for i, slot in enumerate(planted)
-                 if not (pb.memory[EN + slot * ENTITY + 1] & 1)]
-        assert not spent, f"limbs {spent} took a shot"
-        for _ in range(17):
-            hold_safe(pb)
-            pb.tick()
-        assert pb.memory[core + 14] == total, (
-            f"a limb hit moved the core to {pb.memory[core + 14]}")
-        assert pb.memory[SCREEN] == SCREEN_ROOM
-        # Play the broods out: each live brood takes a killing shot. Check
-        # every frame: the cap, each brood's type and summoning point, the
-        # bar, and the phase advancing only on a clear.
-        seen_limbs = set()
-        known = {}
-        phases = [0]
-        kills = 0
-        spawns = 0
-        core_slot = pb.memory[HEXA_CORE]
-        HOLD = 1500
-        # About 310 frames a brood once the shooting starts (9000 frames for
-        # 24 broods before #1300 step 7); the quotas set the length.
-        for frame in range(HOLD + 320 * sum(QUOTA)):
-            hold_safe(pb)
-            # A Hex ring can Mute the closed core; the limbs still summon.
-            pb.memory[STATUS_KIND + core_slot] = QSTATUS_MUTE
-            pb.memory[STATUS_TICKS + core_slot] = 12
-            pb.tick()
-            n = live_enemies(pb)
-            assert n <= CAP and live_broods(pb) <= CAP, f"frame {frame}: {n} live broods"
-            if pb.memory[HEART]:
-                break
-            # A PyBoy frame can end inside the boss tick, between the count
-            # and the bar: they agree again within the pass.
-            for _ in range(3):
-                if pb.memory[HEART] or pb.memory[core + 14] == bar_expected(pb):
-                    break
-                hold_safe(pb)
-                pb.tick()
-            if pb.memory[HEART]:
-                break
-            assert pb.memory[core + 14] == bar_expected(pb), (
-                f"frame {frame}: bar {pb.memory[core + 14]} != {bar_expected(pb)} "
-                f"(phase {pb.memory[PHASE]} owed {pb.memory[OWED]})")
-            if pb.memory[PHASE] != phases[-1]:
-                # The new phase's first summon may land on the same tick.
-                assert n <= 1, f"phase {pb.memory[PHASE]} began with {n} broods alive"
-                phases.append(pb.memory[PHASE])
-                assert pb.memory[OWED] == QUOTA[pb.memory[PHASE]], "new phase owes the wrong count"
-            for k in range(CAP):
-                slot = pb.memory[BROOD_SLOT + k]
-                if slot == 0xFF:
-                    continue
-                b = EN + slot * ENTITY
-                if pb.memory[b] != 2 or not (pb.memory[b + 1] & 1):
-                    # The brood died and its entity slot already holds a drop
-                    # or a shot; the boss tick's prune (which checks the type
-                    # and the enemy id) has not run yet on a lag frame.
-                    continue
-                if slot not in known:
-                    eid = pb.memory[b + 17]
-                    assert eid in BROOD_EID, f"brood slot {slot} is enemy {eid}"
-                    limb = BROOD_EID.index(eid)
-                    known[slot] = limb
-                    spawns += 1
-                    seen_limbs.add(limb)
-                    assert pb.memory[SPOT] == limb, (
-                        f"limb {limb}'s brood arrived on limb {pb.memory[SPOT]}'s turn")
-                    x = pb.memory[b + 3] | (pb.memory[b + 4] << 8)
-                    y = pb.memory[b + 7] | (pb.memory[b + 8] << 8)
-                    # It may already have taken its first step this frame.
-                    bx, by = BROOD_XY[limb]
-                    assert abs(x - bx) <= 3 and abs(y - by) <= 3, (
-                        f"limb {limb}'s brood at {(x, y)}, wanted {BROOD_XY[limb]}")
-                # Hold fire for the first HOLD frames: enough spotlight turns
-                # (one about every 240 frames) to try a summon past the cap.
-                if frame >= HOLD and frame % 6 == 0:
-                    x = pb.memory[b + 3] | (pb.memory[b + 4] << 8)
-                    y = pb.memory[b + 7] | (pb.memory[b + 8] << 8)
-                    plant_shot(pb, x + 4, y + 4)
-            if frame == HOLD:
-                assert n == CAP, f"after {HOLD} frames unshot, {n} broods live, wanted {CAP}"
-            for slot in list(known):
-                e = EN + slot * ENTITY
-                if not (pb.memory[e + 1] & 1) or pb.memory[e] != 2:
-                    del known[slot]
-                    kills += 1
-        assert live_enemies(pb) == 0, "the heart opened with broods alive"
-        pb.memory[STATUS_KIND + core_slot] = 0
-        pb.memory[STATUS_TICKS + core_slot] = 0
-        assert pb.memory[HEART] == 1, (
-            f"heart never opened (phase {pb.memory[PHASE]} owed {pb.memory[OWED]})")
-        assert phases == [0, 1, 2], f"phases ran {phases}"
-        assert spawns == sum(QUOTA), f"{spawns} broods summoned, the phases owe {sum(QUOTA)}"
-        assert seen_limbs == set(range(5)), f"only limbs {sorted(seen_limbs)} summoned"
-        assert pb.memory[core + 14] == HEART_HP, f"open heart HP {pb.memory[core + 14]}"
-        # The open heart is the target: a hit is capped at 3.
-        for _ in range(4):
-            hold_safe(pb)
-            pb.tick()
-        before = pb.memory[core + 14]
-        cx = pb.memory[core + 3] | (pb.memory[core + 4] << 8)
-        cy = pb.memory[core + 7] | (pb.memory[core + 8] << 8)
-        assert plant_shot(pb, cx + 4, cy + 4) is not None
-        for _ in range(6):
-            hold_safe(pb)
-            pb.tick()
-        took = before - pb.memory[core + 14]
-        assert took in (1, 3), f"the open heart took {took} from a 255 shot"
-        print(f"[hexa] PASS fight rules: limbs no target, {kills}+ brood kills over "
-              f"phases {phases}, all five broods, cap {CAP}, bar = foreground, "
-              f"heart opens at {HEART_HP} and takes {took}")
-    finally:
-        pb.stop(save=False)
+            m[EN + slot * ENTITY + 1] = 0
+            m[BROOD_SLOT + k] = 0xFF
+    want = (0, 1, 3, 5)[phase]
+    standing = [h for h in RING if m[LIMB_STATE + h] != OUT]
+    for h in standing[:max(0, want - (5 - len(standing)))]:
+        m[HEAD_HP_AT + h] = 0
+    for _ in range(900):
+        if m[HEART] if phase == 3 else m[PHASE] == phase and not m[HEADS_BUSY]:
+            return
+        hold_safe(pb)
+        pb.tick()
+    raise AssertionError(f"phase {phase} never came: {m[HEADS_OUT]} heads out, phase {m[PHASE]}")
 
 
 def art_xy(i):
@@ -831,6 +703,10 @@ def bg_attr(pb, cx, cy):
 
 
 HELD_HEAD = []    # a head held in its wind-up pose (test_area_attacks)
+
+
+def m_state(pb, i):
+    return pb.memory[LIMB_STATE + i]
 
 
 def quiet(pb):
@@ -897,11 +773,12 @@ def test_area_attacks():
                 fx, fy = feet_cell(pb)
                 name = AREA_NAMES[kind]
                 cells = mark_cells(box) if kind else []
-                # The tail's band crosses head 1's pose cells (rows 14-22):
+                # The tail's band crosses head 3's pose cells (rows 16-21; head
+                # 1's are at the same height, and it is out by now):
                 # hold that head wound up through the sweep and its clear,
                 # so the clear must draw a posed head back, not wait for
                 # the head's next pose change.
-                HELD_HEAD[:] = [1] if kind == 2 else []
+                HELD_HEAD[:] = [3] if kind == 2 and m_state(pb, 3) != OUT else []
                 before = {c: None for c in cells}
                 if kind in (1, 3):
                     assert box[2] - box[0] == 2 * SLAM_HALF and box[3] - box[1] == 2 * SLAM_HALF, f"{name} box {box}"
@@ -1026,7 +903,7 @@ def test_area_attacks():
                     pb.tick()
                 assert not bad, f"{name} left cells off the export 24 frames after it ended: {bad[:4]}"
                 if HELD_HEAD:
-                    pb.memory[LIMB_TIMER + 1] = 1
+                    pb.memory[LIMB_TIMER + HELD_HEAD[0]] = 1
                     HELD_HEAD[:] = []
                 cleanup.append(t + t2)
                 seen[phase].append(name)
@@ -1264,7 +1141,6 @@ def main():
     test_palette_and_audio()
     test_hexa_kill_and_migration()
     test_brood_points_open_floor()
-    test_fight_rules()
     test_area_attacks()
     test_breath_sweep()
     print("[hexa] PASS all contracts")

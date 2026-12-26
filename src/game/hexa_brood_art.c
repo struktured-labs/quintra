@@ -40,14 +40,14 @@ void hexa_brood_dress(u8 i, u8 limb) BANKED {
     brood_hurt_left[i] = 0;
 }
 
-// Every boss tick, per live brood: the hurt face for HEXA_BROOD_HURT_FRAMES
-// boss ticks after any HP loss, else the idle face.
+// Every fourth boss tick, per live brood (hexa_heads.c): the hurt face for
+// HEXA_BROOD_HURT_FRAMES boss ticks after any HP loss, else the idle face.
 void hexa_brood_look(u8 i, u8 limb) BANKED {
     entity_t *b = &entities[i];
     u8 hp;
     if (limb >= HEXA_BROOD_LOOKS) return;
     hp = b->hp;
-    if (hp < brood_hp_seen[i]) brood_hurt_left[i] = HEXA_BROOD_HURT_FRAMES;
+    if (hp < brood_hp_seen[i]) brood_hurt_left[i] = HEXA_BROOD_HURT_FRAMES / 4;
     brood_hp_seen[i] = hp;
     if (brood_hurt_left[i]) {
         brood_hurt_left[i]--;

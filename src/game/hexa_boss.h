@@ -41,14 +41,13 @@
 #define HEXA_TAIL_HOT_FRAMES 30
 #define HEXA_BREATH_SHOTS 13      // the breath sweeps +-6 of 32 angles
 
-/* The fight rules (#1300 step 4). The core's HP is the boss bar's
-   remaining foreground: the heart's HP plus HEXA_BROOD_UNIT for every brood
-   still owed, so it must fit a u8 with Boss Rush's unscaled heart. */
-#define HEXA_BROOD_CAP 3       // live broods at once (spec section 8)
-#define HEXA_QUOTA_0 12         // broods each phase owes
-#define HEXA_QUOTA_1 16
-#define HEXA_QUOTA_2 20
-#define HEXA_BROOD_UNIT 3      // bar HP per brood owed
+/* The fight rules (#1300 step 4, #1818: hexa_heads.c). The core's HP is the
+   boss bar: the heart's, every head's, and a point a hatchling of each head's
+   first brood, so it must fit a u8. */
+#define HEXA_BROOD_CAP 3       // live hatchlings at once (spec section 8)
+#define HEXA_BROOD_1 7         // the first challenger's first brood,
+#define HEXA_BROOD_2 9         // the second's and third's,
+#define HEXA_BROOD_3 10         // the fourth's and fifth's
 #define HEXA_HEART_HP 80
 // Pressure (#1300 step 7): rests between area attacks per phase, and frames
 // added to every head's reload after its recovery.
@@ -56,14 +55,11 @@
 #define HEXA_AREA_REST_1 154
 #define HEXA_AREA_REST_2 115
 #define HEXA_RELOAD_PAD 10
-typedef char hexa_bar_fits_u8[((HEXA_QUOTA_0 + HEXA_QUOTA_1 + HEXA_QUOTA_2)
-    * HEXA_BROOD_UNIT + HEXA_HEART_HP <= 255) ? 1 : -1];
-
 #define HEXA_LIMB_IDLE 0
 #define HEXA_LIMB_TELEGRAPH 1
 #define HEXA_LIMB_ACTIVE 2
 #define HEXA_LIMB_RECOVERY 3
-#define HEXA_LIMB_BROKEN 4     // retired by #1300 step 4: limbs never break
+#define HEXA_LIMB_BROKEN 4     // shot down (#1818): out for good
 
 extern u8 hexa_boss_active;
 extern u8 hexa_core_entity;
@@ -77,7 +73,7 @@ extern const u8 hexa_brood_eid[5];
 extern const u8 hexa_brood_x[5];
 extern const u8 hexa_brood_y[5];
 extern u8 hexa_brood_slot[HEXA_BROOD_CAP];   // entity slots, 0xFF free
-extern u8 hexa_brood_owed;       // this phase: unspawned + alive
+extern u8 hexa_brood_owed;       // the challenger's: unspawned + alive
 extern u8 hexa_brood_unspawned;
 extern u8 hexa_heart_open;
 extern u8 hexa_area_kind;       // HEXA_AREA_*, the area attack shown
@@ -101,6 +97,7 @@ void hexa_boss_clear(void) BANKED;
 void hexa_refresh_attrs(void) BANKED;
 void hexa_boss_tick(entity_t *e) BANKED;
 void hexa_shunt(void) BANKED;      // hexa_shunt.c
+void hexa_flinch(void) BANKED;
 u8 hexa_boss_draw(u8 oam) BANKED;
 u8 hexa_shot_overlap(const entity_t *shot) BANKED;
 u8 hexa_filter_damage(u8 dmg) BANKED;

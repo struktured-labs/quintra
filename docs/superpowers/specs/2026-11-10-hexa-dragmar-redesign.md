@@ -1,5 +1,9 @@
 # Hexa Dragmar redesign: art, contrast, and fight (proposal)
 
+> **Changed Dec 25 (#1818):** the heads can be shot down once their own hatchlings are
+> cleared: `2026-12-25-hexa-heads.md`. Where this file calls them armour for the whole
+> fight, that one holds.
+
 Status: **proposal for owner review. Nothing here is implemented.** Built
 from three Gemini Argon passes (critique and spec, pixel data, mockup review)
 plus headless PyBoy measurements of beta36 (`5060e765`). The mockups are
