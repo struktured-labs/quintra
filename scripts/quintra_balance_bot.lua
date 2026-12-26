@@ -3583,8 +3583,8 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             end
         end
     end
-    fixture[start_feet_ty * 64 + start_feet_tx] = nil
     fixture[goal_feet_ty * 64 + goal_feet_tx] = nil
+    fixture[start_feet_ty * 64 + start_feet_tx] = nil
     -- #1316: the cart moves the hero floor(move_acc / 5) one-pixel steps a
     -- frame and stops at the first blocked pixel (room.c). At SPD 10 that is
     -- exactly 2 px every frame whatever the accumulator holds, so walking
@@ -3662,7 +3662,21 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         found, previous, step = search(quantum)
         if not found then body_goal_quantum_misses[route_key] = true end
     end
-    if not found then found, previous, step = search(1) end
+    local dirs = nil
+    if not found then
+        -- The Kiln King's brick makes a step's legality depend on where it
+        -- starts, and he walks: the field does not cover him.
+        if (KILN_ON ~= 0 and emu:read8(KILN_ON) ~= 0)
+            or px < 0 or px > max_player_x or py < 0 or py > max_player_y
+            or goal_x < 0 or goal_x > max_player_x
+            or goal_y < 0 or goal_y > max_player_y then
+            found, previous, step = search(1)
+        else
+            dirs = route_field_dirs(route_key, start, goal_y * stride + goal_x,
+                fixture)
+            found = dirs and start
+        end
+    end
     -- Bound the cache: a fresh room or a wandering goal starts over.
     if body_goal_pixel_route_count >= 8 then
         body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
@@ -3673,13 +3687,114 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         body_goal_pixel_routes[route_key] = {dirs={}, unreachable=true}
         return nil
     end
-    local dirs, node = {}, found
-    while previous[node] do
-        dirs[previous[node]] = step[node]
-        node = previous[node]
+    if not dirs then
+        dirs = {}
+        local node = found
+        while previous[node] do
+            dirs[previous[node]] = step[node]
+            node = previous[node]
+        end
     end
     body_goal_pixel_routes[route_key] = {dirs=dirs}
     return dirs[start]
+end
+
+-- The 1-px search, answered from one distance field per goal. The route cache
+-- above keeps only the pixels of the path it found, and a hero who moves two
+-- pixels in a frame or is knocked aside is soon off them: in room 192's Rune
+-- court that flooded up to 27k pixels again on every frame, 25-90 ms each,
+-- and #1857's determinism test ran out of its 840 s on a CI runner.
+--
+-- The field floods back from the goal, only as far as the start needs, and
+-- goes on from there for the next start. The answer is the one search(1)
+-- gives, pixel for pixel: a queue that tries directions in CARD_KEYS order
+-- finds the shortest path that comes first in that order, which is the first
+-- direction, at every pixel, that lowers the distance to the goal.
+-- A field is only good for the map it was built on, so the terrain and the
+-- fixtures are compared first. scripts/test_bot_route_field.py.
+route_fields, route_field_count = {}, 0
+route_tile_class = {}
+
+function route_terrain()
+    local cells, n = {}, 0
+    for y = 0, QUINTRA_ARENA_H - 1, 8 do
+        for x = 0, QUINTRA_ARENA_W - 1, 8 do
+            local tile = tile_at_px(x, y)
+            local class = route_tile_class[tile]
+            if not class then
+                -- What can_step and body_on_spike tell apart.
+                class = (walkable(tile) and "." or "#")
+                    .. (pixel_full_body_obstacle(x, y) and "o" or "-")
+                    .. (tile == 31 and "s" or "-")
+                route_tile_class[tile] = class
+            end
+            n = n + 1
+            cells[n] = class
+        end
+    end
+    return QUINTRA_ARENA_W .. "x" .. QUINTRA_ARENA_H .. table.concat(cells)
+end
+
+-- May the hero step from (x, y) in direction d? One edge of search(1).
+function route_edge_ok(x, y, d, fixture)
+    if not can_step(x, y, CARD_KEYS[d]) then return false end
+    local sx, sy = x + CARD_DX[d], y + CARD_DY[d]
+    for probe = 0, FIXTURE_STEP_MARGIN, FIXTURE_STEP_MARGIN do
+        if fixture[math.floor((sy + CARD_DY[d] * probe + 12) / 8) * 64
+            + math.floor((sx + CARD_DX[d] * probe + 8) / 8)] then return false end
+    end
+    return not body_on_spike(sx, sy)
+end
+
+function route_field_dirs(route_key, start, goal, fixture)
+    local stride = QUINTRA_ARENA_W
+    local max_x, max_y = QUINTRA_ARENA_W - 16, QUINTRA_ARENA_H - 16
+    local terrain, field = route_terrain(), route_fields[route_key]
+    if field then
+        local same = field.terrain == terrain
+        for k in pairs(fixture) do same = same and field.fixture[k] end
+        for k in pairs(field.fixture) do same = same and fixture[k] end
+        if not same then field = nil end
+    end
+    if not field then
+        if route_field_count >= 8 then route_fields, route_field_count = {}, 0 end
+        route_field_count = route_field_count + 1
+        field = {terrain=terrain, fixture=fixture, dist={[goal]=0},
+            queue={goal}, head=1, tail=1}
+        route_fields[route_key] = field
+    end
+    local dist, queue = field.dist, field.queue
+    while not dist[start] and field.head <= field.tail do
+        local node = queue[field.head]
+        local x, y, far = node % stride, node // stride, dist[node] + 1
+        for d = 1, 4 do
+            local bx, by = x - CARD_DX[d], y - CARD_DY[d]
+            local back = by * stride + bx
+            if bx >= 0 and bx <= max_x and by >= 0 and by <= max_y
+                and not dist[back] and route_edge_ok(bx, by, d, fixture) then
+                dist[back] = far
+                field.tail = field.tail + 1
+                queue[field.tail] = back
+            end
+        end
+        field.head = field.head + 1
+    end
+    if not dist[start] then return nil end
+    local dirs, node = {}, start
+    while node ~= goal do
+        local x, y, from = node % stride, node // stride, node
+        for d = 1, 4 do
+            local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
+            if nx >= 0 and nx <= max_x and ny >= 0 and ny <= max_y
+                and dist[ny * stride + nx] == dist[node] - 1
+                and route_edge_ok(x, y, d, fixture) then
+                dirs[node], node = CARD_KEYS[d], ny * stride + nx
+                break
+            end
+        end
+        if node == from then return nil end
+    end
+    return dirs
 end
 
 function body_goal_step(px, py, goal_x, goal_y)
