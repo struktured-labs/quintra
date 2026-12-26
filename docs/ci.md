@@ -125,6 +125,13 @@ Nobody needs to push the tag: merging the release-prep PR is enough.
    cartridge). The standalone cartridge from the same build is the
    `quintra-gbc` CI artifact (also uploaded by the pull-request ROM job).
    Release notes come from `docs/releases/<tag>.md` when that file exists.
+   When the tag already has a Release (`scripts/release_rom.sh` and a hand-run
+   `gh release create` make the tag and the Release together), the step keeps
+   it, notes included, and goes on to the itch push
+   (`tools/github_release.sh`). A re-run of a release whose itch push failed
+   works the same way. A run uses the workflow file in its own tag, so this
+   does not help tags older than the script. Do not re-run an old tag once a
+   newer one is on itch: it would put the old build back.
 
 ### itch.io
 
