@@ -99,7 +99,6 @@ void bog_stamp(void) BANKED;
 // boss_phase_tick, every update (the stagger included: `busy`).
 void bog_tick(entity_t *core, u8 busy) BANKED;
 u8 bog_shot(const entity_t *shot) BANKED;
-u8 bog_contact(void) BANKED;
 u8 bog_draw(u8 oam) BANKED;
 // combat_defeat_enemy, on the kill: the heart dries into its wreck.
 void bog_fall(void) BANKED;

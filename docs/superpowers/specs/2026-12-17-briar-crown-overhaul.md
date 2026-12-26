@@ -161,9 +161,9 @@ hurt.
     `serpent_tail_blocks` plus a withered check.
   - Convergence, Howl and Will-wave still cut through it (kept). Bombs and
     splash still pass. Splash at a bud counts as a hit (§4).
-- **Thorn contact:** the hedge lash stays (`serpent_tail_contact`) at **1**,
-  with 24 i-frames. Withered cells never lash.
-- **Every Briar hit is 1** (`BR_HIT`): shots, the lunge and thorn rain. Easy
+- **Thorn contact:** the hedge lash stays (`serpent_tail_contact`); its cost
+  is every boss's (`2026-12-25-boss-touch.md`). Withered cells never lash.
+- **Every other Briar hit is 1** (`BR_HIT`): shots, the lunge and thorn rain. Easy
   is 1 as well; Easy differs by timing (§10).
 - **Retired:** the 60 px bite. The constrict charge ends in a lunge instead
   (§6, Act II).

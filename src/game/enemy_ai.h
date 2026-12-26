@@ -79,6 +79,8 @@ void serpent_tail_shield_tick(entity_t *e) BANKED;
 extern u8 cinder_pack_active;
 extern u8 cinder_boss_index;
 extern u8 cinder_damage_open;
+// The vent is open and the attack over: Easy opens it from 80, in mid-charge.
+#define CINDER_PACK_RESTS() (cinder_damage_open && cinder_timer >= 120)
 extern u8 cinder_phase;       // 0 pack, 1 metamorphosis, 2 Rex, 3 fire pack
 extern u8 cinder_pattern;     // live formation/attack identity
 extern u8 cinder_pack_alive;

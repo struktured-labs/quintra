@@ -51,8 +51,8 @@ weaving 48x32 sprite. Part A, the huge Golem
     spots.
 - The coil is a body (#1352). A hero whose sprite overlaps the coil's art
   (the contact box's x span, the sprite's full height) takes Colossus body
-  contact from `hydra_huge_contact`: half a hit, the 45-frame recovery, and
-  a knockback away from the core at the coil's heart. When the heads struck
+  contact from `hydra_huge_contact` (cost, recovery and throw:
+  `2026-12-25-boss-touch.md`). When the heads struck
   only down from their rests, a hero parked at the coil's foot was out of
   every strike.
 - Shots hurt the core only on a living head. A shot that the coil catches

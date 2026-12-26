@@ -2,6 +2,7 @@
 #include "render/oam_grid.h"
 #include <gb/gb.h>
 #include "render/large_boss.h"
+#include "game/boss_touch.h"
 #include "game/enemy_ai.h"
 #include "game/room.h"
 #include "game/player.h"
@@ -63,17 +64,25 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED {
     return hydra_huge_coil_hit(shot, i, j) ? 2 : 0;
 }
 
+// The hero's feet are not below the solid body's box: worth the far call
+// (#1075's frame time; a fight is mostly spent below it).
+#define SOLID_NEAR() ((u8)(player.y + 7) < (u8)((gh_box_y + gh_box_h) << 3))
+
 u8 large_boss_contact(const entity_t *boss) BANKED {
     i16 x=boss->x+4,y=boss->y+4;
     u8 w=24,h=24;
     // A part body (#1301): its own world boxes. Dispatched here, not in
     // the contact walk, so that walk keeps main's code.
     if (ARENA_BODY) return boss_arena_touches_player();
-    if(boss->ai_data[2]==GOLEM_SKIN) return golem_huge_contact();
+    if(boss->ai_data[2]==GOLEM_SKIN) {
+        if(golem_huge_contact()) return TOUCH_BODY;
+        return SOLID_NEAR() ? boss_touch_solid(GOLEM_SKIN) : TOUCH_NONE;
+    }
     if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();
     if(boss->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_contact();
-    if(boss->ai_data[2]==WYRM_SKIN && WYRM_LIVE()) return wyrm_contact();
-    if(boss->ai_data[2]==BOG_SKIN && BOG_LIVE()) return bog_contact();
+    if((boss->ai_data[2]==WYRM_SKIN && WYRM_LIVE())
+        || (boss->ai_data[2]==BOG_SKIN && BOG_LIVE()))
+        return SOLID_NEAR() ? boss_touch_solid(boss->ai_data[2]) : TOUCH_NONE;
     if(boss->ai_data[2]==4) {y-=6;h=36;}
     else {x-=6;w=36;}
     return player.x+11>x && player.x+5<x+w

@@ -24,6 +24,7 @@ usage: PYTHONPATH=scripts/quintra_sitecustomize \\
 import re
 from pathlib import Path
 
+from boss_touch_table import touch_cost
 from test_boss_identity import addr, enter_boss, put16, EN, PL
 from quintra_vram import vram
 
@@ -297,7 +298,7 @@ def main():
         cx = (pb.memory[PL + 9] | pb.memory[PL + 10] << 8) + 8
         cy = (pb.memory[PL + 11] | pb.memory[PL + 12] << 8) + 12
         inside = bx + 4 <= cx < bx + 60 and by + 12 <= cy < by + 46
-        assert burned and hp0 - pb.memory[PL + 2] <= 1, (
+        assert burned and hp0 - pb.memory[PL + 2] == touch_cost(2), (
             f"contact: burned={burned}, took {hp0 - pb.memory[PL + 2]}")
         assert not inside, f"the burned champion stayed in the brick at {(cx - bx, cy - by)}"
         print(f"   contact burns once and pushes the champion out to {(cx - bx, cy - by)}")

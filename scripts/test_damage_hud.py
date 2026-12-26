@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from boss_touch_table import touch_cost, touch_iframes
 from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,7 +106,7 @@ def take_hostile_hit(pb, world_mode=0, boss_body=False, void_lord_body=False,
     put_fix8(pb, hostile + 6, py if (boss_body or void_lord_body) else py + 9)
     for _ in range(60):
         pb.tick()
-        if pb.memory[PL + 2] == 7:
+        if pb.memory[PL + 2] < 8:
             return pb.memory[PL + 15]
     raise AssertionError(
         "injected hostile did not damage player: "
@@ -161,16 +162,18 @@ def main():
     assert take_hostile_hit(pb, world_mode=1) == 60, \
         "Riftwild contact recovery is no longer the promised 60 frames"
     # A giant body is still dangerous, but its projectile pattern is the main
-    # test. A 45-frame grace prevents unreadable re-contact without weakening
-    # normal enemies or projectiles.
-    assert take_hostile_hit(pb, boss_body=True) == 45, \
-        "ordinary giant body-contact recovery is no longer 45 frames"
-    assert take_hostile_hit(pb, void_lord_body=True) == 45, \
-        "Void Lord body-contact recovery is no longer the promised 45 frames"
+    # test. Its price and its grace are boss_touch.c's (#1828).
+    for body in ("boss_body", "void_lord_body"):
+        safe = take_hostile_hit(pb, **{body: True})
+        assert safe == touch_iframes(False), f"{body}: {safe} i-frames"
+        assert pb.memory[PL + 2] == 8 - touch_cost(0), f"{body}: hp {pb.memory[PL + 2]}"
+    clear_entities(pb)
+    for _ in range(40):                 # the body's throw, shake and hit-stop end
+        pb.tick()
     assert_spike_stumble(pb)
     pb.stop(save=False)
     print("[damage-hud] OK: Wolfkin four-heart start, heart redraw, "
-          "30/60/45-frame recovery, safe spike stumble")
+          "30/60/60-frame recovery, safe spike stumble")
 
 
 if __name__ == "__main__":

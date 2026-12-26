@@ -545,3 +545,4 @@ scripts/test_wyrm_lunge.py
 scripts/test_wyrm_volley.py
 scripts/test_continue_same_room.py
 scripts/test_enemy_grid.py
+scripts/test_boss_touch.py

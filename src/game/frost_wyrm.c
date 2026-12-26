@@ -17,6 +17,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
@@ -241,18 +242,14 @@ static void set_box(void) {
 
 // ------------------------------------------------------------ the hero
 
-// `least`: what the hit costs on Normal however small the stage's share.
-static void hurt_least(u8 damage, u8 least) {
+static void hurt(u8 damage) {
     if (player.iframes || player.shield_timer) return;
     if (EASY) damage = 1;
     damage = fight_colossus_soak(damage);
-    if (!EASY && damage < least) damage = least;
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
     fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
-
-static void hurt(u8 damage) { hurt_least(damage, 0); }
 
 // The body came down on the hero: put them beside it (the nearest clear
 // side) and, if `bite`, bite. The statue box's own test.
@@ -293,10 +290,13 @@ static u8 crush(u8 bite) {
             break;
         }
     room_shake(2, 10);
-    if (bite == 1) {                          // the lunge, or a surfacing bite
-        hurt_least(3, wy_mode == WM_BITE ? WY_LUNGE_FANGS : 0);   // 1 on Easy
-        return 2;
+    if (bite == 1) {
+        if (wy_mode == WM_BITE) boss_touch_hurt(TOUCH_SIGNATURE);   // #1828
+        else hurt(3);             // up through the ice, under the hero: its own
+        return 2;                 // move, under the stage's share as ever
     }
+    // The coils only brush a hero who stepped out of the jaws: the one body
+    // hit that keeps the stage's share (#1756, #1828).
     if (bite == 2) hurt(2);
     return 1;                       // a shove: the coils, or no bite
 }
@@ -317,7 +317,9 @@ static u8 move_to(u8 tx, u8 ty, u8 bite) {
     else if (ty < oty) for (r = (u8)(ty + WYRM_H); r < (u8)(oty + WYRM_H); ++r)
         floor_row(tx, r, WYRM_W);
     set_box();
-    return crush(bite);
+    r = crush(bite);
+    boss_touch_arrived(WYRM_SKIN);
+    return r;
 }
 
 static u8 hero_col(void) { return (u8)((player.x + 8) >> 3); }
@@ -798,6 +800,7 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     // never run: their timers are held.
     core->vx = 90;
     core->ai_data[1] = 200;
+    BOSS_LIES_OPEN(wy_open || wy_sunk);
     if (!wy_loaded) {
         // The stage's art lands after the room draw on a stage change
         // (room.c): the tiles go up on the first tick.
@@ -930,10 +933,6 @@ u8 wyrm_shot(const entity_t *shot) BANKED {
     }
     clink();
     return WYRM_SHOT_ARMOUR;
-}
-
-u8 wyrm_contact(void) BANKED {
-    return 0;
 }
 
 extern u8 boss_bar_prop;  // reset by boss_bar_track before every draw

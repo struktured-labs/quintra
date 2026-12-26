@@ -6,6 +6,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
@@ -93,26 +94,6 @@ static void cinder_hazard_add(u8 x, u8 y, u8 delay, u8 ttl) {
 
 static void cinder_hazards_tick(void) {
     if (cinder_fire_tick()) cinder_hurt_player(1);
-}
-
-// The pack and the fusing husks (the Kiln King owns its own contact).
-static void cinder_body_contact(void) {
-    u8 i, count;
-    u8 px = (u8)(player.x + 8);
-    u8 py = (u8)(player.y + 12);
-    if (player.iframes || player.shield_timer) return;
-    count = (cinder_phase == 0) ? cinder_pack_alive : CINDER_KILNBACKS;
-    for (i = 0; i < count; ++i) {
-        if (px >= (u8)(cinder_pack_x[i] + 1) && px < (u8)(cinder_pack_x[i] + 15)
-            && py >= (u8)(cinder_pack_y[i] + 4) && py < (u8)(cinder_pack_y[i] + 18)) {
-            // #1753: an attacking body hits twice as hard as its fire. One
-            // still walking to its place (no tell yet), or standing by while
-            // the vent is open (the close heroes' way in), does not.
-            cinder_hurt_player(((u8)(cinder_timer - 36) >= 84
-                || rush_active || RUN_IS_EASY()) ? 1 : 2);
-            return;
-        }
-    }
 }
 
 static u8 cinder_shot_touches_body(const entity_t *shot) {
@@ -368,6 +349,7 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
     // mode: the same formation and attacks play, but the peel becomes
     // targetable earlier so a tester can actually progress to later stages.
     cinder_damage_open = cinder_timer >= (RUN_IS_EASY() ? 80 : 140);
+    BOSS_LIES_OPEN(CINDER_PACK_RESTS());
     // #1752: every loose formation fires aimed, wound-up shots in turn; a
     // drill (#1753) follows each one and fires none: its bodies are the attack.
     kp_tell = 0;
@@ -544,7 +526,7 @@ void cinder_boss_tick(entity_t *e) BANKED {
     else cinder_transform_tick(e);
     if (cinder_clink_cool) cinder_clink_cool--;
     if (cinder_armor_flash) cinder_armor_flash--;
-    cinder_body_contact();
+    boss_touch_pack(cinder_phase == 0 ? cinder_pack_alive : CINDER_KILNBACKS);
     cinder_oam_end = (u8)(4 + 4 * (cinder_phase == 0
         ? cinder_pack_alive : CINDER_KILNBACKS));
     cinder_oam_limit = 40;

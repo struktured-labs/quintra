@@ -5,8 +5,8 @@
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/entity.h"
-#include "game/fight_relief.h"
 #include "game/golem_fuse.h"
 #include "game/golem_huge.h"
 #include "game/player.h"
@@ -65,14 +65,14 @@ void golem_fuse_charge(void) BANKED {
     sg_fuse = FU_STUCK;
     sg_open = S(SS_FUSE_T) = EASY ? SG_FUSE_STUCK + 30 : SG_FUSE_STUCK;
     burst();
+    if (S(SS_FUSE_HELD)) {               // worse than any touch (#1828)
+        S(SS_FUSE_HELD) = 0;
+        // Nothing raised while carried helps: the ward's turn was the catch.
+        player.iframes = player.shield_timer = 0;
+        boss_touch_hurt(TOUCH_STRIKE);
+        if (player.iframes < 75) player.iframes = 75;   // out of the corner
+    }
     room_shake(3, 24);
     sfx_play(SFX_DEATH);
     boss_voice(GOLEM_SKIN, BOSS_VOICE_PAIN);
-    if (S(SS_FUSE_HELD)) {
-        u8 d = fight_colossus_soak(EASY ? 1 : SG_FUSE_DMG);
-        S(SS_FUSE_HELD) = 0;
-        player.hp = player.hp > d ? (u8)(player.hp - d) : 0;
-        player.iframes = 75;             // out of the corner, past the fist
-        fight_hurt_feedback(d, SFX_HURT);
-    }
 }

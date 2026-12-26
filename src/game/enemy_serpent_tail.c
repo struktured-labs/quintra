@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/boss_touch.h"
 #include "game/briar_bar.h"
 #include "game/briar_crown.h"
 #include "game/briar_snake.h"
@@ -58,16 +59,12 @@ void serpent_tail_update(entity_t *e) BANKED {
     serpent_tail_shield_tick(e);
 }
 
-// #1751: a touch always costs a half-heart and throws the hero clear. The
-// stage's soak (27%, Corvin 13%) turned most lashes into blocks, each block
-// still gave 24 i-frames and nothing moved the hero: 21 lashes in ten
-// seconds on the body cost two to five half-hearts, and it shielded them
-// from everything else.
-// 60 i-frames, not 40: at 40 one mistake was two lashes (balance_arena:
-// skilled 0 wins of 40, against 7 of 25 at 60 with the crown's own touch
-// left under the soak; main 15 of 40).
-#define LASH_IFRAMES      60
-#define LASH_IFRAMES_EASY 120
+// #1751: a touch always costs, and throws the hero clear. The stage's soak
+// (27%, Corvin 13%) turned most lashes into blocks, each block still gave 24
+// i-frames and nothing moved the hero: 21 lashes in ten seconds on the body
+// cost two to five half-hearts, and it shielded them from everything else.
+// The cost and the safety time are every boss's now (#1828, boss_touch.c); at
+// 40 i-frames one mistake was two lashes.
 
 void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
 
@@ -75,6 +72,14 @@ void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
 static i8 away(const u8 *p) {
     i8 d = (i8)((u8)(p[-1] - p[0]) + (u8)(p[1] - p[0]));
     return d > 3 ? -1 : d < -3 ? 1 : 0;
+}
+
+// The hero's feet are on a strand of the hedge, or on live thorn.
+u8 serpent_bad_landing(void) BANKED {
+    u8 cx = (u8)((u8)player.x + 8) >> 3, cy = (u8)((u8)player.y + 12) >> 3;
+    return serpent_tail_active
+        && ((serpent_body_live[(u8)((cy << 2) + (cx >> 3))] & (u8)(1 << (cx & 7)))
+            || briar_on_thorn());
 }
 
 // Off the hedge (#1751), by the Bane Brute's shove: sideways from a straight
@@ -99,12 +104,7 @@ static void fling(u8 seg) {
         bane_brute_apply_knockback(fx, fy);
         cx = (u8)((u8)player.x - px + 7);
         cy = (u8)((u8)player.y - py + 7);
-        if (cx >= 15 || cy >= 15) {
-            cx = (u8)((u8)player.x + 8) >> 3;
-            cy = (u8)((u8)player.y + 12) >> 3;
-            if (!(serpent_body_live[(u8)((cy << 2) + (cx >> 3))] & (u8)(1 << (cx & 7)))
-                && !briar_on_thorn()) return;
-        }
+        if ((cx >= 15 || cy >= 15) && !serpent_bad_landing()) return;
         if (way == 3) return;               // boxed in: here as well as anywhere
         player.x = px;
         player.y = py;
@@ -150,11 +150,14 @@ void serpent_tail_contact(void) BANKED {
         dy = (u8)(player.y + 15);
         dy = (u8)(dy - (u8)(serpent_tail_y[seg] & 0xF8));
         if (dy >= 15) continue;
-        if (player.hp) player.hp--;
-        player.iframes = RUN_IS_EASY() ? LASH_IFRAMES_EASY : LASH_IFRAMES;
-        fight_hurt_feedback(1, SFX_HURT);
-        room_shake(1, 10);
+        // #1828: grown or crawled over a hero who is not walking into it, it
+        // throws them clear for nothing, as the crown does.
+        if (boss_touch_walks_into((i16)(serpent_tail_x[seg] & 0xF8) + 4,
+                                  (i16)(serpent_tail_y[seg] & 0xF8) + 4))
+            boss_touch_hurt(TOUCH_BODY);
         fling(seg);
+        // Boxed in, a free throw can end on live thorn: time to step off it.
+        if (player.iframes < 30 && serpent_bad_landing()) player.iframes = 30;
         return;
     } while (--i);
 }
