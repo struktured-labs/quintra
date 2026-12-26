@@ -74,8 +74,15 @@ MID_LITTER_SPECIES = (
 )
 
 
+HUE_MIMIC = 51      # one body of an ordinary room may be one, stages 5 to 9
+
+
 def strip_litter(stage, roster, family):
-    """The themed roster without its mid-sized litter bodies."""
+    """The themed roster without its mid-sized litter bodies. A Hue Mimic
+    replaces a finished body, so it counts for neither."""
+    assert roster.count(HUE_MIMIC) <= (1 if stage >= 4 else 0), (
+        f"stage {stage + 1} themed room {roster} holds too many Hue Mimics")
+    roster = tuple(body for body in roster if body != HUE_MIMIC)
     extra = [body for body in roster if body not in family]
     assert set(extra) <= MID_LITTER_SPECIES[stage], (
         f"stage {stage + 1} themed room {roster} holds {extra} outside "
@@ -322,12 +329,14 @@ def main():
             assert primary != secondary
             if not roster:  # trap hush; covered live by director wave tests
                 continue
+            mimic = HUE_MIMIC in roster
             roster = strip_litter(stage, roster, {primary, secondary})
             assert set(roster) <= {primary, secondary}, (
                 f"stage {stage + 1} grammar {grammar} became hodgepodge "
                 f"{roster}; family=({primary},{secondary})"
             )
-            if len(roster) >= 2:
+            # A Mimic may stand where the only leader or partner stood.
+            if len(roster) >= 2 and not mimic:
                 assert primary in roster and secondary in roster, (
                     f"stage {stage + 1} grammar {grammar} lost one family "
                     f"member: {roster}; family=({primary},{secondary})"

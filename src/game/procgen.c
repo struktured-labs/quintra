@@ -561,8 +561,8 @@ void procgen_generate_room_body(void) BANKED {
     // It remains a pure function of room_counter, so suspend/resume and
     // backtracking regenerate the same world landmark.
     u8 is_town = (!run_state.world_mode && RUN_ROOM_IS_TOWN(run_state.room_counter)) ? 1 : 0;
-    u8 room_was_visited = (!run_state.world_mode && !is_town)
-        ? run_state_dungeon_cell_visited(run_state_dungeon_cell()) : 1;
+    // As the hero walked in, on a CONTINUE too (#1819, room_visit.c).
+    u8 room_was_visited = (run_state.chart_flags & RUN_VISIT_FRESH_BIT) ? 0 : 1;
     procgen_current_room_is_boss = is_boss_room;
     ARENA_ON = 0;   // a scrolling boss arena (#1301) begins with its boss
     ARENA_BODY = 0;
