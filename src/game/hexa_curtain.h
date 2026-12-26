@@ -20,6 +20,8 @@ extern u8 hexa_curtain_force;    // tests: 1 + n plays curtain n next, 0xFF none
 void hexa_curtain_reset(void) BANKED;
 // Once a boss tick outside a Doom. 1: start no other attack.
 u8 hexa_curtain_tick(void) BANKED;
+// End the one that runs, and rest before the next.
+void hexa_curtain_end(void) BANKED;
 
 // Its parts, in the banks that have room.
 // hexa_curtain_beat.c: tick t of the curtain; 0 once it is over.

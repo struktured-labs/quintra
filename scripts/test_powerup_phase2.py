@@ -29,9 +29,10 @@ def addr(name):
     return int(match.group(1), 16)
 
 
-def boot_class(class_id, screen, player):
+def boot_class(class_id, screen, player, wait=0):
+    """wait: frames more on the title, which gives another run seed."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
-    for _ in range(240):
+    for _ in range(240 + wait):
         pb.tick()
     pb.button("start")
     for _ in range(30):

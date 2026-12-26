@@ -123,9 +123,88 @@ static u8 body_tile(u8 index, u8 mask) {
     return BGT_COLOSSUS_VOID+(left ? 3 : right ? 4 : 0);
 }
 
+// #1843: the first i from `i` up to 63 where a[i] and b[i] differ, or 64. Few
+// of the 60 bytes change from one pass to the next, and SDCC walked every one.
+// i in A, a in DE, b on the stack, which the callee clears.
+static u8 next_diff(u8 i, const u8 *a, const u8 *b) __naked {
+    (void)i; (void)a; (void)b;
+    __asm
+        ld  b, d
+        ld  c, e                ; bc = a
+        ldhl sp, #2
+        ld  e, a                ; e = i
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a                ; hl = b
+        ld  d, #0
+        add hl, de
+        ld  a, c
+        add a, e
+        ld  c, a
+        ld  a, b
+        adc a, d
+        ld  b, a
+        ld  a, e
+        cp  a, #64
+        jr  nc, 90202$
+    90201$:
+        ld  a, (bc)
+        xor a, (hl)
+        jr  nz, 90202$
+        inc bc
+        inc hl
+        inc e
+        bit 6, e
+        jr  z, 90201$
+    90202$:
+        ld  a, e
+        pop hl
+        pop bc
+        jp  (hl)
+    __endasm;
+}
+
+// The same, for where either is not zero.
+static u8 next_any(u8 i, const u8 *a, const u8 *b) __naked {
+    (void)i; (void)a; (void)b;
+    __asm
+        ld  b, d
+        ld  c, e                ; bc = a
+        ldhl sp, #2
+        ld  e, a                ; e = i
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a                ; hl = b
+        ld  d, #0
+        add hl, de
+        ld  a, c
+        add a, e
+        ld  c, a
+        ld  a, b
+        adc a, d
+        ld  b, a
+        ld  a, e
+        cp  a, #64
+        jr  nc, 90212$
+    90211$:
+        ld  a, (bc)
+        or  a, (hl)
+        jr  nz, 90212$
+        inc bc
+        inc hl
+        inc e
+        bit 6, e
+        jr  z, 90211$
+    90212$:
+        ld  a, e
+        pop hl
+        pop bc
+        jp  (hl)
+    __endasm;
+}
+
 void serpent_body_draw(void) BANKED {
     u8 i, x, y, bit, changed, mask, tile, attr, alive;
-    u8 *pc, *pn, *pt;
     if (serpent_head_index>=MAX_ENTITIES) return;
     alive=entities[serpent_head_index].type==ENT_ENEMY
         && entities[serpent_head_index].ai_data[0]==ENEMY_STONE_SENTINEL
@@ -159,11 +238,8 @@ void serpent_body_draw(void) BANKED {
         memset(serpent_body_live,0,68);
         memset(serpent_body_rose,0,68);
         if (alive) mark_all();
-        pc=serpent_body_cells+4;
-        pn=body_next+4;
-        for (i=4;i<64;++i) {
-            changed=*pc++^*pn++;
-            if (!changed) continue;
+        for (i=4;(i=next_diff(i,serpent_body_cells,body_next))<64;++i) {
+            changed=serpent_body_cells[i]^body_next[i];
             body_changed[i] |= changed|(changed<<1)|(changed>>1);
             body_changed[i-4] |= changed;
             body_changed[i+4] |= changed;
@@ -171,14 +247,11 @@ void serpent_body_draw(void) BANKED {
             if ((i&3)!=3) body_changed[i+1] |= changed>>7;
         }
     }
-    pc=body_changed+4;
-    pt=serpent_body_touch+4;
-    for (i=4;i<64;++i,++pc,++pt) {
+    for (i=4;(i=next_any(i,body_changed,serpent_body_touch))<64;++i) {
         // Occupancy edges, plus any cell briar_crown.c asked to repaint (a
         // bud, a wither or rose front, a pollen mark set or cleared).
-        if (!(*pc|*pt)) continue;
-        changed=(*pc&(serpent_body_cells[i]|body_next[i]))|*pt;
-        *pt=0;
+        changed=(body_changed[i]&(serpent_body_cells[i]|body_next[i]))|serpent_body_touch[i];
+        serpent_body_touch[i]=0;
         if (!changed) continue;
         y=i>>2;
         x=(i&3)<<3;

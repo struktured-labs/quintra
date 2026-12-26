@@ -132,6 +132,7 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_H,N_E,N_A,N_R,N_T,N__ },          // NW_HEART    Hexa's heart lies open
     { N_C,N_L,N_O,N_N,N_E,N_S },          // NW_CLONES   Hero Clones
     { N_H,N_U,N_N,N_T,N__,N__ },          // NW_HUNT     they hunt for you
+    { N_H,N_E,N_A,N_D,N__,N__ },          // NW_HEAD     a Hexa head lies open
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {

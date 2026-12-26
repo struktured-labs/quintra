@@ -319,7 +319,7 @@ _POOL = (
 
 
 def puzzle_slot_kind(run_seed: int, stage: int, slot: int) -> int:
-    """Mirror puzzle_slot_kind() in src/game/puzzle.c (slot 0 Trial, 1 Waystone)."""
+    """Mirror puzzle_slot_kind() in src/game/puzzle_pool.c (slot 0 Trial, 1 Waystone)."""
     mix = (run_seed ^ (run_seed >> 8) ^ (run_seed >> 16) ^ (run_seed >> 24)) & 0xFF
     mix = (mix + stage * 51) & 0xFF
     first = mix % 3

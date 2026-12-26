@@ -1,8 +1,9 @@
 #ifndef QUINTRA_RENDER_HEXA_TELL_H
 #define QUINTRA_RENDER_HEXA_TELL_H
 // What Hexa Dragmar shows a hero who has never met it (#1765). The rules are
-// enemy_hexa.c's and unchanged: the heads are armour, the hatchlings are the
-// way in, and the heart takes hits only once it opens.
+// hexa_heads.c's: the heads are armour, a head's hatchlings are the way in to
+// it, and it takes hits while it lies open (#1818), as the heart does once the
+// five are out.
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"
@@ -12,6 +13,9 @@
 
 extern u8 hexa_clinks;           // test-visible: clinks and heartbeats so far
 extern u8 hexa_beats;
+
+// What can be hurt now, in sanctum pixels: the open head or the heart.
+extern u8 hexa_aim_x, hexa_aim_y;
 
 void hexa_tell_reset(void) BANKED;
 // Every fight tick: the opening word, the flicker, the open heart's beat and
@@ -23,7 +27,8 @@ void hexa_tell_fell(void) BANKED;
 void hexa_tell_phase(void) BANKED;
 // A hero shot while the heart is shut: on the heart or a head it clinks.
 void hexa_tell_clink(const entity_t *shot) BANKED;
-// A marker over every hatchling on screen, and over the open heart.
+// A marker over every hatchling on screen, the open head with its stars, or the
+// open heart.
 u8 hexa_tell_draw(u8 oam) BANKED;
 
 #endif

@@ -35,6 +35,9 @@ ROOT = Path(__file__).resolve().parent.parent
 NOI = ROOT / "rom/working/quintra.noi"
 CALL_OPS = (0xCD, 0xC4, 0xCC, 0xD4, 0xDC)
 RST_OPS = (0xC7, 0xCF, 0xD7, 0xDF, 0xE7, 0xEF, 0xF7, 0xFF)
+# PyBoy keeps one breakpoint waiting at a time, and a hook on this leaf fires
+# for ever in Briar Crown's room (#1843). Its time counts as its caller's.
+UNHOOKABLE = {"room_tile_walkable"}
 MAX_DEPTH = 64                     # shadow-stack frames kept
 MAX_RET_HOOKS = 4096               # distinct return sites hooked
 CYCLES_PER_FRAME = 140448          # CGB double speed, PyBoy _cycles()
@@ -49,7 +52,7 @@ def code_symbols():
     addrs = {}
     for line in NOI.read_text().splitlines():
         m = re.match(r"DEF _(\S+) 0x([0-9A-Fa-f]+)$", line)
-        if m and m.group(1) in names:
+        if m and m.group(1) in names - UNHOOKABLE:
             v = int(m.group(2), 16)
             bank, a = v >> 16, v & 0xFFFF
             if a < 0x8000:

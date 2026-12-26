@@ -15,6 +15,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_heads.h"
 #include "game/cinder_big.h"
 #include "game/rare_enemy.h"
 #include "game/loop.h"
@@ -307,7 +308,7 @@ static u8 carrier_ensure(void) {
 u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 
 static u8 body_shut(u8 j) {
-    if (hexa_boss_active && j == hexa_core_entity) return !hexa_heart_open;
+    if (hexa_boss_active && j == hexa_core_entity) return !hexa_heart_open && hexa_head_open == HEXA_NO_HEAD;
     return harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j)
         || briar_shut(j);
 }
@@ -324,8 +325,9 @@ static void fx_hit(u8 j, u8 dmg) {
     if (!carrier_ensure()) return;
     c = &entities[fx_carrier];
     if (hexa_boss_active && j == hexa_core_entity) {
-        // hexa_filter_damage takes a hit only after the heart's own box
-        // test, which no MAX art ran: none of them ever hurt Dragmar.
+        // hexa_filter_damage takes a hit only after the target's own box
+        // test, which no MAX art ran: none of them ever hurt Dragmar. The
+        // core stands on the open head (#1818) or the heart.
         c->x = ej->x;
         c->y = ej->y;
         c->hitbox = 0xFF;

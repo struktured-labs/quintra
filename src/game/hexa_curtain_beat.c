@@ -1,4 +1,4 @@
-#pragma bank 58   /* pinned: hexa_curtain.c's bank has no room */
+#pragma bank 45   /* pinned: the other curtain banks have no room */
 // Hexa Dragmar's curtains (#1765): what falls. See hexa_curtain.h.
 #include <gb/gb.h>
 

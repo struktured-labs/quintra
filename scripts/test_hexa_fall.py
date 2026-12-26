@@ -14,7 +14,10 @@ does). Then:
     the beat reloaded is an art cell of the head that last loaded it, and a
     cell outside every head's box and floored face is the idle sanctum (a
     stray writer, such as the kill's door unseal, shows foreign art);
-  * the same scan holds for a heart killed mid-fight, with limbs posed;
+  * the heart's cells are floor once it has shattered, last;
+  * the same scan holds for a heart killed mid-fight, with limbs posed, and for
+    one that opened as in a run, with the five heads out: they stay broken
+    until each drops (#1818);
   * the card follows with Hexa's ending beat and clean attributes.
 """
 import re
@@ -27,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ART_C = (ROOT / "src/render/hexa_ko_art.c").read_text()
 ART_H = (ROOT / "src/render/hexa_ko_art.h").read_text()
 FALL_H = (ROOT / "src/game/hexa_fall.h").read_text()
-FALL_C = (ROOT / "src/game/hexa_fall.c").read_text()
+OPEN_C = (ROOT / "src/render/hexa_open_art.c").read_text()
 
 FALL_T = th.addr("_hexa_fall_t")
 
@@ -48,7 +51,8 @@ CELLS = define(ART_H, "HEXA_KO_CELLS")
 FLOOR_ID = define(ART_H, "HEXA_KO_FLOOR_ID")
 FLOOR_ATTR = define(ART_H, "HEXA_KO_FLOOR_ATTR")
 ORDER = [int(v) for v in re.search(r"HEXA_KO_ORDER \{([^}]*)\}", ART_H).group(1).split(",")]
-DEBRIS_TILE = define(FALL_C, "DEBRIS_TILE")
+DEBRIS_TILE = define(FALL_H, "DEBRIS_TILE")
+DARK = HEAD0 + 5 * GAP + KO          # HEXA_FALL_DARK: the heart shatters
 TILES = array("hexa_ko_tiles")
 IDS = array("hexa_ko_ids")
 TOFS = array("hexa_ko_tile_ofs")
@@ -75,6 +79,9 @@ REUSED = {h: {(IDS[2 * t + 1], IDS[2 * t]) for t in range(TOFS[h], TOFS[h + 1])}
 BOXES = {h: {(ORIGIN[2 * h] + cx, ORIGIN[2 * h + 1] + cy): cy * CELLS + cx
              for cy in range(CELLS) for cx in range(CELLS)} for h in range(5)}
 FACES = {(FLOOR[2 * k], FLOOR[2 * k + 1]) for h in range(5) for k in range(FOFS[h], FOFS[h + 1])}
+_HEART = [int(v, 0) for v in re.search(r"hexa_open_heart\[\d+\] = \{([^}]*)\}", OPEN_C).group(1)
+          .replace("\n", " ").split(",") if v.strip()]
+HEART_CELLS = {(_HEART[i], _HEART[i + 1]) for i in range(0, len(_HEART), 3)}
 OWN_CELLS = set().union(*[set(b) for b in BOXES.values()]) | FACES
 
 
@@ -165,6 +172,9 @@ def scan_map(pb, t, owner, bad):
                 i = BOXES[h].get((x, y))
                 if i is None or MAP[h * CELLS * CELLS * 2 + 2 * i] != tid:
                     now[(x, y)] = f"t {t}: shows {NAMES[h]}'s reused id {tid}"
+            elif t >= DARK and (x, y) in HEART_CELLS:
+                if t > DARK + 1 and (tid, attr) != (FLOOR_ID, FLOOR_ATTR):
+                    now[(x, y)] = f"t {t}: the heart has not shattered"
             elif (x, y) not in OWN_CELLS and (tid, attr) != (IDLE_MAP[y * N + x], IDLE_ATTR[y * N + x]):
                 now[(x, y)] = f"t {t}: ({tid},{attr}) is not the idle sanctum"
     for c in now:
@@ -240,11 +250,11 @@ def main():
             # The start's repaint and the first load span frame boundaries.
             if t >= 10:
                 scan_map(pb, t, owner, bad)
-            # A head shows its broken art from 2 ticks after its stamp (d 3)
+            # A head shows its broken art from 2 ticks after its stamp (d 7)
             # until it pops (d KO); its box is floor from 2 ticks after that.
             for k, h in enumerate(ORDER):
                 at = HEAD0 + k * GAP
-                if h not in broken and at + 6 <= t < at + KO:
+                if h not in broken and at + 9 <= t < at + KO:
                     errs = check_head(pb, h)
                     if errs:
                         fails.append(f"{NAMES[h]} broken: " + "; ".join(errs[:4]))
@@ -269,6 +279,7 @@ def main():
     finally:
         pb.stop(save=False)
     fails += warm_kill()
+    fails += real_kill()
     if fails:
         for f in fails:
             print(f"[hexa-fall] FAIL {f}")
@@ -310,6 +321,45 @@ def warm_kill():
     finally:
         pb.stop(save=False)
     return fails
+
+
+def real_kill():
+    """As a fight ends (#1818): the five heads are out before the heart dies.
+    They stay broken until each drops, and only then goes."""
+    pb = th.qualified_sanctum()
+    fails = []
+    try:
+        th.clear_to_phase(pb, 3)
+        for _ in range(60):
+            th.hold_safe(pb)
+            pb.tick()
+        kill_heart(pb)
+        seen = {h: [0, 0] for h in range(5)}
+        owner = {p: h for h in range(5) for p in REUSED[h]}
+        bad = {}
+        for _ in range(1200):
+            pb.tick()
+            t = pb.memory[FALL_T]
+            if pb.memory[th.SCREEN] != th.SCREEN_ROOM:
+                break
+            if t < 10:
+                continue
+            scan_map(pb, t, dict(owner), bad)
+            for k, h in enumerate(ORDER):
+                at = HEAD0 + k * GAP + KO
+                if t < at - 1:
+                    seen[h][0] += 1
+                    fails += [f"real kill, t {t}: {NAMES[h]} {e}" for e in check_head(pb, h)[:1]]
+                elif t >= at + 2:
+                    seen[h][1] += 1
+                    fails += [f"real kill, t {t}: {NAMES[h]} {e}" for e in check_popped(pb, h)[:1]]
+        if min(min(v) for v in seen.values()) < 5:
+            fails.append(f"real kill: frames broken and gone {seen}")
+        for (x, y), why in [(c, w) for c, w in bad.items() if c != "last"][:6]:
+            fails.append(f"real kill: cell ({x},{y}) {why}")
+    finally:
+        pb.stop(save=False)
+    return fails[:8]
 
 
 def tile_bytes_obj(pb, tile):

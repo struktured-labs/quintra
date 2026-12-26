@@ -5,6 +5,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/hexa_boss.h"
 #include "game/hexa_curtain.h"
 #include "game/player.h"
 #include "render/hexa_bg.h"
@@ -24,7 +25,9 @@ void hexa_curtain_mouths(u8 pose) BANKED {
 
 void hexa_curtain_pick(void) BANKED {
     u8 k, d, d1 = 255, d2 = 255;
+    hc_from[1] = hc_from[2] = 5;         // no head stands: the tail (#1818)
     for (k = 0; k < 5; ++k) {
+        if (hexa_limb_state[k] == HEXA_LIMB_BROKEN) continue;
         d = (u8)(apart((u8)player.x, head_x[k]) + apart((u8)player.y, head_y[k]));
         if (d < d1) { d2 = d1; hc_from[2] = hc_from[1]; d1 = d; hc_from[1] = k; }
         else if (d < d2) { d2 = d; hc_from[2] = k; }

@@ -493,6 +493,7 @@ scripts/test_hexa_carapace.py
 scripts/test_hexa_sanctum.py
 scripts/test_hexa_readable.py
 scripts/test_hexa_breath.py
+scripts/test_hexa_heads.py timeout=900
 scripts/test_hexa_curtains.py
 scripts/test_hexa_brood_art.py
 scripts/test_hexa_fall.py
@@ -539,3 +540,5 @@ scripts/test_rush_volleys.py
 scripts/test_wyrm_counter.py
 scripts/test_wyrm_lunge.py
 scripts/test_wyrm_volley.py
+scripts/test_continue_same_room.py
+scripts/test_enemy_grid.py

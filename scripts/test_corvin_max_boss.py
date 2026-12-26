@@ -43,6 +43,8 @@ ART_TILES = range(200, 204)
 WY_OPEN, WY_MODE = addr("_wy_open"), addr("_wy_mode")
 HK_WINDOW, BOG_OPEN = addr("_hk_window"), addr("_bog_open")
 HEART = addr("_hexa_heart_open")
+HEAD_OPEN = addr("_hexa_head_open")
+OWED = addr("_hexa_brood_owed")      # a hatchling cleared is a point off the bar
 # The bosses an ordinary A can always reach once held open, and how.
 OPEN = {3: ((WY_OPEN, 60), (WY_MODE, 4)), 4: ((BOG_OPEN, 60),), 5: (), 6: ()}
 NAMES = {1: "Briar Crown", 3: "Rimeweaver", 4: "Bogheart", 5: "Duskharrow",
@@ -123,8 +125,9 @@ def cast(e, buf, level, gap, hold=(), each=None, below=32, lane=8):
         put16(e.pb, PL + 11, hy)
         for a, v in hold:
             m[a] = v
-        hp = m[b + 14]
+        hp, owed = m[b + 14], m[OWED]
         e.tick()
+        hp -= max(0, owed - m[OWED]) if m[HEXA_ON] else 0
         if m[b] == 2 and m[b + 14] < hp:
             lost += hp - m[b + 14]
         live += m[LIVE] != 0
@@ -182,6 +185,18 @@ def hexa():
     for lit, name in ((0, "closed"), (1, "open")):
         got = [cast(e, buf, lv, 0, ((HEART, lit),), below=30, lane=0) for lv in (1, 4)]
         check(all(got) if lit else not any(got), f"Hexa's {name} heart takes {got}")
+    # #1818: the core stands on an open head, and the art finds it there.
+    buf.seek(0)
+    e.pb.load_state(buf)
+    for _ in range(4):
+        e.m[HEAD_OPEN] = 2
+        e.m[PL + 15] = 255
+        e.tick()
+    at = word(e.m, core(e) + 3), word(e.m, core(e) + 7)
+    here = io.BytesIO()
+    e.pb.save_state(here)
+    got = [cast(e, here, lv, 0, ((HEAD_OPEN, 2),), below=30, lane=0) for lv in (1, 4)]
+    check(at == (112, 24) and all(got), f"Hexa's open head at {at} takes {got}")
     e.pb.stop(save=False)
 
 
