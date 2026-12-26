@@ -87,8 +87,9 @@ What goes:
   south toward the hero's column, down to row 9. The fangs reach the
   hero's whole sprite, so the south wall is no refuge.
   - The jaws (the middle 32 px) bite for 3, and on Normal the lunge's bite
-    always costs at least 4 half-hearts, a boss strike (`2026-12-25-boss-touch.md`)
-    (#1756). The coils beside them shove and cost a plain touch, 3. Out of the whole 80 px column is no damage.
+    always costs at least 4 half-hearts (#1756, `2026-12-25-boss-touch.md`).
+    The coils beside them shove and chill for 2. Out of the whole 80 px
+    column is no damage.
   - A bite that does not land buries its fangs in the ice: the head is
     **stuck** for 32 ticks (48 on Easy). This is the **close route**.
 

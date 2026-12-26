@@ -404,7 +404,7 @@ u8 hydra_huge_contact(void) BANKED {
         if (s != HH_LUNGE && s != HH_BITE) continue;
         if (player.x + 13 > h[HH_HX] + 2 && player.x + 3 < h[HH_HX] + 14
             && player.y + 15 > h[HH_HY] + 4 && player.y + 9 < h[HH_HY] + 14)
-            return TOUCH_STRIKE;
+            return TOUCH_BODY;
     }
     // #1352: the coil is a body. A hero whose sprite overlaps its art (the
     // contact box's x span, the sprite's full height) touches it, as any

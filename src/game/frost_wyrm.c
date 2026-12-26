@@ -291,7 +291,7 @@ static u8 crush(u8 bite) {
         }
     room_shake(2, 10);
     if (bite == 1) {                          // the lunge, or a surfacing bite
-        boss_touch_hurt(wy_mode == WM_BITE);  // #1828
+        boss_touch_hurt(wy_mode == WM_BITE ? TOUCH_SIGNATURE : TOUCH_BODY);  // #1828
         return 2;
     }
     // The coils only brush a hero who stepped out of the jaws: the one body
@@ -317,7 +317,7 @@ static u8 move_to(u8 tx, u8 ty, u8 bite) {
         floor_row(tx, r, WYRM_W);
     set_box();
     r = crush(bite);
-    if (!bite) boss_touch_arrived(WYRM_SKIN);
+    boss_touch_arrived(WYRM_SKIN);
     return r;
 }
 

@@ -130,7 +130,7 @@ the body's contact and shot boxes cover only the rows drawn so far, so a hero
 standing at the base is never hit by art that is not there yet.
 
 **Crush.** A hero inside the destination footprint when Harkstone lands
-takes a boss strike (`2026-12-25-boss-touch.md`) and is put beside
+takes a boss touch (`2026-12-25-boss-touch.md`) and is put beside
 the footprint, using the Hydra coil contact path. This is telegraphed by
 **destination cracks**: from 36 ticks before the jump, the destination
 well's socket tiles crack, and they flash on the 18-tick tick. The tick

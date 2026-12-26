@@ -30,10 +30,10 @@
 // (rows 12..15 free) standing low was a sanctuary: every bite missed, so the
 // head opened on schedule and the arena pilot won 149 of 150 fights in under
 // a minute. Now the dodge is at the tell: out of the 32px jaws (the coils
-// cost a plain touch) or out of the whole 80px column (no damage). The fangs
+// still chill for 2) or out of the whole 80px column (no damage). The fangs
 // reach the hero's whole sprite, so the south wall is no refuge either.
 #define WYRM_BITE_TY 9
-// The fangs' cost is a boss strike's (#1756, #1828: boss_touch.c).
+// The fangs' cost on Normal, two hearts: boss_touch.c (#1756, #1828).
 #define WYRM_HP 255
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).

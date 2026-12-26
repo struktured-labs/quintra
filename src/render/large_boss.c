@@ -71,7 +71,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED {
     // the contact walk, so that walk keeps main's code.
     if (ARENA_BODY) return boss_arena_touches_player();
     if(boss->ai_data[2]==GOLEM_SKIN) {
-        if(golem_huge_contact()) return TOUCH_STRIKE;
+        if(golem_huge_contact()) return TOUCH_BODY;
         return boss_touch_solid(GOLEM_SKIN);
     }
     if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();

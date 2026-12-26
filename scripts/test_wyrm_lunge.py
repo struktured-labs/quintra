@@ -4,8 +4,9 @@
 The bite is worth 3 before the stage's share of a Colossus hit, which is 14 to
 32% here by hero, so the north-to-south lunge cost a half-heart now and then
 and nothing the rest of the time: Vespine lost half a heart to it in Boss Rush.
-On Normal the fangs cost a boss strike, whoever is hit and whatever they wear;
-the coils beside them cost a plain touch, one less (#1828, boss_touch.c).
+On Normal the fangs cost two hearts, whoever is hit and whatever they wear
+(#1828, boss_touch.c). The coils beside them keep the share: they brush a
+player who stepped out of the jaws.
 
 Real lunges, one after another, on every hero: under the fangs, under the
 coils and clear of both; at DEF 0, 3 and 6; in a run and in Boss Rush's own
@@ -55,7 +56,8 @@ def lunge(pb, where, hp=40, shield=0):
         if shield:
             m[SHIELD] = shield
         pb.tick()
-        hit |= m[IFRAMES] != 0
+        # Bitten, brushed or thrown clear: let go of the hero.
+        hit |= m[IFRAMES] != 0 or (m[PL + 9], m[PL + 11]) != (x & 0xFF, 104)
         if m[WY["mode"]] == WM["WM_STUCK"]:
             break
     lost = hp - m[HP]
@@ -121,8 +123,8 @@ def table(n=20):
 
 
 def main():
-    fangs, coils = touch_cost(3, strike=True), touch_cost(3)
-    assert fangs == 4 > coils, f"the lunge's fangs: {fangs} half-hearts"
+    fangs = touch_cost(3, signature=True)
+    assert fangs == 4, f"the lunge's fangs: {fangs} half-hearts"
     for name, start in (("run", run_fight), ("rush", rush_fight)):
         for hero in range(5):
             pb = start(hero)
@@ -130,19 +132,19 @@ def main():
                 got = sample(pb, "fangs", defence, 4)
                 assert all(g == fangs for g in got), (name, HEROES[hero], defence, "fangs", got)
                 got = sample(pb, "coils", defence, 4)
-                assert all(g == coils for g in got), (name, HEROES[hero], defence, "coils", got)
+                assert max(got) <= 1, (name, HEROES[hero], defence, "coils", got)
             assert not any(sample(pb, "clear", 0, 2)), (name, HEROES[hero], "a clean dodge cost")
             full = 6 if hero == 2 else 8              # the smallest hearts they have
             assert max(sample(pb, "fangs", 0, 3, full)) < full, (name, HEROES[hero], "one hit")
             pb.memory[DEF] = 0
             assert lunge(pb, "fangs", shield=60) == 0, (name, HEROES[hero], "through the ward")
             pb.stop(save=False)
-            print(f"[wyrm-lunge] {name} {HEROES[hero]}: fangs {fangs}, coils {coils}, "
+            print(f"[wyrm-lunge] {name} {HEROES[hero]}: fangs {fangs}, coils 0-1, "
                   "dodge and ward free", flush=True)
     for hero in range(5):
         pb = run_fight(hero, True)
         got = sample(pb, "fangs", 0, 8)
-        assert max(got) <= 1 and sum(got) < 8, ("Easy", HEROES[hero], got)
+        assert set(got) == {touch_cost(3, easy=True)}, ("Easy", HEROES[hero], got)
         pb.stop(save=False)
     print("[wyrm-lunge] PASS; Easy never costs more than a half-heart")
 

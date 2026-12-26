@@ -27,17 +27,20 @@
 
 // ------------------------------------------------------------ the numbers
 
-// Half-hearts, by fight: stages 1 to 9, then Hexa Dragmar. This is a floor
-// after DEF and every other cut.
+// Half-hearts, by fight: stages 1 to 9, then Hexa Dragmar. A floor after DEF
+// and every other cut. One full heart everywhere (the coordinator, Dec 25; a
+// first table of 2, 3 and 4 by stage left the skilled pilot no win on stages
+// 2 and 4 to 7). Raise a fight here.
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { 2, 2, 2,  3, 3, 3,  4, 4, 4,  4 }
+#define BOSS_TOUCH_NORMAL { 2, 2, 2,  2, 2, 2,  2, 2, 2,  2 }
 #endif
 #ifndef BOSS_TOUCH_EASY
-#define BOSS_TOUCH_EASY   { 1, 1, 1,  1, 1, 1,  2, 2, 2,  2 }
+#define BOSS_TOUCH_EASY   { 1, 1, 1,  1, 1, 1,  1, 1, 1,  1 }
 #endif
-// A body attack (a fist, a bite, a landing, a charge) costs this much more.
-// Normal only.
-#define BOSS_STRIKE_EXTRA 1
+// On Normal, above a plain touch: a body strike (the Golem's fused slam), and
+// a signature attack (Rimeweaver's fangs, #1756: two hearts).
+#define BOSS_STRIKE_EXTRA    1
+#define BOSS_SIGNATURE_EXTRA 2
 // Passes without another hit: time to walk 60 px away.
 #define BOSS_TOUCH_IFRAMES      60
 // Ticks after a solid body shuts before it hurts: a hero who was in close,
@@ -48,18 +51,19 @@
 static const u8 cost_normal[10] = BOSS_TOUCH_NORMAL;
 static const u8 cost_easy[10] = BOSS_TOUCH_EASY;
 
-u8 boss_touch_cost(u8 strike) BANKED {
+u8 boss_touch_cost(u8 touch) BANKED {
     u8 k = hexa_boss_active ? 9 : run_state.bosses_beaten;
     if (k > 9) k = 8;                       // the descent's bosses
     if (RUN_IS_EASY()) return cost_easy[k];
     k = cost_normal[k];
-    if (strike) k += BOSS_STRIKE_EXTRA;
+    if (touch == TOUCH_STRIKE) k += BOSS_STRIKE_EXTRA;
+    if (touch == TOUCH_SIGNATURE) k += BOSS_SIGNATURE_EXTRA;
     if (player_status_kind == QSTATUS_BRITTLE) ++k;
     return (u8)(k + curse_incoming_bonus());
 }
 
 u8 boss_touch_taken(u8 taken, u8 touch) BANKED {
-    u8 cost = boss_touch_cost(touch == TOUCH_STRIKE);
+    u8 cost = boss_touch_cost(touch);
     if (RUN_IS_EASY()) return cost;
     // Half a hit, as before, where that is more.
     taken = (u8)((taken + 1) >> 1);
@@ -70,10 +74,10 @@ u8 boss_touch_iframes(void) BANKED {
     return RUN_IS_EASY() ? BOSS_TOUCH_IFRAMES_EASY : BOSS_TOUCH_IFRAMES;
 }
 
-u8 boss_touch_hurt(u8 strike) BANKED {
+u8 boss_touch_hurt(u8 touch) BANKED {
     u8 taken;
     if (player.iframes || player.shield_timer) return 0;
-    taken = strike == TOUCH_GRAZE ? 1 : boss_touch_cost(strike);
+    taken = touch == TOUCH_GRAZE ? 1 : boss_touch_cost(touch);
     player.hp = player.hp > taken ? (u8)(player.hp - taken) : 0;
     player.iframes = boss_touch_iframes();
     fight_hurt_feedback(taken, SFX_HURT);
@@ -128,9 +132,9 @@ void boss_touch_throw_from(const entity_t *e) BANKED {
     else boss_touch_throw(e->x + 12, e->y + 12);
 }
 
-u8 boss_touch_at(i16 cx, i16 cy, u8 strike) BANKED {
-    if (!boss_touch_hurt(strike)) return 0;
-    if (strike != TOUCH_GRAZE) boss_touch_throw(cx, cy);
+u8 boss_touch_at(i16 cx, i16 cy, u8 touch) BANKED {
+    if (!boss_touch_hurt(touch)) return 0;
+    if (touch != TOUCH_GRAZE) boss_touch_throw(cx, cy);
     return 1;
 }
 
@@ -144,7 +148,7 @@ void boss_touch_pack(u8 count) BANKED {
         // #1753: one still walking to its place (no tell yet), or standing by
         // while the vent is open (the close heroes' way in), only grazes.
         boss_touch_at(x + 8, y + 8,
-            (u8)(cinder_timer - 36) >= 84 ? TOUCH_GRAZE : 0);
+            (u8)(cinder_timer - 36) >= 84 ? TOUCH_GRAZE : TOUCH_BODY);
         return;
     }
 }

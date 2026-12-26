@@ -8,18 +8,18 @@
 #include "core/types.h"
 #include "game/entity.h"
 
-// What a body's contact test answers (large_boss_contact, hexa_touches_player).
-#define TOUCH_NONE   0
-#define TOUCH_BODY   1            // ran into it, or stands on it
-#define TOUCH_FLOOR  2            // not the body: Hexa's lit coil. An ordinary hit
-#define TOUCH_STRIKE 3            // the body struck: a fist, a bite, a landing
+// What a body's contact test answers (large_boss_contact, hexa_touches_player),
+// and what the bodies that deal their own touch pass on.
+#define TOUCH_NONE      0
+#define TOUCH_BODY      1         // ran into it, or it landed on the hero
+#define TOUCH_FLOOR     2         // not the body: Hexa's lit coil. An ordinary hit
+#define TOUCH_STRIKE    3         // a heavy strike: worse than a touch
+#define TOUCH_GRAZE     4         // a body at rest: one half-heart, no throw
+#define TOUCH_SIGNATURE 5         // the boss's own great blow
 
-#define TOUCH_GRAZE  4            // boss_touch_hurt: one half-heart, a body at rest
-
-// Half-hearts a touch costs in this fight. `strike`: a body attack, worse
-// than a plain touch on Normal. DEF, the stage's share and the hero's share
-// never take it lower.
-u8 boss_touch_cost(u8 strike) BANKED;
+// Half-hearts a touch costs in this fight. DEF, the stage's share and the
+// hero's share never take it lower.
+u8 boss_touch_cost(u8 touch) BANKED;
 // combat.c's contact walk: `taken` is the hit as computed there; the cost is
 // at least the table's.
 u8 boss_touch_taken(u8 taken, u8 touch) BANKED;
@@ -32,11 +32,11 @@ void boss_touch_throw_from(const entity_t *e) BANKED;
 // A body with its own contact test (the Kiln King, Briar's hedge): cost,
 // safety time, sound and shake. 0 when the hero is safe already. The caller
 // throws the hero.
-u8 boss_touch_hurt(u8 strike) BANKED;
+u8 boss_touch_hurt(u8 touch) BANKED;
 // The Kiln's pack and the fusing husks: the first `count` of them.
 void boss_touch_pack(u8 count) BANKED;
 // boss_touch_hurt, then the throw off (cx, cy). A graze throws nobody.
-u8 boss_touch_at(i16 cx, i16 cy, u8 strike) BANKED;
+u8 boss_touch_at(i16 cx, i16 cy, u8 touch) BANKED;
 // The bosses drawn as sprites (Duskharrow, The Unnamer, Briar's crown): does
 // the hero stand in the drawing? combat.c's own box is 13 px in the top-left
 // corner of a body up to 40 px tall.

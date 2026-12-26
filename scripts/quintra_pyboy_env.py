@@ -129,7 +129,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
-                 "_sg_fuse",
+                 "_sg_fuse", "_sg_open", "_bog_doom",
                  # #1583: a floor patch's warning left (_golem_fists).
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
@@ -696,7 +696,8 @@ class QuintraPyBoyEnv:
             "pickups": pickups,
             "hazards": (self._hazards(mem) + self._wyrm_icicles(hostiles)
                         + self._bog_spores(hostiles)
-                        + self._harkstone(mem, hostiles)),
+                        + self._harkstone(mem, hostiles)
+                        + self._solid_body(mem, hostiles)),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -1076,6 +1077,32 @@ class QuintraPyBoyEnv:
                         "x0": min(x, gx) + 1, "x1": max(x, gx) + 15,
                         "y0": min(y, gy) + 4, "y1": max(y, gy) + 18})
         return out
+
+    def _solid_body(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1828: Rimeweaver, Bogheart and the Sun Golem's torso are walls,
+        and running into one costs a heart (boss_touch.c boss_touch_solid).
+        They used to be free, and the pilot leaned on them: a whole Golem
+        fight went by against its flank. A player sees the body, and whether
+        it lies open (then it does not hurt). The box is the cart's, in
+        hero-centre space: the statue box and the pixel it holds a hero off by."""
+        a = self.addrs
+        core = next((h for h in hostiles if h["giant"]
+                     and h["pattern"] in (self.WYRM_SKIN, self.BOG_SKIN, self.GOLEM_SKIN)), None)
+        if core is None or "_reach_queue" not in a:
+            return []
+        soft = {self.WYRM_SKIN: ("_wy_open", "_wy_sunk", "_wy_dead"),
+                self.BOG_SKIN: ("_bog_open", "_bog_dead", "_bog_doom"),
+                self.GOLEM_SKIN: ("_sg_open", "_sg_fuse", "_sg_mode")}[core["pattern"]]
+        if any(s not in a or mem[a[s]] for s in soft):
+            return []
+        if core["pattern"] == self.WYRM_SKIN and mem[a["_wy_mode"]] == 12:    # WM_DOOM
+            return []
+        g = a["_reach_queue"] + 646                    # SCRATCH_GOLEM (spawn_reach.h)
+        x, y, w, h = (mem[g + k] * 8 for k in (15, 16, 17, 18))
+        if not w:
+            return []
+        return [{"kind": "solid", "x0": x - 6, "x1": x + w + 7,
+                 "y0": y - 4, "y1": y + h + 5, "delay": 0}]
 
     # harkstone.h: the core's anchor in each well.
     HARK_WELLS = ((24, 48), (96, 32), (176, 72))

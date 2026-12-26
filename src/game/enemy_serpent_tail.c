@@ -147,7 +147,7 @@ void serpent_tail_contact(void) BANKED {
         dy = (u8)(player.y + 15);
         dy = (u8)(dy - (u8)(serpent_tail_y[seg] & 0xF8));
         if (dy >= 15) continue;
-        boss_touch_hurt(0);                 // #1828
+        boss_touch_hurt(TOUCH_BODY);                 // #1828
         fling(seg);
         return;
     } while (--i);

@@ -8,9 +8,8 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c), a strike more than a plain touch,
-   and throws the hero at least 8 px. Never twice inside the safety time.
- - Easy: exactly the table's one or two half-hearts, with 180 i-frames.
+   costs at least the table (boss_touch.c): one full heart. It throws the hero at least 8 px. Never twice inside the safety time.
+ - Easy: exactly one half-heart, with 180 i-frames.
  - A ward blocks it all.
  - The bosses drawn as sprites and the solid bodies do not hurt at the empty
    corners of their boxes.
@@ -27,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_boss_touch as audit  # noqa: E402
 from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E402
 
+# Parts that hurt only while they strike.
 STRIKES = {(6, "fist"), (7, "head")}
 # The pack standing by while the vent is open: one half-heart, no throw.
 GRAZES = {(2, "pack")}
@@ -91,7 +91,7 @@ def main():
         for (s, h, e, w), f in [(t, pool.submit(held, t)) for t in runs]:
             for part, hits, low, high, thrown in f.result():
                 who = f"{audit.NAMES[s]} {part}, {audit.HEROES[h]}, {'Easy' if e else 'Normal'}"
-                want = touch_cost(s, e, (s, part) in STRIKES)
+                want = touch_cost(s, e)
                 graze = (s, part) in GRAZES
                 if w:
                     print(f"  {who}, warded: {hits} hits")

@@ -16,9 +16,13 @@ def _num(name: str) -> int:
 NORMAL, EASY = _row("BOSS_TOUCH_NORMAL"), _row("BOSS_TOUCH_EASY")
 
 
-def touch_cost(stage: int, easy: bool = False, strike: bool = False) -> int:
+def touch_cost(stage: int, easy: bool = False, strike: bool = False,
+               signature: bool = False) -> int:
     """Half-hearts; stage 0-8, 9 is Hexa Dragmar."""
-    return EASY[stage] if easy else NORMAL[stage] + strike * _num("BOSS_STRIKE_EXTRA")
+    if easy:
+        return EASY[stage]
+    return (NORMAL[stage] + strike * _num("BOSS_STRIKE_EXTRA")
+            + signature * _num("BOSS_SIGNATURE_EXTRA"))
 
 
 def touch_iframes(easy: bool) -> int:

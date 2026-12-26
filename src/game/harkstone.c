@@ -427,7 +427,7 @@ static void crush(u8 w) {
             }
         }
     }
-    hk_hurt_src = 1; boss_touch_hurt(1);      // #1828
+    hk_hurt_src = 1; boss_touch_hurt(TOUCH_BODY);   // #1828
     room_shake(2, 10);
 }
 

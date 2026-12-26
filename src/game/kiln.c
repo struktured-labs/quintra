@@ -579,7 +579,7 @@ static void charge_tick(entity_t *e) {
     r = step(e, charge_dir);
     if (r == 1) return;
     if (r == 2) {                            // ran into the champion
-        boss_touch_at((i16)BX + 32, (i16)BY + 28, 1);
+        boss_touch_at((i16)BX + 32, (i16)BY + 28, TOUCH_BODY);
         begin(KM_IDLE);
         return;
     }
@@ -718,7 +718,7 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
     }
     e->state = kiln_mode;
     if (body_touches_player(kiln_tx, kiln_ty)) {
-        if (boss_touch_hurt(0)) {
+        if (boss_touch_hurt(TOUCH_BODY)) {
             push_out();
             boss_touch_throw((i16)BX + 32, (i16)BY + 28);
         }

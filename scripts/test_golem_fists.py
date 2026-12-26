@@ -308,7 +308,7 @@ def test_answers(report):
         m[IFRAMES] = 0 if not fuse(pb, "HELD") else m[IFRAMES]
         if not fuse(pb, "HELD"):
             place_feet(pb, 60, 100)
-    assert charge(pb, still) == 9, f"Easy's slam left {m[PLAYER_HP]} of 10"
+    assert charge(pb, still) == 10 - touch_cost(6, easy=True), f"Easy's slam left {m[PLAYER_HP]} of 10"
     pb.stop(save=False)
     report.append("off the row in the tell it misses, at the slowest walk; a ward breaks on it; Easy -1")
 
