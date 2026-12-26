@@ -512,13 +512,14 @@ SCAR_TILE, ART_OAM = 200, 32
 
 
 def scars(pb):
-    """Lingering lane scars as drawn: claw cels below the art's own cells,
-    once the Will wave (same tile numbers, gone by f14) is over."""
+    """Lingering lane scars as drawn, by place: claw cels below the art's own
+    cells, once the Will wave (same tile numbers, gone by f14) is over."""
     if not pb.memory[wolf.LIVE] or pb.memory[ART_T] < 18:
-        return 0
-    return sum(1 for k in range(4, ART_OAM)
-               if 0 < pb.memory[OAM + k * 4] < 160
-               and pb.memory[OAM + k * 4 + 2] == SCAR_TILE)
+        return set()
+    return {(pb.memory[OAM + k * 4], pb.memory[OAM + k * 4 + 1])
+            for k in range(4, ART_OAM)
+            if 0 < pb.memory[OAM + k * 4] < 160
+            and pb.memory[OAM + k * 4 + 2] == SCAR_TILE}
 
 
 def lock_left(pb):
@@ -543,7 +544,7 @@ def wolfkin_dive(level, reach):
         lanes = len([s for s in player_shots(pb)
                      if s not in wolf.blade(pb)])
         after_cast = pb.memory[LEVEL], get16(pb, XP)
-        seen_iframes, dx, most_scars, stop, last_scar_t = 0, 0, 0, 0, 0
+        seen_iframes, dx, most_scars, stop, late = 0, 0, 0, 0, set()
         blinks = 0            # frames with no scar between the first and last
         gap = 0
         for _ in range(300):
@@ -552,23 +553,24 @@ def wolfkin_dive(level, reach):
             dx = max(dx, wolf.pos(pb)[0] - x0)
             if pb.memory[wolf.MODE]:
                 seen_iframes = max(seen_iframes, pb.memory[wolf.IFRAMES])
-            n = scars(pb)
+            drawn = scars(pb)
+            n = len(drawn)
             if n:
                 blinks, gap = blinks + (gap if most_scars else 0), 0
             else:
                 gap += 1
             most_scars = max(most_scars, n)
-            # The line cap takes turns with the sixth to third scar, so ask for
-            # any: most_scars holds the six, blinks that none goes missing.
-            if n:
-                last_scar_t = pb.memory[ART_T]
+            # The line cap takes turns with the sixth to third scar, so each is
+            # looked for by its place, not all six in one frame.
+            if pb.memory[ART_T] >= 40:
+                late |= drawn
             stop = max(stop, pb.memory[HITSTOP])
             pb.tick()
         art_t = pb.memory[ART_T]
         hits = 200 - pb.memory[near + 14], 200 - pb.memory[far + 14]
         print(f"      L{level}: dx={dx} lanes={lanes} fan={fan} lock={lock} "
               f"iframes={seen_iframes} shear={hits} scars={most_scars}"
-              f"@{last_scar_t} hitstop={stop} art={art_t}")
+              f" late={len(late)} hitstop={stop} art={art_t}")
         # A step is 4 px, so the turn lands on the reach exactly.
         check(f"Wolfkin L{level} dive reaches {reach} px", dx == reach,
               f"dx={dx}")
@@ -590,8 +592,8 @@ def wolfkin_dive(level, reach):
             check(f"Wolfkin L{level} art lasts {ART_TICKS[level - 1]} ticks",
                   art_t == ART_TICKS[level - 1], f"t={art_t}")
         if level == 4:
-            check("Wolfkin L4 scars linger to f40 or later",
-                  last_scar_t >= 40, f"t={last_scar_t}")
+            check("Wolfkin L4 scars all linger to f40 or later",
+                  len(late) == 6, f"{sorted(late)}")
             check("Wolfkin L4 scars never blink out once drawn", blinks == 0,
                   f"{blinks} empty frames")
             check("Wolfkin L4 shear stops the world 3 ticks on connect",
@@ -620,7 +622,7 @@ def fly(pb, on_tick=None):
             on_tick()
         x, y = wolf.pos(pb)
         dx, dy = max(dx, abs(x - ox)), max(dy, abs(y - oy))
-        most, stop = max(most, scars(pb)), max(stop, pb.memory[HITSTOP])
+        most, stop = max(most, len(scars(pb))), max(stop, pb.memory[HITSTOP])
         pb.tick()
     return dx, dy, most, stop, landed_t
 
