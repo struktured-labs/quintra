@@ -3727,6 +3727,36 @@ def linked_blade_action(obs: dict) -> int:
     return max(_CANDIDATES, key=lambda pad: reaper_gap(obs, *_path(obs, pad)[7]))
 
 
+def link_stand_off(obs: dict) -> int:
+    """The other four heroes while the Soul Link holds: off the reaper, and
+    wait. The HUD warns LINK, then says NO ATK, and a dotted tether joins him
+    to the hero. #1793 taught only Wolfkin to leave; the rest held fire where
+    they stood, 11-15 px from his robe, and took his bullets there for a
+    quarter of the fight. With one change, no other: skilled Vespine 4 -> 15
+    wins of 16, Corvin 0 -> 10, Picsean 4 -> 11."""
+    if reaper_gap(obs, obs["x"], obs["y"]) >= LINK_STAND_OFF:
+        return 0
+    return max(_CANDIDATES, key=lambda pad: reaper_gap(obs, *_path(obs, pad)[7]))
+
+
+HUNT_GAP = 24              # px from the reaper's hit box a 96 px weapon keeps
+HUNT_STEP = 6              # a step back must open this much in 8 frames
+
+
+def hunt_back_off(obs: dict) -> int:
+    """Corvin and Picsean in the hunt: their shots cross the room, but the
+    lane rule below fires from wherever a lane is open, about 12 px from the
+    robe, too near to see a bullet and step aside. A pad away from him while
+    he is inside HUNT_GAP; 0 when far enough, or cornered (then fight)."""
+    here = reaper_gap(obs, obs["x"], obs["y"])
+    if here >= HUNT_GAP:
+        return 0
+    def after(pad):
+        return reaper_gap(obs, *_path(obs, pad)[7])
+    best = max(_CANDIDATES, key=after)
+    return best if after(best) >= here + HUNT_STEP else 0
+
+
 def dusk_link_soon(obs: dict) -> bool:
     """The HUD's LINK warning has run long enough that a swing begun now
     (up to 21 ticks) would still be out when the link comes on."""
@@ -4714,6 +4744,8 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             return step | ACTION_A
     if class_id == 0 and (dusk_linked(obs) or dusk_link_soon(obs)):
         return linked_blade_action(obs)
+    if class_id != 0 and dusk_linked(obs):
+        return link_stand_off(obs)
     if obs["hostiles"]:
         enemy = pick_target(obs, elapsed)
         if enemy.get("hexa_target"):
@@ -4783,6 +4815,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # "out" stood inside the robe: half of all hits were the body.
             # Measure from the robe's centre, as a player reads it.
             enemy = {**enemy, "x": enemy["x"] + 8, "y": enemy["y"] + 8}
+            if class_id in (2, 3):
+                back = hunt_back_off(obs)
+                if back:
+                    return back
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
         still = target_still(obs, enemy, elapsed)   # every beat (#1596)
