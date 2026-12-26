@@ -301,7 +301,14 @@ def main():
     # stays bound to the hero. Equipping the Flail or Spear as Wolfkin
     # must not steal Moonfang Rush.
     pb = boot(0)
+    # Counted as they are thrown: the second dive starts near a wall, and a
+    # wave that has met it is gone before the shots are looked at below.
+    thrown = []
+    after_wave = addr("_will_maxfx_begin")           # will.c: right after the wave
+    pb.hook_register(after_wave >> 16, after_wave & 0xFFFF, lambda _: thrown.append(sum(
+        200 <= pb.memory[s + 12] <= 203 and pb.memory[s + 1] & 1 for s in player_shots(pb))), None)
     for weapon in (20, 21):
+        thrown.clear()
         clear_arena(pb)
         pb.memory[PLAYER + 21] = weapon
         pb.memory[PLAYER + WILL_OFFSET] = WILL_MAX
@@ -316,7 +323,6 @@ def main():
         assert pb.memory[addr("_will_maxfx_live")] == 1, (
             f"weapon {weapon} stole Wolfkin's Moonfang MAX")
         claws = [s for s in shots if pb.memory[s + 12] == 122]
-        waves = [s for s in shots if 200 <= pb.memory[s + 12] <= 203]
         pb.tick(16)
         after_x = pb.memory[PLAYER + 9] | (pb.memory[PLAYER + 10] << 8)
         assert after_x > before_x + 6, (
@@ -324,7 +330,7 @@ def main():
         assert len(dive_blade(pb, shots)) == 4, (
             f"weapon {weapon} dropped the dive blade")
         assert len(claws) >= 3, f"weapon {weapon} dropped Moonfang claws"
-        assert len(waves) == 3, f"weapon {weapon} dropped the Will wave"
+        assert thrown == [3], f"weapon {weapon} dropped the Will wave: {thrown} pieces"
     pb.stop(save=False)
     print("[will-max] PASS five champions keep restraint MAX arts after weapon swaps")
 
