@@ -11,6 +11,8 @@ audit_boss_touch.py's poses, on every boss's every part:
    costs at least the table (boss_touch.c): one full heart. It throws the hero at least 8 px. Never twice inside the safety time.
  - Easy: exactly one half-heart, with 180 i-frames.
  - A ward blocks it all.
+ - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
+   King's open door, one still safe inside his brick.
  - The bosses drawn as sprites and the solid bodies do not hurt at the empty
    corners of their boxes.
 
@@ -85,7 +87,7 @@ def pilot_keeps_off():
     """The pilot's walk and Wolfkin's lunging stab stop short of a shut body."""
     from run_pyboy_checkpoints import (ACTION_RIGHT, ACTION_LEFT, SHUT_BODY_STAB,
                                        SHUT_BODY_WALK, onto_shut_body)
-    for kind in ("harkstone", "solid"):
+    for kind in ("harkstone", "solid", "body"):
         box = {"kind": kind, "x0": 100, "x1": 160, "y0": 40, "y1": 100, "delay": 0}
         obs = {"x": 100 - 8 - 12, "y": 60, "hazards": [box]}      # 12 px to its left
         assert onto_shut_body(obs, ACTION_RIGHT, SHUT_BODY_STAB), f"{kind}: a stab into it"
@@ -94,8 +96,47 @@ def pilot_keeps_off():
         assert not onto_shut_body({**obs, "hazards": []}, ACTION_RIGHT, SHUT_BODY_STAB), "open"
 
 
+def free(stage, x, y, setup=None, safe=0):
+    """A hero who does not walk, put at (x, y) from the body: (HP lost, px moved)."""
+    from test_boss_identity import PL, addr, enter_boss, put16
+    import test_kiln_king as kiln
+    pb, core = enter_boss(stage, keep_open=True, clock=777, hero=WOLFKIN)
+    m = pb.memory
+    if stage == 2:
+        kiln.fuse(pb, core, (16, 112))
+        kiln.force(pb, kiln.KM_CRACKED, 0)
+        bx, by = m[addr("_kiln_tx")] * 8, m[addr("_kiln_ty")] * 8
+    else:
+        for _ in range(60):                 # past the 48 armed ticks
+            m[PL + 15] = 30
+            m[addr("_br_bloom")] = 0
+            pb.tick()
+        bx, by = m[core + 3], m[core + 7]
+    if setup is not None:
+        m[addr("_kiln_door")] = setup
+    m[PL + 15], m[PL + 20], m[PL + 2] = safe, 0, m[PL + 1]
+    put16(pb, PL + 9, bx + x)
+    put16(pb, PL + 11, by + y)
+    pb.tick(4)
+    got = m[PL + 1] - m[PL + 2], max(abs(m[PL + 9] - bx - x), abs(m[PL + 11] - by - y))
+    pb.stop(save=False)
+    return got
+
+
+def walked_over():
+    """A hero pays for walking in, not for being walked over; an open body is
+    free, and nobody is left inside the Kiln King's brick."""
+    for what, args in (("Briar's crown over a still hero", (1, 8, 8)),
+                       ("the Kiln King's open door", (2, 24, 24, 1)),
+                       ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60))):
+        lost, moved = free(*args)
+        print(f"  {what}: costs {lost}, moved {moved} px")
+        assert lost == 0 and moved >= 8, (what, lost, moved)
+
+
 def main():
     pilot_keeps_off()
+    walked_over()
     assert all(e <= 2 for e in EASY) and min(NORMAL) >= 2, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:

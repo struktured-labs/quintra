@@ -143,9 +143,18 @@ u8 boss_touch_at(i16 cx, i16 cy, u8 touch) BANKED {
     return 1;
 }
 
+u8 boss_touch_walks_into(i16 cx, i16 cy) BANKED {
+    i16 dx = (i16)player.x + 8 - cx, dy = (i16)player.y + 12 - cy;
+    return (dx < 0 && (input_keys & J_RIGHT)) || (dx > 0 && (input_keys & J_LEFT))
+        || (dy < 0 && (input_keys & J_DOWN)) || (dy > 0 && (input_keys & J_UP));
+}
+
 void boss_touch_pack(u8 count) BANKED {
     u8 px = (u8)(player.x + 8), py = (u8)(player.y + 12), i;
     if (player.iframes || player.shield_timer) return;
+    // The vent lies open among them, and the close heroes strike it there: as
+    // on every boss, no body hurts then, nor until they could step off.
+    if (!boss_touch_armed(CINDER_PACK_RESTS())) return;
     for (i = 0; i < count; ++i) {
         u8 x = cinder_pack_x[i], y = cinder_pack_y[i];
         if (px < (u8)(x + 1) || px >= (u8)(x + 15)
@@ -174,17 +183,13 @@ u16 boss_open_at;
 
 u8 boss_sprite_slot = 255;
 
-// The pad pushes the hero toward (cx, cy).
-static u8 walks_into(i16 cx, i16 cy) {
-    i16 dx = (i16)player.x + 8 - cx, dy = (i16)player.y + 12 - cy;
-    return (dx < 0 && (input_keys & J_RIGHT)) || (dx > 0 && (input_keys & J_LEFT))
-        || (dy < 0 && (input_keys & J_DOWN)) || (dy > 0 && (input_keys & J_UP));
-}
-
 u8 boss_touch_armed(u8 open) BANKED {
     BOSS_LIES_OPEN(open);
     return (u16)(sys_time - boss_open_at) >= BOSS_TOUCH_ARM;
 }
+
+// How far the hero walks between two contact tests, and a pixel over.
+#define WALKED_IN 3
 
 u8 boss_touch_sprite(const entity_t *e) BANKED {
     const u8 *b = sprite_box[0];
@@ -202,9 +207,14 @@ u8 boss_touch_sprite(const entity_t *e) BANKED {
             return TOUCH_NONE;
         // Briar's crown crawls the whole arena, over whoever stands there. As
         // with a wall of a body that slides up: the hero is thrown clear for
-        // nothing, unless they walked into it or it lunged.
+        // nothing, unless they walked into it or it lunged. It comes 8 px at
+        // a time: a hero who walked in was outside it a step ago.
+        if (input_keys & J_RIGHT) x -= WALKED_IN;
+        if (input_keys & J_LEFT) x += WALKED_IN;
+        if (input_keys & J_DOWN) y -= WALKED_IN;
+        if (input_keys & J_UP) y += WALKED_IN;
         if (sprite_skin[k] == 1 && e->state != BRIAR_ST_DASH
-            && !walks_into(e->x + 16, e->y + 12)) {
+            && x > 0 && x < (i16)(b[1] + 6) && y > 0 && y < (i16)(b[3] + 6)) {
             boss_touch_throw(e->x + 16, e->y + 12);
             return TOUCH_NONE;
         }

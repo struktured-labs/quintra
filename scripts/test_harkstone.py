@@ -13,10 +13,12 @@ Spec: docs/superpowers/specs/2026-12-16-harkstone-overhaul.md
   - a landing on the hero pushes them clear and hurts;
   - the kill leaves the wreck, which the hero can cross.
 """
+import io
 import re
 from pathlib import Path
 
 from test_boss_identity import EN, ENEMY_STATUS as STATUS, PL, TM, addr, enter_boss, put16
+from boss_touch_table import touch_cost
 from quintra_vram import vram
 from quintra_harkstone import _header_int, breathe_next, guard_next
 
@@ -204,7 +206,7 @@ def main():
     assert pb.memory[boss + 14] < hp0
 
     # 5. Crush: stand in the next well's footprint; the landing puts the hero
-    # outside it and hurts.
+    # outside it. It hurts a hero who walks into it, and nobody else (#1828).
     for _ in range(400):
         hold_safe(pb)
         clear_hostile_shots(pb)
@@ -213,22 +215,34 @@ def main():
             break
     dest = 2
     dx, dy = WELLS[dest][0] * 8, WELLS[dest][1] * 8
-    put16(pb, PL + 9, dx + 16)
-    put16(pb, PL + 11, dy + 16)
-    hp_before = pb.memory[PLAYER_HP] = 12
-    for _ in range(40):
-        pb.memory[PL + 15] = 0
-        clear_hostile_shots(pb)
-        pb.tick()
-        if pb.memory[boss + 15] == dest:
-            break
-    for _ in range(3):
-        pb.tick()
-    px, py = ent16(pb, PL, 9), ent16(pb, PL, 11)
-    inside = px + 13 >= dx + 4 and px + 2 < dx + HK * 8 - 4 and py + 15 >= dy + 4 and py + 1 < dy + HK * 8 - 2
-    assert pb.memory[boss + 15] == dest, "the core did not land on the hero's well"
-    assert not inside, f"hero left inside the stone at {(px, py)}"
-    assert pb.memory[PLAYER_HP] < hp_before, "the landing did not hurt"
+    jump = io.BytesIO()
+    pb.save_state(jump)
+    for walks in (True, False):
+        jump.seek(0)
+        pb.load_state(jump)
+        put16(pb, PL + 9, dx)
+        put16(pb, PL + 11, dy + 16)
+        hp_before = pb.memory[PLAYER_HP] = 12
+        for _ in range(40):
+            pb.memory[PL + 15] = 0
+            # Late, or the hero is past the middle and on the way out.
+            if walks and pb.memory[boss + 10] <= 6:
+                pb.button_press("right")
+            clear_hostile_shots(pb)
+            pb.tick()
+            if pb.memory[boss + 15] == dest:
+                break
+        for _ in range(3):              # the stone lands within these
+            pb.tick()
+        pb.button_release("right")
+        px, py = ent16(pb, PL, 9), ent16(pb, PL, 11)
+        inside = (px + 13 >= dx + 4 and px + 2 < dx + HK * 8 - 4
+                  and py + 15 >= dy + 4 and py + 1 < dy + HK * 8 - 2)
+        assert pb.memory[boss + 15] == dest, "the core did not land on the hero's well"
+        assert not inside, f"hero left inside the stone at {(px, py)}"
+        lost = hp_before - pb.memory[PLAYER_HP]
+        assert lost == (touch_cost(0) if walks else 0), (
+            f"the landing cost a {'walking' if walks else 'still'} hero {lost}")
     # 5b. The statue box's edge band (hero overlapping the west 4 px of the
     # box) is also cleared, or the hero could not move until the next jump.
     for _ in range(400):

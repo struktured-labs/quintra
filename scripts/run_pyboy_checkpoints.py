@@ -1940,11 +1940,12 @@ SHUT_BODY_WALK, SHUT_BODY_STAB = 8, 16
 
 def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
     """#1828: does `pad` carry the hero centre into a body that hurts now:
-    Harkstone's shut stone, or the shut Rimeweaver, Bogheart or Sun Golem?
+    Harkstone's shut stone, the shut Rimeweaver, Bogheart or Sun Golem, or a
+    boss drawn as sprites (Briar's shut crown, Duskharrow, The Unnamer)?
     Wolfkin's stabs at the shut stone, begun from the pilot's margin, ended in
     it: 58% of the touches it took there. Already inside, evasion steers."""
     boxes = [h for h in obs.get("hazards", ())
-             if h["kind"] in ("harkstone", "solid") and not h["delay"]]
+             if h["kind"] in ("harkstone", "solid", "body") and not h["delay"]]
     if not boxes:
         return False
     cx, cy = obs["x"] + 8, obs["y"] + 12

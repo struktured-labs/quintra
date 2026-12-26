@@ -349,6 +349,7 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
     // mode: the same formation and attacks play, but the peel becomes
     // targetable earlier so a tester can actually progress to later stages.
     cinder_damage_open = cinder_timer >= (RUN_IS_EASY() ? 80 : 140);
+    BOSS_LIES_OPEN(CINDER_PACK_RESTS());
     // #1752: every loose formation fires aimed, wound-up shots in turn; a
     // drill (#1753) follows each one and fires none: its bodies are the attack.
     kp_tell = 0;

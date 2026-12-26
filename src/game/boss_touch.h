@@ -30,6 +30,10 @@ u8 boss_touch_iframes(void) BANKED;
 void boss_touch_throw(i16 cx, i16 cy) BANKED;
 // The same for the contact walk: from entity e's body.
 void boss_touch_throw_from(const entity_t *e) BANKED;
+// Is the pad pushing the hero toward (cx, cy)? A body that moves onto a hero
+// who is not walking into it moves them clear for nothing (Briar's crawl,
+// Harkstone's landing).
+u8 boss_touch_walks_into(i16 cx, i16 cy) BANKED;
 // A body with its own contact test (the Kiln King, Briar's hedge): cost,
 // safety time, sound and shake. 0 when the hero is safe already. The caller
 // throws the hero.

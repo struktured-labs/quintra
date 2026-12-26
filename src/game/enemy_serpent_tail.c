@@ -150,7 +150,11 @@ void serpent_tail_contact(void) BANKED {
         dy = (u8)(player.y + 15);
         dy = (u8)(dy - (u8)(serpent_tail_y[seg] & 0xF8));
         if (dy >= 15) continue;
-        boss_touch_hurt(TOUCH_BODY);                 // #1828
+        // #1828: grown or crawled over a hero who is not walking into it, it
+        // throws them clear for nothing, as the crown does.
+        if (boss_touch_walks_into((i16)(serpent_tail_x[seg] & 0xF8) + 4,
+                                  (i16)(serpent_tail_y[seg] & 0xF8) + 4))
+            boss_touch_hurt(TOUCH_BODY);
         fling(seg);
         return;
     } while (--i);

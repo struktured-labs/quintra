@@ -717,11 +717,14 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
         default: idle_tick(e); break;
     }
     e->state = kiln_mode;
+    // #1828: brick, so nobody stays inside it. A hero still safe from an
+    // earlier hit is only pushed out: left in there, they paid when the
+    // safety ran out. The open door is free, as on every boss.
+    BOSS_LIES_OPEN(kiln_door);
     if (body_touches_player(kiln_tx, kiln_ty)) {
-        if (boss_touch_hurt(TOUCH_BODY)) {
-            push_out();
-            boss_touch_throw((i16)BX + 32, (i16)BY + 28);
-        }
+        u8 hit = boss_touch_armed(kiln_door) && boss_touch_hurt(TOUCH_BODY);
+        push_out();
+        if (hit) boss_touch_throw((i16)BX + 32, (i16)BY + 28);
     }
     armor(e);
     if (kiln_door) e->flags |= EF_ON_SCREEN;

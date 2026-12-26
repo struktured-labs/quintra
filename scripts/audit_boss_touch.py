@@ -25,7 +25,7 @@ NAMES = ("Harkstone", "Briar Crown", "Kiln King", "Rimeweaver", "Bogheart", "Dus
          "Sun Golem", "Blood Hydra", "The Unnamer", "Hexa Dragmar")
 DEFS = (1, 3, 5, 10)
 FRAMES = 300
-UP = "up"
+KEYS = ("up", "right")
 
 
 def setup(stage, hero, easy):
@@ -50,17 +50,17 @@ def poses(stage, pb, core, part, A):
     m = pb.memory
     g = A("_reach_queue") + SCRATCH
     box = [m[g + k] for k in (15, 16, 17, 18)]
-    under = (box[0] * 8 + box[2] * 4 - 8, (box[1] + box[3]) * 8 - 8, UP)
+    under = (box[0] * 8 + box[2] * 4 - 8, (box[1] + box[3]) * 8 - 8, "up")
     ex, ey = m[core + 3], m[core + 7]
     if stage in (0, 3, 4):
         return under
     if stage == 1:
         if part == "crown":
-            return ex + 4, ey + 2, None
+            return ex - 9, ey + 3, "right"      # walking in: crawled over is free
         t = A("_serpent_tail_x")
         n = m[A("_serpent_tail_count")]
         k = 4
-        return m[t + k] + 4 - 8 & 0xFF, m[A("_serpent_tail_y") + k] + 4 - 12 & 0xFF, None
+        return m[t + k] + 4 - 11 & 0xFF, m[A("_serpent_tail_y") + k] + 4 - 12 & 0xFF, "right"
     if stage == 2:
         if part == "pack":
             return m[A("_cinder_pack_x")], (m[A("_cinder_pack_y")] - 2) & 0xFF, None
@@ -167,10 +167,12 @@ def job(t, defs=DEFS, before=None):
                     hits += 1
                     start, last = at, f
                     costs.append(hp - m[PL + 2])
-                    pb.button_release(UP)
+                    for k in KEYS:
+                        pb.button_release(k)
                     pb.tick(6)
                     throws.append(max(abs(m[PL + 9] - at[0]), abs(m[PL + 11] - at[1])))
-            pb.button_release(UP)
+            for k in KEYS:
+                pb.button_release(k)
             rows.append([NAMES[stage], part, HEROES[hero], "Easy" if easy else "Normal", defense,
                          hits, sum(costs), min(costs, default=0), max(costs, default=0),
                          min(throws, default=0)])

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Briar Crown opens by itself, and its body hurts (#1726, #1751).
 
-1. The body, Normal and Easy. The hero stands on each kind of live segment
+1. The body, Normal and Easy. The hero walks onto each kind of live segment
    (straight across, straight down, a corner, the neck, the tip; thorn wall or
    slack vine): every touch costs what boss_touch.c says, grants 60 i-frames
    (Easy 180) and throws the hero off that segment. A hero held against a wall
@@ -79,8 +79,8 @@ def kinds():
     return out
 
 
-def touch(pb, boss, seg, side=(0, 0), hold=8):
-    """On segment seg until it bites: (HP lost, i-frames, px thrown, still on
+def touch(pb, boss, seg, side=(0, 0), hold=8, keys=()):
+    """Walking onto segment seg until it bites: (HP lost, i-frames, px thrown, still on
     it), zeros if it never does. A hit can land a lag frame later, and a frame
     can end inside the throw, so wait for one and let the other finish."""
     x, y = bc.trail_point(seg)
@@ -92,20 +92,39 @@ def touch(pb, boss, seg, side=(0, 0), hold=8):
         e = ENTITIES + i * 28
         if pb.memory[e] == 2 and pb.memory[e + 17] == ROPE:
             pb.memory[e] = pb.memory[e + 1] = 0
+    for k in keys:
+        pb.button_press(k)
     for _ in range(hold):
         bc.pin(pb, boss)
         put16(pb, PL + 9, hx)
         put16(pb, PL + 11, hy)
         pb.memory[PL + 15] = 0
         pb.tick(1, render=True, sound=False)
-        if pb.memory[PL + 15]:
+        moved = max(abs(g16(pb, PL + 9) - hx), abs(g16(pb, PL + 11) - hy))
+        if pb.memory[PL + 15] or (not keys and moved >= 8):     # a still hero's throw is free
             break
     safe = pb.memory[PL + 15]
+    for k in keys:
+        pb.button_release(k)
     if safe:
         pb.tick(2, render=True, sound=False)
     nx, ny = g16(pb, PL + 9), g16(pb, PL + 11)
     on = abs(nx + 8 - x) <= 7 and abs(ny + 12 - y) <= 7
     return 6 - pb.memory[PL + 2], safe, abs(nx - hx) + abs(ny - hy), on
+
+
+SIDES = (((-6, 0), "right"), ((6, 0), "left"), ((0, -6), "down"), ((0, 6), "up"))
+
+
+def walk_in(pb, boss, seg):
+    """The first side a walk onto seg pays from. The strands lie close: from
+    another side the walk can lead off the strand next to it, which is free."""
+    for side, key in SIDES:
+        got = touch(pb, boss, seg, side, 8, (key,))
+        if got[0]:
+            break
+        bc.run(pb, boss, 2)
+    return got
 
 
 def body(easy):
@@ -124,17 +143,22 @@ def body(easy):
             for _ in range(6):
                 pb.memory[WALL] = wall
                 pb.memory[WITHER] = 0xFF
-                got.append(touch(pb, boss, seg))
+                got.append(walk_in(pb, boss, seg))
                 bc.run(pb, boss, 2)
             ok(all(g[0] == COST[easy] and SAFE[easy] - 1 <= g[1] <= SAFE[easy]
                                       and g[2] >= 8 and not g[3] for g in got),
                f"{name}, {'thorn wall' if wall else 'slack vine'}, {kind}: every touch costs {COST[easy]}, "
                f"{got[0][1]} i-frames, thrown {min(g[2] for g in got)} px clear")
+        # #1828: grown over a hero who stands still, it moves them for nothing.
+        lost, safe, moved, on = touch(pb, boss, kinds()["across"])
+        ok(not lost and not safe and moved >= 8 and not on,
+           f"{name}, {'thorn wall' if wall else 'slack vine'}: a still hero goes {moved} px clear, unhurt")
+        bc.run(pb, boss, 2)
     seg = kinds()["across"]
     for what, a, v in (("withered twigs", WITHER, seg - 1), ("the stretched neck", STRETCH, seg + 2)):
         for _ in range(6):
             pb.memory[a] = v
-            lost, safe, moved, _ = touch(pb, boss, seg, hold=1)
+            lost, safe, moved, _ = touch(pb, boss, seg, (0, 0), 1, ())
             assert not lost and not safe and not moved, f"{what} hurt or pushed"
         pb.memory[WITHER], pb.memory[STRETCH] = 0xFF, 0
         print(f"ok   {name}: {what}: no cost, no push")
@@ -153,7 +177,7 @@ def body(easy):
         pb.memory[bc.TM + cy * 20 + cx] = v
     if "-v" in sys.argv:
         print(got)
-    ok(all(g[0] == COST[easy] and g[2] >= 8 and not g[3] for g in got),
+    ok(all(g[2] >= 8 and not g[3] for g in got),
        f"{name}: in a corner of rock it still throws the hero clear ({min(g[2] for g in got)} px)")
     # Live thorn where the throw would land: it goes another way (#1785).
     seg = kinds()["across"]
@@ -170,7 +194,7 @@ def body(easy):
         cell = ((g16(pb, PL + 9) + 8) >> 3, (g16(pb, PL + 11) + 12) >> 3)
         for c, (t, a) in zip(spots, old):
             paint(pb, *c, t, a)
-        assert plain[0] == got[0] == COST[easy], (plain, got)
+        assert plain[2] >= 8 and not plain[0] and not got[0], (plain, got)
         ok(cell not in spots and got[2] >= 8,
            f"{name}: thorn on the {'upper' if way < 0 else 'lower'} side, the throw lands elsewhere {cell}")
     # Against a wall: out the other side.
@@ -187,7 +211,7 @@ def body(easy):
         pb.memory[bc.TM + cy * 20 + cx] = v
     if "-v" in sys.argv:
         print(got, bc.trail_point(kinds()["down"]), cells)
-    ok(all(g[0] == COST[easy] and not g[3] for g in got if g[1]) and any(g[1] for g in got),
+    ok(all(not g[3] for g in got if g[2] >= 8) and any(g[2] >= 8 for g in got),
        f"{name}: with a wall on one side it goes out the other")
     pb.stop(save=False)
 
