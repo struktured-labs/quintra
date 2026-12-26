@@ -6,7 +6,8 @@ cut from src/game/room_world.c (room_tile_at_wide, room_tile_walkable, and the C
 that room_tile_at_px's assembly quotes), and asks both about every place a body
 can stand, for each hitbox class, on random maps in every kind of room: compact,
 a Colossus arena, a wide and a tall world. Also: the table is the predicate for
-all 128 tiles, and enemy_try_step still sends every body but the Flutterbat here.
+all 128 tiles, the hero's quick yes (room_step.c,
+room_collision.c) is all twelve samples walkable, and enemy_try_step still sends every body but the Flutterbat here.
 
 Run: python3 scripts/test_enemy_grid.py
 """
@@ -54,6 +55,13 @@ static u8 nine(int nx, int ny, int ex, int ey) {
     if (ex == 14 && ey == 14 && !at(nx + 8, ny + 8)) return 0;
     return 1;
 }
+/* room_step.c's twelve samples, each of them plain walkable ground */
+static u8 twelve(int nx, int y) {
+    static const u8 dx[3] = { 2, 8, 13 }, dy[4] = { 0, 7, 8, 15 };
+    int i;
+    for (i = 0; i < 12; ++i) if (!at(nx + dx[i % 3], y + dy[i / 3])) return 0;
+    return 1;
+}
 static u8 tile(int solid) {            /* mostly floor, some of everything */
     int r = rand() % 100;
     return (u8)((r >= solid ? BGT_FLOOR : rand() % 128) | (rand() & 1 ? 0x80 : 0));
@@ -64,6 +72,10 @@ int main(void) {
     int w, round, x, y, e, t, i;
     for (t = 0; t < 128; ++t)
         if (!!enemy_grid_walk[t] != !!room_tile_walkable((u8)t)) { printf("tile %d\n", t); return 1; }
+    for (i = 0; i < 5; ++i) {              /* the hero's whole-body obstacles */
+        static const u8 solid[5] = { BGT_PILLAR, BGT_BLOCK, BGT_BLOCK_TR, BGT_BLOCK_BL, BGT_BLOCK_BR };
+        if (enemy_grid_walk[solid[i]]) { printf("obstacle %d\n", solid[i]); return 1; }
+    }
     for (w = 0; w < 4; ++w)
         for (round = 0; round < 60; ++round) {
             srand(w * 1000 + round);
@@ -82,6 +94,13 @@ int main(void) {
                                                w, round, x, y, ex, ey, a, b); return 1; }
                     }
             }
+            for (y = 0; y <= room_world_height - 16; ++y)
+                for (x = 0; x <= room_world_width - 16; ++x) {
+                    u8 a = twelve(x, y), b = enemy_grid_clear((u8)(x + 1), (u8)(y - 1), 12, 16);
+                    ++n; open += a;
+                    if (!a != !b) { printf("world %d round %d hero (%d, %d): twelve points %d, cells %d\n",
+                                           w, round, x, y, a, b); return 1; }
+                }
         }
     printf("%ld places, %ld open\n", n, open);
     return open < n / 20 || open > n - n / 20;      /* both answers must be asked for */
@@ -120,6 +139,12 @@ def main():
     step = step[:step.index("\n}\n")]
     assert re.search(r"== ENEMY_FLUTTERBAT\).*\} else if \(!enemy_grid_clear\(\(u8\)nx, \(u8\)ny", step, re.S), (
         "enemy_try_step no longer asks enemy_grid_clear")
+    hero = (ROOT / "src/game/room_step.c").read_text()
+    assert "if (enemy_grid_clear((u8)(nx + 1), (u8)(y - 1), 12, 16)) return 1;" in hero, (
+        "room_player_step_allowed no longer asks enemy_grid_clear for the hero's box")
+    clear = (ROOT / "src/game/room_collision.c").read_text()
+    assert "if (enemy_grid_clear((u8)(x + 1), (u8)(y - 1), 12, 16)) return 1;" in clear, (
+        "room_player_position_clear no longer asks enemy_grid_clear for the hero's box")
     print(f"[enemy-grid] PASS {run.stdout.strip()}: the cells under a body answer as its nine points did")
 
 

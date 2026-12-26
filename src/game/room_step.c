@@ -13,6 +13,7 @@
 #include "game/golem_huge.h"
 #include "game/sun_golem.h"
 #include "game/briar_snake.h"
+#include "game/enemy_grid.h"
 
 static u8 step_hidden_walk_at(u8 tx, u8 ty) {
     return room_hidden_secret_kind == HIDDEN_SECRET_WALK
@@ -73,23 +74,16 @@ static u8 is_full_body_obstacle_cell(u8 tx, u8 ty) {
 // side. Sample the centre column as well as both edges for every move:
 // columns x + 2, 8, 13; feet rows y + 8, 15; body rows y, y + 7.
 //
-// #1166: both tests answer from the sample's tile cell alone, so a column or
-// row in the same cell as the one before it is the same answer, and the
-// step is refused at the first blocked sample. Same answers, 4-8 probes a
-// step in place of 12.
-static u8 step_c0, step_c1, step_c2, step_cols;
+// #1166: both tests answer from the sample's tile cell alone, and the samples
+// are at most 6 px apart, so a row is its cells from the first column to the
+// last, each asked once, and the step is refused at the first blocked one.
+static u8 step_c0, step_c2;
 
-static u8 feet_row_clear(u8 ty) {
-    if (!is_walkable_cell(step_c0, ty)) return 0;
-    if ((step_cols & 1) && !is_walkable_cell(step_c1, ty)) return 0;
-    if ((step_cols & 2) && !is_walkable_cell(step_c2, ty)) return 0;
-    return 1;
-}
-
-static u8 body_row_clear(u8 ty) {
-    if (is_full_body_obstacle_cell(step_c0, ty)) return 0;
-    if ((step_cols & 1) && is_full_body_obstacle_cell(step_c1, ty)) return 0;
-    if ((step_cols & 2) && is_full_body_obstacle_cell(step_c2, ty)) return 0;
+static u8 row_clear(u8 ty, u8 body) {
+    u8 c = step_c0;
+    do {
+        if (body ? is_full_body_obstacle_cell(c, ty) : !is_walkable_cell(c, ty)) return 0;
+    } while (c++ != step_c2);
     return 1;
 }
 
@@ -105,23 +99,26 @@ static u8 golem_statue_box(i16 x, i16 y) {
 // it turned a one-pixel controller route into a tunnel through scenery.
 u8 room_player_step_allowed(i16 nx, i16 y) BANKED {
     u8 r0, r1;
-    if (!room_player_position_in_bounds(nx, y)) return 0;
+    // room_player_position_in_bounds, in place: a negative reads as huge.
+    if ((u16)nx > (u16)(room_world_width - 16)
+        || (u16)y > (u16)(room_world_height - 16)) return 0;
     // #1306: the huge Golem's statue is a wall (golem_huge.h).
     if (GOLEM_STATUE_FLAG() && golem_statue_box(nx, y)) return 0;
     // #1726: so is Briar Crown's grown tail. br_wall is 0 outside its fight.
     if (br_wall && briar_wall_blocks(nx, y)) return 0;
+    // Open ground, the usual step: every cell under the twelve samples can be
+    // walked, which no pillar or crate can. One table scan in place of up to
+    // eight probes (test_enemy_grid.py). Anything else is asked cell by cell.
+    if (enemy_grid_clear((u8)(nx + 1), (u8)(y - 1), 12, 16)) return 1;
     step_c0 = (u8)((u16)(nx + 2) >> 3);
-    step_c1 = (u8)((u16)(nx + 8) >> 3);
     step_c2 = (u8)((u16)(nx + 13) >> 3);
-    step_cols = (u8)((step_c1 != step_c0 ? 1 : 0)
-                     | (step_c2 != step_c1 ? 2 : 0));
     r0 = (u8)((u16)(y + 8) >> 3);
     r1 = (u8)((u16)(y + 15) >> 3);
-    if (!feet_row_clear(r0)) return 0;
-    if (r1 != r0 && !feet_row_clear(r1)) return 0;
+    if (!row_clear(r0, 0)) return 0;
+    if (r1 != r0 && !row_clear(r1, 0)) return 0;
     r0 = (u8)((u16)y >> 3);
     r1 = (u8)((u16)(y + 7) >> 3);
-    if (!body_row_clear(r0)) return 0;
-    if (r1 != r0 && !body_row_clear(r1)) return 0;
+    if (!row_clear(r0, 1)) return 0;
+    if (r1 != r0 && !row_clear(r1, 1)) return 0;
     return 1;
 }

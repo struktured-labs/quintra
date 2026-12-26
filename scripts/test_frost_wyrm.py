@@ -138,7 +138,18 @@ def oam_tiles(pb):
             if 0 < pb.memory[0xFE00 + i * 4] < 160}
 
 
+def head_rect():
+    """frost_wyrm.c draws the head and its throat by row and column."""
+    src = (ROOT / "src/game/frost_wyrm.c").read_text()
+    x, y, w, h = (int(re.search(rf"#define HEAD_{k} (\d+)", src).group(1)) for k in "XYWH")
+    cells = [r * W + c for r in range(y, y + h) for c in range(x, x + w)]
+    assert list(array("wyrm_head_cells")) == cells, "the head moved in the art"
+    for name in ("wyrm_throat_cells", "wcrack_throat_cells"):
+        assert list(array(name)) == cells[-w:], f"{name}: the throat is not the head's lowest row"
+
+
 def main():
+    head_rect()
     SHOTS.mkdir(exist_ok=True)
     pb, boss = enter_boss(3, keep_open=True)
     for _ in range(10):
