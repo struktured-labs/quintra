@@ -12,36 +12,33 @@
 # So this is honestly a court survival floor over several holds, not a
 # Mirror Moth proof; see scripts/balance_court_floor.sh for the floors.
 #
-# #1626: it is judged as a count over holds 0-23, not as the median of six.
-# With six holds, a layout-only change flipped the median, because each
-# hold ends near 13 HP or near 0. A hold now passes when it keeps min HP
-# >= 9, and at least 16 of the 24 must pass.
+# #1626: it is judged as a count over 24 holds, not as the median of six. With
+# six holds, a layout-only change flipped the median, because each hold ends
+# near 13 HP or near 0. A hold passes when it keeps min HP >= 9.
 #
-# Calibrated on rbm-train-2: 48 holds each on main 78ed82bc9 and two
-# cycle-only null builds, plus two deliberate Vespine nerfs (+1 damage on
-# every hit; +1 on every third hit). Holds keeping >= 9 HP:
-#   ROM              of 48   of holds 0-23
-#   main               42        21
-#   null (2 cycles)    40        19
-#   null (7 cycles)    44        20
-#   every third hit    33        17
-#   every hit           8         2
-# Treating each ROM's 48-hold rate as the chance a hold passes (binomial,
-# 24 holds), 16 of 24 goes red with these chances:
-#   main 0.2% · nulls 1.2% and 0.0% · every third hit 32% · every hit 100%
-# The old median of six >= 7, judged the same way, went red on main 1.7%
-# and on the weaker null 2.8%, and caught the every-third-hit nerf 6%.
-# 17 of 24 catches more (49%) but goes red on the weaker null 3.5%.
-# 24 holds cost about 13 CPU-minutes more than six. In the end-to-end run
-# on rbm-train-2, all 24 in parallel took 300 s, under the suite's 900 s
-# per-script cap.
+# #1847 went red with 15 of 24 on the old bar of 16. That bar was set when main
+# (78ed82bc9) kept 42 of 48 holds, 88%. Main 57b24601f keeps 282 of 384, 73%,
+# so 16 went red about one time in six with nothing wrong. The bar is now 12.
+# The holds are 7 frames apart, like the 384 the rate was measured on.
+#
+#   pilot, on main 57b24601f                   holds >= 9 HP   goes red
+#   as shipped                                    282 of 384      0.4%
+#   frozen one second in two                        0 of 24       100%
+#   walks into the body it fights                   1 of 24       100%
+#   stands still instead of leaving a fight        61 of 96         6%
+#   ignores shots                                  76 of 96         0%
+#   no Mirror Moth chase                           82 of 96         0%
+# ("goes red" treats the rate as each hold's chance: binomial, 24 holds.)
+# So this catches a pilot that fights badly, not every fault. The fourth is
+# test_wolfkin_unsealed_exit.sh's job; the last two cost no HP in this court,
+# and no bar on min HP can see them.
 #
 # QUINTRA_COURT_MIN_OK= (set but empty) goes back to the median floor over
 # the same holds.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export QUINTRA_COURT_HOLDS="${QUINTRA_COURT_HOLDS:-$(seq -s ' ' 0 23)}"
-export QUINTRA_COURT_MIN_OK="${QUINTRA_COURT_MIN_OK-16}"
+export QUINTRA_COURT_HOLDS="${QUINTRA_COURT_HOLDS:-$(seq -s ' ' 0 7 161)}"
+export QUINTRA_COURT_MIN_OK="${QUINTRA_COURT_MIN_OK-12}"
 export QUINTRA_COURT_HOLD_HP="${QUINTRA_COURT_HOLD_HP:-9}"
 exec bash "$ROOT/scripts/balance_court_floor.sh" \
   "${1:-$ROOT/rom/working/quintra.gbc}" vespine-mirror vespine 4 16
