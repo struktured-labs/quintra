@@ -40,10 +40,6 @@ u8 rush_colossus_hp(u8 stage, u8 hp) BANKED;
 // A Colossus's spawn HP after the campaign share: Boss Rush's share, or
 // the post-win descent's ramp (#1523); else hp unchanged.
 u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED;
-// Normal Boss Rush: a Colossus body's hit after the campaign's halving
-// and soak, plus the fight's extra half-hearts (fights 6-9). Called from
-// fight_body_share (fight_relief.c).
-u8 rush_body_hit(u8 taken) BANKED;
 
 // Best rush ever, also bank 3, well clear of the live block. A blank or
 // corrupt cart reads as "no rush yet" (magic + checksum).

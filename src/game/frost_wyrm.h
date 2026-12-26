@@ -30,15 +30,10 @@
 // (rows 12..15 free) standing low was a sanctuary: every bite missed, so the
 // head opened on schedule and the arena pilot won 149 of 150 fights in under
 // a minute. Now the dodge is at the tell: out of the 32px jaws (the coils
-// still chill for 2) or out of the whole 80px column (no damage). The fangs
+// cost a plain touch) or out of the whole 80px column (no damage). The fangs
 // reach the hero's whole sprite, so the south wall is no refuge either.
 #define WYRM_BITE_TY 9
-// The least half-hearts the lunge's fangs take on Normal, after the stage's
-// share of a hit (#1756). That share is 14-32% here by hero, so the bite cost
-// 0 or 1: Vespine paid 0.6 for the signature attack. balance_arena, 12 seeds
-// a hero, average / skilled wins of 60: before 32 / 44; 2 17 / 34; 3 13 / 27;
-// 4 8 / 26. The coils keep the share: the player who steps out of the jaws
-// is brushed by them, and a sure half-heart there took skilled wins to 8.
+// The fangs' cost is a boss strike's (#1756, #1828: boss_touch.c).
 #define WYRM_HP 255
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).

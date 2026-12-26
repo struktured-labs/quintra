@@ -249,12 +249,6 @@ u8 fight_body_share(u8 idx, u8 taken) BANKED {
     entity_t *e = &entities[idx];
     u16 v;
     u8 pct;
-    // Normal Boss Rush: a Colossus body's touch gets the rush's per-fight
-    // extra (rush_body_hit, boss_rush.c). Kept here, not in combat.c's
-    // contact loop, so the campaign's per-frame work is untouched.
-    if (rush_active && !RUN_IS_EASY() && e->type == ENT_ENEMY
-        && e->ai_data[0] == ENEMY_STONE_SENTINEL && e->ai_data[3])
-        return rush_body_hit(taken);
     // Ahead of the boss-room test: the sanctum is one on a run and not on a
     // fixture, and Sauran pays the same there either way.
     if (hexa_boss_active && player.class_id == 1 && !RUN_IS_EASY()

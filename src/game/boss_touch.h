@@ -45,8 +45,11 @@ u8 boss_touch_sprite(const entity_t *e) BANKED;
 // hurt until they could step off.
 void boss_touch_landed(const entity_t *e) BANKED;
 // The solid bodies (Rimeweaver, Bogheart, the Sun Golem): is the hero up
-// against the drawn part of it? Not while it lies open to be hit, nor in a
-// Doom Strike.
+// against the drawn part of it? Not while it lies open to be hit, nor for
+// BOSS_TOUCH_ARM ticks after, nor in a Doom Strike.
 u8 boss_touch_solid(u8 skin) BANKED;
+// A solid body has glided or walked a step. A hero it came up against is
+// thrown clear for nothing: they did not run into it.
+void boss_touch_arrived(u8 skin) BANKED;
 
 #endif

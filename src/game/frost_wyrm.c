@@ -290,8 +290,13 @@ static u8 crush(u8 bite) {
             break;
         }
     room_shake(2, 10);
-    if (bite) boss_touch_hurt(bite == 1 && wy_mode == WM_BITE);   // #1828
-    if (bite == 1) return 2;                  // the lunge, or a surfacing bite
+    if (bite == 1) {                          // the lunge, or a surfacing bite
+        boss_touch_hurt(wy_mode == WM_BITE);  // #1828
+        return 2;
+    }
+    // The coils only brush a hero who stepped out of the jaws: the one body
+    // hit that keeps the stage's share (#1756, #1828).
+    if (bite == 2) hurt(2);
     return 1;                       // a shove: the coils, or no bite
 }
 
@@ -311,7 +316,9 @@ static u8 move_to(u8 tx, u8 ty, u8 bite) {
     else if (ty < oty) for (r = (u8)(ty + WYRM_H); r < (u8)(oty + WYRM_H); ++r)
         floor_row(tx, r, WYRM_W);
     set_box();
-    return crush(bite);
+    r = crush(bite);
+    if (!bite) boss_touch_arrived(WYRM_SKIN);
+    return r;
 }
 
 static u8 hero_col(void) { return (u8)((player.x + 8) >> 3); }

@@ -40,6 +40,9 @@
 #define BOSS_STRIKE_EXTRA 1
 // Passes without another hit: time to walk 60 px away.
 #define BOSS_TOUCH_IFRAMES      60
+// Ticks after a solid body shuts before it hurts: a hero who was in close,
+// striking it open, has time to step off.
+#define BOSS_TOUCH_ARM          48
 #define BOSS_TOUCH_IFRAMES_EASY 180
 
 static const u8 cost_normal[10] = BOSS_TOUCH_NORMAL;
@@ -184,21 +187,26 @@ static const u8 wyrm_span[6] = { 0x27, 0x18, 0x18, 0x09, 0x09, 0x18 };
 static const u8 bog_span[7]  = { 0x27, 0x18, 0x08, 0x18, 0x18, 0x27, 0x36 };
 static const u8 golem_span[8] = { 0x25, 0x25, 0x07, 0x07, 0x07, 0x07, 0x16, 0x16 };
 
+static u16 solid_open_at;        // the clock when a solid body last lay open
+
 u8 boss_touch_solid(u8 skin) BANKED {
     const u8 *span;
+    u8 open;
     i16 l, r, t, b, x0, x1, y0, y1;
     u8 row, last, c0, c1;
     if (!GOLEM_STATUE_FLAG() || !gh_box_w) return TOUCH_NONE;
     if (skin == WYRM_SKIN) {
-        if (wy_open || wy_sunk || wy_dead || wy_mode == WM_DOOM) return TOUCH_NONE;
+        open = wy_open || wy_sunk || wy_dead || wy_mode == WM_DOOM;
         span = wyrm_span;
     } else if (skin == BOG_SKIN) {
-        if (bog_open || bog_dead || bog_doom) return TOUCH_NONE;
+        open = bog_open || bog_dead || bog_doom;
         span = bog_span;
     } else {
-        if (sg_open || sg_fuse || sg_mode) return TOUCH_NONE;
+        open = sg_open || sg_fuse || sg_mode;
         span = golem_span;
     }
+    if (open) solid_open_at = sys_time;
+    if ((u16)(sys_time - solid_open_at) < BOSS_TOUCH_ARM) return TOUCH_NONE;
     l = (i16)(gh_box_x * 8);
     r = l + (i16)(gh_box_w * 8);
     t = (i16)(gh_box_y * 8);
@@ -218,4 +226,8 @@ u8 boss_touch_solid(u8 skin) BANKED {
     for (; row <= last; ++row)
         if (c1 >= (span[row] >> 4) && c0 <= (span[row] & 15)) return TOUCH_BODY;
     return TOUCH_NONE;
+}
+
+void boss_touch_arrived(u8 skin) BANKED {
+    if (boss_touch_solid(skin)) boss_touch_throw_from(&entities[0]);
 }

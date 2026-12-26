@@ -12,6 +12,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/briar_crown.h"
 #include "game/boss_phase.h"
 #include "game/boss_flash.h"
@@ -207,9 +208,8 @@ void golem_huge_step(i8 d) BANKED {
         i16 nx = d > 0 ? br - 2 : bl - 14;
         if (room_player_position_clear(nx, player.y)) player.x = (ppos_t)nx;
         else player.y = (ppos_t)(bb - 8);
-        // Shoved, not run into: time to step back from the side (#1828).
-        if (player.iframes < 24) player.iframes = 24;
     }
+    boss_touch_arrived(GOLEM_SKIN);
     // Fists at rest wait beside it wherever it stands.
     for (y = 0; y < fists(); ++y)
         if ((fist_at(y)[GH_FS] & 0x7F) == GH_REST) fist_at(y)[GH_FX] = rest_x(y);
