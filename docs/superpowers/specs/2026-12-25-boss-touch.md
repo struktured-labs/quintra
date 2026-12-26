@@ -27,8 +27,13 @@ Sun Golem's torso had no touch at all.
 - **The body came to the hero:** a glide, a walk or a lunge that ends against
   them throws them clear for nothing. The Unnamer's jump onto the hero gives
   30 ticks first.
-- **The body has just shut:** the solid bodies do not hurt while they lie open,
-  nor for 48 ticks after. A hero who was in close, striking, can step off.
+- **An open body does not hurt**, on any boss, nor for 48 ticks after it shuts.
+  A hero who was in close, striking, can step off. Each boss's own tick stamps
+  the clock (`BOSS_LIES_OPEN`): the contact test does not run while the hero is
+  safe, and missed a window that shut in the meantime. Hexa's open head is
+  exempt in her own test (#1840).
+- **Harkstone's opening jump** comes down on the arena's door. It moves whoever
+  still stands there and costs nothing.
 - **Only what is drawn.** The solid bodies block as a box, but the empty
   corners of the box never hurt. Duskharrow, The Unnamer and Briar's crown,
   drawn as sprites, hurt where the body is drawn, not in a 13 px square at its
@@ -39,8 +44,9 @@ Sun Golem's torso had no touch at all.
 
 ## The pilot
 
-`quintra_pyboy_env._solid_body` gives the pilot the three solid bodies as
-hazards while they hurt. It used to lean on them: in the soak of #1838 it stood
+`quintra_pyboy_env._solid_body` and `_sprite_body` give the pilot the solid
+bodies and the ones drawn as sprites as hazards, while they hurt. Its aim taps
+no longer add up to a dodge-dash into one (`dash_into_strike`). It used to lean on them: in the soak of #1838 it stood
 against the Golem's flank for most of every fight.
 
 `scripts/audit_boss_touch.py` prints the cost of every part for every hero;
