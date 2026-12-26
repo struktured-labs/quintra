@@ -168,6 +168,10 @@ def main():
             timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
             if shown_second(timer) != second:
                 break
+        # The frame can end between the tick's two writes (NR42, then NR43):
+        # give the second one more frame. A missing tick still reads 0.
+        if not pb.memory[0xFF22]:
+            pb.tick()
         regs = (pb.memory[0xFF22], pb.memory[0xFF21])
         heard.append(regs)
         if regs == (0x24, 0x51) or regs != (0x19, 0x33):
