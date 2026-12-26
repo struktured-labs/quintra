@@ -11,10 +11,58 @@
 
 extern u8 entity_anim_counter;
 
+// A broad cobra head, not the generic square 4x4 Colossus frame: three rows of
+// four sprites, straight into shadow OAM 4..15 (#1726), tiles in order. #1843:
+// SM83, as SDCC's loop over an OAM_item_t took 7,000 clocks for these 48 bytes.
+// x in A, y in E, tile and prop on the stack, which the callee clears.
+static void hood(u8 x, u8 y, u8 tile, u8 prop) __naked {
+    (void)x; (void)y; (void)tile; (void)prop;
+    __asm
+        ld  d, a                ; x
+        ldhl sp, #2
+        ld  a, (hl+)
+        ld  c, a                ; tile
+        ld  b, (hl)             ; prop
+        ld  hl, #(_shadow_OAM + 16)
+        ld  a, #3
+    90101$:
+        push af
+        ld  a, #4
+    90102$:
+        push af
+        ld  a, e
+        ld  (hl+), a
+        ld  a, d
+        ld  (hl+), a
+        add a, #8
+        ld  d, a
+        ld  a, c
+        ld  (hl+), a
+        inc c
+        ld  a, b
+        ld  (hl+), a
+        pop af
+        dec a
+        jr  nz, 90102$
+        ld  a, d
+        sub a, #32
+        ld  d, a
+        ld  a, e
+        add a, #8
+        ld  e, a
+        pop af
+        dec a
+        jr  nz, 90101$
+        pop hl
+        add sp, #2
+        jp  (hl)
+    __endasm;
+}
+
 void serpent_draw(void) BANKED {
     entity_t *e;
     u8 oam = 4;
-    u8 r, c, x, y, pal, flash, head_pal, tile;
+    u8 pal, flash, head_pal, tile;
     i16 sx, sy;
     if (!serpent_tail_active || serpent_head_index >= MAX_ENTITIES) return;
     serpent_body_draw();
@@ -41,24 +89,5 @@ void serpent_draw(void) BANKED {
         head_pal |= 0x08;
     }
 
-    // A broad cobra head, not the generic square 4x4 Colossus frame. Straight
-    // into shadow OAM (#1726): 36 sprite-API calls a frame were 5% of it.
-    {
-        OAM_item_t *it = &shadow_OAM[4];
-        r = 3;
-        y = (u8)sy;
-        do {
-            x = (u8)sx;
-            c = 4;
-            do {
-                it->y = y;
-                it->x = x;
-                it->tile = tile++;
-                it->prop = head_pal;
-                ++it;
-                x += 8;
-            } while (--c);
-            y += 8;
-        } while (--r);
-    }
+    hood((u8)sx, (u8)sy, tile, head_pal);
 }

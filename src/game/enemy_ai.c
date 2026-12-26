@@ -13,6 +13,7 @@
 #include "game/rare_enemy.h"
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
+#include "game/enemy_grid.h"
 #include "game/enemy_curve.h"
 #include "game/enemy_new_ai.h"
 #include "game/hexa_boss.h"
@@ -129,22 +130,16 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
                 || e->ai_data[0] == ENEMY_NOX_BASILISK)
             && !basilisk_body_clear(nx, ny)) return 0;
     } else {
-        if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
-            || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
-            || !room_tile_walkable(room_tile_at_px(nx + 1,     ny + ext_y))
-            || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + ext_y))) return 0;
         // #1077: a 13px body's corner samples are 13px apart, so a
         // one-tile (8px) hedge row, column or pillar fits between them and an
-        // Orc, Bomber, Warlock or Stone Sentinel slid into it. A wide axis
-        // also probes its midpoint. The Flutterbat keeps its perch.
-        if (e->ai_data[0] != ENEMY_FLUTTERBAT) {
-            if (ext_x == 14 && (!room_tile_walkable(room_tile_at_px(nx + 8, ny + 1))
-                || !room_tile_walkable(room_tile_at_px(nx + 8, ny + ext_y)))) return 0;
-            if (ext_y == 14 && (!room_tile_walkable(room_tile_at_px(nx + 1, ny + 8))
-                || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 8)))) return 0;
-            if (ext_x == 14 && ext_y == 14
-                && !room_tile_walkable(room_tile_at_px(nx + 8, ny + 8))) return 0;
-        }
+        // Orc, Bomber, Warlock or Stone Sentinel slid into it: every cell under
+        // the box counts (#1843). The Flutterbat keeps its perch, corners only.
+        if (e->ai_data[0] == ENEMY_FLUTTERBAT) {
+            if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
+                || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
+                || !room_tile_walkable(room_tile_at_px(nx + 1,     ny + ext_y))
+                || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + ext_y))) return 0;
+        } else if (!enemy_grid_clear((u8)nx, (u8)ny, (u8)ext_x, (u8)ext_y)) return 0;
     }
     e->x = FIX8(nx);
     e->y = FIX8(ny);
