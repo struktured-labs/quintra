@@ -5,7 +5,7 @@ Compiles src/game/enemy_grid.c for the host next to the lookups it replaced,
 cut from src/game/room_world.c (room_tile_at_wide, room_tile_walkable, and the C
 that room_tile_at_px's assembly quotes), and asks both about every place a body
 can stand, for each hitbox class, on random maps in every kind of room: compact,
-a Colossus arena, a wide and a tall world. Also: the table is the predicate for
+a Colossus arena, a wide, a tall and a wide and tall world. Also: the table is the predicate for
 all 128 tiles, the hero's quick yes (room_step.c,
 room_collision.c) is all twelve samples walkable, and enemy_try_step still sends every body but the Flutterbat here.
 
@@ -67,7 +67,7 @@ static u8 tile(int solid) {            /* mostly floor, some of everything */
     return (u8)((r >= solid ? BGT_FLOOR : rand() % 128) | (rand() & 1 ? 0x80 : 0));
 }
 int main(void) {
-    static const int world[4][2] = { {160, 136}, {224, 136}, {248, 136}, {248, 248} };
+    static const int world[5][2] = { {160, 136}, {224, 136}, {248, 136}, {248, 248}, {160, 248} };
     long n = 0, open = 0;
     int w, round, x, y, e, t, i;
     for (t = 0; t < 128; ++t)
@@ -76,7 +76,7 @@ int main(void) {
         static const u8 solid[5] = { BGT_PILLAR, BGT_BLOCK, BGT_BLOCK_TR, BGT_BLOCK_BL, BGT_BLOCK_BR };
         if (enemy_grid_walk[solid[i]]) { printf("obstacle %d\n", solid[i]); return 1; }
     }
-    for (w = 0; w < 4; ++w)
+    for (w = 0; w < 5; ++w)
         for (round = 0; round < 60; ++round) {
             srand(w * 1000 + round);
             cleared = round & 1; rush_active = round >> 1 & 1;

@@ -125,8 +125,8 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # 1.09 -> 1.11 by the rule above.
 # Exact cuts (the hero's step and position checks ask the walk table first, the
 # wyrm's hit test and its body redraw), worst of phases on main ad668a84a ->
-# this tree: Wolfkin 1.307 -> 1.243, Sauran 1.088 -> 1.053, Corvin 1.093 ->
-# 1.053, Picsean 1.078 -> 1.045, Vespine 1.143 -> 1.108. The pins stay: the
+# this tree: Wolfkin 1.307 -> 1.248, Sauran 1.088 -> 1.053, Corvin 1.093 ->
+# 1.053, Picsean 1.078 -> 1.045, Vespine 1.143 -> 1.117. The pins stay: the
 # room is for the next change to this fight.
 HEROES = [
     ("Wolfkin", 1.33, 1.05),
