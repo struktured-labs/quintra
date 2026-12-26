@@ -26,6 +26,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -78,11 +79,7 @@ def bg_row(pb, y, x, n, attrs=False):
 def obj_palette(pb, slot):
     # Read back through the CGB palette ports from the TEST side only; the
     # cartridge itself never reads OCPD.
-    out = []
-    for i in range(8):
-        pb.memory[0xFF6A] = slot * 8 + i
-        out.append(pb.memory[0xFF6B])
-    return bytes(out)
+    return bytes(cgb_bytes(pb, slot * 8, 8, obj=True))
 
 
 def put_fix8(pb, address, pixels):

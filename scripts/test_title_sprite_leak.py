@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes
 from quintra_sram import SUSPEND_BANK, sram_read
 from test_boss_identity import EN, PL, ROM, addr, enter_boss
 
@@ -164,14 +165,7 @@ def frame_bytes(pb):
 
 def read_palettes(pb):
     """All 8 BG palettes, then all 8 OBJ palettes, from CGB palette RAM."""
-    bg = bytearray()
-    obj = bytearray()
-    for index in range(64):
-        pb.memory[0xFF68] = index
-        bg.append(pb.memory[0xFF69])
-        pb.memory[0xFF6A] = index
-        obj.append(pb.memory[0xFF6B])
-    return bytes(bg), bytes(obj)
+    return bytes(cgb_bytes(pb, 0, 64)), bytes(cgb_bytes(pb, 0, 64, obj=True))
 
 
 def spirit_oam(pb):

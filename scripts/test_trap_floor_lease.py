@@ -232,6 +232,11 @@ def run_case(stage, cell, sites, users, others, opened_sites, portal=False):
             pb.button_release(moves[(k // 3) % 4])
             if pb.memory[SCREEN] not in (SCREEN_ROOM,):
                 pb.tick(60)
+        # The walk can end halfway through a room build: let it finish.
+        for _ in range(120):
+            if not st["open"]:
+                break
+            pb.tick()
         st["live_end"] = pb.memory[LIVE]
 
     generated_room(stage, SEED, local_room=cell, pre_cross=hooks, probe=probe)

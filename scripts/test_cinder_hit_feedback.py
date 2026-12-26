@@ -14,6 +14,7 @@ This locks the feedback for both outcomes:
     kiln's acts.
 """
 from test_boss_identity import addr, enter_boss
+from quintra_cgb import palette_words
 from test_kiln_king import (
     DOOR, KM_BACKDRAFT, KM_CRACKED, box, force, fuse, run, shot_at,
 )
@@ -28,13 +29,7 @@ IMPACT = "impact"
 
 
 def bg_pal(pb, slot):
-    out = []
-    for i in range(4):
-        pb.memory[0xFF68] = slot * 8 + i * 2
-        lo = pb.memory[0xFF69]
-        pb.memory[0xFF68] = slot * 8 + i * 2 + 1
-        out.append(lo | (pb.memory[0xFF69] << 8))
-    return out
+    return palette_words(pb, slot)
 
 
 def luma(c):

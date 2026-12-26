@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_cgb import cgb_bytes, palette_index_kept
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
@@ -50,17 +51,14 @@ def press(pb, button, frames=4):
 
 
 def bg_palette(pb):
-    out = []
-    for i in range(64):
-        pb.memory[0xFF68] = i
-        out.append(pb.memory[0xFF69])
-    return out
+    return cgb_bytes(pb, 0, 64)
 
 
 def put_bg_bytes(pb, index, values):
-    pb.memory[0xFF68] = 0x80 | index
-    for value in values:
-        pb.memory[0xFF69] = value
+    with palette_index_kept(pb) as port:
+        pb.memory[port] = 0x80 | index
+        for value in values:
+            pb.memory[port + 1] = value
 
 
 def warp_stage2(title_wait):

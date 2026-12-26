@@ -249,11 +249,13 @@ def main():
     # SELECT temporarily owns the same hardware BG map. Returning from the
     # tile-native Compass must rebuild the current 31x31 field at its rotated
     # origin, not snap the district to origin zero or expose stale map glyphs.
-    pb.button("select")
+    # Held as a thumb holds it: the pass after a seam can outlast one frame,
+    # and a one-frame tap falls between two readings of the pad.
+    pb.button("select", 4)
     for _ in range(30):
         pb.tick()
     assert pb.memory[SCREEN] == 8, "SELECT did not open Compass after wide seam"
-    pb.button("b")
+    pb.button("b", 4)
     # The resume rebuilds the field behind the #1029 veil; wait it out.
     for _ in range(30):
         pb.tick()

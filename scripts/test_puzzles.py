@@ -3,6 +3,7 @@
 
 import os
 from quintra_tmp import tmp_path  # never /tmp (#1073)
+from quintra_cgb import cgb_bytes
 from quintra_vram import vram
 import re
 import subprocess
@@ -118,11 +119,7 @@ def room_tile_attr(pb, x, y, addrs, origin=None):
 
 
 def cgb_bg_palette(pb, slot):
-    result = []
-    for offset in range(8):
-        pb.memory[0xFF68] = slot * 8 + offset
-        result.append(pb.memory[0xFF69])
-    return tuple(result)
+    return tuple(cgb_bytes(pb, slot * 8, 8))
 
 
 # Fill colour index each pitch's plate art draws with (bgt_note_a/b/c in

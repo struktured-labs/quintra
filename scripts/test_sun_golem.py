@@ -378,6 +378,8 @@ def test_grid_pillars(report):
     to_act(pb, boss, 2)
     assert until(pb, lambda: s(pb, "PILLAR") == 2 and not any(m[BF_KIND + k] for k in range(4)),
                  200, calm), f"the pillars never stood (state {s(pb, 'PILLAR')})"
+    # The state turns first, the tiles follow in the same game pass.
+    assert until(pb, lambda: whole(pb), 4, calm), "the pillars' tiles never came"
     for k in range(2):
         for dx in range(2):
             for dy in range(2):

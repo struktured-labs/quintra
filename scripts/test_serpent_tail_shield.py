@@ -10,6 +10,7 @@ are written straight into free entity slots so each case is deterministic.
 from pathlib import Path
 
 from test_boss_identity import addr, enter_boss, put16, EN, PL, TM
+from quintra_cgb import palette_words
 from quintra_briar import hold_open, hold_shut  # noqa: E402
 
 TAIL_X, TAIL_Y = addr("_serpent_tail_x"), addr("_serpent_tail_y")
@@ -21,11 +22,7 @@ SLACK = [0x0000, 0x0C81, 0x1562, 0x11AF]
 
 
 def bg_palette(pb, slot):
-    raw = []
-    for index in range(slot * 8, slot * 8 + 8):
-        pb.memory[0xFF68] = index
-        raw.append(pb.memory[0xFF69])
-    return [raw[i] | raw[i + 1] << 8 for i in range(0, 8, 2)]
+    return palette_words(pb, slot)
 
 
 def pin(pb, boss, state):
