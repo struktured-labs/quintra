@@ -1934,6 +1934,30 @@ def onto_kiln(obs: dict, pad: int, travel: int = 2) -> bool:
     return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
 
 
+# A stab lunges about 14 px (wolfkin_sword.c); a walk is read a few px ahead.
+SHUT_BODY_WALK, SHUT_BODY_STAB = 8, 16
+
+
+def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
+    """#1828: does `pad` carry the hero centre into a body that hurts now:
+    Harkstone's shut stone, or the shut Rimeweaver, Bogheart or Sun Golem?
+    Wolfkin's stabs at the shut stone, begun from the pilot's margin, ended in
+    it: 58% of the touches it took there. Already inside, evasion steers."""
+    boxes = [h for h in obs.get("hazards", ())
+             if h["kind"] in ("harkstone", "solid") and not h["delay"]]
+    if not boxes:
+        return False
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+
+    def inside(x, y):
+        return any(h["x0"] <= x < h["x1"] and h["y0"] <= y < h["y1"] for h in boxes)
+
+    if inside(cx, cy):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
+
+
 # A pad direction's player.facing (player.h: FACE_S 0, E 1, N 2, W 3).
 KILN_FACE = {ACTION_DOWN: 0, ACTION_RIGHT: 1, ACTION_UP: 2, ACTION_LEFT: 3}
 
@@ -3898,6 +3922,14 @@ def controller_action(obs: dict, elapsed: int) -> int:
             if action & bit and onto_kiln(obs, bit):
                 action &= ~bit
         if action & 0x0F and onto_kiln(obs, action & 0x0F):
+            action &= ~0x0F
+        # #1828: nor into any other body that costs a heart.
+        reach = (SHUT_BODY_STAB if action & ACTION_A and obs.get("class_id") == 0
+                 else SHUT_BODY_WALK)
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_shut_body(obs, bit, reach):
+                action &= ~bit
+        if action & 0x0F and onto_shut_body(obs, action & 0x0F, reach):
             action &= ~0x0F
         # Nor sideways or up into the Hydra's coil. With no pad left, go
         # down: the coil hangs from the top wall and the floor is below it.

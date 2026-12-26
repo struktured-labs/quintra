@@ -81,7 +81,21 @@ def corners(stage):
     return got
 
 
+def pilot_keeps_off():
+    """The pilot's walk and Wolfkin's lunging stab stop short of a shut body."""
+    from run_pyboy_checkpoints import (ACTION_RIGHT, ACTION_LEFT, SHUT_BODY_STAB,
+                                       SHUT_BODY_WALK, onto_shut_body)
+    for kind in ("harkstone", "solid"):
+        box = {"kind": kind, "x0": 100, "x1": 160, "y0": 40, "y1": 100, "delay": 0}
+        obs = {"x": 100 - 8 - 12, "y": 60, "hazards": [box]}      # 12 px to its left
+        assert onto_shut_body(obs, ACTION_RIGHT, SHUT_BODY_STAB), f"{kind}: a stab into it"
+        assert not onto_shut_body(obs, ACTION_RIGHT, SHUT_BODY_WALK), f"{kind}: a step short of it"
+        assert not onto_shut_body(obs, ACTION_LEFT, SHUT_BODY_STAB), f"{kind}: a step away"
+        assert not onto_shut_body({**obs, "hazards": []}, ACTION_RIGHT, SHUT_BODY_STAB), "open"
+
+
 def main():
+    pilot_keeps_off()
     assert all(e <= 2 for e in EASY) and min(NORMAL) >= 2, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
