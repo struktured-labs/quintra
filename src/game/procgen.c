@@ -4,6 +4,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/boss_touch.h"
 #include "game/boss_arena.h"
 #include "game/stage_perk.h"
 #include "game/dungeon_director.h"
@@ -1419,6 +1420,7 @@ void procgen_generate_room_body(void) BANKED {
             {
                 u8 idx = enemy_spawn(ENEMY_STONE_SENTINEL, (ROOM_W / 2) - 2, (ROOM_H / 2) - 2);
                 if (idx != 0xFF) {
+                    boss_sprite_slot = idx;
                     large_boss_index = (skin == 3 || skin == 4 || skin == 6 || skin == 7
                         || skin == HARK_SKIN) ? idx : 255;
                     entities[idx].sprite_tile = boss_sprite_for_stage(skin);

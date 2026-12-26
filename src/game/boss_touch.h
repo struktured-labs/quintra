@@ -50,6 +50,12 @@ u8 boss_touch_armed(u8 open) BANKED;
 // the hero stand in the drawing? combat.c's own box is 13 px in the top-left
 // corner of a body up to 40 px tall.
 u8 boss_touch_sprite(const entity_t *e) BANKED;
+// The slot the last Colossus spawned in (procgen.c). It goes stale when the
+// fight ends: combat.c still checks the giant flag. It is there so that a
+// bullet costs the contact walk one compare (#1075's frame time).
+extern u8 boss_sprite_slot;
+// enemy_serpent_tail.c: the hero's feet are on Briar's hedge or on live thorn.
+u8 serpent_bad_landing(void) BANKED;
 // A sprite boss landed from a jump: if it came down on the hero, it does not
 // hurt until they could step off.
 void boss_touch_landed(const entity_t *e) BANKED;

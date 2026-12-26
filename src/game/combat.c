@@ -1023,7 +1023,7 @@ u8 combat_resolve(void) BANKED {
             // The other giants are drawn far past their hitbox (#1828). The
             // Ember anchor (skin 2) never hurts: boss_touch_pack and
             // the kiln own that contact (#1119).
-            else if (hostile_entity->type == ENT_ENEMY
+            else if (i == boss_sprite_slot && hostile_entity->type == ENT_ENEMY
                     && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
                     && (hostile_entity->ai_data[3] & 1))
                 touching = boss_touch_sprite(hostile_entity);

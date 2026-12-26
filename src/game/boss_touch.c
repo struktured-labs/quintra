@@ -10,7 +10,6 @@
 #include "game/boss_floor.h"
 #include "game/boss_touch.h"
 #include "game/bogheart.h"
-#include "game/briar_bar.h"
 #include "game/briar_crown.h"
 #include "game/curse.h"
 #include "game/enemy_ai.h"
@@ -97,9 +96,7 @@ void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;    // enemy_new_ai.c
 static u8 landed_well(void) {
     u8 tx = (u8)((u8)(player.x + 8) >> 3), ty = (u8)((u8)(player.y + 12) >> 3);
     u8 t = room_tile_at_px(player.x + 8, player.y + 12);
-    if (serpent_tail_active
-        && ((serpent_body_live[(u8)((ty << 2) + (tx >> 3))] & (u8)(1 << (tx & 7)))
-            || briar_on_thorn())) return 0;
+    if (serpent_tail_active && serpent_bad_landing()) return 0;
     return !boss_floor_at(0, tx, ty) && t != BGT_SPIKES;
 }
 
@@ -171,6 +168,8 @@ static const u8 sprite_box[3][4] = {
 };
 
 u16 boss_open_at;
+
+u8 boss_sprite_slot = 255;
 
 u8 boss_touch_armed(u8 open) BANKED {
     BOSS_LIES_OPEN(open);

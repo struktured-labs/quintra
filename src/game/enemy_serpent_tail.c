@@ -74,6 +74,14 @@ static i8 away(const u8 *p) {
     return d > 3 ? -1 : d < -3 ? 1 : 0;
 }
 
+// The hero's feet are on a strand of the hedge, or on live thorn.
+u8 serpent_bad_landing(void) BANKED {
+    u8 cx = (u8)((u8)player.x + 8) >> 3, cy = (u8)((u8)player.y + 12) >> 3;
+    return serpent_tail_active
+        && ((serpent_body_live[(u8)((cy << 2) + (cx >> 3))] & (u8)(1 << (cx & 7)))
+            || briar_on_thorn());
+}
+
 // Off the hedge (#1751), by the Bane Brute's shove: sideways from a straight
 // run, to the side the hero is on, and out from the outside of a corner. A
 // landing on live thorn or another strand, or none to speak of (rock), is no
@@ -96,12 +104,7 @@ static void fling(u8 seg) {
         bane_brute_apply_knockback(fx, fy);
         cx = (u8)((u8)player.x - px + 7);
         cy = (u8)((u8)player.y - py + 7);
-        if (cx >= 15 || cy >= 15) {
-            cx = (u8)((u8)player.x + 8) >> 3;
-            cy = (u8)((u8)player.y + 12) >> 3;
-            if (!(serpent_body_live[(u8)((cy << 2) + (cx >> 3))] & (u8)(1 << (cx & 7)))
-                && !briar_on_thorn()) return;
-        }
+        if ((cx >= 15 || cy >= 15) && !serpent_bad_landing()) return;
         if (way == 3) return;               // boxed in: here as well as anywhere
         player.x = px;
         player.y = py;
