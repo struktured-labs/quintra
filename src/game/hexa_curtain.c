@@ -31,6 +31,11 @@ static void stop(void) {
     kit_stream.left = 0;
 }
 
+void hexa_curtain_end(void) BANKED {
+    stop();
+    rest_t = HC_FIRST;
+}
+
 u8 hexa_curtain_tick(void) BANKED {
     u8 k, act = hexa_heart_open ? 3 : hexa_phase;
     if (act != act_seen) {
@@ -59,7 +64,9 @@ u8 hexa_curtain_tick(void) BANKED {
         // What is under way ends first: a breath and its recovery take 150.
         if (t < 200) {
             if (hexa_coil_phase) return 1;
-            for (k = 0; k < 5; ++k) if (hexa_limb_state[k]) return 1;
+            // A head that is out rests for good (#1818).
+            for (k = 0; k < 5; ++k)
+                if (hexa_limb_state[k] && hexa_limb_state[k] != HEXA_LIMB_BROKEN) return 1;
         }
         if (!kit_ready()) { stop(); rest_t = HC_FIRST; return 0; }
         kit_damage = 1;

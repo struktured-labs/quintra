@@ -1,5 +1,9 @@
 # Hexa Dragmar, the epic rework (#1300): step 0, budgets and baseline
 
+> **Changed Dec 25 (#1818):** the heads can be shot down once their own hatchlings are
+> cleared: `2026-12-25-hexa-heads.md`. Where this file calls them armour for the whole
+> fight, that one holds.
+
 Status: step 0 of the plan on #1300 (lane 5). This file fixes the hard
 budgets every later step is built to, and records the difficulty baseline
 that every later step is measured against. All numbers were measured on the

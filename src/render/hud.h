@@ -124,6 +124,7 @@ enum {
     NW_DOOM,
     NW_BROOD, NW_HEART,   // Hexa Dragmar: what to hit now (#1765)
     NW_CLONES, NW_HUNT,   // Hero Clones power-up (#1743)
+    NW_HEAD,    // Hexa Dragmar: a head lies open (#1818)
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

@@ -46,9 +46,9 @@ SCR, PL, RS = sym("_loop_current_screen"), sym("_player"), sym("_run_state")
 ENT, HEXA_ON = sym("_entities"), sym("_hexa_boss_active")
 HEXA_CORE = sym("_hexa_core_entity")
 # #813: fight 10 keeps RUSH_FINALE_HP_PCT (boss_rush.c, 35) as the share of
-# Hexa's heart and every brood's HP (#1300 step 4), never as more broods.
-# The core's HP is the boss bar's remaining foreground: the heart plus
-# HEXA_BROOD_UNIT per brood owed (hexa_boss.h), the same as its max.
+# Hexa's heart, every head's and every hatchling's HP, never as more of them.
+# The core's HP is the boss bar: the heart, the heads and a point a hatchling
+# of each head's first brood (hexa_heads.c, #1818), the same as its max.
 _HB = (ROOT / "src/game/hexa_boss.h").read_text()
 
 
@@ -57,8 +57,9 @@ def _hb(name):
 
 
 RUSH_HEART_HP = _hb("HEXA_HEART_HP") * 35 // 100
-RUSH_FINALE_HP = RUSH_HEART_HP + _hb("HEXA_BROOD_UNIT") * sum(
-    _hb(f"HEXA_QUOTA_{i}") for i in range(3))
+RUSH_FINALE_HP = (RUSH_HEART_HP + 5 * (int(re.search(
+    r"#define HEXA_HEAD_HP\s+(\d+)", (ROOT / "src/game/hexa_heads.h").read_text()).group(1)) * 35 // 100)
+    + _hb("HEXA_BROOD_1") + 2 * _hb("HEXA_BROOD_2") + 2 * _hb("HEXA_BROOD_3"))
 HEXA_BROOD_SLOT = sym("_hexa_brood_slot")
 # The broods' content HP (src/generated/enemies.c), by enemy id.
 _ENC = (ROOT / "src/generated/enemies.c").read_text()

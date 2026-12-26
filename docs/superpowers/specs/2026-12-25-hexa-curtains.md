@@ -1,5 +1,9 @@
 # Hexa Dragmar's curtains (#1765, part 2)
 
+> **Changed Dec 25 (#1818):** the heads can be shot down once their own hatchlings are
+> cleared: `2026-12-25-hexa-heads.md`. Where this file calls them armour for the whole
+> fight, that one holds.
+
 Point 3 of #1765: coordinated bullet curtains with tight pockets to weave
 through, on the shared bullet kit (`2026-12-25-bullet-kit.md`).
 

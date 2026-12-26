@@ -7,18 +7,18 @@
 // hexa_fall.c, which shares the bank.
 #define HEXA_KO_HEADS 5
 #define HEXA_KO_CELLS 6          // a head's art is CELLS x CELLS cells
-// The beat breaks them in this order; heads k and k+2 share VRAM ids, so a
-// head's art must be floored before the head two later loads its tiles.
+// The death scene drops them in this order.
 #define HEXA_KO_ORDER { 0, 2, 4, 3, 1 }
 #define HEXA_KO_FLOOR_ID 127        // the sanctum floor tile and its attr
 #define HEXA_KO_FLOOR_ATTR 5
 
 // Head h's tiles are hexa_ko_tile_ofs[h] .. [h+1]-1: 16 bytes each in
 // hexa_ko_tiles, and (VRAM id, VRAM bank) each in hexa_ko_ids.
-extern const unsigned char hexa_ko_tiles[1808];
-extern const unsigned char hexa_ko_ids[226];
+extern const unsigned char hexa_ko_tiles[1696];
+extern const unsigned char hexa_ko_ids[212];
 extern const unsigned char hexa_ko_tile_ofs[6];
-// Per head CELLS*CELLS (tile id, attr) pairs; id 0xFF is floor.
+// Per head CELLS*CELLS (tile id, attr) pairs, the coil where the art is blank;
+// id 0xFF is floor.
 extern const unsigned char hexa_ko_map[360];
 // The same boxes once the head pops: the idle sanctum with the face floored.
 extern const unsigned char hexa_ko_pop[360];
@@ -30,6 +30,8 @@ extern const unsigned char hexa_ko_floor[224];
 extern const unsigned char hexa_ko_floor_ofs[6];
 // Per head its BG palette's 4 colours (the debris flies in them).
 extern const unsigned int hexa_ko_pal[20];
+// The heart's own, for its chunks.
+#define HEXA_KO_HEART_PAL { 0x1863, 0x1C72, 0x253E, 0x237F }
 // The debris chunk: one 8x8 OBJ tile (index 0 clear, 1 dark .. 3 light).
 extern const unsigned char hexa_ko_debris[16];
 

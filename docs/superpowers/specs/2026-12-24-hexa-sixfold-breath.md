@@ -1,5 +1,9 @@
 # Hexa Dragmar's Doom: the Six-fold Breath (#1586)
 
+> **Changed Dec 25 (#1818):** the heads can be shot down once their own hatchlings are
+> cleared: `2026-12-25-hexa-heads.md`. Where this file calls them armour for the whole
+> fight, that one holds.
+
 Hexa's Doom Strike, on the shared rules of `2026-12-19-boss-bar-v2.md`
 (`game/boss_doom.c`): the same word, throb, flash, hit and ward.
 
