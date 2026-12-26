@@ -17,7 +17,8 @@ outlives the fight) charging along her row. The bot fights it; the Rope
 pins her to a wall. Her Will is held empty, so a MAX art cannot knock the Rope
 off its charge. Whether the repeated hit lands on the wall still depends on
 frame phase, so the Easy scene starts from up to PHASES offsets and is judged
-on the first one that is a wall pin; one must be.
+on the first one that pins her where the plain "away" step points into the
+wall; one must.
 
   Easy:   two Rope hits with the cart's 120 i-frames; a BOTBODYDASH against
           the Rope fires on the repeated hit while she is on the wall, and
@@ -173,12 +174,18 @@ def run_bot(easy: bool, frames: int, phase: int = 0):
 
 
 def wall_pin(log: str) -> bool:
-    """The first Rope dash of the run fired with the hero on a wall."""
+    """The first Rope dash fired on a wall the plain away step points into.
+
+    Being on a wall is not enough: with the Rope more beside the hero than
+    below, "away" already runs along the wall, and #1561's bug cannot show.
+    """
     dash = next((m.groups() for m in DASH.finditer(log) if int(m[4]) == ROPE), None)
     if dash is None:
         return False
-    px, py = int(dash[1]), int(dash[2])
-    return py <= 7 or px <= 7 or px >= 160 - 24 or py >= 136 - 16
+    px, py, tx, ty = (int(dash[i]) for i in (1, 2, 4, 5))
+    if abs(px - tx) >= abs(py - ty):
+        return px >= 160 - 24 if px >= tx else px <= 7
+    return py >= 136 - 16 if py >= ty else py <= 7
 
 
 def main() -> int:
@@ -188,6 +195,8 @@ def main() -> int:
         if wall_pin(log):
             break
     print(f"Easy scene: start phase {phase}")
+    check(wall_pin(log), "Easy: a start phase pins her where the plain away "
+          "step points into the wall")
     hits = [tuple(map(int, m.groups())) for m in HIT.finditer(log)]
     rope_hits = [h for h in hits if h[1] == ROPE]
     check(sum(h[4] >= 120 for h in rope_hits) >= 2,
@@ -239,7 +248,7 @@ def main() -> int:
           f"Normal: hits {min(gaps or [0])}+ frames apart arm no dash "
           f"(gaps {gaps}, {len(dashes)} dash(es))")
     print(f"[bot-rope-body-pin] {'FAIL' if failures else 'PASS'} "
-          f"{6 - len(failures)}/6")
+          f"{7 - len(failures)}/7")
     return 1 if failures else 0
 
 
