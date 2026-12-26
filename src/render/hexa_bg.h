@@ -41,7 +41,6 @@ void hexa_bg_core_blink(u8 dim) BANKED;
 /* Ask for a limb's pose; the tick swaps it in within its cell budget. */
 void hexa_bg_pose(u8 limb, u8 pose) BANKED;
 /* The pose on screen, 0xFF while it is being rewritten. */
-u8 hexa_bg_pose_shown(u8 limb) BANKED;
 /* Coil hazards: segs is HEXA_COIL_MAX segment ids (0 unused). start warns
    (a flash), hot lights them, end puts them back. */
 void hexa_bg_coil_start(const u8 *segs) BANKED;

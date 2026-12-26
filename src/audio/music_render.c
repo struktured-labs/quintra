@@ -1,11 +1,11 @@
-#pragma bank 55   /* a cold bank with room (#1670) */
+#pragma bank 57   /* the render build only; bank 55 is full */
 // #1431: the music-only render ROM's loop (make music-render). Nothing but
 // the sequencer runs: no screen, no gameplay, no SFX driver, so a capture is
 // the score alone. scripts/render_boss_music.py writes the theme to play into
 // render_track (a stage index; bit 7 picks the stage theme over the boss
 // one; 0x40 | k picks title, game over, victory, village, Riftwild, Hollow
 // Riftwild or the Den, #1501, or Hexa Dragmar's theme, 0x40 | 7, #1529) and
-// the hero's HP (the frantic layer reads it), then sets render_request.
+// the hero's HP (the heartbeat reads it), then sets render_request.
 // It lives here, banked, rather than in main.c: bank 0 has no room for it
 // (#1670). In the gameplay build this file is empty.
 #ifdef QUINTRA_MUSIC_RENDER

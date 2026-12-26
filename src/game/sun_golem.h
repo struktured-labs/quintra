@@ -28,9 +28,7 @@
 
 // Normal-campaign numbers (Easy and the rush keep the stage table's HP).
 #define SG_HP            230
-#define SG_PHASE_HP 120     // added at each act change (Normal)
-#define SG_VOLLEY_SLACK 240   // ticks added to each volley pause (Acts I-III)
-#define SG_VOLLEY_SLACK_IV 150
+#define SG_PHASE_HP 140     // added at each act change (Normal)
 #define SG_FIST_REST 170      // a fist's rest between slams, Act I
 #define SG_FIST_REST_MID 130  // Acts II-III
 #define SG_FIST_REST_IV 100

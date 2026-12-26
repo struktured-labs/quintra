@@ -70,7 +70,9 @@ def strike(level, charge, gear, elite, hp0=HP, eid=0):
                 hooked = True                   # state 1: latched, pulling
             if pb.memory[e + 1] & 1 and pb.memory[e + 17] == eid and not dead:
                 hp = pb.memory[e + 14]
-            elif hooked or latched:
+            else:
+                # Nothing else is in the court: the hook killed it. Latch and
+                # kill can fall in one frame, so no latch need be seen first.
                 dead = True
             if pb.memory[kind + SLOT] == QSTATUS_STOP:
                 latched = True

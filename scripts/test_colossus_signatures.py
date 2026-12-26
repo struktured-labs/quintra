@@ -8,7 +8,7 @@ from test_boss_identity import EN, NOI, PL, ROM, addr, enter_boss
 
 
 ENTITY_SIZE = 28
-EXPECTED = (3, 8, 6, 5, 8, 5, 8, 5, 8)
+EXPECTED = (3, 8, 13, 5, 8, 5, 8, 5, 8)
 NAMES = (
     "Prism Lance", "(Briar Crown: acts)", "Smoke Ring",
     "Frost Breath", "Miasma Bloom", "Death Sweep",
@@ -89,8 +89,9 @@ def main():
                 # Ember is not on the shared one-shot signature dispatcher:
                 # the Kilnback pack fuses into the Kiln King (#1480), and its
                 # signature is the smoke ring. Fuse it, light the middle
-                # chimney, and prove the first puff is one six-shot ring of
-                # distinct angles (BOSS_SHOT_WAVE).
+                # chimney, and prove a ring of thirteen stars unrolls from it,
+                # each on its own angle (#1766, kiln_curtain.c; a bullet-kit
+                # shot reads as a spiral, 3).
                 kiln_on, chim = addr("_kiln_on"), addr("_kiln_chim")
                 chim_t, mode = addr("_kiln_chim_t"), addr("_kiln_mode")
                 pb.memory[boss + 14] = maximum - (maximum >> 2)
@@ -108,20 +109,21 @@ def main():
                     pb.memory[chim + k] = 0
                     pb.memory[chim_t + k] = 0
                 pb.memory[chim + 1] = 2      # KC_SMOKE
-                shots = []
+                # The first stars meet a wall before the last leave: gather
+                # them as they come, up to the fan (tick 49).
+                angles = set()
                 for _ in range(60):
                     pb.memory[PL + 15] = 255
                     snap = sync.read(lambda p: Snap(p, (chim + 1,)))
-                    current = hostile_projectiles(snap)
+                    # The pack's last aimed shots may still be out (lane, 6).
+                    current = [s for s in hostile_projectiles(snap) if s[1] == 3]
                     record['trace'].append([snap.memory[chim + 1], current])
-                    if len(current) >= expected:
-                        shots = current
+                    if pb.memory[chim_t + 1] >= 46:
                         break
-                assert len(shots) == expected, (
-                    f"Smoke Ring emitted {len(shots)}, expected {expected}")
-                assert len({a for a, _ in shots}) == expected and all(p == 1 for _, p in shots), (
-                    f"Smoke Ring lost its ring of distinct wave shots: {shots}")
-                report.append(f"3:Kiln King Smoke Ring={len(shots)}")
+                    angles |= {a for a, _ in current}
+                assert len(angles) == expected, (
+                    f"Smoke Ring sent stars along {sorted(angles)}, expected {expected} ways")
+                report.append(f"3:Kiln King Smoke Ring={len(angles)}")
                 continue
             if stage == 0:
                 # Harkstone (#1445) casts its own Prism Lance, on every other

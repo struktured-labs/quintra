@@ -208,7 +208,13 @@ def main():
         print(f"  arrive: returned {r}, cleared at frame/camera {arrived}")
         rig.check(r == 1 and arrived is not None and arrived[1] + VIEW_W > 200,
                   f"arrive: returned {r}, cleared {arrived}")
-        rig.check(not rig.arrows(), f"arrive: arrows left {rig.arrows()}")
+        # The cue is gone from the state; the sprites follow at the next upload.
+        late = 0
+        while rig.arrows() and late < 4:
+            rig.tick()
+            late += 1
+        print(f"  arrive: the arrow leaves the screen {late} frames later")
+        rig.check(late <= 2, f"arrive: arrows left {rig.arrows()} after {late} frames")
         rig.clear_cues()
         rig.settle((24, 60))
 

@@ -9,6 +9,7 @@
 #include "audio/music_song.h"
 #include "audio/music_score.h"
 #include "audio/sfx.h"
+#include "game/player.h"
 
 // Hardware values for the codes the effects can sound (music.c's table,
 // which lives in the home bank; a copy here keeps every effect in-bank).
@@ -77,19 +78,18 @@ static u8 chord_tone(u8 root, u8 phase) {
     return (u8)(T_C5 + pitch);
 }
 
-// Once a frame in a tapping section: a tap on CH1 every third frame (every
-// other one in the frantic layer), sweeping the bar's chord in tap_shape
-// order. restart starts the figure again from its root at a section start. CH1 is
+// Once a frame in a tapping section: a tap on CH1 every third frame, sweeping
+// the bar's chord in tap_shape order. restart starts the figure again from its root at a section start. CH1 is
 // decoration here, so an SFX that holds it only silences the taps; the lead
 // stays on CH2.
-void music_fx_tap(u8 restart, u8 frantic) BANKED {
+void music_fx_tap(u8 restart) BANKED {
     u8 step, root, code;
     if (restart) tap_step = 0;      // the clock runs on: even spacing
     if (tap_clock) {
         --tap_clock;
         return;
     }
-    tap_clock = frantic ? 1 : 2;
+    tap_clock = 2;
     step = tap_shape[tap_step];
     if (++tap_step >= 6) tap_step = 0;
     if (!sfx_music_ch1_clear()) return;
@@ -100,14 +100,14 @@ void music_fx_tap(u8 restart, u8 frantic) BANKED {
     // Past the table's top, the octave drops two: a low pulse row (T_C3..B3
     // sound C4..B4 on CH1) taps an octave under the root instead.
     if (code > T_G6) code -= 24;
-    ch1_note(code, frantic ? 0xD1 : 0xB1);
+    ch1_note(code, 0xB1);
 }
 
 // ---- The generated voices (moved out of the home bank, #1430) ----------
 
 // A boss form never takes the stage themes' bare section-12 bridge (#1430):
 // a Colossus theme keeps building through its middle.
-#define BRIDGE_STEP() (music_form_step == 12 && !(music_layers & LAYER_FRANTIC_OK))
+#define BRIDGE_STEP() (music_form_step == 12 && !(music_layers & LAYER_HEART_OK))
 
 static void play_harmony(u8 lead) {
     u8 root;
@@ -126,17 +126,11 @@ static void play_harmony(u8 lead) {
     if (music_active_bass < T_C3 ||
         music_active_bass > T_B3 || BRIDGE_STEP()) return;
 
-    if (music_layers & MUSIC_LAYER_FRANTIC) {
-        // A sixteenth-note arpeggio over the bass chord: short plucks.
-        envelope = 0x71;
-        phase = music_pattern_row;
-    } else {
-        if (!(music_mix_harmony_mask
-            & (u8)(1u << (music_pattern_row & 0x07)))) return;
-        envelope = music_mix_harmony_envelope;
-        phase = (u8)((music_pattern_row >> 1) + music_form_step
-            + music_health_tier + music_relic_tier);
-    }
+    if (!(music_mix_harmony_mask
+        & (u8)(1u << (music_pattern_row & 0x07)))) return;
+    envelope = music_mix_harmony_envelope;
+    phase = (u8)((music_pattern_row >> 1) + music_form_step
+        + music_health_tier + music_relic_tier);
 
     root = music_active_bass - T_C3;
     while (phase >= 3) phase -= 3;
@@ -173,10 +167,12 @@ enum {
     DR_SNARE_CRISP, DR_SNARE_FAT, DR_SNARE_CLAP, DR_SNARE_DARK,
     DR_HAT, DR_HAT_GHOST, DR_HAT_OPEN, DR_CRASH,
     DR_TOM_HI, DR_TOM_MID, DR_TOM_LO, DR_SNARE_GHOST,
-    DR_COUNT
+    DR_COUNT,
+    // Past the pieces a score can name.
+    DR_HEART = DR_COUNT
 };
 
-static const u8 drum_program[DR_COUNT][DR_LEN] = {
+static const u8 drum_program[DR_COUNT + 1][DR_LEN] = {
     // Kicks: low 15-bit noise whose clock falls each frame (~4 kHz to
     // ~300 Hz for 0x44..0x77): a thump that drops, then a cut. Measured
     // steady, 0x77 is 97% under 1 kHz; 7-bit mode stays a bright buzz.
@@ -204,6 +200,9 @@ static const u8 drum_program[DR_COUNT][DR_LEN] = {
     { 0xD1,0x55, DR_KEEP,0x66, DR_KEEP,0x66, DR_CUT,0,     0,0 },
     // A ghost snare for rolls: the crack alone, quiet and short.
     { 0x61,0x21, DR_KEEP,0x21, DR_CUT,0,     0,0,          0,0 },
+    // The heartbeat: the bottom of a kick alone, no click. heart_beat sets the
+    // volume and starts it, so the first step is never read.
+    { 0x00,0x66, DR_KEEP,0x77, DR_KEEP,0x77, DR_CUT,0,     0,0 },
 };
 
 // The running program: drum_step indexes drum_program[drum_piece & 0x7F].
@@ -216,6 +215,9 @@ static u8 drum_piece;
 static u8 drum_step;
 
 static u8 song_env(u8 env);
+#define HEART_TAIL  0x04     // start the owed beat when the running hit ends
+static u8 heart_due;         // the owed beat; the last lub's sixteenth above it
+static void heart_play(void);
 void song_wave_write(void);
 
 static void drum_run(void) {
@@ -226,6 +228,10 @@ static void drum_run(void) {
         return;
     }
     if (env == DR_CUT) {
+        if (heart_due & HEART_TAIL) {
+            heart_play();
+            return;
+        }
         // Volume 0, DAC on: the hit stops this frame without the pop a
         // DAC switch-off makes.
         NR42_REG = 0x08;
@@ -272,6 +278,68 @@ void music_fx_drum_frame(void) BANKED {
     drum_run();
 }
 
+// #1827: the low-HP heartbeat, a boss theme's only answer to a dying hero: a
+// lub on the sixth sixteenth of each half bar and a dub two sixteenths on. The
+// kit comes first. A beat takes the first sixteenth that is empty, or where
+// only a short hat plays, as that hat's tail; a kick, a snare or a ringing
+// cymbal is never cut.
+#define HEART_LUB   0x01     // which beat is owed
+#define HEART_DUB   0x02
+
+void music_fx_heart(void) BANKED {
+    u8 level = music_layers & MUSIC_HEART_LEVEL;
+    if (player.hp && player.hp <= MUSIC_LOW_HP) {
+        if (level < MUSIC_HEART_LEVEL) level += MUSIC_HEART_STEP;
+    } else if (level) level -= MUSIC_HEART_STEP;
+    music_layers &= (u8)~(MUSIC_HEART_LEVEL | MUSIC_LAYER_HEART);
+    if (level) music_layers |= (u8)(level | MUSIC_LAYER_HEART);
+    else heart_due = 0;
+}
+
+static void heart_play(void) {
+    // A third of the full volume a level; the dub two thirds of the lub.
+    static const u8 lub[4] = { 0, (MUSIC_HEART_VOL + 2) / 3,
+        (MUSIC_HEART_VOL * 2 + 1) / 3, MUSIC_HEART_VOL };
+    static const u8 dub[4] = { 0, (MUSIC_HEART_VOL * 2 + 8) / 9,
+        (MUSIC_HEART_VOL * 4 + 4) / 9, (MUSIC_HEART_VOL * 2 + 1) / 3 };
+    u8 level = (u8)((music_layers & MUSIC_HEART_LEVEL) >> 4);
+    u8 env;
+    if (heart_due & HEART_LUB) {
+        env = lub[level];
+        heart_due = (u8)((heart_due & 0xF0) | HEART_DUB);
+    } else {
+        env = dub[level];
+        heart_due = 0;
+    }
+    env = (u8)(env << 4) | 0x02;
+    if (music_layers & LAYER_SONG) env = song_env(env);
+    if (!(env & 0xF0)) env = 0x08;      // silent, DAC kept on (no pop)
+    NR42_REG = env;
+    NR43_REG = 0x66;
+    NR44_REG = 0x80;
+    drum_piece = DR_HEART;
+    drum_step = 2;
+    music_drum_hold = 1;
+}
+
+// One sixteenth (0..15 in the bar) while the heartbeat plays: hit is the row's
+// own piece, or 0xFF. CH4 is ours (the caller asked).
+static void heart_step(u8 sixteenth, u8 hit) {
+    heart_due &= (u8)~HEART_TAIL;
+    if ((sixteenth & 7) == 5) heart_due = (u8)((sixteenth << 4) | HEART_LUB);
+    else if (!heart_due || ((heart_due & HEART_DUB)
+             && ((u8)(sixteenth - (heart_due >> 4)) & 15) < 2)) return;
+    if (hit == 0xFF && !music_drum_hold) {
+        if (heart_due & HEART_LUB)
+            heart_due = (u8)((sixteenth << 4) | HEART_LUB);
+        heart_play();
+    } else if (hit == 0xFF || hit == DR_HAT || hit == DR_HAT_GHOST) {
+        if (heart_due & HEART_LUB)
+            heart_due = (u8)((sixteenth << 4) | HEART_LUB);
+        heart_due |= HEART_TAIL;
+    } else if (hit == DR_HAT_OPEN || hit == DR_CRASH) heart_due = 0;
+}
+
 // The kit a track asked for: music_drum_timbre bits 0-1 the snare, 2-3 the
 // kick, 4-5 the fill (0 snare roll, 1 tom run, 2 a two-hit pickup, 3 toms
 // and roll in turn), bit 6 an open hat on the last eighth of the bar.
@@ -294,8 +362,7 @@ static void play_percussion(u8 boss) {
     u8 eighth = row >> 1;
     u8 bit = (u8)(1u << eighth);
     u8 kick = music_drum_strong, snare = music_drum_soft;
-    u8 dense = (music_section_fx & FX_DENSE)
-        || (music_layers & MUSIC_LAYER_FRANTIC);
+    u8 dense = music_section_fx & FX_DENSE;
     u8 heavy = boss || music_context == MUSIC_CONTEXT_MINIBOSS
         || music_threat_tier >= 3;
     u8 piece, crash;
@@ -305,11 +372,12 @@ static void play_percussion(u8 boss) {
         || BRIDGE_STEP()
         || music_context == MUSIC_CONTEXT_SANCTUARY
         || music_context == MUSIC_CONTEXT_MERCHANT) return;
-    // #1430's dense sections and the frantic layer: kick on 1 and 3, the
+    // #1430's dense sections: kick on 1 and 3, the
     // backbeat on 2 and 4, a sixteenth kick pushing into beat 3 (unless
     // the groove already kicks on the "and" of 2), and
-    // sixteenth hats. The critical-health heartbeat is a kick on 1 and 3.
-    if (dense || music_health_tier == 3) kick |= 0x11;
+    // sixteenth hats. Outside a boss fight the critical-health heartbeat is a
+    // kick on 1 and 3; under a boss theme it is heart_beat (#1827).
+    if (dense || (music_health_tier == 3 && !boss)) kick |= 0x11;
     if (dense) snare |= 0x44;
 
     // A crash opens each act (sections 0, 8, 16, 24) and a stage theme's
@@ -353,6 +421,10 @@ static void play_percussion(u8 boss) {
     // Odd rows: the sixteenth push into beat 3 and sixteenth ghost hats
     // in a dense section; otherwise CH4 lets the last hit finish.
     if (dense && row == 7 && !(kick & 0x08)) { drum_hit(KIT_KICK()); return; }
+    if (boss && (music_layers & MUSIC_LAYER_HEART)) {
+        heart_step(row, 0xFF);
+        return;
+    }
     if (dense && !(crash && row < 4)) drum_hit(DR_HAT_GHOST);
 }
 
@@ -668,6 +740,12 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
         // the take's own accent only.
         drum_soft = (drum & SONG_DRUM_SOFT) ? DRUM_SOFT : 0;
         drum_hit((u8)(piece - 1));
+    }
+    if ((music_layers & MUSIC_LAYER_HEART) && sfx_music_ch4_clear()) {
+        // A long row is a sixteenth (Hexa's take); the others' are half that.
+        u8 row = music_pattern_row;
+        if (music_song_row_q12 >= 0x4000u) heart_step(row & 15, (u8)(piece - 1));
+        else if (!(row & 1)) heart_step(row >> 1, (u8)(piece - 1));
     }
     code = (u8)(lead & SONG_NOTE_MASK);
     soft = code >= 70u && code <= 125u;

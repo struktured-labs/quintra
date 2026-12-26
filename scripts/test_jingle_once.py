@@ -175,8 +175,8 @@ def main():
               "b", "a"):
         e.tap(b)
         e.tick(4)
-    e.tick(20)
-    e.tap("right")
+    e.tick(60)                   # the grid is drawn behind its veil (#1815)
+    e.tap("down")                # one row: stage 4
     e.tick(10)
     e.tap("a")
     assert e.until(lambda: e.m[SCR] == CLASS_SELECT, 300) >= 0, e.m[SCR]

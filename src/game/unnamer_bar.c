@@ -9,8 +9,10 @@
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
+#include "game/bullet_kit.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/finale_acts.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -71,6 +73,7 @@ static void fresh(void) {
     boss_floor_reset();
     ub_room = run_state.room_counter;
     ub_act = boss_act;
+    kit_stream.left = 0;
     ub_dooms = ub_collapses = ub_owns = 0;
     ub_star_t = ub_rift_t = 0;
 }
@@ -121,13 +124,8 @@ void unnamer_bar_tick(entity_t *e) BANKED {
         if (e->x_pad < DOOM_RECOVER_TICKS) e->x_pad = DOOM_RECOVER_TICKS;
     }
     if (DOOM_STATE == DOOM_OMEN) {
-        u8 i;
         // The omen is the only thing to read: no other shot lives.
-        for (i = 0; i < MAX_ENTITIES; ++i)
-            if (entities[i].type == ENT_PROJECTILE
-                && (entities[i].flags & EF_ACTIVE)
-                && !(entities[i].flags & EF_PLAYER_PROJ))
-                entity_kill(i);
+        finale_quiet();
         // A tenth of its health torn away in the omen breaks the Collapse.
         if ((u8)(ub_hp0 - e->hp) >= (u8)(e->ai_data[6] / 10u + 1) && e->hp < ub_hp0) {
             boss_doom_cancel();
@@ -138,6 +136,7 @@ void unnamer_bar_tick(entity_t *e) BANKED {
         return;
     }
     boss_floor_tick();
+    kit_stream_tick((u8)(e->x + 12), (u8)(e->y + 12));
     if (ub_force == 0xFF || !boss_act) return;
     if (++ub_star_t >= (boss_act >= 3 ? UB_STARS_EVERY - 40 : UB_STARS_EVERY)) {
         ub_star_t = 0;

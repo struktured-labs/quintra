@@ -13,6 +13,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/bullet_kit.h"
 #include "game/hero_clones.h"
 #include "game/hexa_boss.h"
 #include "game/late_miniboss.h"
@@ -58,7 +59,7 @@ static u8 vortex_damage;
 static u8 vortex_rmax;
 // World-space eye, snapped in begin() so the spiral stays at the
 // cast point while Picsean swims away (Argon's Abyssal Maelstrom default).
-static i16 vortex_wx, vortex_wy;
+i16 vortex_wx, vortex_wy;                // global for test_vortex_cels.py
 static u8 vortex_giant_hits;
 static u8 vortex_fx_budget;
 static u8 vortex_flashing;
@@ -72,7 +73,7 @@ static u8 body_phi[MAX_ENTITIES];
 static u8 body_d[MAX_ENTITIES];
 // This tick's arm points as ready-made OAM bytes (screen space, Y=0 hides).
 // The draw is a plain copy and the arm test reuses the same bytes.
-static u8 seg_oam[PICSEAN_VORTEX_SEGS * 4];
+u8 seg_oam[PICSEAN_VORTEX_SEGS * 4];     // global for the same
 static u8 seg_n;
 
 // 64-step sine, amplitude 64.
@@ -134,6 +135,55 @@ static u16 mul8(u8 a, u8 b) {
     if (a < b) { u8 t = a; a = b; b = t; }
     return (u16)(qsq[(u16)a + b] - qsq[(u8)(a - b)]);
 }
+
+#if !PICSEAN_VORTEX_SWIRL
+// mul8(a, b) >> 6, for products under 16384 (#1813). The compiler's version
+// was a call to mul8 and a 16-bit shift, six times a tick.
+static u8 arm_offset(u8 a, u8 b) __naked {
+    a; b;
+    __asm
+        ; a = a, e = b
+        ld  b, a
+        ld  c, e
+        add a, e
+        ld  l, a
+        ld  a, #0
+        adc a, a
+        ld  h, a                ; hl = a + b
+        add hl, hl
+        ld  de, #_qsq
+        add hl, de
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a
+        push hl                 ; qsq[a + b]
+        ld  a, b
+        sub a, c
+        jr  nc, 1$
+        cpl
+        inc a
+    1$:
+        ld  l, a                ; |a - b|
+        ld  h, #0
+        add hl, hl
+        add hl, de
+        ld  a, (hl+)
+        ld  d, (hl)
+        ld  e, a                ; de = qsq[|a - b|]
+        pop hl
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a
+        add hl, hl
+        add hl, hl
+        ld  a, h                ; (product << 2) >> 8
+        ret
+    __endasm;
+}
+#endif
 
 // Arm points along each arm in sixteenths of the front radius. Even ticks
 // draw one set, odd ticks the other, so 24 points flicker in 12 OBJ.
@@ -421,19 +471,217 @@ static const u8 swirl_flip[8] = {
 } while (0)
 #endif
 
-static void vortex_layout(u8 t, u8 r) {
 #if !PICSEAN_VORTEX_SWIRL
+// The cast point in OAM space, the cel and the next slot, for arms4().
+static i16 arm_cx, arm_cy;
+static u8 arm_tile;
+static u8 *arm_slot;
+
+// The four arms at one radius (#1813): the cel at (ox, oy) from the cast point
+// and its quarter turns (-oy, ox), (-ox, -oy) and (oy, -ox). A cel is shown
+// when its OAM X is 1..167 and its Y 9..147, else its Y is 0. One routine for
+// a cast point on or off the screen: 16-bit sums, each written straight into
+// its slot. Keeps bc = ox, de = oy, hl = the slot.
+//
+// Each part ends in the slot's next byte, or in 9$ with hl on the Y byte.
+static void arms4(i16 ox, i16 oy) __naked {
+    ox; oy;
+    __asm
+        ; de = ox, bc = oy as called: swap
+        ld  a, b
+        ld  b, d
+        ld  d, a
+        ld  a, c
+        ld  c, e
+        ld  e, a
+        ld  a, (_arm_slot)
+        ld  l, a
+        ld  a, (_arm_slot + 1)
+        ld  h, a
+
+        ; arm 0: y = cy + oy, x = cx + ox
+        ld  a, (_arm_cy)
+        add a, e
+        ld  (hl), a
+        ld  a, (_arm_cy + 1)
+        adc a, d
+        jr  nz, 10$
+        ld  a, (hl+)
+        sub a, #9
+        cp  a, #139
+        jr  nc, 11$
+        ld  a, (_arm_cx)
+        add a, c
+        ld  (hl), a
+        ld  a, (_arm_cx + 1)
+        adc a, b
+        jr  nz, 11$
+        ld  a, (hl)
+        dec a
+        cp  a, #167
+        jr  nc, 11$
+        inc hl
+        ld  a, (_arm_tile)
+        ld  (hl+), a
+        ld  a, #2
+        ld  (hl+), a
+        jr  20$
+    11$:
+        dec hl
+    10$:
+        xor a, a
+        ld  (hl+), a
+        inc hl
+        inc hl
+        inc hl
+    20$:
+        ; arm 1: y = cy + ox, x = cx - oy
+        ld  a, (_arm_cy)
+        add a, c
+        ld  (hl), a
+        ld  a, (_arm_cy + 1)
+        adc a, b
+        jr  nz, 12$
+        ld  a, (hl+)
+        sub a, #9
+        cp  a, #139
+        jr  nc, 13$
+        ld  a, (_arm_cx)
+        sub a, e
+        ld  (hl), a
+        ld  a, (_arm_cx + 1)
+        sbc a, d
+        jr  nz, 13$
+        ld  a, (hl)
+        dec a
+        cp  a, #167
+        jr  nc, 13$
+        inc hl
+        ld  a, (_arm_tile)
+        ld  (hl+), a
+        ld  a, #0x22            ; 2 | S_FLIPX
+        ld  (hl+), a
+        jr  21$
+    13$:
+        dec hl
+    12$:
+        xor a, a
+        ld  (hl+), a
+        inc hl
+        inc hl
+        inc hl
+    21$:
+        ; arm 2: y = cy - oy, x = cx - ox
+        ld  a, (_arm_cy)
+        sub a, e
+        ld  (hl), a
+        ld  a, (_arm_cy + 1)
+        sbc a, d
+        jr  nz, 14$
+        ld  a, (hl+)
+        sub a, #9
+        cp  a, #139
+        jr  nc, 15$
+        ld  a, (_arm_cx)
+        sub a, c
+        ld  (hl), a
+        ld  a, (_arm_cx + 1)
+        sbc a, b
+        jr  nz, 15$
+        ld  a, (hl)
+        dec a
+        cp  a, #167
+        jr  nc, 15$
+        inc hl
+        ld  a, (_arm_tile)
+        ld  (hl+), a
+        ld  a, #0x62            ; 2 | S_FLIPX | S_FLIPY
+        ld  (hl+), a
+        jr  22$
+    15$:
+        dec hl
+    14$:
+        xor a, a
+        ld  (hl+), a
+        inc hl
+        inc hl
+        inc hl
+    22$:
+        ; arm 3: y = cy - ox, x = cx + oy
+        ld  a, (_arm_cy)
+        sub a, c
+        ld  (hl), a
+        ld  a, (_arm_cy + 1)
+        sbc a, b
+        jr  nz, 16$
+        ld  a, (hl+)
+        sub a, #9
+        cp  a, #139
+        jr  nc, 17$
+        ld  a, (_arm_cx)
+        add a, e
+        ld  (hl), a
+        ld  a, (_arm_cx + 1)
+        adc a, d
+        jr  nz, 17$
+        ld  a, (hl)
+        dec a
+        cp  a, #167
+        jr  nc, 17$
+        inc hl
+        ld  a, (_arm_tile)
+        ld  (hl+), a
+        ld  a, #0x42            ; 2 | S_FLIPY
+        ld  (hl+), a
+        jr  23$
+    17$:
+        dec hl
+    16$:
+        xor a, a
+        ld  (hl+), a
+        inc hl
+        inc hl
+        inc hl
+    23$:
+        ld  a, l
+        ld  (_arm_slot), a
+        ld  a, h
+        ld  (_arm_slot + 1), a
+        ret
+    __endasm;
+}
+
+static void vortex_layout(u8 t, u8 r) {
     u8 j;
-#endif
-    u8 *o = seg_oam;
-#if PICSEAN_VORTEX_SWIRL
-    // Faster spin (visual only; hit bands stay #105).
-    u8 phase = (u8)(t * 3);
-#else
     u8 phase = (u8)(t << 1);
     // Cels fatten as the vortex grows.
     u8 grow = (u8)(t >= 56 ? 2 : t >= 28 ? 1 : 0);
-#endif
+    // Cast-point centre in OAM space (OBJ origin is -8,-16; cels are 8x8).
+    arm_cx = vortex_wx + 4 - (i16)room_camera_x;
+    arm_cy = vortex_wy + 12 - (i16)room_camera_y;
+    arm_slot = seg_oam;
+    for (j = (u8)(t & 1); j < 6; j += 2) {
+        u8 rho = (u8)(mul8(r, seg_frac[j]) >> 4);
+        u8 cel = (u8)((j >> 1) + grow);
+        // Twist grows with radius: each arm is a spiral, not a spoke.
+        u8 th = (u8)((phase + (rho >> 2)) & 63);
+        i8 cs = vortex_sin[(u8)((th + 16) & 63)];
+        i8 sn = vortex_sin[th];
+        u8 ax = arm_offset(rho, (u8)(cs < 0 ? -cs : cs));
+        u8 ay = arm_offset(rho, (u8)(sn < 0 ? -sn : sn));
+        if (cel > 2) cel = 2;
+        arm_tile = (u8)(SPR_FX_VORTEX_DROP + cel);
+        // Mirror bits alternate so the spiral reads as churning water.
+        arms4(cs < 0 ? -(i16)ax : (i16)ax, sn < 0 ? -(i16)ay : (i16)ay);
+    }
+    seg_n = 12;
+    if (vortex_mul) will_levels_vortex_trim(seg_oam);   // below L4
+}
+#else
+static void vortex_layout(u8 t, u8 r) {
+    u8 *o = seg_oam;
+    // Faster spin (visual only; hit bands stay #105).
+    u8 phase = (u8)(t * 3);
     // Cast-point centre in OAM space (OBJ origin is -8,-16; cels are 8x8).
     i16 ocx = vortex_wx + 4 - (i16)room_camera_x;
     i16 ocy = vortex_wy + 12 - (i16)room_camera_y;
@@ -443,7 +691,6 @@ static void vortex_layout(u8 t, u8 r) {
     u8 on = (u8)(ocx >= 1 && ocx < VX_HI && ocy >= VY_LO && ocy < VY_HI);
     u8 cx = on ? (u8)ocx : 0;
     u8 cy = on ? (u8)ocy : 0;
-#if PICSEAN_VORTEX_SWIRL
     // One connected stream packed at a fixed step so the body stays a
     // ribbon, plus two decorative droplets at the tip and outer edge.
     {
@@ -492,56 +739,10 @@ static void vortex_layout(u8 t, u8 r) {
             o += 4;
         }
     }
-#else
-    for (j = (u8)(t & 1); j < 6; j += 2) {
-        u8 rho = (u8)(mul8(r, seg_frac[j]) >> 4);
-        u8 cel = (u8)((j >> 1) + grow);
-        // Twist grows with radius: each arm is a spiral, not a spoke.
-        u8 th = (u8)((phase + (rho >> 2)) & 63);
-        i8 cs = vortex_sin[(u8)((th + 16) & 63)];
-        i8 sn = vortex_sin[th];
-        u8 ax = (u8)(mul8(rho, (u8)(cs < 0 ? -cs : cs)) >> 6);
-        u8 ay = (u8)(mul8(rho, (u8)(sn < 0 ? -sn : sn)) >> 6);
-        // Signed offsets of arm 0: (ox, oy). Arms 1..3 are quarter turns:
-        // (-oy, ox), (-ox, -oy), (oy, -ox).
-        u8 x_pox, x_mox, x_poy, x_moy, y_pox, y_mox, y_poy, y_moy, tile;
-        if (cel > 2) cel = 2;
-        tile = (u8)(SPR_FX_VORTEX_DROP + cel);
-        if (!on) {
-            i16 ox = (i16)(cs < 0 ? -(i16)ax : ax);
-            i16 oy = (i16)(sn < 0 ? -(i16)ay : ay);
-            SEG_PUT(o,      clip_oam_x(ocx + ox), clip_oam_y(ocy + oy), tile, 2);
-            SEG_PUT(o + 4,  clip_oam_x(ocx - oy), clip_oam_y(ocy + ox), tile, 2 | S_FLIPX);
-            SEG_PUT(o + 8,  clip_oam_x(ocx - ox), clip_oam_y(ocy - oy), tile, 2 | S_FLIPX | S_FLIPY);
-            SEG_PUT(o + 12, clip_oam_x(ocx + oy), clip_oam_y(ocy - ox), tile, 2 | S_FLIPY);
-            o += 16;
-            continue;
-        }
-        if (cs < 0) {   // ox = -ax
-            x_pox = SUB_CLIP(cx, ax, 1);  x_mox = ADD_CLIP(cx, ax, VX_HI);
-            y_pox = SUB_CLIP(cy, ax, VY_LO); y_mox = ADD_CLIP(cy, ax, VY_HI);
-        } else {
-            x_pox = ADD_CLIP(cx, ax, VX_HI); x_mox = SUB_CLIP(cx, ax, 1);
-            y_pox = ADD_CLIP(cy, ax, VY_HI); y_mox = SUB_CLIP(cy, ax, VY_LO);
-        }
-        if (sn < 0) {   // oy = -ay
-            x_poy = SUB_CLIP(cx, ay, 1);  x_moy = ADD_CLIP(cx, ay, VX_HI);
-            y_poy = SUB_CLIP(cy, ay, VY_LO); y_moy = ADD_CLIP(cy, ay, VY_HI);
-        } else {
-            x_poy = ADD_CLIP(cx, ay, VX_HI); x_moy = SUB_CLIP(cx, ay, 1);
-            y_poy = ADD_CLIP(cy, ay, VY_HI); y_moy = SUB_CLIP(cy, ay, VY_LO);
-        }
-        // Mirror bits alternate so the spiral reads as churning water.
-        SEG_PUT(o,      x_pox, y_poy, tile, 2);
-        SEG_PUT(o + 4,  x_moy, y_pox, tile, 2 | S_FLIPX);
-        SEG_PUT(o + 8,  x_mox, y_moy, tile, 2 | S_FLIPX | S_FLIPY);
-        SEG_PUT(o + 12, x_poy, y_mox, tile, 2 | S_FLIPY);
-        o += 16;
-    }
-#endif
     seg_n = 12;
     if (vortex_mul) will_levels_vortex_trim(seg_oam);   // below L4
 }
+#endif
 
 static const u8 slot_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
 
@@ -628,6 +829,15 @@ void picsean_vortex_tick(void) BANKED {
         bit = slot_bit[i & 7];
         byte = (u8)(i >> 3);
         if (arm_hit[byte] & bit) continue;
+        // Past its front hit a body waits for an arm, most ticks in vain: ask
+        // that first, and work out the offset only for a hit (#1813).
+        if (front_hit[byte] & bit) {
+            // The arm through this body's distance sits at the layout's
+            // spiral angle; the four arms repeat every quarter (16).
+            u8 diff = (u8)((body_phi[i] - (u8)(t << 1)
+                - (u8)(body_d[i] >> 2)) & 15);
+            if (diff > wa && diff < (u8)(16 - wa)) continue;
+        }
         dx = (i16)(e->x + (i16)(e->hitbox >> 5)) - cx;
         dy = (i16)(e->y + (i16)((e->hitbox & 0x0F) >> 1)) - cy;
         if (!(front_hit[byte] & bit)) {
@@ -640,13 +850,6 @@ void picsean_vortex_tick(void) BANKED {
                 dx, dy);
             if (vortex_carrier == 0xFF) break;
             continue;
-        }
-        {
-            // The arm through this body's distance sits at the layout's
-            // spiral angle; the four arms repeat every quarter (16).
-            u8 diff = (u8)((body_phi[i] - (u8)(t << 1)
-                - (u8)(body_d[i] >> 2)) & 15);
-            if (diff > wa && diff < (u8)(16 - wa)) continue;
         }
         arm_hit[byte] |= bit;
         vortex_hit(i, (u8)(vortex_damage + PICSEAN_VORTEX_ARM_BONUS), dx, dy);
@@ -686,6 +889,9 @@ void picsean_vortex_draw(void) BANKED {
 // room_draw tail: OBJ overlays drawn after the entity pass and the champion.
 // Lives here rather than in room.c so bank 1 stays above its 256-byte floor.
 void room_draw_overlays(void) BANKED {
+    // #1766: every 32 counts. A hit-stop draws twice a frame, so this can
+    // miss any one count: look for the bit's change, not for a multiple.
+    if ((u8)(entity_anim_counter ^ kit_clock) & 32u) kit_volley();
     if (hero_clones_n) hero_clones_draw();   // #1743: before the fixed cells
     if (serpent_tail_active) serpent_draw();
     if (cinder_pack_active) cinder_draw();

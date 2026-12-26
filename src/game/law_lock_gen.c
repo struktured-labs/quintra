@@ -102,12 +102,6 @@ static u8 ll_gate_at(u8 cell, u8 dir) {
     return LL_NONE;
 }
 
-u8 ll_edge_open(u8 cell, u8 dir, u8 state) LL_BANKED {
-    u8 g = ll_gate_at(cell, dir);
-    if (g == LL_NONE) return 1;
-    return (ll_gate_open[g] == state) ? 1 : 0;
-}
-
 
 #ifndef LL_HOST
 extern u32 law_lock_seed;

@@ -61,8 +61,8 @@ extern u8 sg_fuse;               // FU_*
 
 // The act's fists: new ones tear loose from the torso and fly to rest.
 void golem_fists_act(u8 act) BANKED;
-// 1 when every fist rests.
-u8 golem_fists_rest(void) BANKED;
+// How many fists are off their rest.
+u8 golem_fists_moving(void) BANKED;
 // The Solar Judgment's: raised over the shadows, trembling, struck by a hero
 // shot (1: the shot is spent), all broken, slammed down, sent home.
 void golem_fists_raise(u8 x0, u8 x1, u8 y) BANKED;   // ground marks (px)
@@ -85,5 +85,9 @@ void golem_fuse_tiles(void) BANKED;
 u8 golem_fuse_draw(u8 oam, u8 prop) BANKED;
 // 1 if a hero shot meets the giant stuck in the wall: it counts as the heart.
 u8 golem_fuse_shot(const entity_t *shot) BANKED;
+
+// The heart's rays and sun shards (golem_volley.c, #1766): fires the act's next
+// beat and returns the pause after it, in ticks.
+u8 golem_volley(entity_t *e) BANKED;
 
 #endif

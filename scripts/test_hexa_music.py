@@ -6,10 +6,10 @@ MUSIC_BOSS_BASE + bosses_beaten % 9, and bosses_beaten is 9 there). Now:
 
   * the qualified sanctum plays MUSIC_HEXA (25): the Suno take whole in
     song mode (#1528, the song index's rows and bank for track 25, its row
-    advancing), opted in to the frantic layer. The provisional 8-bar cut in
+    advancing), opted in to the low-HP heartbeat. The provisional 8-bar cut in
     the take's key (B Aeolian) plays only for a ROM without the song;
-  * at two hearts the frantic layer comes in, and a heal takes it out,
-    on the same unbroken track (#1283);
+  * at two hearts the heartbeat comes in, and a heal takes it out, on the
+    same unbroken track at the same tempo (#1827);
   * opening and closing the Pack mid-fight keeps the theme;
   * the sanctum bit alone does not pick it: with eight Colossi down (the
     Void Lord's own fight) the arena plays the Void Lord's theme.
@@ -47,8 +47,8 @@ PL = th.PL
 MUSIC_HEXA, MUSIC_BOSS_BASE = 25, 9
 SANCTUM_BIT = 1 << 4
 VOID = len(STAGE_BOSS_ROOM) - 1         # the ninth dungeon, stage index 8
-FRANTIC_OK, FRANTIC = 0x02, 0x80
-FRANTIC_HP = 4                # MUSIC_FRANTIC_HP, half hearts
+HEART_OK, HEART = 0x02, 0x80
+LOW_HP = 4                    # MUSIC_LOW_HP, half hearts
 SCREEN_ROOM, SCREEN_INVENTORY = 5, 9
 
 
@@ -83,19 +83,28 @@ def sanctum_theme(pb):
     assert u16(pb, SONG_COUNT) == song["rows"] and pb.memory[SONG_BANK] == song["bank"], (
         f"the song playing has {u16(pb, SONG_COUNT)} rows in bank {pb.memory[SONG_BANK]}, "
         f"not {song['slug']}'s {song['rows']} in bank {song['bank']}")
-    assert pb.memory[LAYERS] & FRANTIC_OK, "Hexa's theme is not opted in to the frantic layer"
+    assert pb.memory[LAYERS] & HEART_OK, "Hexa's theme is not opted in to the heartbeat"
     row = u16(pb, SONG_ROW)
     assert hold(pb, pb.memory[PL + 1] or 8, 60, lambda p: u16(p, SONG_ROW) != row), \
         f"Hexa's song is stuck on row {row}"
 
 
-def frantic(pb):
+def heartbeat(pb):
     full = pb.memory[PL + 1] or 8
-    # The layer is re-read every 8 rows: ~19 frames of the song (#1529).
-    assert hold(pb, FRANTIC_HP, 240, lambda p: p.memory[LAYERS] & FRANTIC), \
-        "two hearts never turned Hexa's theme frantic"
-    assert hold(pb, full, 240, lambda p: not p.memory[LAYERS] & FRANTIC), \
-        "a heal never took the frantic layer out"
+
+    def rows(hp, frames=480):
+        start = u16(pb, SONG_ROW)
+        hold(pb, hp, frames, lambda p: False)
+        return (u16(pb, SONG_ROW) - start) % u16(pb, SONG_COUNT)
+    calm = rows(full)
+    # One of three steps every 16 rows, ~100 frames.
+    assert hold(pb, LOW_HP, 500, lambda p: p.memory[LAYERS] & 0xB0 == 0xB0), \
+        "two hearts never brought Hexa's heartbeat all the way in"
+    low = rows(LOW_HP)
+    # Hexa's tempo map moves a little from bar to bar.
+    assert abs(low - calm) <= 4, f"the tempo moved: {calm} rows, then {low}"
+    assert hold(pb, full, 500, lambda p: not p.memory[LAYERS] & HEART), \
+        "a heal never took the heartbeat out"
 
 
 def pack(pb):
@@ -175,12 +184,12 @@ def main():
     pb = th.qualified_sanctum()
     try:
         sanctum_theme(pb)
-        frantic(pb)
+        heartbeat(pb)
         pack(pb)
     finally:
         pb.stop(save=False)
     bit_alone()
-    print("[hexa-music] PASS Hexa's own theme (the song, whole) in the sanctum, the frantic layer at "
+    print("[hexa-music] PASS Hexa's own theme (the song, whole) in the sanctum, the heartbeat at "
           "two hearts and out on a heal, through the Pack; the bit alone keeps the "
           "Void Lord's theme")
     return 0

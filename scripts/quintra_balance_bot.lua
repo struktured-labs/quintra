@@ -312,6 +312,7 @@ local function sl_addr(name)
 end
 SL_N, SL_X, SL_Y = sl_addr("N"), sl_addr("X"), sl_addr("Y")
 SL_KIND, SL_ANG, SL_SOLVED = sl_addr("KIND"), sl_addr("ANG"), sl_addr("SOLVED")
+SL_CRYSTAL_X, SL_CRYSTAL_Y = sl_addr("CRYSTAL_X"), sl_addr("CRYSTAL_Y")
 -- Law Lock (src/game/law_lock.h): gated doorways on the dungeon graph that
 -- open in one Law state (run_state.dungeon_law bit 7: 0 WAX, 1 WANE), and
 -- altar cells whose altar flips the state on an A press. The ll_* tables
@@ -4294,6 +4295,21 @@ end
 
 sl_try_vane, sl_try_ang, sl_try_since = -1, -1, 0
 
+-- A crystal can stand across the first beam (one lattice in four from Stage
+-- 6). It blocks the light until a strike shatters it, and turning every vane
+-- does not open the room: Picsean stood in stage 9 room 192 for 24,000
+-- frames with all four vanes right (#1802). It is one more fixture to
+-- strike, in slot 31 of the vane tables. Returns its cell while it stands.
+SL_CRYSTAL_SLOT = 31
+function sun_lattice_crystal()
+    if SL_CRYSTAL_X == 0 or SL_CRYSTAL_Y == 0 then return nil end
+    local cx, cy = emu:read8(SL_CRYSTAL_X), emu:read8(SL_CRYSTAL_Y)
+    if cx >= 20 or cy >= 17 or emu:read8(TM + cy * 20 + cx) ~= 22 then
+        return nil
+    end
+    return cx, cy
+end
+
 function sun_lattice_step(room, px, py, frame)
     if SL_N == 0 or SL_X == 0 or SL_Y == 0 or SL_KIND == 0
         or SL_ANG == 0 or SL_SOLVED == 0 then return nil end
@@ -4308,16 +4324,23 @@ function sun_lattice_step(room, px, py, frame)
             if d < pick_d then pick, pick_d = i, d end
         end
     end
+    local crystal_x, crystal_y = sun_lattice_crystal()
+    if crystal_x and math.abs(crystal_x - sx) + math.abs(crystal_y - sy)
+        < pick_d then pick = SL_CRYSTAL_SLOT end
     -- Every vane matches: the Obelisks need 12 lit frames. Stand still so a
     -- stray shot cannot turn a vane back.
     if not pick then return 0 end
-    local vx, vy = emu:read8(SL_X + pick), emu:read8(SL_Y + pick)
+    local vx, vy, pick_ang = crystal_x, crystal_y, 0
+    if pick ~= SL_CRYSTAL_SLOT then
+        vx, vy = emu:read8(SL_X + pick), emu:read8(SL_Y + pick)
+        pick_ang = emu:read8(SL_ANG + pick)
+    end
     local cell = sun_lattice_strike_cell(room, px, py, pick, vx, vy)
     if DEBUG and frame % 120 == 0 then
         debug_log(string.format(
             "BOTLATTICE f=%d room=%d pos=%d,%d vane=%d at=%d,%d ang=%d want=%d cell=%s",
-            frame, room, px, py, pick, vx, vy, emu:read8(SL_ANG + pick),
-            emu:read8(SL_SOLVED + pick), cell
+            frame, room, px, py, pick, vx, vy, pick_ang,
+            pick == SL_CRYSTAL_SLOT and 0 or emu:read8(SL_SOLVED + pick), cell
                 and string.format("%d,%d face=%02X", cell.x, cell.y, cell.face)
                 or "none"))
     end
@@ -4340,14 +4363,14 @@ function sun_lattice_step(room, px, py, frame)
         -- turned this vane in 3 s, tap B instead: the attack spell is a
         -- projectile, and projectile.c strikes vanes. A tap is a press
         -- shorter than MAGIC_HOLD_FRAMES (24); B casts on release.
-        local ang = emu:read8(SL_ANG + pick)
+        local ang = pick_ang
         if sl_try_vane ~= pick or sl_try_ang ~= ang then
             sl_try_vane, sl_try_ang, sl_try_since = pick, ang, frame
         end
         local strike = (frame - sl_try_since > 180) and KEY_B or KEY_A
         local phase = frame % 16
         if phase == 0 then
-            local key, ang = room * 32 + pick, emu:read8(SL_ANG + pick)
+            local key = room * 32 + pick
             if sl_miss.key ~= key or sl_miss.ang ~= ang then
                 sl_miss.key, sl_miss.ang, sl_miss.n = key, ang, 0
             else
@@ -6520,9 +6543,12 @@ function quintra_boot_to_class_select()
             tap(key)
             for _ = 1, 6 do tick(0) end
         end
+        -- The grid (#1815) is drawn behind a black veil; a key sent meanwhile
+        -- is lost. RIGHT goes through the nine stages in order.
+        for _ = 1, 60 do tick(0) end
         for _ = 2, WARP_STAGE do
-            tap(KEY_DOWN)
-            for _ = 1, 6 do tick(0) end
+            tap(KEY_RIGHT)
+            for _ = 1, 8 do tick(0) end
         end
         tap(KEY_A)
         for _ = 1, 40 do tick(0) end
@@ -9643,9 +9669,13 @@ while frames < LIMIT do
     -- let a recovery frame abandon a live miniboss and reset its progress.
     -- Restrict this to generated Warden rooms: normal rooms,
     -- bosses, and all player-facing door routing retain their authored rules.
+    -- #1800: a beaten Warden's room is empty on the next visit, but entering
+    -- it still sets the seal flag, and only a kill clears that. The door is
+    -- open then and can be the route, so guard it only while a body lives.
     if world_mode == 0
         and current_room_is_warden()
-        and SEALED ~= 0 and emu:read8(SEALED) ~= 0 then
+        and SEALED ~= 0 and emu:read8(SEALED) ~= 0
+        and hostile_count_near(px, py, 255) > 0 then
         local entered = emu:read8(RS + 6)
         local back = entered ~= 255 and ((entered + 2) % 4) or 255
         local has = function(key) return math.floor(keys / key) % 2 == 1 end

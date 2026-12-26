@@ -65,9 +65,8 @@ static const u8 hexa_form[MUSIC_FORM_SECTIONS] = {
 
 static const music_variant_t hexa_music = {
     hexa_melody, hexa_bass,
-    // 187.46 bpm sixteenths are 4.8 frames: 5 a row (179 bpm), 4 when the
-    // frantic layer steps the tempo. The Void Lord's voicing, straight
-    // (the take does not swing). Scale: B Aeolian, 95% of its note
+    // 187.46 bpm sixteenths are 4.8 frames: 5 a row (179 bpm).
+    // The Void Lord's voicing, straight (the take does not swing). Scale: B Aeolian, 95% of its note
     // time. The kit (#1459/#1503) is read off the take's drum stem: kick
     // on eighths 1, 5, 6 and 8 (the pickup into the next bar, its next
     // strongest kick), the snare's backbeat on 3 and 7; a fat snare, the
@@ -84,7 +83,7 @@ void music_play_hexa(void) BANKED {
     music_select_variant(&hexa_music, hexa_form,
         hexa_development_melody, hexa_development_bass,
         BANK(music_hexa_score), BANK(music_hexa_score), MUSIC_HEXA);
-    // A boss theme: the frantic low-HP layer and the drive, as
+    // A boss theme: the low-HP heartbeat and the drive, as
     // music_play_boss opts the Colossi in.
-    music_layers |= LAYER_FRANTIC_OK | LAYER_DRIVE;
+    music_layers |= LAYER_HEART_OK | LAYER_DRIVE;
 }

@@ -124,6 +124,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
+                 # #1445: Harkstone's well and open window (_harkstone).
+                 "_hk_well", "_hk_window", "_boss_act",
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
@@ -478,6 +480,7 @@ class QuintraPyBoyEnv:
                         "damage": mem[base + 14], "ttl": mem[base + 18],
                         "size": 15 if mem[base + 23] == KIT_MARKER
                                 and mem[base + 15] >= 6 else 7,
+                        "kit": mem[base + 23] == KIT_MARKER,
                         "pearl": mem[base + 23] == KIT_MARKER
                                  and mem[base + 15] == KIT_PEARL,
                     })
@@ -691,7 +694,9 @@ class QuintraPyBoyEnv:
             "hostiles": hostiles,
             "projectiles": projectiles,
             "pickups": pickups,
-            "hazards": self._hazards(mem) + self._wyrm_icicles(hostiles),
+            "hazards": (self._hazards(mem) + self._wyrm_icicles(hostiles)
+                        + self._bog_spores(hostiles)
+                        + self._harkstone(mem, hostiles)),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -1068,6 +1073,36 @@ class QuintraPyBoyEnv:
                         "y0": min(y, gy) + 4, "y1": max(y, gy) + 18})
         return out
 
+    # harkstone.h: the core's anchor in each well.
+    HARK_WELLS = ((24, 48), (96, 32), (176, 72))
+
+    def _harkstone(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1766: Harkstone's shut stone costs a half-heart on every face
+        (harkstone_contact), and the pilot leaned on it: about 80% of its
+        damage, and no wins at all. A player sees the stone go blue, and blink
+        before it shuts: it is a hazard while it is shut or about to be. The
+        well it jumps to next cracks for its last 36 ticks: that one too. The
+        Choir's bodies do not hurt to touch. Boxes in hero-centre space."""
+        a = self.addrs
+        if "_hk_well" not in a or not mem[a["_procgen_current_room_is_boss"]]:
+            return []
+        core = next((h for h in hostiles if h["giant"] and h["pattern"] == 0
+                     and (h["x"], h["y"]) in self.HARK_WELLS), None)
+        well = mem[a["_hk_well"]]
+        if core is None or well > 2 or mem[a["_boss_act"]] == 2:
+            return []
+        out = []
+        for k in (well, (well + 1) % 3):
+            if k == well and mem[a["_hk_window"]] > 20:
+                continue
+            delay = 0 if k == well else core["vx"] & 0xFF
+            if k != well and delay > 36:
+                continue
+            x, y = self.HARK_WELLS[k]        # the 48x48 body is 8 px up and left
+            out.append({"kind": "harkstone", "x0": x - 15, "x1": x + 47,
+                        "y0": y - 13, "y1": y + 45, "delay": delay})
+        return out
+
     def _kiln_box(self, mem):
         """The Kiln King's 64x48 body top-left (world px), or None."""
         a = self.addrs
@@ -1164,6 +1199,21 @@ class QuintraPyBoyEnv:
                  "y1": my + 9, "delay": t - 1}
                 for mx, my, t in core["wyrm_target"]["icicle_ticks"]]
 
+    @staticmethod
+    def _bog_spores(hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1766: Bogheart's spore marks as hazards, as the Wyrm's icicles.
+        bogheart.c spores_tick hits a hero whose centre is within 9 px of a
+        mark on both axes, the tick its count runs out. Unseen by the evade
+        layer, they were nine hits in ten: among Act III's pools it vetoed
+        the step off a mark, and in Act IV the pilot left one and walked
+        back under it."""
+        core = next((h for h in hostiles if h.get("bog_target")), None)
+        if core is None:
+            return []
+        return [{"kind": "spore", "x0": mx - 9, "y0": my - 9, "x1": mx + 10,
+                 "y1": my + 10, "delay": t - 1}
+                for mx, my, t in core["bog_target"]["spore_ticks"]]
+
     BOG_SKIN = 4
 
     def _bog_live(self, mem) -> bool:
@@ -1195,6 +1245,9 @@ class QuintraPyBoyEnv:
                           mem[a["_bog_bl"] + k]) for k in range(4) if mem[a["_bog_bl"] + k]],
             "spores": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k])
                        for k in range(3) if mem[a["_bog_sp_t"] + k]],
+            "spore_ticks": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k],
+                             mem[a["_bog_sp_t"] + k])
+                            for k in range(3) if mem[a["_bog_sp_t"] + k]],
         }
 
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:

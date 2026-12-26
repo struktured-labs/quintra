@@ -9,6 +9,7 @@
 #include "core/types.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
+#include "game/bullet_kit.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
@@ -66,7 +67,6 @@ static u8 sg_room;               // run_state.room_counter of the fight
 #define SS_SAFE_Y    41          // fire (px; x 0: none yet)
 #define SS_HALF      42          // the fists were struck down: half strike
 #define SS_CARRY     43          // the stone's remainder, carried
-#define SS_SLACKED   44          // slack given to this volley pause (0-2)
 // 45 on: golem_fuse.h (the fists beyond two, their hits, the fusion)
 #define S(i)  (sun_state[i])
 #define S16(i) (*(u16 *)(sun_state + (i)))
@@ -665,27 +665,6 @@ static void act_begin(entity_t *e, u8 act) {
     }
 }
 
-// ------------------------------------------------------------ the volley
-
-// The heart's volley pauses longer (#1583 balance): the old Golem's volley
-// and fists killed an average hero in 30 seconds, before the temple woke.
-// boss_volley_tick sets the pause (ai_data[1], over 30); the burst's own
-// gaps are 8. Stretch each pause twice (the pause is a u8: once is capped
-// at 250), less in the later acts.
-static void volley_slack(entity_t *e) {
-    u8 slack = S(SS_ACT) >= 3 ? SG_VOLLEY_SLACK_IV : SG_VOLLEY_SLACK;
-    if (e->ai_data[1] > 30) {
-        if (!S(SS_SLACKED)) {
-            u16 c = (u16)e->ai_data[1] + slack;
-            e->ai_data[1] = c > 250 ? 250 : (u8)c;
-            S(SS_SLACKED) = 1;
-        } else if (S(SS_SLACKED) == 1 && e->ai_data[1] == 31) {
-            e->ai_data[1] = slack;        // the second stretch
-            S(SS_SLACKED) = 2;
-        }
-    } else S(SS_SLACKED) = 0;
-}
-
 // ------------------------------------------------------------ the API
 
 void sun_spawn(entity_t *e) BANKED {
@@ -701,6 +680,7 @@ void sun_spawn(entity_t *e) BANKED {
     S16(SS_SINCE) = SG_JUDGE_GAP;
     S16(SS_GRID_CUR) = GRID_N;
     sg_fists = 2;
+    kit_stream.left = 0;
     boss_doom_reset();
     boss_floor_reset();
     if (normal_campaign()) e->hp = e->ai_data[6] = SG_HP;
@@ -720,7 +700,7 @@ u8 sun_tick(entity_t *e) BANKED {
         golem_fuse_tick();
         return 1;
     }
-    volley_slack(e);
+    kit_stream_tick((u8)(e->x + 12), (u8)(e->y + 12));   // #1766
     trail_tick();
     // Meteors in Acts II and IV: in Act III the grid has the floor.
     if (S(SS_ACT) == 1 || S(SS_ACT) == 3) meteor_tick();
@@ -733,7 +713,8 @@ u8 sun_tick(entity_t *e) BANKED {
     {
         u8 judge = !e->x_pad && judge_due(e);
         sg_call = judge || (!e->x_pad && fuse_ready(e));
-        if (!sg_call || !golem_fists_rest()) return 0;
+        if (sg_call) kit_stream.left = 0;    // no hose into a Judgment
+        if (!sg_call || golem_fists_moving()) return 0;
         sg_call = 0;
         if (judge) judge_begin(e);
         else golem_fuse_begin();

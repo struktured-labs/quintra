@@ -513,9 +513,3 @@ void tiles_load_arena_floor(void) BANKED {
     set_bkg_data(BGT_FLOOR2, 1, bgt_arena_inlay);
     set_bkg_data(BGT_FLOOR3, 1, bgt_arena_seal);
 }
-
-void tiles_load_standard_floor(void) BANKED {
-    set_bkg_data(BGT_FLOOR,  1, bgt_floor_plain);
-    set_bkg_data(BGT_FLOOR2, 1, bgt_floor_crack);
-    set_bkg_data(BGT_FLOOR3, 1, bgt_floor_pebble);
-}

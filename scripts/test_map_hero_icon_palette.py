@@ -141,7 +141,12 @@ def check_stage_and_map(e, cls, label, want, shot):
     """In a room: the stage hero is on OBJ `want`; SELECT's icon matches."""
     e.tick(180)
     check(e.m[PL] == cls, f"{label}: player class is {HEROES[cls]}")
-    room_oam = [e.oam(i) for i in range(4)]
+    # The room is live: a hit or a status tints the hero for a while.
+    for _ in range(240):
+        room_oam = [e.oam(i) for i in range(4)]
+        if all(o[3] & 7 == 1 for o in room_oam):
+            break
+        e.tick()
     room_pal = e.obj_pal(1)
     check(all(o[3] & 7 == 1 for o in room_oam), f"{label}: stage hero OAM uses OBJ 1 ({room_oam})")
     check(room_pal == want,

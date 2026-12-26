@@ -130,6 +130,8 @@ SL_Y=$(awk '/DEF _sl_y / {print $3}' "$NOI")
 SL_KIND=$(awk '/DEF _sl_kind / {print $3}' "$NOI")
 SL_ANG=$(awk '/DEF _sl_ang / {print $3}' "$NOI")
 SL_SOLVED=$(awk '/DEF _sl_solved_ang / {print $3}' "$NOI")
+SL_CRYSTAL_X=$(awk '/DEF _sl_crystal_x / {print $3}' "$NOI")
+SL_CRYSTAL_Y=$(awk '/DEF _sl_crystal_y / {print $3}' "$NOI")
 # Law Lock tables for the bot's gate-aware dungeon route, and the hero-magic
 # charge/ward state its Stoneskin hold reads (#603).
 law_env=()
@@ -265,6 +267,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \
         QUINTRA_SL_X_ADDR="$SL_X" QUINTRA_SL_Y_ADDR="$SL_Y" QUINTRA_SL_KIND_ADDR="$SL_KIND" \
         QUINTRA_SL_ANG_ADDR="$SL_ANG" QUINTRA_SL_SOLVED_ADDR="$SL_SOLVED" \
+        QUINTRA_SL_CRYSTAL_X_ADDR="$SL_CRYSTAL_X" QUINTRA_SL_CRYSTAL_Y_ADDR="$SL_CRYSTAL_Y" \
         QUINTRA_PRISM_CLASS_ADDR="$PRISM_CLASS" QUINTRA_PRISM_RAISED_ADDR="$PRISM_RAISED" \
         QUINTRA_PRISM_FLIPS_ADDR="$PRISM_FLIPS" \
         QUINTRA_RUNE_LIT_ADDR="$RUNE_LIT" \

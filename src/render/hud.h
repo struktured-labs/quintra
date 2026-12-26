@@ -50,6 +50,9 @@ void hud_will_tile(u8 tier, u8 pips, u8 style) BANKED;
 #define HUD_BAR_LOCKED   1    // empty trough: the recast lock
 #define HUD_BAR_SOLID    2    // one bright block: the bank strobe
 void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED;
+// The common step, and a third of the work: the bar on the glass has fill - 1
+// pixels, no glint and look 0 or HUD_BAR_LOCKED, and gains one.
+void hud_will_bar_step(u8 fill, u8 look) BANKED;
 void hud_will_reset(void) BANKED;     // hud_init
 void hud_will_lane(u8 cur) BANKED;    // draw; the lane is ours this tick
 // Notices borrow BG palette 5: set to NONE and the lane reloads its own.
@@ -57,10 +60,11 @@ void hud_will_lane(u8 cur) BANKED;    // draw; the lane is ours this tick
 extern u8 hud_will_pal;
 void hud_will_palette(u8 row) BANKED;     // tier 0..4 or HUD_WILL_LOCKED
 void hud_will_palette_reset(void) BANKED;
-extern u8 hud_will_rest;              // set: only a slow fill to show
+extern u8 hud_will_rest;              // set: nothing moves but the fill
+extern u8 hud_will_up, hud_will_down; // the charge at which the fill moves
 extern u8 hud_will_stale;             // set: repaint every cell next tick
-// Set by the bank that stores the first tier: "A MAX" follows the strobe
-// instead of covering it.
+// Set by the bank that stores the first tier: "A MAX" waits until the gauge
+// is full, so it never covers a bar that is filling (#1814).
 extern u8 hud_will_hint_owed;
 // Low-HP danger pulse: phase 1 flashes the heart color white-hot,
 // phase 0 restores it. Cached — safe to call every frame.

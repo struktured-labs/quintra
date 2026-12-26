@@ -869,28 +869,32 @@ def main():
     # enemies) plants and turns a one-bolt spiral, one 8-way step every eight
     # updates. This proves both movement and projectile identity through the
     # real banked enemy dispatch, not merely generated content metadata.
-    clear_entities(pb, entities)
-    for i in range(20 * 17):
-        pb.memory[tilemap + i] = 1
-    put16(pb, player + 9, 80)
-    put16(pb, player + 11, 72)
-    pb.memory[player + 2] = 20
     skitter = entities
-    pb.memory[skitter] = 2
-    pb.memory[skitter + 1] = 7
-    put_fix8(pb, skitter + 2, 40)
-    put_fix8(pb, skitter + 6, 72)
-    pb.memory[skitter + 12] = 69
-    pb.memory[skitter + 14] = 14
-    pb.memory[skitter + 16] = 2       # orbit step on the next update
-    pb.memory[skitter + 17] = 22
-    pb.memory[skitter + 18] = 0       # start the spin immediately
-    pb.memory[skitter + 19] = 0       # first bolt points north
-    pb.memory[skitter + 20] = 0       # counter-clockwise turn
-    pb.memory[skitter + 25] = 0x66
-    pb.memory[skitter + 26] = 2
-    pb.memory[addr("_g_hitstop")] = 0
-    pb.tick()
+
+    def place_skitter(_pb):
+        clear_entities(pb, entities)
+        for i in range(20 * 17):
+            pb.memory[tilemap + i] = 1
+        put16(pb, player + 9, 80)
+        put16(pb, player + 11, 72)
+        pb.memory[player + 2] = 20
+        pb.memory[skitter] = 2
+        pb.memory[skitter + 1] = 7
+        put_fix8(pb, skitter + 2, 40)
+        put_fix8(pb, skitter + 6, 72)
+        pb.memory[skitter + 12] = 69
+        pb.memory[skitter + 14] = 14
+        pb.memory[skitter + 16] = 2       # orbit step on the next update
+        pb.memory[skitter + 17] = 22
+        pb.memory[skitter + 18] = 0       # start the spin immediately
+        pb.memory[skitter + 19] = 0       # first bolt points north
+        pb.memory[skitter + 20] = 0       # counter-clockwise turn
+        pb.memory[skitter + 25] = 0x66
+        pb.memory[skitter + 26] = 2
+        pb.memory[addr("_g_hitstop")] = 0
+
+    sync.read(place_skitter)
+    sync.read(lambda _pb: None)              # one whole update later
     assert pb.memory[skitter + 7] < 72, (
         f"Prism Skitter did not take a tangential orbit step: "
         f"{pb.memory[skitter + 3]},{pb.memory[skitter + 7]}")

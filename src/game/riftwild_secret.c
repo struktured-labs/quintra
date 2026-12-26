@@ -119,10 +119,6 @@ static u8 plan(u8 i, u8 what) {
     return (u8)((u8)(v >> 3) % 6);
 }
 
-u8 riftwild_secret_kind(u8 i) BANKED {
-    return i < RIFT_SECRET_COUNT ? plan(i, PLAN_KIND) : 0xFF;
-}
-
 static u8 claimed(u8 i) {
     return (run_state.rift_caves & RIFT_SECRET_BIT(i)) ? 1 : 0;
 }

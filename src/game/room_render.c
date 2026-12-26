@@ -20,7 +20,6 @@
 #include "game/kiln.h"
 
 u8 room_district_label_ticks;
-// Shared with room_label.c (the district callout moved out of this full bank).
 u8 room_district_label_kind;
 u8 room_district_label_stage;
 u8 room_label_phase;
@@ -34,10 +33,6 @@ static void paint_directive(u8 kind) {
     room_pending_directive = 0;
     room_district_label_ticks = 90;
     tiles_draw_area_label(kind);
-}
-
-void room_show_directive_label(u8 kind) BANKED {
-    paint_directive(kind);
 }
 
 static void hold_static_sign(void) {

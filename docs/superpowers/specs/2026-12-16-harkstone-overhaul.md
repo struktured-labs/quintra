@@ -718,3 +718,11 @@ window closes. Without the rule the arena under-reports this boss.
 opening round the room: at one in 3 the stone, which steps its three wells in
 turn, opened at the same well every time. The median win is still under 3
 minutes. The first Colossus is deliberately easier than the 0-10% band.
+
+## 14. The bullet kit's curtains (#1766)
+
+The old Crystal volley under the stone is gone: its timer (`HK_VOLLEY_SLOW`)
+was cut off by most jumps. Every guard landing now brings one curtain, see
+`2026-12-25-bullet-kit.md`. The shared pilot also learned the rule of section
+13: it stays about 5 px off the shut stone (`_harkstone` in
+`quintra_pyboy_env.py`). Without it the arena won 0 of 160 fights.

@@ -14,7 +14,9 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
+#include "game/harkstone.h"
 #include "game/bullet_kit.h"
+#include "game/golem_fuse.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
 
@@ -40,18 +42,18 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
-    // Rows 5 and 7 (Duskharrow, the Hydra) are unused: the bullet kit's (#1766).
+    // Rows 5, 6 and 7 (Duskharrow, the Golem, the Hydra) are unused: the bullet
+    // kit's (#1766).
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
         {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
     };
-    u8 seed_dir = volley_stage == 6 ? (x < room_world_width / 2 ? 2 : 6) : volley_stage & 7;
+    u8 seed_dir = volley_stage & 7;
     u8 seed = (d == seed_dir && speed == 1)
         || (!RUN_IS_EASY() && boss_phase && d == volley_split_dir);
     u8 pattern = patterns[volley_stage][boss_phase];
     u8 slot;
-    if (seed) pattern = volley_stage == 6 ? BOSS_SHOT_BOLT
-        : boss_phase == 2 ? BOSS_SHOT_SPIRAL : BOSS_SHOT_SEED;
+    if (seed) pattern = boss_phase == 2 ? BOSS_SHOT_SPIRAL : BOSS_SHOT_SEED;
     slot = boss_projectile_spawn(x, y, d << 2, pattern, seed ? 2 : 0, damage);
     if (slot != 0xFF) entities[slot].state = speed;
 }
@@ -72,16 +74,26 @@ void boss_volley_tick(entity_t *e) BANKED {
         e->ai_data[1] = kit_dusk_volley(e);
         return;
     }
+    if (volley_stage == 6) {              // the Sun Golem's
+        e->ai_data[1] = golem_volley(e);
+        return;
+    }
     if (volley_stage == 7) {              // and the Blood Hydra's
         e->ai_data[1] = hydra_volley(e);
         return;
     }
-    if (boss_act && finale_volley(e)) return;
+    if (finale_volley(e)) return;
+    // #1766: Harkstone's curtain, one a guard landing (harkstone.c re-arms).
+    if (volley_stage == 0 && HK_LIVE() && !(rush_active && !RUN_IS_EASY())) {
+        harkstone_curtain(e);
+        e->ai_data[1] = 220;
+        return;
+    }
 
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);
     switch (e->ai_data[2]) {
-        case 1: // Briar Crown (#1467): Thorn Darts or Pollen Storm
+        case 1: // Briar Crown (#1467): thorns and petals, or a Pollen Storm
             cadence = briar_volley(e);
             break;
         case 3: // Spider: alternating cardinal/diagonal web.
@@ -95,23 +107,22 @@ void boss_volley_tick(entity_t *e) BANKED {
                     (i8)(1 + rng_range(3)), damage);
             cadence = 34;
             break;
-        case 6: // Golem: inward fork, then a budgeted heavy ring.
-            k = cx < room_world_width / 2 ? 2 : 6;
-            volley_shot(cx, cy, k, 1, damage);
-            for (d = 0; d < 8; ++d)
-                if (d != k) volley_shot(cx, cy, d, 1, damage);
-            cadence = 58;
-            break;
         case 8: // Void Lord: World Collapse, one announced safe pocket.
             if (!e->ai_data[4]) {
                 e->ai_data[4] = 1;
                 e->ai_data[5] = (player.x >= (ROOM_COLOSSUS_W_PX >> 1)) ? 1 : 0;
                 e->ai_data[5] |= (u8)(rng_next_u8() & 2);
                 cadence = 132;
-                // #1585: once an act it is the Doom Strike; the blast lands
-                // on the omen's last frame.
-                if (unnamer_bar_collapse(e, e->ai_data[5] & 3))
-                    cadence = (u8)(boss_doom_left() + 1);
+                // #1585: once an act it is the Doom Strike.
+                if (unnamer_bar_collapse(e, e->ai_data[5] & 3)) {
+                    // Past the half-health cut below, which fired the blast
+                    // 18 ticks early (#1766). The omen kills every bullet and
+                    // the reel after it stops this clock: the ring goes up on
+                    // the omen's last tick.
+                    e->ai_data[1] = (u8)(boss_doom_left() - 2);
+                    boss_projectile_batch(0);
+                    return;
+                }
             } else {
                 static const u8 safe_x[4] = { 20,188,20,188 };
                 static const u8 safe_y[4] = { 20,20,100,100 };
@@ -121,7 +132,11 @@ void boss_volley_tick(entity_t *e) BANKED {
                 if (dx < 0) dx = -dx;
                 if (dy < 0) dy = -dy;
                 room_shake(3, 40);
-                for (d = 0; d < 8; ++d) volley_shot(cx, cy, d, 3, damage);
+                // The blast's ring, its gap on the hero (#1766).
+                if (kit_ready()) {
+                    kit_damage = UB_BULLET;
+                    kit_ring((u8)cx, (u8)cy, kit_aim((u8)cx, (u8)cy), 2, 16, KIT_BOLT);
+                }
                 if (unnamer_bar_owns_blast()) {
                     // The Doom Strike dealt it (or a broken Collapse).
                 } else if ((u16)(dx + dy) > 20 && !player.shield_timer) {
@@ -132,8 +147,8 @@ void boss_volley_tick(entity_t *e) BANKED {
                     fight_hurt_feedback(blast, SFX_DEATH);   // #1645
                 } else sfx_play(SFX_CLEAR);
                 e->ai_data[4] = 0;
-                // Acts II-IV fit a rift volley before the next Collapse.
-                cadence = boss_act ? 72 : 150;
+                // finale_acts.c's curtains before the next Collapse.
+                cadence = 26;
             }
             break;
         case 0:

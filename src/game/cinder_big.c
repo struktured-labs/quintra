@@ -42,15 +42,7 @@ static const u8 fire_art[128] = {
 
 #define FIRE_ATTR (BGPAL_CRACK | 0x08)
 
-void cinder_big_load(void) BANKED {
-    cinder_rex_big_load();
-    VBK_REG = 1;
-    set_bkg_data(CINDER_FIRE_TILE, CINDER_FIRE_TILES, fire_art);
-    VBK_REG = 0;
-}
-
-/* #1575: Bogheart's flood borrows the pools; it loads their tiles alone
-   (the Rex OBJ art would land on the heart arena's sprites). */
+/* The Kiln King's arena loads these, and Bogheart's flood (#1575). */
 void cinder_fire_tiles_load(void) BANKED {
     VBK_REG = 1;
     set_bkg_data(CINDER_FIRE_TILE, CINDER_FIRE_TILES, fire_art);
@@ -228,78 +220,6 @@ void cinder_fire_repaint(void) BANKED {
         if (fire_painted[i]) fire_stamp(i);
 }
 
-/* Rex owns the LAST 24 OAM entries (16..39). On the GBC the first ten
-   entries on a scanline win, so a bullet crossing the hound is never the
-   sprite that drops: at worst an edge of the boss blinks, never a shot.
-   Shots also draw over the body, never hidden under it. */
-// One 6-cell Rex row from cr_colx (0 = clipped column: Y parks too, since an
-// X=0 sprite still costs the scanline). og_tile steps by og_dx per cell
-// (+1 facing right, -1 mirrored). Batched: one pointer, state in registers.
-static u8 cr_colx[6];
-static void cinder_row(void) __naked {
-    __asm
-        ld  hl, #_og_ptr
-        ld  a, (hl+)
-        ld  h, (hl)
-        ld  l, a
-        ld  de, #_cr_colx
-        ld  a, (_og_tile)
-        ld  b, a
-        ld  c, #6
-    1$:
-        ld  a, (de)
-        or  a
-        jr  z, 2$
-        ld  a, (_og_y)
-    2$:
-        ld  (hl+), a
-        ld  a, (de)
-        inc de
-        ld  (hl+), a
-        ld  a, b
-        ld  (hl+), a
-        ld  a, (_og_dx)
-        add a, b
-        ld  b, a
-        ld  a, (_og_prop)
-        ld  (hl+), a
-        dec c
-        jr  nz, 1$
-        ld  a, l
-        ld  (_og_ptr), a
-        ld  a, h
-        ld  (_og_ptr + 1), a
-        ret
-    __endasm;
-}
-
-void cinder_rex_big_draw(i16 sx, i16 sy, u8 facing, u8 pose, u8 prop) BANKED {
-    u8 r, c;
-    prop |= 0x08;                       /* both frames live in VRAM bank 1 */
-    if (!facing) prop |= S_FLIPX;
-    for (c = 0; c < 6; ++c) {
-        i16 x = sx + (c << 3);
-        cr_colx[c] = (x <= 0 || x >= 168) ? 0 : (u8)x;
-    }
-    og_ptr = (u8 *)&shadow_OAM[CINDER_REX_OAM_BASE];
-    og_prop = prop;
-    og_dx = facing ? 1 : 0xFF;
-    for (r = 0; r < 4; ++r) {
-        i16 y16 = sy + (r << 3);
-        u8 band = r < 2 ? (pose & 1) : (pose & 2);
-        u8 base = (u8)((band ? 88 : 64) + r * 6);
-        og_y = (y16 <= 0 || y16 >= 160) ? 0 : (u8)y16;
-        og_tile = facing ? base : (u8)(base + 5);
-        cinder_row();
-    }
-}
-
-void cinder_rex_big_park(void) BANKED {
-    u8 *o = (u8 *)&shadow_OAM[CINDER_REX_OAM_BASE];
-    u8 n;
-    for (n = 0; n < CINDER_REX_OAM; ++n) { *o = 0; o[1] = 0; o += 4; }
-}
-
 /* Fairness (Argon review): a bigger square needs more lead time, so every
    pool warns for at least CINDER_POOL_WARN_P1 / _P2 frames and keeps its
    authored burn time. While the 48x32 body is within 48px of a wall, pools
@@ -325,33 +245,4 @@ void cinder_fire_add_fair(u8 x, u8 y, u8 delay, u8 ttl, u8 size,
                 > (u16)(room_world_height - 8) && y > hi_y) y = hi_y;
     }
     cinder_fire_add(x, y, delay, ttl, size);
-}
-
-/* A Furnace Breath lane that reaches the body hops to its far edge: the
-   wall keeps going behind the hound (no safe pocket on either side) and
-   never puts a lane sprite on the scanlines the body already fills. */
-extern u8 cinder_breath_lanes;
-void cinder_lanes_skip_body(i16 bx, i16 by) BANKED {
-    u8 i, live = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *s = &entities[i];
-        u8 w, h;
-        if ((s->flags & (EF_ACTIVE | EF_BOSS_PROJECTILE))
-                != (EF_ACTIVE | EF_BOSS_PROJECTILE)
-            || s->ai_data[1] != BOSS_SHOT_LANE) continue;
-        live = 1;
-        w = s->hitbox >> 4; h = s->hitbox & 15;
-        /* 4px side margin: the hound can step onto a lane column after
-           this check in the same frame. */
-        if (s->x + w + 4 <= bx || s->x >= bx + CINDER_REX_W + 4) continue;
-        /* Look 4px ahead: the lane moves after this check this frame. */
-        if (s->ai_data[0] == 16) {
-            if (s->y + h + 4 > by && s->y < by + CINDER_REX_H)
-                s->y = by + CINDER_REX_H;
-        } else if (s->ai_data[0] == 0) {
-            if (s->y < by + CINDER_REX_H + 4 && s->y + h > by)
-                s->y = by - h;
-        }
-    }
-    cinder_breath_lanes = live;
 }

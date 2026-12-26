@@ -72,8 +72,7 @@
 #define HK_CLANKS_PER_NOISE 3
 #define HK_NOISE_DECAY      192
 // Playtest tuning (#1445 §10): one winning average-tier attempt lasts
-// minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
-// volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
+// minutes, not seconds. Every Harkstone hit is 1.
 #define HK_HIT 1
 // The campaign stone's HP (#1657: 255). The shut stone now costs a whole
 // half-heart on every face (harkstone_contact), and 255 on top of that left
@@ -86,7 +85,8 @@
 // test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
 // stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
 #define HK_EASY_HP_PCT 22u
-#define HK_VOLLEY_SLOW 120
+// #1766: ticks from a guard landing to its curtain (harkstone_curtain).
+#define HK_CURTAIN 30
 // Neither is a multiple of the three wells, so the open well and the Lance's
 // well move round.
 #define HK_LANCE_EVERY 4
@@ -137,6 +137,8 @@ extern u8 hk_pylon[3];       // PYLON_* (harkstone.c)
 
 // procgen: reset the stone for a new fight (the core already sits at well B).
 void harkstone_spawn(entity_t *core) BANKED;
+// The core's volley (enemy_boss_volley.c), on a guard landing.
+void harkstone_curtain(entity_t *core) BANKED;
 // golem_huge_stamp, in Harkstone's arena (live or just won): upload the
 // stone's (or the wreck's) tiles and palettes and draw it at its well.
 void harkstone_stamp(void) BANKED;

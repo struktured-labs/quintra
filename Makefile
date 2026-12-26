@@ -269,6 +269,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_will_max_levels.py
 	$(PYBOY_RUN) scripts/test_will_mastery_hud.py
 	$(PYBOY_RUN) scripts/test_will_bar.py
+	$(PYBOY_RUN) scripts/test_will_bar_linear.py
 	$(PYBOY_RUN) scripts/test_will_max_v2.py
 	$(PYBOY_RUN) scripts/test_cut_list_oracle.py
 	$(PYBOY_RUN) scripts/test_rare_champions.py
@@ -336,6 +337,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_balance_hit_source.py
 	$(PYBOY_RUN) scripts/test_balance_hit_labels.py
 	$(PYBOY_RUN) scripts/test_balance_status_names.py
+	$(PYBOY_RUN) scripts/test_victory_rule.py
 	$(PYBOY_RUN) scripts/test_fold_star_unpin.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
@@ -451,6 +453,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_sun_tiles.py --check
 	$(PYBOY_RUN) scripts/test_sun_golem.py
 	$(PYBOY_RUN) scripts/test_golem_fists.py
+	$(PYBOY_RUN) scripts/test_golem_volley.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	$(PYBOY_RUN) scripts/test_briar_rose_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check

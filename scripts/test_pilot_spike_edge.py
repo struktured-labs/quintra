@@ -39,9 +39,9 @@ PHASES = range(8)           # start phases the run tries, in order (#1454): the
                             # route out of the Riftwild dies at some phases and
                             # which ones moves with code size (main c2195bb67:
                             # 2 and 3 die; #1454's build: 0 dies). The checks
-                            # are made on the first phase whose run reaches
-                            # room 87, and a phase that never reaches it is
-                            # the fixture's failure, not room 87's.
+                            # are made on the first phase whose run gets
+                            # through room 87. A death on the way or inside is
+                            # the fight's; a stall there fails on any phase.
 
 
 def check(cond: bool, msg: str) -> None:
@@ -79,6 +79,7 @@ def live() -> None:
     print(f"[live] Normal Wolfkin, after-stage-4 Riftwild, room {ROOM}")
     import qa_sweep
     state = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-wolfkin.pyboy"
+    stalls, reached = [], False
     for phase in PHASES:
         task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
                     kind="riftwild", name=f"spike-edge-wolfkin-p{phase}", run_seed=None,
@@ -91,15 +92,16 @@ def live() -> None:
                         if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
         deaths = [e["frame"] for e in events if e["kind"] == "death"]
         print(f"  phase {phase}: entered {entered}, death {deaths[:1]}")
-        if entered is not None or errors:
+        reached |= entered is not None
+        left = next((e["frame"] for e in rooms
+                     if e["detail"].split("->")[0].startswith(f"({ROOM},")), None)
+        stalls += [e for e in events if e["kind"] == "pos_stall"
+                   and f"({ROOM}," in e["detail"]]
+        if left is not None or errors or stalls:
             break
-    left = next((e["frame"] for e in rooms
-                 if e["detail"].split("->")[0].startswith(f"({ROOM},")), None)
-    stalls = [e for e in events if e["kind"] == "pos_stall"
-              and f"({ROOM}," in e["detail"]]
     print(f"  entered {entered}, left {left}, room-{ROOM} pos_stalls {len(stalls)}")
     check(not errors, f"no task error ({errors[:1]})")
-    check(entered is not None, f"fixture: the route reaches room {ROOM}")
+    check(reached, f"fixture: the route reaches room {ROOM}")
     check(not stalls, f"no pos_stall in room {ROOM}")
     check(left is not None, f"room {ROOM} is cleared within {FRAMES} frames")
 

@@ -13,8 +13,8 @@
    palette). Pollen Storm marks 4 floor columns (bank-1 tile 14) 24 ticks
    ahead, drops grains down them, then clears the marks back to floor. A
    hero between two marked columns is never hit.
-5. Act IV: no buds, the hedge dies back to 16, each unwind corner sends an
-   8-way thorn ring 12 ticks later, and every 4th unwind is a Last Bloom
+5. Act IV: no buds, the hedge dies back to 16, each unwind corner sends a
+   ring of blades 12 ticks later, and every 4th unwind is a Last Bloom
    at the arena centre: open, with slow spirals.
 6. The wreck (#1443): the kill leaves no live hedge, but every hedge cell
    becomes dead bramble (floor palette, bank-1 9..11) under the wilted

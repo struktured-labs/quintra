@@ -310,12 +310,6 @@ void hexa_bg_pose(u8 limb, u8 pose) BANKED {
     if (limb < HEXA_BG_LIMBS && pose <= HEXA_POSE_ATTACK) ST->pose_want[limb] = pose;
 }
 
-u8 hexa_bg_pose_shown(u8 limb) BANKED {
-    hexa_bg_state_t *s = ST;
-    if (limb >= HEXA_BG_LIMBS || s->pose_limb == limb) return 0xFF;
-    return s->pose_have[limb];
-}
-
 static void coil_repaint(u8 state) {
     hexa_bg_state_t *s = ST;
     s->coil_state = state;

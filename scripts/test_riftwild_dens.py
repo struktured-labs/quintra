@@ -198,13 +198,13 @@ def enter_riftwild(pb, clock=None):
 
 # #1530: the den plays the Riftwild secret dungeon's Suno original whole,
 # in song mode (#1528): the song index's rows and bank for track 24. It is
-# a field theme, so no low-HP tempo step (LAYER_FRANTIC_OK stays clear),
+# a field theme, so no low-HP heartbeat (LAYER_HEART_OK stays clear),
 # and the song carries on from room to room instead of restarting.
 MUSIC_LAYERS = addr("_music_layers")
 SONG_COUNT = addr("_music_song_count")
 SONG_BANK = addr("_music_song_bank")
 SONG_ROW = addr("_music_song_row")
-FRANTIC_OK = 0x02
+HEART_OK = 0x02
 DEN_SONG = song_header(MUSIC_RIFTWILD_DEN)
 den_rows_heard = []
 
@@ -247,7 +247,7 @@ def assert_den_room(pb, screen):
     assert count == DEN_SONG["rows"] and m[SONG_BANK] == DEN_SONG["bank"], (
         f"den room {screen}: a song of {count} rows in bank {m[SONG_BANK]}, not "
         f"{DEN_SONG['slug']}'s {DEN_SONG['rows']} in bank {DEN_SONG['bank']}")
-    assert not layers & FRANTIC_OK, f"den room {screen}: a field theme opted in to frantic"
+    assert not layers & HEART_OK, f"den room {screen}: a field theme opted in to the heartbeat"
     den_rows_heard.append(m[SONG_ROW] | m[SONG_ROW + 1] << 8)
     # The harness skips real fights; keep the hero alive between rooms.
     pb.memory[PL + 2] = pb.memory[PL + 1]

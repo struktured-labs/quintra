@@ -59,6 +59,5 @@ u8 churn_prepare(void) BANKED;
 void churn_tick(void) BANKED;
 void churn_reset(void) BANKED;
 // The layout cell under a local tile; '#' outside the pocket.
-char churn_cell(u8 lx, u8 ly) BANKED;
 
 #endif

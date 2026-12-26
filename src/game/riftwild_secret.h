@@ -46,7 +46,6 @@ extern u8 riftwild_secret_fa;
 // Index 0..13 of the field's secret in this region, 0xFF when none.
 u8 riftwild_secret_index(u8 field) BANKED;
 // Kind of secret i in this region.
-u8 riftwild_secret_kind(u8 i) BANKED;
 // Set riftwild_secret_at for the current field (before set pieces).
 void riftwild_secret_plan(void) BANKED;
 // Field terrain post-pass, right after riftwild_den_stamp_field().

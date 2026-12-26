@@ -214,9 +214,13 @@ def main():
     fire(pb, 40, omen_only)
     assert choked[0], f"a throat shot did not choke Absolute Zero (mode {pb.memory[WY['mode']]})"
     assert pb.memory[DOOM] == 0, f"the omen ran on after the choke ({pb.memory[DOOM]})"
-    settle(pb, 8)
-    assert [palette_word(pb, 0, k) for k in range(4)] == floor, "the choke left the floor amber"
-    settle(pb, 90)
+    # The hit's own white flash lights the floor for 8 frames and may start
+    # two after the choke: calm within 30, and it stays calm.
+    calm = 0
+    for _ in range(120):
+        settle(pb, 1)
+        calm = calm + 1 if [palette_word(pb, 0, k) for k in range(4)] == floor else 0
+    assert calm >= 90, f"the choke left the floor amber (calm for {calm} of 120 frames)"
 
     # 7. On one heart in the open: the fall.
     start_doom(pb)

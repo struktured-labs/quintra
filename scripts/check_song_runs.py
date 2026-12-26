@@ -8,6 +8,8 @@ import json
 import re
 from pathlib import Path
 
+import song_pack
+
 ROOT = Path(__file__).resolve().parents[1]
 SONGS = ROOT / 'src/audio/songs'
 REFERENCE = Path(__file__).with_name('song_runs.json')
@@ -21,8 +23,7 @@ def pitch(code):
 
 
 def read_rows(path):
-    body = path.read_text().split('_rows[', 1)[1].split('};', 1)[0]
-    data = bytes(int(x, 16) for x in re.findall(r'0x([0-9a-fA-F]{2})', body))
+    data = song_pack.unpack(song_pack.table(path.read_text()))
     if path.stem == 'song_hexa_dragmar':
         coda = path.with_name('hexa_coda.inc').read_text()
         tail = coda.split('hexa_coda[', 1)[1].split('};', 1)[0]

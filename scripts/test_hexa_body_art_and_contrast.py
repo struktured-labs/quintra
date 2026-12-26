@@ -86,22 +86,28 @@ def main():
         # Fight: the locked slots hold, and BG 4 follows the coil state.
         drift, seen = set(), {COIL_OFF: set(), COIL_WARN: set(), COIL_HOT: set()}
         hot_frames = hot_ok = 0
-        prev_state = pb.memory[coil]
+        frames = []
         for f in range(600):
             hold_safe(pb)
             pb.tick()
             for s, want in entry.items():
                 if bg_pal(pb, s) != want:
                     drift.add(s)
-            st = pb.memory[coil]
-            p4 = tuple(bg_pal(pb, 4))
-            seen[st].add(p4)
-            # The first frame of a state may still carry the last one's load.
-            if st == COIL_HOT and prev_state == COIL_HOT:
-                hot_frames += 1
-                hot_ok += p4 == tuple(EXPORT["hot"])
-            prev_state = st
+            frames.append((pb.memory[coil], tuple(bg_pal(pb, 4))))
         body, hot = tuple(EXPORT[5]), tuple(EXPORT["hot"])
+        # The load for the next state starts before the state byte changes and
+        # writes one colour per HBlank, so the frame on either side of a change
+        # can be read half loaded. Every other frame is judged, so a load that
+        # is wrong or late by one more frame still fails.
+        states = [st for st, _ in frames]
+        for i in range(1, len(frames) - 1):
+            st, p4 = frames[i]
+            if st != COIL_WARN and not states[i - 1] == st == states[i + 1]:
+                continue
+            seen[st].add(p4)
+            if st == COIL_HOT:
+                hot_frames += 1
+                hot_ok += p4 == hot
         print(f"fight: drifted slots {sorted(drift)}; BG 4 off {len(seen[COIL_OFF])} "
               f"warn {len(seen[COIL_WARN])} hot {len(seen[COIL_HOT])} distinct; "
               f"hot frames {hot_ok}/{hot_frames} hot-coloured")
@@ -124,6 +130,15 @@ def main():
         for _ in range(4):
             hold_safe(pb)
             pb.tick()
+        # The hit that ended the phase flashes her white for a few passes
+        # (boss_flash.c): read the palette once it is over.
+        flash = addr("_boss_flash_t")
+        for _ in range(60):
+            if not pb.memory[flash]:
+                break
+            hold_safe(pb)
+            pb.tick()
+        check(not pb.memory[flash], "heart: the hit flash never ended")
         heart = bg_pal(pb, 6)
         print(f"heart: phase {pb.memory[PHASE]}, BG 6 {[hex(c) for c in heart]}")
         check(pb.memory[PHASE] == 2 and heart != EXPORT[6]

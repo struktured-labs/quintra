@@ -8,7 +8,6 @@
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
 #include "game/boss_phase.h"
-#include "game/boss_projectile.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/room.h"
@@ -16,6 +15,7 @@
 #include "game/boss_doom.h"
 #include "game/briar_bar.h"
 #include "game/briar_crown.h"
+#include "game/bullet_kit.h"
 #include "game/briar_snake.h"
 #include "game/boss_rush.h"
 #include "game/enemy_ai.h"
@@ -61,7 +61,7 @@
 #define DIEBACK_T    32
 #define DIEBACK_MIN  16
 #define RING_TELL    12
-#define LAST_EVERY   4              // every 4th Act IV unwind
+#define LAST_EVERY   BR_LAST_EVERY
 #define LAST_TELL    16
 #define LAST_OPEN    50
 #define ROSE_HOLD    480            // Act III flowering, in ticks
@@ -108,10 +108,11 @@ u8 br_rose_dir;                     // 1 spreading, 2 holding, 3 fading
 static u16 rose_t;
 u8 br_dieback_t;
 u8 br_lunge_dir, br_lunge_t;
-static u8 ring_t;
+u8 br_ring_t;                       // global for tests
 u8 br_unwinds;                      // Act IV unwinds, for the Last Bloom
 u8 br_volleys;
 u8 br_pollen_t;
+static u8 was_open, rest;             // the crown was open a tick ago; skip a volley
 u8 br_pollen_col[4];
 static u8 spin, spin_r;
 static u8 bloom_len(u8 t);
@@ -191,7 +192,8 @@ void briar_reset(void) BANKED {
     briar_snake_reset();
     last_act = br_rose_dir = 0;
     rose_t = 0;
-    br_dieback_t = br_lunge_dir = br_lunge_t = ring_t = br_unwinds = br_volleys = br_pollen_t = 0;
+    br_dieback_t = br_lunge_dir = br_lunge_t = br_ring_t = br_unwinds = br_volleys = br_pollen_t = 0;
+    was_open = rest = br_beat = 0;
     br_bud_gap = BUD_GAP_T;
     briar_bar_reset();
     for (k = 0; k < BR_BUDS; ++k) {
@@ -396,11 +398,12 @@ static void pollen_tick(void) {
     if (c < 4) pollen_mark(c, 1);
     br_pollen_t--;
     // Two grains per column, 16 ticks apart, falling 2 px a tick.
-    if (br_pollen_t == POLLEN_FALL || br_pollen_t == POLLEN_FALL - 16) {
+    if ((br_pollen_t == POLLEN_FALL || br_pollen_t == POLLEN_FALL - 16) && kit_ready()) {
+        kit_damage = BR_HIT;
         for (c = 0; c < 4; ++c) {
             x = br_pollen_col[c];
             if (!x) continue;
-            boss_projectile_vector((i16)(x << 3) + 1, 8, 0, 2, BR_HIT, BOSS_SHOT_SEED, 0);
+            kit_shot((u8)((x << 3) + 4), 12, 16, KIT_BOLT);
         }
     }
     // ...and come up one a tick as the storm ends.
@@ -635,19 +638,26 @@ static void dash_tick(entity_t *e) {
     attack_over(e);
 }
 
-static void ring_fire(entity_t *e) {
-    u8 d, slot;
-    i16 cx = FIX8_TO_INT(e->x) + 12, cy = FIX8_TO_INT(e->y) + 8;
-    for (d = 0; d < 8; ++d) {
-        slot = boss_projectile_spawn(cx, cy, (u8)(d << 2), BOSS_SHOT_LANE, 0, BR_HIT);
-        if (slot != 0xFF) entities[slot].state = 2;
-    }
+// Act IV's answer to a corner: a ring of blades with a gap on the hero.
+static void briar_ring(entity_t *e) {
+    u8 x = (u8)(e->x + 12), y = (u8)(e->y + 8);
+    if (!kit_ready()) return;
+    kit_damage = BR_HIT;
+    kit_ring(x, y, kit_aim(x, y), 3, 11, KIT_BLADE);
+}
+
+// The Last Bloom's two counter-rotating spirals, one petal each.
+static void briar_petals(entity_t *e, u8 r) {
+    u8 x = (u8)(e->x + 12), y = (u8)(e->y + 8);
+    if (!kit_ready()) return;
+    kit_damage = BR_HIT;
+    kit_shot(x, y, (u8)((r & 7u) << 2), KIT_STAR);
+    kit_shot(x, y, (u8)(((u8)(8u - r) & 7u) << 2), KIT_STAR);
 }
 
 static void last_tick(entity_t *e) {
     i16 dx, dy;
     i8 sx, sy;
-    u8 r, slot;
     if (br_lunge_t == 0) {
         // Walk to the centre first.
         dx = (i16)(room_world_width / 2 - 16) - FIX8_TO_INT(e->x);
@@ -670,13 +680,7 @@ static void last_tick(entity_t *e) {
     // Two slow counter-rotating spirals: at most 2 of 8 lanes a burst.
     if (br_lunge_t <= LAST_OPEN && ++spin >= 6) {
         spin = 0;
-        r = spin_r++;
-        slot = boss_projectile_spawn(FIX8_TO_INT(e->x) + 12, FIX8_TO_INT(e->y) + 8,
-            (u8)((r & 7) << 2), BOSS_SHOT_LANE, 0, BR_HIT);
-        if (slot != 0xFF) entities[slot].state = 1;
-        slot = boss_projectile_spawn(FIX8_TO_INT(e->x) + 12, FIX8_TO_INT(e->y) + 8,
-            (u8)(((8 - r) & 7) << 2), BOSS_SHOT_LANE, 0, BR_HIT);
-        if (slot != 0xFF) entities[slot].state = 1;
+        briar_petals(e, spin_r++);
     }
     if (--br_lunge_t) return;
     to_unwind(e);
@@ -753,7 +757,7 @@ void briar_motion(entity_t *e) BANKED {
     if (e->state == 2 && (u8)e->vy == corner) return;
     briar_snake_eat(e, BR_MEAL);
     // A corner reached. Act IV answers each with a thorn ring.
-    if (boss_act >= ACT_WITHER) { ring_t = RING_TELL; e->ai_data[7] = RING_TELL; }
+    if (boss_act >= ACT_WITHER) { br_ring_t = RING_TELL; e->ai_data[7] = RING_TELL; }
     if (e->state == 1 && boss_act >= ACT_WITHER && ++br_unwinds >= LAST_EVERY) {
         // Every fourth unwind ends in the Last Bloom, not a constrict.
         br_unwinds = 0;
@@ -765,24 +769,31 @@ void briar_motion(entity_t *e) BANKED {
 // ---- Volley ------------------------------------------------------------------
 
 u8 briar_volley(entity_t *e) BANKED {
-    u8 d, slot;
-    i8 k;
-    i16 cx = FIX8_TO_INT(e->x) + 12, cy = FIX8_TO_INT(e->y) + 8;
-    // No darts on top of the lunge, the snag or the Last Bloom.
+    // No thorns on top of the lunge, the snag or the Last Bloom.
     if (e->state >= ST_TELL) return 20;
-    if (br_rose_dir == 2 && !br_pollen_t && ++br_volleys >= POLLEN_EVERY) {
+    if (rest) { rest = 0; return 40; }
+    // Nor a storm while she coils: its grains would fall into the tell.
+    if (br_rose_dir == 2 && !br_pollen_t && e->state != 1 && ++br_volleys >= POLLEN_EVERY) {
         br_volleys = 0;
         pollen_start();
         return 46;
     }
-    // Thorn Darts: an aimed 3-fan.
-    d = aim8(e);
-    for (k = -1; k <= 1; ++k) {
-        slot = boss_projectile_spawn(cx, cy, (u8)(((d << 2) + k * 3) & 31),
-            BOSS_SHOT_LANE, 0, BR_HIT);
-        if (slot != 0xFF) entities[slot].state = 2;
-    }
-    return boss_act >= ACT_WITHER ? 48 : boss_act ? 52 : 56;
+    return briar_beat(e);        // thorns and petals (briar_volley.c)
+}
+
+// The crown has just opened, however it came to (a bud, a creep, a snag, by
+// itself): its first moments are the hero's. Call off what is still to come,
+// a rosebud's burst, a corner's ring and a storm that has not fallen, and
+// skip a volley. What already flies, flies on.
+static void hush(void) {
+    u8 i;
+    entity_t *p = entities;
+    for (i = MAX_ENTITIES; i; --i, ++p)
+        if (p->type == ENT_PROJECTILE && p->ai_data[6] == KIT_MARKER
+            && (p->state == KIT_ORB || p->state == KIT_CARRIER)) p->flags = p->type = 0;
+    br_ring_t = 0;
+    if (br_pollen_t > POLLEN_FALL) pollen_cancel();
+    rest = 1;
 }
 
 static void act_tick(entity_t *e) {
@@ -794,7 +805,7 @@ static void act_tick(entity_t *e) {
     pollen_tick();
     burn_tick(e);
     dieback_tick();
-    if (ring_t && !--ring_t) ring_fire(e);
+    if (br_ring_t && !--br_ring_t) briar_ring(e);
 }
 
 // Withered and in-flower are set by trail index, but serpent_body_draw
@@ -832,6 +843,8 @@ void briar_tick(entity_t *e) BANKED {
         br_shut_at = (u8)run_state.run_timer;
         br_auto_open = 0;
     }
+    if (!br_bloom) was_open = rest = 0;
+    else if (!was_open) { was_open = 1; hush(); }
     act_tick(e);
     // Act I has no eruption, creep or adds: no call (the S2 fps floor).
     if (boss_act || e->state == ST_DOOM) {

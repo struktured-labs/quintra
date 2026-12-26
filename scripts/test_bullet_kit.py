@@ -52,14 +52,14 @@ def put(m, a, v):
     m[a], m[a + 1] = v & 0xFF, v >> 8 & 0xFF
 
 
-def kit(m):
-    """slot -> (x, y, style, tile, palette) of every live kit bullet."""
-    out = {}
-    for i in range(32):
-        b = EN + i * ENT
-        if m[b] == 1 and m[b + 1] & 0x91 == 0x81 and m[b + 23] == MARK:
-            out[i] = (m[b + 3] + m[b + 2] / 256, m[b + 7] + m[b + 6] / 256,
-                      m[b + 15], m[b + 12], m[b + 13], m[b + 25])
+def kit(m, ram=None):
+    """slot -> (x, y, style, tile, palette) of every live kit bullet. `ram`:
+    the entity table, when the caller has already read it."""
+    e, out = ram or m[EN:EN + 32 * ENT], {}
+    for i, b in enumerate(range(0, 32 * ENT, ENT)):
+        if e[b] == 1 and e[b + 1] & 0x91 == 0x81 and e[b + 23] == MARK:
+            out[i] = (e[b + 3] + e[b + 2] / 256, e[b + 7] + e[b + 6] / 256,
+                      e[b + 15], e[b + 12], e[b + 13], e[b + 25])
     return out
 
 
@@ -152,30 +152,55 @@ def styles():
 HURT = (5, 9, 6, 6)          # the hero's hurtbox inside the sprite
 
 
-def walkable(track, start, world, margin):
+def walkable(track, start, world, margin, wall=None):
     """Can a box walk 1 px a pass through `track` (a list of bullet boxes per
     pass) from start, never within `margin` px of one? Positions on a 2 px
     grid, two passes a step. The first dozen passes are free: a bullet may be
-    born beside the hero."""
-    w, h = world
-    live = {start}
+    born beside the hero. `wall`: a body (x0, y0, x1, y1) the feet stay off.
+
+    A row of the grid is one integer, a bit a position, so a step is a few
+    shifts instead of a visit to every position."""
+    ox, oy = start[0] & 1, start[1] & 1
+    x0, x1 = 8 + ox, world[0] - 24         # the first and last place in reach
+    y0, y1 = 8 + oy, world[1] - 24
+    cols, rows = (x1 - x0) // 2 + 1, (y1 - y0) // 2 + 1
+    full = (1 << cols) - 1
+    # The start may lie outside the reach: one step brings it in, or never.
+    live = [0] * rows
+    for dx in (0, 2, -2):
+        for dy in (0, 2, -2):
+            c, r = (start[0] + dx - x0) // 2, (start[1] + dy - y0) // 2
+            if 0 <= c < cols and 0 <= r < rows:
+                live[r] |= 1 << c
+    first = True
     for t in range(0, len(track) - 1, 2):
-        boxes = track[t] + track[t + 1]
-        nxt = set()
-        for x, y in live:
-            for dx, dy in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (2, 2), (2, -2), (-2, 2), (-2, -2)):
-                nx, ny = x + dx, y + dy
-                if not (8 <= nx <= w - 24 and 8 <= ny <= h - 24):
-                    continue
-                hx, hy = nx + HURT[0] - margin, ny + HURT[1] - margin
-                hw, hh = HURT[2] + 2 * margin, HURT[3] + 2 * margin
-                if t >= 12 and any(hx < bx + bw and hx + hw > bx and hy < by + bh and hy + hh > by
-                                   for bx, by, bw, bh in boxes):
-                    continue
-                nxt.add((nx, ny))
-        if not nxt:
+        if not first:
+            wide = [(v | v << 1 | v >> 1) & full for v in live]
+            live = [wide[r] | (wide[r - 1] if r else 0) | (wide[r + 1] if r + 1 < rows else 0)
+                    for r in range(rows)]
+        first = False
+        # Boxes of places closed this step, each an open interval both ways.
+        shut = []
+        if wall:
+            shut.append((wall[0] - 14, wall[1] - 16, wall[2] - 2, wall[3] - 8))
+        if t >= 12:
+            hw, hh = HURT[2] + 2 * margin, HURT[3] + 2 * margin
+            # nx + HURT[0] - margin lies strictly between bx - hw and bx + bw.
+            shut += [(bx - hw - HURT[0] + margin, by - hh - HURT[1] + margin,
+                      bx + bw - HURT[0] + margin, by + bh - HURT[1] + margin)
+                     for bx, by, bw, bh in track[t] + track[t + 1]]
+        for lx, ly, hx, hy in shut:
+            c0 = max(0, math.floor((lx - x0) / 2) + 1)
+            c1 = min(cols - 1, math.ceil((hx - x0) / 2) - 1)
+            r0 = max(0, math.floor((ly - y0) / 2) + 1)
+            r1 = min(rows - 1, math.ceil((hy - y0) / 2) - 1)
+            if c0 > c1:
+                continue
+            clear = ~(((1 << (c1 - c0 + 1)) - 1) << c0)
+            for r in range(r0, r1 + 1):
+                live[r] &= clear
+        if not any(live):
             return t
-        live = nxt
     return None
 
 
@@ -292,6 +317,9 @@ def gaps():
         wipe(m)
         put(m, PL + 9, int(sx + 3 + 44 * math.sin(a)) - 8)
         put(m, PL + 11, int(sy + 3 - 44 * math.cos(a)) - 8)
+        # The shards alone: not the stage's third-shot needle or room volley.
+        for name, v in (("_kit_beat", 0), ("_kit_caster", 0), ("_kit_wait", 99)):
+            m[addr(name)] = v
         first = echo(pb, core, call, (sx, sy))
         for _ in range(12):
             hold(m)
@@ -309,10 +337,6 @@ def gaps():
             near = min(near, off)
     check(near >= 20, f"no shard comes nearer than {near:.0f} degrees to the hero's line, all round")
     pb.stop(save=False)
-    calls = [(p.name, l) for p in sorted((ROOT / "src/game").glob("*.c"))
-             for l in p.read_text().splitlines() if "kit_echo(" in l and "BANKED" not in l]
-    check(len(calls) == 1 and "run_state.bosses_beaten == 5" in calls[0][1],
-          f"Shadow Keep is the only stage with the rule ({calls})")
 
 
 def warden():

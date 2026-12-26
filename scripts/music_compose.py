@@ -98,8 +98,7 @@ def form_section(cell) -> tuple[int, int]:
         raise ValueError(f"bad form section {cell!r}")
     fx = (int(m.group(2) or 0) << 6)
     if "x" in m.group(3) and "t" in m.group(3):
-        # The frantic layer turns a doubled section into a tapped one and back
-        # (music.c): an authored section is one or the other.
+        # Both would want CH1: an authored section is one or the other.
         raise ValueError(f"form section {cell!r} is both doubled and tapped")
     for flag in m.group(3):
         fx |= FX[flag]

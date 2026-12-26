@@ -18,10 +18,16 @@ void        title_draw(void);
 
 void        title_cheat_reset(void) BANKED;
 u8          title_cheat_code_input(u8 key) BANKED;
-u8          title_cheat_expects_b(void) BANKED;
 void        title_cheat_begin(void) BANKED;
-// One frame of START held on the main title: 1 when it opens the Rift Index.
-u8          title_start_held(u16 frames) BANKED;
+void        title_cheat_draw(void) BANKED;     // once a frame while it is up
+// UP and B held on the main title open the Rift Index (#1817). Called on a B
+// press and while title_hold is set; BUSY means the frame's keys are taken.
+extern u8   title_hold;
+#define TITLE_HOLD_NONE 0
+#define TITLE_HOLD_BUSY 1
+#define TITLE_HOLD_OPEN 2
+#define TITLE_HOLD_RUSH 3        // B was alone
+u8          title_rift_hold(u8 keys, u8 pressed) BANKED;
 screen_id_t title_cheat_tick(u8 pressed) BANKED;
 // Records page (title_records.c, bank 36: bank 12 is at its floor).
 void        title_records_render(void) BANKED;

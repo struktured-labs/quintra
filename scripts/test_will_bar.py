@@ -3,16 +3,17 @@
 
 The HUD lane used to be three on/off segments beside a still digit: a bank was
 easy to miss. On the live ROM:
-- the fill moves one pixel at a time and passes through 20 or more lengths;
-- a bank strobes the whole lane, bar and digit, on the next room tick; "A MAX"
-  follows the strobe and does not cover it;
+- the fill moves one pixel at a time and passes through 20 or more lengths
+  (test_will_bar_linear.py holds it to the charge, #1814);
+- a bank flashes the whole lane once on the next room tick and the digit
+  blinks on after it; "A MAX" follows and does not cover it;
 - a stored tier is alive: a glint crosses the fill and the digit hops, faster
   with every tier; with nothing stored the lane holds still;
 - every tier 0..4 has its own fill colour;
 - a lane that does not change uploads nothing, and a full tier-4 lane uploads
   at most two bar cells on any tick;
 - in the Harkstone arena, whose body owns the lane's palette, a bank still
-  strobes and never writes that palette;
+  flashes and never writes that palette;
 - an Aegis (its charge pips share the bar's last tile) gives the lane back.
 
   QUINTRA_SHOT_DIR=dir python scripts/test_will_bar.py
@@ -100,7 +101,7 @@ def lane_test(pb):
     pinned(pb, 0, 200)
     pb.memory[CHARGE] = 89
     at = None
-    trace = []
+    trace, digit = [], []
     for frame in range(200):
         hold(pb)
         if at is None and pb.memory[LEVEL] == 1:
@@ -109,6 +110,8 @@ def lane_test(pb):
             words = tuple(pb.memory[0, LANE - 2 + i] for i in range(6))
             trace.append("hint" if words == A_MAX else
                          "solid" if solid(pb) else "bar")
+            digit.append(tile(pb) == expect(1, pb.memory[PLAYER + 49],
+                                            "invert"))
             if trace[-1] == "solid":
                 assert tile(pb) == expect(1, pb.memory[PLAYER + 49],
                                           "invert"), "the digit did not flash"
@@ -116,11 +119,13 @@ def lane_test(pb):
             break
     assert at is not None, "the tier did not bank"
     runs = [trace[0]] + [b for a, b in zip(trace, trace[1:]) if a != b]
-    check("a bank strobes the lane at once", "solid" in trace[:8]
-          and runs.count("solid") >= 3, f"solid at +{trace.index('solid')}, "
-          f"{runs.count('solid')} flashes")
-    check("A MAX follows the strobe", "hint" in trace and
-          max(i for i, t in enumerate(trace) if t == "solid")
+    blinks = sum(b and not a for a, b in zip([False] + digit, digit))
+    check("a bank flashes the lane at once", "solid" in trace[:8]
+          and runs.count("solid") == 1 and trace.count("solid") >= 6
+          and blinks >= 4, f"solid at +{trace.index('solid')} for "
+          f"{trace.count('solid')} frames, {blinks} digit blinks")
+    check("A MAX follows the blinks", "hint" in trace and
+          max(i for i, d in enumerate(digit) if d)
           < trace.index("hint"), f"at +{trace.index('hint')}")
 
 
@@ -222,7 +227,7 @@ def arena_test():
             body.add(pb.memory[shadow + 6] | pb.memory[shadow + 7] << 8)
             words.append(pb.memory[notice])
         assert pb.memory[LEVEL] == 2, "the tier did not bank in the arena"
-        check("a bank strobes in a BG-Colossus arena", flashes >= 8, flashes)
+        check("a bank flashes in a BG-Colossus arena", flashes >= 6, flashes)
         check("and leaves the body's palette alone", not body & lane
               and 5 in slots and not any(words), [hex(c) for c in body])
     finally:
@@ -238,7 +243,7 @@ def main():
     finally:
         pb.stop(save=False)
     arena_test()
-    print("[will-bar] PASS the gauge fills by the pixel, a bank strobes it, "
+    print("[will-bar] PASS the gauge fills by the pixel, a bank flashes it, "
           "and a stored tier keeps it moving")
 
 

@@ -38,6 +38,9 @@ def check(ok, what):
         FAILS.append(what)
 
 
+CAMERA = addr("_room_camera_x")
+
+
 def lab(c):
     v = [((u + 0.055) / 1.055) ** 2.4 if u > 0.04045 else u / 12.92 for u in (k / 31 for k in c)]
     x = (0.4124 * v[0] + 0.3576 * v[1] + 0.1805 * v[2]) / 0.95047
@@ -56,10 +59,12 @@ def stands_off(m, pal):
     return max(min(far(k, f) for f in FLOOR) for k in cols)
 
 
-def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), skip=(), deals=1):
-    """The four acts of a kit boss (test_unnamer_volley uses it too): `want`
+def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), skip=(), deals=1,
+          pace=1.10, drawn_min=0.85):
+    """The four acts of a kit boss (test_unnamer_volley and test_briar_volley use it too): `want`
     the styles of each act, `spots` where the hero stands, `skip` the styles
-    Easy's lower cap may leave out."""
+    Easy's lower cap may leave out, `pace` the frames a pass may take (one, or
+    one an act), `drawn_min` the share of bullets drawn."""
     pb, core = enter_boss(stage, keep_open=True, clock=777, easy=easy)
     m = pb.memory
     m[force] = 0xFF                          # the volleys alone, no Doom
@@ -87,32 +92,36 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
                 frames += 1
                 if m[LFC] == before:
                     continue
-                now = kit(m)
+                ram = m[EN:EN + 32 * ENT]
+                now = kit(m, ram)
                 # A pass late: a frame can end in the middle of a spawn.
                 for i in fresh & set(now):
-                    born.append((now[i][2], now[i][0], now[i][1], m[EN + i * ENT + 26], now[i][4] & 7))
-                hostile = sum(m[EN + i * ENT] == 1 and m[EN + i * ENT + 1] & 0x11 == 1
+                    born.append((now[i][2], now[i][0], now[i][1], ram[i * ENT + 26], now[i][4] & 7))
+                hostile = sum(ram[i * ENT] == 1 and ram[i * ENT + 1] & 0x11 == 1
                               for i in range(32))
                 peak = max(peak, hostile)
                 # Sparks and other shots may use the six slots a bullet leaves,
                 # so one that came in the same frame counts as free.
-                used = {i for i in range(32) if m[EN + i * ENT + 1] & 1}
+                used = {i for i in range(32) if ram[i * ENT + 1] & 1}
                 if set(now) - held:
                     spare = min(spare, 32 - len(used) + len(used - had - set(now)))
                 had = used
                 fresh, held = set(now) - held, set(now)
                 seen |= {v[2] for i, v in now.items() if i not in fresh}
-                rows, n, tiles = [0] * 144, 0, 0
+                ends, n, tiles = [0] * 151, 0, 0
+                oam = m[0xFE00:0xFEA0]
                 for i in range(40):
-                    y, x, t, p = (m[0xFE00 + i * 4 + k] for k in range(4))
+                    y, x, t, p = oam[i * 4:i * 4 + 4]
                     if 0 < y < 160 and 0 < x < 168:
                         n += 1
                         tiles += (p & 8 and (23 <= t <= 25 or 30 <= t <= 39)) > 0 \
                             or (not p & 8 and 210 <= t <= 213) * 0.25
-                        for r in range(max(0, y - 16), min(144, y - 8)):
-                            rows[r] += 1
-                line, shown = max(line, max(rows)), max(shown, n)
-                cam = m[addr("_room_camera_x")]
+                        if y > 8:
+                            ends[y - 9] += 1       # its last line
+                # A line holds what ends on it or within the seven below.
+                line = max(line, max(sum(ends[r:r + 8]) for r in range(144)))
+                shown = max(shown, n)
+                cam = m[CAMERA]
                 on = sum(-4 < v[0] - cam < 156 and v[1] < 140 for v in now.values())
                 live_n += on
                 drawn += min(tiles, on)
@@ -137,8 +146,8 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
         check(8 <= peak <= cap and spare >= 6, f"{name}: {peak} hostile shots at most, "
               f"{spare} slots left by a bullet")
         check(line <= 10 and shown <= 40, f"{name}: {line} OBJs a line, {shown} in all")
-        check(drawn >= 0.85 * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")
-        check(rate < 1.10, f"{name}: {rate:.3f} frames a pass")
+        check(drawn >= drawn_min * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")
+        check(rate < (pace[act] if isinstance(pace, tuple) else pace), f"{name}: {rate:.3f} frames a pass")
         check(all(b[3] == deals for b in born), f"{name}: every bullet deals {deals}")
         worst = min((stands_off(m, p), p) for p in {b[4] for b in born})
         check(worst[0] >= 25, f"{name}: the dimmest bullet stands {worst[0]:.0f} CIELAB off the floor")

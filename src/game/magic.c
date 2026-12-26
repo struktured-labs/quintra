@@ -232,14 +232,6 @@ static u8 is_heavy(const entity_t *e, u8 j) {
     return 0;
 }
 
-static u8 is_floor(i16 x, i16 y) {
-    u8 t;
-    if (x < 8 || y < 8 || x > (i16)room_world_width - 8
-        || y > (i16)room_world_height - 8) return 0;
-    t = room_tile_at_px(x, y);
-    return t <= BGT_FLOOR3 && t != BGT_WALL;
-}
-
 static u8 spell_damage(u8 base) {
     u8 atk = STATUS_PLAYER_ATK_MODIFIED()
         ? status_player_effective_stat(QSTATUS_STAT_ATK) : player.atk;

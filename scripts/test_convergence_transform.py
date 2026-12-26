@@ -37,6 +37,10 @@ def boot(class_moves):
     for _ in range(class_moves):
         pb.button("down")
         pb.tick(8)
+    # The run seed is loop_frame_counter at this A: what it was on Dec 25, so
+    # a slower boot does not deal another room (test_boss_identity.enter_boss).
+    clock = addr("_loop_frame_counter")
+    pb.memory[clock], pb.memory[clock + 1] = 179 + 6 * class_moves, 0
     pb.button("a")
     wait_room_shown(pb, after=70)   # the old tick(140): 70 after the reveal
     # Make the test about the player-visible chord, not a generated room's

@@ -332,7 +332,9 @@ def main():
     assert wall_light(pb) > 20, "the act change left the room dark"
     pb.stop(save=False)
 
-    # 5. Shadow pools on the trail (Act III), never under the hero's feet.
+    # 5. Shadow pools on the trail (Act III), never under the hero's feet. The
+    # path stays where a hero can stand: feet column 26 is the last before the
+    # wall. From 27 (the old path's far end) a pool did open under them.
     pb, boss = enter_boss(5, keep_open=True)
     m = pb.memory
     run(pb, 20, hold)
@@ -340,8 +342,11 @@ def main():
     run(pb, 4, hold)
     assert m[BOSS_ACT] == 2, f"no Act III at 50% ({m[BOSS_ACT]})"
     seen, was = [], [False] * 4
-    path = [(40 + k * 6, 100) for k in range(30)] + [(220 - k * 6, 60) for k in range(30)]
-    for t in range(1800):
+    path = [(40 + k * 6, 100) for k in range(30)] + [(212 - k * 6, 60) for k in range(30)]
+    # Every eleventh step they stand for 210 frames, until their oldest
+    # footprint is the cell they are on: only the rule keeps the pool away.
+    path = [at for k, at in enumerate(path) for _ in range(14 if k % 11 == 10 else 1)]
+    for t in range(2700):
         no_harvest(pb)
         m[boss + HP] = 120
         fx, fy = path[(t // 15) % len(path)]

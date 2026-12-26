@@ -85,6 +85,10 @@ def boot_room():
             break
         pb.tick()
     pb.tick(30)
+    # The run seed is loop_frame_counter at this A. The title comes up a frame
+    # sooner or later with the boot, so it is held to what it was on Dec 25.
+    clock = addr("_loop_frame_counter")
+    pb.memory[clock], pb.memory[clock + 1] = 48, 0
     press(pb, "a")  # Wolfkin, first class
     mute_after_class_select(pb, ROM, settle=8)
     wait_room(pb)

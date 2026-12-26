@@ -133,4 +133,9 @@ void wyrm_fall(void) BANKED;
 // Will MAX and the hookshot clink off it like a shot.
 u8 wyrm_shut(u8 j) BANKED;
 
+// The act's ice curtain for this cycle (wyrm_volley.c). Call it every tick t
+// of an idle or a glide: it makes its bullets at 4..7 and 22..24, or 20..23 of
+// a glide.
+void wyrm_volley(u8 t, u8 cycle) BANKED;
+
 #endif

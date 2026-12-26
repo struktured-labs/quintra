@@ -90,12 +90,12 @@ def main():
         env.pb.memory[shot + 14] = 2
         env.pb.memory[shot + 18] = 40
         assert {"x": 24, "y": 32, "vx": -2, "vy": 3, "damage": 2, "ttl": 40,
-                "size": 7, "pearl": False} \
+                "size": 7, "kit": False, "pearl": False} \
             in env.observe()["projectiles"], "hostile projectile observation lost live state"
         # #1766: a bullet-kit pearl is 16x16 and can be batted back.
         env.pb.memory[shot + 15], env.pb.memory[shot + 23] = 8, 0xD1
         seen = [p for p in env.observe()["projectiles"] if (p["x"], p["y"]) == (24, 32)]
-        assert [(p["size"], p["pearl"]) for p in seen] == [(15, True)], seen
+        assert [(p["size"], p["kit"], p["pearl"]) for p in seen] == [(15, True, True)], seen
         env.pb.memory[shot + 15] = env.pb.memory[shot + 23] = 0
         env.pb.memory[shot] = env.pb.memory[shot + 1] = 0
 

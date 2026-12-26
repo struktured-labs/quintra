@@ -180,8 +180,8 @@ bark strip, `test_colossus_card_barks`), if the bank budget allows.
 ### Act I: Sprout (100–75%)
 
 - The feed route as today, growing to 48 segments. Buds start at growth 2.
-- **Volley "Thorn Darts":** every 46 ticks, an aimed 3-fan from the crown.
-  Flash + tick 10 ticks before.
+- **Volley:** thorns and petals, four beats an act (#1766; they replaced the
+  aimed 3-fan "Thorn Darts"). See the bullet kit spec's Briar Crown section.
 - No constrict yet. Act I teaches pruning: buds are frequent (`BUD_EVERY`
   2), and the hedge is short enough to walk around.
 
@@ -233,8 +233,8 @@ bark strip, `test_colossus_card_barks`), if the bank budget allows.
 
 - The hedge **dies back**: every 32 ticks the tail tip loses a segment, down
   to 16. The briar is spent, so the crown fights in the open.
-- **Thorn ring:** after each unwind corner, an 8-way ring at speed 2 (the
-  Serpent's ring kept), 1 each.
+- **Thorn ring:** 12 ticks after each unwind corner, a ring of blades with one
+  gap, on the hero (#1766; it was eight lanes at speed 2), 1 each.
 - The lunge comes every cycle, with a 20-tick tell (was 24).
 - **No more buds.** The window comes from the **snag** (still possible on
   the remaining 16 segments; it gets harder as the hedge shrinks), or from
@@ -298,12 +298,12 @@ the total of chip over minutes that kills.
 
 | attack | tell | lead | damage | safe answer |
 |---|---|---|---|---|
-| Thorn Darts (3-fan) | crown flash + tick | 10 ticks | 1 | sidestep the aim |
+| Thorns and petals (#1766) | crown flash + tick | 10 ticks | 1 | weave through the lanes |
 | Hedge lash | the hedge itself | always visible | 1 | don't touch live hedge |
 | Storm cross | hedge sparks | 6-tick pulses, visible | 1 | stay off the 4 lines |
 | Lunge | thorn-sprout dots down the lane + tick | 24 (Act IV 20) | 1 | step off the lane |
 | Pollen Storm | pollen dots on 4 columns | 24 | 1 | stand in an unmarked column |
-| Thorn ring | crown flash at the corner | 12 | 1 | the ring's 8 gaps |
+| Thorn ring | crown flash at the corner | 12 | 1 | the ring's gap, on the hero |
 | Last Bloom spirals | crown opens at centre | 16 | 1 | the fixed 2-direction gap |
 
 The oracle audit (Harkstone's open item, #1468) runs here from the start:
@@ -608,7 +608,7 @@ means that and nothing else in this fight.
 ### Hazards kept, folded, cut
 | hazard | now |
 |---|---|
-| Thorn Darts, lunge, thorn ring, Last Bloom | kept |
+| Thorn Darts, lunge, thorn ring, Last Bloom | kept (the bullets changed in #1766) |
 | Pollen Storm, roses | kept, Act III |
 | Crown of Thorns | kept; the wall goes slack for it |
 | Bramble Creep | Act IV only: the arena walls the hero in once the tail cannot |

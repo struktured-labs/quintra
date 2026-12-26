@@ -268,6 +268,10 @@ def run_village(pb, after_stage):
     assert pb.memory[RS + 1] == next_room, f"room {town}: the gate led to {pb.memory[RS + 1]}"
     assert not pb.memory[RS + DUSK] & ACTIVE, f"room {town}: Duskwild followed the hero out"
     assert pb.memory[RS + DUSK] & bit, f"room {town}: leaving lost the claim"
+    for _ in range(60):                  # the room is drawn behind the veil
+        if not pb.memory[VEIL]:
+            break
+        pb.tick()
     assert shown(pb) != HOLLOW, f"room {town}: the next stage kept the Hollow colours"
     assert pb.memory[RS + RIFTWILD_SHADOW] == shadow0, \
         f"room {town}: Riftwild Hollow byte {shadow0:#x} -> {pb.memory[RS + RIFTWILD_SHADOW]:#x}"

@@ -9,13 +9,20 @@
 // moves them all in one assembly pass and stamps each as a boss spiral that
 // has had its turn, which entity_update.c skips. Rooms under 256 px only.
 //
-// The cartridge had no bank with room for all of it:
+// The cartridge had no bank with room for all of it (the rooms' files share
+// 59 since #1798 made space):
 //   24 bullet_kit.c       one bullet: styles, velocity
 //   42 bullet_move.c      the pass that flies them, and what they turn into
 //    9 bullet_room.c      room, tiles and aim
 //   26 bullet_ring.c      rings and fans
 //   23 bullet_patterns.c  streams, and Duskharrow's volleys
-//   34 bullet_stage.c     the dungeon rooms
+//   13 bullet_curtain.c   the bosses' curtains, by act
+//   36 bullet_unfurl.c    the same, in the air
+//   59 bullet_stage.c     the dungeon rooms, stage by stage
+//   59 bullet_joins.c     which of their shots bring company
+//   59 bullet_aimed.c     and which were aimed
+//   59 bullet_volley.c    the room volley
+//   59 bullet_caster.c    and who throws it
 //   38 render/bullet_kit_art.c
 //    6 bullet_bat.c       the pearl: the swing that bats it
 //   36 bullet_pearl.c     its tiles
@@ -93,10 +100,28 @@ typedef struct { u8 left, period, t, angle, turn, arms, style; } kit_stream_t;
 extern kit_stream_t kit_stream;
 void kit_stream_tick(u8 x, u8 y) BANKED;
 
+// A boss's curtain (bullet_curtain.c): beat `beat` of table row `row`, from
+// (ct_x, ct_y) toward ct_a. The boss calls the tick while CURTAIN_LIVE(), and
+// CURTAIN_STOP() when its omen, act or life ends.
+extern u8 ct_x, ct_y, ct_a, ct_ring, ct_style;
+#define CURTAIN_HARK 0u          // + act
+#define CURTAIN_BOG  4u
+#define CURTAIN_LIVE() (kit_stream.left | ct_ring)
+#define CURTAIN_STOP() (kit_stream.left = ct_ring = 0)
+void kit_curtain(u8 row, u8 beat) BANKED;
+void kit_curtain_tick(void) BANKED;
 // Duskharrow's volley (enemy_boss_volley.c): fires and returns its pause.
 u8 kit_dusk_volley(entity_t *e) BANKED;
-// Enemy `actor` just fired slot idx in Shadow Keep: two shards beside it, if
-// it is one of the room's ordinary monsters (bullet_stage.c).
+// Enemy `actor` just fired slot idx in a dungeon room: the stage's extra
+// bullets, if it is one of the room's ordinary monsters (bullet_stage.c).
 void kit_echo(u8 idx, u8 actor) BANKED;
+// Every 32 draws (room_draw_overlays): the room volley (bullet_volley.c).
+void kit_volley(void) BANKED;
+extern u8 kit_caster, kit_wait, kit_clock;
+u8 kit_casts(u8 i) BANKED;
+u8 kit_pick(void) BANKED;
+u8 kit_own(u8 actor) BANKED;                 // may this monster, in this room?
+u8 kit_joins(u8 actor) BANKED;               // and its shot, once a pass?
+u8 kit_aimed(const entity_t *e) BANKED;      // will this shot pass the hero?
 
 #endif

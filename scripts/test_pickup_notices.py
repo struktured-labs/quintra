@@ -116,12 +116,16 @@ def alive(pb):
 def record(pb, frames=700):
     """Distinct notices shown, in order, until the queue drains."""
     seen = []
-    last_ticks = 0
+    last_ticks = due = 0
     for _ in range(frames):
         pb.tick()
         t = pb.memory[TICKS]
         if t > last_ticks:          # a notice (re)started this frame
-            seen.append(hud_text(pb))
+            due = 3                 # its letters may come up in the next one
+        if due:
+            due -= 1
+            if not due:
+                seen.append(hud_text(pb))
         last_ticks = t
         if not t and seen:
             # Contact pickups that stay may re-show after the cadence; one

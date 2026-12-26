@@ -62,15 +62,26 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # a regression. Widened to 24 holds; measured: main db306960e 23/24, main
 # 0f0529a86 23/24, the Ram fix 21/24, the null build 21/24. A floor of 19
 # keeps main's margin.
+# #1807: 18 of 24 on a healthy main (90 of 96 over more holds) stopped every
+# PR. Now 24 holds decide only a clear case; an unclear one plays 24 more and
+# is judged over all 48, at the same rate as 19 of 24 (79%):
+#   wins each hold at   19 of 24 failed   now fails   plays the second lot
+#   89% (issue #1807)         4.2%           1.3%           27%
+#   94% (before Dec 25)       0.2%           0.0%            5%
+#   70% (a real drop)        77.1%          87.7%           88%
+# scripts/test_victory_rule.py holds the numbers and every path.
 ALL_HOLDS="$(seq -s ' ' 0 23)"
-VICTORY_MIN_WINS=19
+MORE_HOLDS="$(seq -s ' ' 24 47)"
+VICTORY_CLEAR_WINS=21     # of the first 24: won, no more to play
+VICTORY_MIN_WINS=38       # of all 48
 if [ -n "${QUINTRA_VICTORY_HOLDS:-}" ]; then
   HOLDS="$QUINTRA_VICTORY_HOLDS"
   read -ra HOLD_LIST <<< "$HOLDS"
   MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-${#HOLD_LIST[@]}}"
+  MORE_HOLDS=""
 else
   HOLDS="$ALL_HOLDS"
-  MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-$VICTORY_MIN_WINS}"
+  MIN_WINS="$VICTORY_CLEAR_WINS"
 fi
 
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")
@@ -80,48 +91,75 @@ TM=$(awk '/DEF _room_tilemap / {print $3}' "$NOI")
 LS=$(awk '/DEF _loop_current_screen / {print $3}' "$NOI")
 FC=$(awk '/DEF _loop_frame_counter / {print $3}' "$NOI")
 
-# shellcheck disable=SC2086
-QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
-  QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
-  QUINTRA_BALANCE_FRAMES="$FRAME_BUDGET" QUINTRA_BALANCE_HOST_TIMEOUT=840 \
-  QUINTRA_BOT_EASY=1 \
-  QUINTRA_BOT_THREAT_POLICY="$THREAT_POLICY" \
-  QUINTRA_HOLD_TRACE_DIR="$TRACE_DIR" TMPDIR="$TMP" \
-  QUINTRA_HOLD_JOBS="${QUINTRA_HOLD_JOBS:-$(nproc)}" QUINTRA_HOLD_ALLOW_MISSING=1 \
-  bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
+# play_holds <csv> <holds...>: a hold with no row (host timeout, crash) is
+# reported by balance_holds.sh; when none wrote one, the csv may be missing.
+play_holds() {
+  local csv=$1
+  shift
+  QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
+    QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
+    QUINTRA_BALANCE_FRAMES="$FRAME_BUDGET" QUINTRA_BALANCE_HOST_TIMEOUT=840 \
+    QUINTRA_BOT_EASY=1 \
+    QUINTRA_BOT_THREAT_POLICY="$THREAT_POLICY" \
+    QUINTRA_HOLD_TRACE_DIR="$TRACE_DIR" TMPDIR="$TMP" \
+    QUINTRA_HOLD_JOBS="${QUINTRA_HOLD_JOBS:-$(nproc)}" QUINTRA_HOLD_ALLOW_MISSING=1 \
+    bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$csv" "$@"
+}
 
-# One line per hold on stderr; stdout is the first winning hold, or nothing.
+# judge <asked> <need>: one line per hold in $CSV on stderr; stdout is
+# "<wins> <first winning hold>". A hold that wrote no row counts as a loss:
+# the rate is over the holds asked for, not the rows seen.
+judge() {
+  awk -F, -v frame_budget="$FRAME_BUDGET" -v min_wins="$2" -v asked="$1" '
+    NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
+    {
+      n++
+      h = $(col["hold"])
+      if ($(col["victory"]) != 1 || $(col["bosses"]) != 9) {
+        printf "[picsean-victory] hold %s: lost (bosses %s, frames %s, death source %s room %s)\n", \
+          h, $(col["bosses"]), $(col["frames"]), $(col["death_source"]), $(col["death_room"]) > "/dev/stderr"
+      } else if ($(col["frames"]) >= frame_budget) {
+        printf "[picsean-victory] hold %s: frame budget exceeded\n", h > "/dev/stderr"
+      } else {
+        wins++
+        if (first == "") first = h
+        printf "[picsean-victory] hold %s: won at frame %s, min HP %s\n", \
+          h, $(col["frames"]), $(col["min_hp"]) > "/dev/stderr"
+      }
+    }
+    END {
+      printf "[picsean-victory] %d of %d holds won, %d wrote no row (need %d)\n", \
+        wins, asked, asked - n, min_wins > "/dev/stderr"
+      print wins + 0, first
+    }
+  ' "$CSV"
+}
+
+read -ra HOLD_LIST <<< "$HOLDS"
+play_holds "$CSV" "${HOLD_LIST[@]}"
 # Keep the rows where CI uploads contract logs on failure.
 mkdir -p "$ROOT/tmp/balance-contracts"
 cp "$CSV" "$ROOT/tmp/balance-contracts/picsean-victory-holds.csv"
-read -ra HOLD_LIST <<< "$HOLDS"
-# A hold with no row (host timeout, crash) was reported by balance_holds.sh
-# and counts as a loss: the rate is over the holds asked for, not rows seen.
-REPLAY_HOLD=$(awk -F, -v frame_budget="$FRAME_BUDGET" -v min_wins="$MIN_WINS" \
-  -v asked="${#HOLD_LIST[@]}" '
-  NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
-  {
-    n++
-    h = $(col["hold"])
-    if ($(col["victory"]) != 1 || $(col["bosses"]) != 9) {
-      printf "[picsean-victory] hold %s: lost (bosses %s, frames %s, death source %s room %s)\n", \
-        h, $(col["bosses"]), $(col["frames"]), $(col["death_source"]), $(col["death_room"]) > "/dev/stderr"
-    } else if ($(col["frames"]) >= frame_budget) {
-      printf "[picsean-victory] hold %s: frame budget exceeded\n", h > "/dev/stderr"
-    } else {
-      wins++
-      if (first == "") first = h
-      printf "[picsean-victory] hold %s: won at frame %s, min HP %s\n", \
-        h, $(col["frames"]), $(col["min_hp"]) > "/dev/stderr"
-    }
-  }
-  END {
-    printf "[picsean-victory] %d of %d holds won, %d wrote no row (need %d)\n", \
-      wins, asked, asked - n, min_wins > "/dev/stderr"
-    if (n && wins >= min_wins) print first
-  }
-' "$CSV")
-if [ -z "$REPLAY_HOLD" ]; then
+read -r WINS REPLAY_HOLD <<< "$(judge "${#HOLD_LIST[@]}" "$MIN_WINS")"
+
+read -ra MORE_LIST <<< "$MORE_HOLDS"
+if [ "$WINS" -lt "$MIN_WINS" ] && [ "${#MORE_LIST[@]}" -gt 0 ]; then
+  if [ $((WINS + ${#MORE_LIST[@]})) -lt "$VICTORY_MIN_WINS" ]; then
+    echo "[picsean-victory] FAIL: $WINS of holds $HOLDS won; even ${#MORE_LIST[@]} more could not make $VICTORY_MIN_WINS" >&2
+    exit 1
+  fi
+  echo "[picsean-victory] $WINS of ${#HOLD_LIST[@]} is unclear: playing holds $MORE_HOLDS" >&2
+  # No row at all from the second lot is 24 losses, not a stop here.
+  if play_holds "$TMP/more.csv" "${MORE_LIST[@]}"; then
+    tail -n +2 "$TMP/more.csv" >> "$CSV"
+  fi
+  cp "$CSV" "$ROOT/tmp/balance-contracts/picsean-victory-holds.csv"
+  HOLDS="$HOLDS $MORE_HOLDS"
+  HOLD_LIST+=("${MORE_LIST[@]}")
+  MIN_WINS="$VICTORY_MIN_WINS"
+  read -r WINS REPLAY_HOLD <<< "$(judge "${#HOLD_LIST[@]}" "$MIN_WINS")"
+fi
+if [ "$WINS" -lt "$MIN_WINS" ] || [ -z "$REPLAY_HOLD" ]; then
   echo "[picsean-victory] FAIL: fewer than $MIN_WINS of holds $HOLDS won" >&2
   exit 1
 fi

@@ -550,22 +550,6 @@ void tiles_prepare_crystal_wide_arena(void) BANKED {
     VBK_REG = 0;
 }
 
-u8 tiles_world_camera_step(u8 current, i16 player_pos,
-                           u8 world_extent, u8 view_extent) BANKED {
-    u8 anchor = (u8)((view_extent - 16) >> 1);
-    u8 desired = (player_pos > anchor) ? (u8)(player_pos - anchor) : 0;
-    u8 max_camera = world_extent - view_extent;
-    if (desired > max_camera) desired = max_camera;
-    if (current < desired) {
-        current = (u8)(current + 2);
-        if (current > desired) current = desired;
-    } else if (current > desired) {
-        current = (current >= 2) ? (u8)(current - 2) : 0;
-        if (current < desired) current = desired;
-    }
-    return current;
-}
-
 void tiles_open_crystal_far_exit(void) BANKED {
     u8 far_x = ROOM_CRYSTAL_W_TILES - 1;
     u8 door = BGT_DOOR, attr = BGPAL_DOOR;
