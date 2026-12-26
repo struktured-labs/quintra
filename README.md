@@ -3265,17 +3265,17 @@ including its outdoor label, residents, paths, and house frontage:
 
 ![All nine live animated Quintra stage colossi](docs/media/boss-gallery.gif)
 
-[Open the maximum-footprint still atlas](docs/media/boss-gallery.png).
+[Open the still atlas](docs/media/boss-gallery.png).
 
 ![Both traversable halves of every scrolling Colossus field](docs/media/boss-fields.png)
 
 Both galleries are captured from progression-matched Normal encounters in the
-current ROM. The animated atlas runs every fight through the same two-second
-window, exposing pursuit, bounce, lunge, blink, pulse, phase, head alternation,
-projectile rhythm, weak-point movement, and camera drift side by side. The
-still atlas selects each boss's maximum authored footprint. Vulnerable weak
-points, projectiles, palettes, and arena bodies are cartridge output rather
-than concept art.
+current ROM. The still atlas picks each frame by what it shows: the whole
+Colossus in the colours it wears for most of the fight, its curtain out in the
+room, both held steady for nine frames, and the hero in the picture. The
+animated atlas runs the two seconds around that moment; the Kiln King's panel
+shows the pack fusing into him instead, at twice the speed. Weak points, projectiles, palettes and bodies are cartridge
+output rather than concept art.
 
 ## Features
 
