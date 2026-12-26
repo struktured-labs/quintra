@@ -69,7 +69,10 @@ Sun Golem's torso had no touch at all.
 `quintra_pyboy_env._solid_body` and `_sprite_body` give the pilot the solid
 bodies and the ones drawn as sprites as hazards, while they hurt. Its aim taps
 no longer add up to a dodge-dash into one (`dash_into_strike`), and its steps
-and Wolfkin's lunging stabs stop short of a shut one (`onto_shut_body`). It used
+stop short of a shut one (`off_shut_body`): 8 px for a body that moves (16 for
+Wolfkin's stab, whose taps creep), but at the very edge of the solid three. Those
+stay put and are struck while shut, so a hero must stand at reach of them; one
+too close to aim or stab steps back (`make_room`). It used
 to lean on them: in the soak of #1838 it stood against the Golem's flank for
 most of every fight, and 58% of Wolfkin's touches at Harkstone were stabs that
 ended in the stone.

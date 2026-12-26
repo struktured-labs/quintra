@@ -85,16 +85,22 @@ def corners(stage):
 
 
 def pilot_keeps_off():
-    """The pilot's walk and Wolfkin's lunging stab stop short of a shut body."""
-    from run_pyboy_checkpoints import (ACTION_RIGHT, ACTION_LEFT, SHUT_BODY_STAB,
-                                       SHUT_BODY_WALK, onto_shut_body)
-    for kind in ("harkstone", "solid", "body"):
+    """The pilot's steps stop short of a shut body that moves, and at the edge
+    of one that stays put: it is struck from there (test_pilot_boss_reach)."""
+    from run_pyboy_checkpoints import (ACTION_A, ACTION_RIGHT, ACTION_LEFT,
+                                       SHUT_BODY_STAB, SHUT_BODY_WALK,
+                                       SOLID_BODY_STEP, off_shut_body)
+    for kind, act, room in (("harkstone", 0, SHUT_BODY_WALK), ("body", 0, SHUT_BODY_WALK),
+                            ("harkstone", ACTION_A, SHUT_BODY_STAB),
+                            ("body", ACTION_A, SHUT_BODY_STAB),
+                            ("solid", 0, SOLID_BODY_STEP)):
         box = {"kind": kind, "x0": 100, "x1": 160, "y0": 40, "y1": 100, "delay": 0}
-        obs = {"x": 100 - 8 - 12, "y": 60, "hazards": [box]}      # 12 px to its left
-        assert onto_shut_body(obs, ACTION_RIGHT, SHUT_BODY_STAB), f"{kind}: a stab into it"
-        assert not onto_shut_body(obs, ACTION_RIGHT, SHUT_BODY_WALK), f"{kind}: a step short of it"
-        assert not onto_shut_body(obs, ACTION_LEFT, SHUT_BODY_STAB), f"{kind}: a step away"
-        assert not onto_shut_body({**obs, "hazards": []}, ACTION_RIGHT, SHUT_BODY_STAB), "open"
+        obs = {"x": 100 - 8 - room, "y": 60, "class_id": 0, "hazards": [box]}
+        right, left = ACTION_RIGHT | act, ACTION_LEFT | act
+        assert off_shut_body(obs, right) == act, f"{kind}: a step into it"
+        assert off_shut_body({**obs, "x": obs["x"] - 1}, right) == right, f"{kind}: a step short"
+        assert off_shut_body(obs, left) == left, f"{kind}: a step away"
+        assert off_shut_body({**obs, "hazards": []}, right) == right, "open"
 
 
 def free(stage, x, y, setup=None, safe=0):
