@@ -389,12 +389,11 @@ static void crush(u8 w) {
     i16 cand_x[4], cand_y[4];
     u8 order[4], i, k;
     i16 dl, dr, du, dd;
-    u8 ring, walked;
+    u8 ring;
     // Exactly GOLEM_STATUE_BOX's test: anyone the box would hold is moved,
     // or they could not step at all until the next jump (review).
     if (px + 13 < bx || px + 2 >= bx + HK_BODY_PX
         || py + 15 < by || py + 8 >= by + HK_BODY_PX) return;
-    walked = boss_touch_walks_into(bx + HK_BODY_PX / 2, by + HK_BODY_PX / 2);
     cand_x[0] = bx - 17;              cand_y[0] = py;   // west
     cand_x[1] = bx + HK_BODY_PX + 1;  cand_y[1] = py;   // east
     cand_x[2] = px;  cand_y[2] = by - 17;               // north (y+15 < by)
@@ -428,11 +427,11 @@ static void crush(u8 w) {
             }
         }
     }
-    // As with Briar's crawl (#1828): a stone that comes down on a hero who is
-    // not walking into it moves them, for nothing. So does the opening jump,
-    // which lands on the arena's door.
+    // Half a heart, whatever the pad does (#1828): the cracks warned them, and
+    // for nothing the best place in melee was under the stone. The opening jump
+    // lands on the arena's door and moves whoever stands there for nothing.
     hk_hurt_src = 1;
-    if (walked && (hk_loaded & 2)) boss_touch_hurt(TOUCH_BODY);
+    if (hk_loaded & 2) boss_touch_hurt(TOUCH_GRAZE);
     room_shake(2, 10);
 }
 

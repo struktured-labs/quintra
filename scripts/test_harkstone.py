@@ -18,7 +18,6 @@ import re
 from pathlib import Path
 
 from test_boss_identity import EN, ENEMY_STATUS as STATUS, PL, TM, addr, enter_boss, put16
-from boss_touch_table import touch_cost
 from quintra_vram import vram
 from quintra_harkstone import _header_int, breathe_next, guard_next
 
@@ -206,7 +205,7 @@ def main():
     assert pb.memory[boss + 14] < hp0
 
     # 5. Crush: stand in the next well's footprint; the landing puts the hero
-    # outside it. It hurts a hero who walks into it, and nobody else (#1828).
+    # outside it. It costs half a heart, walking or not (#1828).
     for _ in range(400):
         hold_safe(pb)
         clear_hostile_shots(pb)
@@ -241,7 +240,7 @@ def main():
         assert pb.memory[boss + 15] == dest, "the core did not land on the hero's well"
         assert not inside, f"hero left inside the stone at {(px, py)}"
         lost = hp_before - pb.memory[PLAYER_HP]
-        assert lost == (touch_cost(0) if walks else 0), (
+        assert lost == 1, (
             f"the landing cost a {'walking' if walks else 'still'} hero {lost}")
     # 5b. The statue box's edge band (hero overlapping the west 4 px of the
     # box) is also cleared, or the hero could not move until the next jump.

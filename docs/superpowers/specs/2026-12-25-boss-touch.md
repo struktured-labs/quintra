@@ -14,6 +14,7 @@ Sun Golem's torso had no touch at all.
 | the Golem's fused slam; any strike of Hexa's | 3 | 1 |
 | Rimeweaver's fangs (#1756) | 4 | 1 |
 | the Kilnbacks, the Kiln King's pack | 1 | 1 |
+| Harkstone's landing | 1 | 1 |
 
 - A floor: DEF, the stage's share and the hero's share never take it lower.
   Brittle and an incoming-damage curse still add to it.
@@ -26,9 +27,9 @@ Sun Golem's torso had no touch at all.
   a wall, a hazard or a floor patch, another way (#1825). 60 ticks of safety,
   180 on Easy.
 - **A hero pays for walking in, not for being walked over.** A body that glides,
-  walks, crawls or lands onto a hero throws them clear for nothing: Harkstone's
-  landing (unless the pad pushes the hero toward its middle), Briar's hedge
-  (likewise) and crown (unless the hero's own last step took them in). Attacks
+  walks or crawls onto a hero throws them clear for nothing: Briar's hedge
+  (unless the pad pushes the hero into it, by the longer axis) and crown (unless
+  the hero's own last step took them in). Attacks
   still cost: Briar's lunge, the Kiln King's charge, the pack's drills. The
   Unnamer's jump onto the hero gives 30 ticks first.
 - **An open body does not hurt**, on any boss, nor for 48 ticks after it shuts.
@@ -42,6 +43,9 @@ Sun Golem's torso had no touch at all.
 - **Nobody stays inside the Kiln King.** His brick pushes out whoever overlaps
   it, also one still safe from an earlier hit: they used to stand in there and
   pay when the safety ran out (39 of 56 touches, traced).
+- **Harkstone's landing costs half a heart**, whatever the pad does: the cracks
+  warned of it. Free for a still hero, the best melee place was under him, and
+  a hero running out from under him could pay the full heart.
 - **Harkstone's opening jump** comes down on the arena's door. It moves whoever
   still stands there and costs nothing.
 - **Only what is drawn.** The solid bodies block as a box, but the empty

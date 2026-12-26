@@ -12,10 +12,10 @@
 // What a body's contact test answers (large_boss_contact, hexa_touches_player),
 // and what the bodies that deal their own touch pass on.
 #define TOUCH_NONE      0
-#define TOUCH_BODY      1         // ran into it, or it landed on the hero
+#define TOUCH_BODY      1         // ran into it
 #define TOUCH_FLOOR     2         // not the body: Hexa's lit coil. An ordinary hit
 #define TOUCH_STRIKE    3         // a heavy strike: worse than a touch
-#define TOUCH_GRAZE     4         // the Kilnbacks: one half-heart
+#define TOUCH_GRAZE     4         // the Kilnbacks, Harkstone's landing: one half-heart
 #define TOUCH_SIGNATURE 5         // the boss's own great blow
 
 // Half-hearts a touch costs in this fight. DEF, the stage's share and the
@@ -31,8 +31,8 @@ void boss_touch_throw(i16 cx, i16 cy) BANKED;
 // The same for the contact walk: from entity e's body.
 void boss_touch_throw_from(const entity_t *e) BANKED;
 // Is the pad pushing the hero toward (cx, cy)? A body that moves onto a hero
-// who is not walking into it moves them clear for nothing (Briar's crawl,
-// Harkstone's landing).
+// who is not walking into it moves them clear for nothing (Briar's
+// hedge).
 u8 boss_touch_walks_into(i16 cx, i16 cy) BANKED;
 // A body with its own contact test (the Kiln King, Briar's hedge): cost,
 // safety time, sound and shake. 0 when the hero is safe already. The caller

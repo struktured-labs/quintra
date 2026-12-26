@@ -474,7 +474,7 @@ def main():
           f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
           f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
           f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
-          f"on all shut faces costs 1 HP, safe while open or 2 px off; "
+          f"on all shut faces costs {COST} HP, safe while open or 2 px off; "
           f"pressed hits Wolfkin {wolf}, Corvin {corv}")
 
 
