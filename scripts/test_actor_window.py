@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+import quintra_vram
 from make_stage_states import (
     advance_to_court, boot_to_stage, select_rom_topology, symbol_addresses,
 )
@@ -62,7 +63,10 @@ def frames(eid: int) -> list[bytes]:
 
 
 def vram(pb, tile: int, count: int) -> bytes:
-    return bytes(pb.memory[0x8000 + tile * 16:0x8000 + (tile + count) * 16])
+    # Bank 0 by name. A frame can end while the game has bank 1 selected (every
+    # 16th in the court, a hostile's animation), and a plain read then sees that
+    # bank: blank here. One frame's shift put the check on it (#1843).
+    return bytes(quintra_vram.vram(pb, 0, 0x8000 + tile * 16, 0x8000 + (tile + count) * 16))
 
 
 def entities(pb, en: int, kind: int):
