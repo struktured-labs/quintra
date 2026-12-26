@@ -107,6 +107,7 @@ scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
 scripts/test_boss_menu_white.py
 scripts/test_doom_safe_pulse.py
+scripts/test_late_pass_blink.py
 scripts/test_golem_fists.py
 scripts/test_golem_volley.py
 scripts/test_bogheart.py

@@ -127,7 +127,7 @@ void boss_pal_step(u8 slot, const u16 *c) BANKED {
     if (palette_bg_pending_commit) palette_bg_pending_commit = before ? before : 1;
 }
 
-static void floor_load(u8 step, u8 white) {
+static void floor_blink(u8 step, u8 white) {
     u16 c[4];
     u8 k, h = (u8)((u8)(D_LEN - D_T) >> 2) & 7;
     h = (u8)(h * step);                  // 0..21 of 32
@@ -137,6 +137,14 @@ static void floor_load(u8 step, u8 white) {
         if (h && !white && k < 3) c[k] = sink(c[k], h);
     }
     boss_pal_step(floor_pal(), c);
+}
+
+// The omen's start, its steps, the strike and the way back: never put off by
+// a late pass, so the warning is seen for its whole length. Only the throb
+// between them may be.
+static void floor_load(u8 step, u8 white) {
+    PALETTE_BG_NOW();
+    floor_blink(step, white);
 }
 
 static void floor_save(void) {
@@ -363,7 +371,7 @@ u8 boss_doom_tick(void) BANKED {
         floor_load(D_STEP, 0);
         sfx_play(SFX_TICK);
     } else {
-        if (!((u8)(D_LEN - D_T) & 3)) floor_load(D_STEP, 0);   // the throb
+        if (!((u8)(D_LEN - D_T) & 3)) floor_blink(D_STEP, 0);  // the throb
         if (D_T < third && !(D_T & 7))
             sfx_play(SFX_TICK);         // the last third ticks faster
     }

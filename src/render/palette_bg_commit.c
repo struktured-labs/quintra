@@ -9,6 +9,9 @@
 #include "core/types.h"
 #include "render/palette.h"
 
+// Late passes in a row that put a floor blink off (loop_overrun_vblank_flush).
+u8 palette_bg_late;
+
 // Heal mid-frame BG palette writes (see palette_bg_load). Same contract as
 // the OBJ commit: top of VBlank only, BCPS re-armed before every colour,
 // start slot rotated between passes, only slots written with the LCD on.
@@ -38,20 +41,7 @@ void palette_bg_commit_vblank(void) BANKED {
     }
     if (palette_bg_pending_commit && --palette_bg_pending_commit == 0)
         palette_bg_dirty = 0;
-}
-
-void palette_bg_fill_attrs(u8 slot) BANKED {
-    u8 row[20];
-    u8 x, y;
-    u8 *map = (LCDC_REG & LCDCF_BG9C00) ? (u8 *)0x9C00 : (u8 *)0x9800;
-    slot &= 7;
-    for (x = 0; x < 20; ++x) row[x] = slot;
-    VBK_REG = 1;
-    // set_bkg_tiles honors the console's global font tile offset, which is
-    // correct for glyph IDs but corrupts raw attribute zeroes. set_tiles uses
-    // the explicit map address and writes the palette bytes verbatim.
-    for (y = 0; y < 18; ++y) set_tiles(0, y, 20, 1, map, row);
-    VBK_REG = 0;
+    palette_bg_late = 0;
 }
 
 extern u8 leybeam_flush_pending;
@@ -72,6 +62,13 @@ void loop_overrun_vblank_flush(void) BANKED {
     // slow frames after a lit-screen palette load.
     if (!palette_obj_pending_commit && palette_bg_pending_commit
         && !(LY_REG >= 144u && LY_REG < 147u)) {
+        // One pass owed: a floor warning's blink (boss_pal_step), or a load's
+        // last repair. Waiting here cost each of them most of a frame, so it
+        // may miss two late passes (#1713 still holds: VBlank only). A warning
+        // that starts, steps or ends never waits: PALETTE_BG_NOW.
+        if (palette_bg_pending_commit == 1 && !leybeam_flush_pending
+            && ++palette_bg_late <= PALETTE_BG_LATE_MAX)
+            return;
         wait_vbl_done();
     } else if (!(LY_REG >= 144u && LY_REG < 150u)) {
         if (!(palette_bg_pending_commit == PALETTE_BG_COMMIT_PASSES
