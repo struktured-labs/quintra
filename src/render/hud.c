@@ -367,11 +367,15 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     }
     // Every second tick is plenty for the show, and half the cost of a lane
     // that runs through every fight (#1740).
-    // Every eighth once the padlock is up and nothing flashes: a slow fill
-    // needs no more, and the MAX that armed the lock is using the frame.
+    // Every eighth once the padlock is up and nothing flashes, unless the
+    // fill has a pixel to move (#1814): the MAX that armed the lock is using
+    // the frame, but a bar that lags the charge banks half full.
     ++will_beat;
-    if ((will_beat & (hud_will_rest ? 7 : 1))
-        && !hud_will_stale) return;
+    if (!hud_will_stale) {
+        if (will_beat & 1) return;
+        if (hud_will_rest && (will_beat & 7)
+            && cur < hud_will_up && cur >= hud_will_down) return;
+    }
     hud_will_lane(cur);
 }
 

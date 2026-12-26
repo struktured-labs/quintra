@@ -17,6 +17,7 @@ Checks, on ward_overlay against a model of magic_input's charge:
     course within 60 passes; Shadow Veil only on a shot 32-48 passes out
     (its cast lands 25-29 passes into the hold); Cure at half HP or below,
     once, in a fight;
+  * a bullet-kit curtain (#1766) raises no ward in a boss fight above a third of HP;
   * no hold with a ward up, on its cooldown, short of the kit's MP, with a
     secondary weapon on B, or while Muted or Sealed.
 """
@@ -116,6 +117,22 @@ def main() -> int:
     check(len(cart.casts) == 1,
           f"a cast that leaves no ward up is not retried within {rp.WARD_RETRY} passes "
           f"({len(cart.casts)} casts in 140)")
+    # #1766: a kit bullet belongs to a curtain, which is walked, not warded:
+    # a live ward pauses Will (will_support.c).
+    for cls, eta in ((0, 40), (1, 40), (2, 40), (4, 40)):
+        boss = [{"x": 160, "y": 60, "kind": 1, "giant": True}]
+        kit = obs(cls, shot_dx=eta)["projectiles"]
+        kit[0]["kit"] = True
+        rp.reset_pilot()
+        check(not rp.ward_wanted(obs(cls, hostiles=boss, projectiles=kit)), f"class {cls}: no ward for a curtain")
+        rp.reset_pilot()
+        check(rp.ward_wanted(obs(cls, hostiles=boss, projectiles=kit, hp=4)), f"class {cls}: a ward for one at a third HP")
+        plain = obs(cls, shot_dx=eta)["projectiles"]
+        rp.reset_pilot()
+        check(rp.ward_wanted(obs(cls, hostiles=boss, projectiles=kit + plain)),
+              f"class {cls}: a ward for a plain shot among a curtain's")
+        rp.reset_pilot()
+        check(rp.ward_wanted(obs(cls, projectiles=kit)), f"class {cls}: a ward for one in a plain room")
     for cls, name in ((0, "Flame Ward"), (1, "Stoneskin"), (4, "Thorn Mirror")):
         rp.reset_pilot()
         check(rp.ward_wanted(obs(cls, shot_dx=50)), f"{name}: a shot 50 passes out starts it")

@@ -242,6 +242,44 @@ pilot that keeps off the shut stone:
 | skilled | 35 | 35 |
 | bot | 36 of 37 | 35 |
 
+## Bogheart
+
+The heart fired no bullets before. Now it pumps a curtain out on every other
+thump, as its valve shuts: thump, strike, then weave. Two kinds take turns.
+
+| Act | One turn | The other |
+|---|---|---|
+| I | an unfurling fan of 9 diamonds | five bolts at the hero |
+| II | 9 blades, a petal | an orb that splits into shards |
+| III | 9 diamonds, a petal | a double helix of stars |
+| IV | 9 blades, a petal | two sweeping arms of bolts |
+
+- Fans open over the floor, east round by the south, and shift by half a gap
+  from one to the next. The wall behind the heart gets none.
+- Four rows of `bullet_curtain.c`'s table, and `curtain()` in `bogheart.c`.
+- An act change, a Swallow and the kill stop them.
+- `scripts/test_bogheart_curtain.py` checks it, and walks a hero-sized box
+  through every spell without crossing the heart.
+
+The curtain comes as the valve shuts because on the thump it burst in the face
+of whoever stood under the open valve. No bullet does more than 1.
+
+The shared pilot had two faults here, both fixed. It held its ward up against
+curtains, and a live ward pauses Will. And it did not see spore marks.
+
+`balance_arena.py`, stage 5 boss, Normal, 40 fights a tier, both builds with the
+fixed pilot, `BOG_PHASE_HP` 120:
+
+| Tier | Before | Now |
+|---|---|---|
+| nonexpert | 9 | 0 |
+| average | 35 | 6 |
+| skilled | 40 | 33 |
+| bot | 40 | 33 |
+
+Average and skilled "now" had 20 minutes a fight, the rest the usual 9. A
+skilled win takes 7.2 minutes (median). At 40 HP a phase the nonexpert tier won 4.
+
 ## Shadow Keep
 
 On Normal an enemy's shot brings a shard on each side of its line to the

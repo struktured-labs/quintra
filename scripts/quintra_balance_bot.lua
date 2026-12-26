@@ -6543,9 +6543,12 @@ function quintra_boot_to_class_select()
             tap(key)
             for _ = 1, 6 do tick(0) end
         end
+        -- The grid (#1815) is drawn behind a black veil; a key sent meanwhile
+        -- is lost. RIGHT goes through the nine stages in order.
+        for _ = 1, 60 do tick(0) end
         for _ = 2, WARP_STAGE do
-            tap(KEY_DOWN)
-            for _ = 1, 6 do tick(0) end
+            tap(KEY_RIGHT)
+            for _ = 1, 8 do tick(0) end
         end
         tap(KEY_A)
         for _ = 1, 40 do tick(0) end

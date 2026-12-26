@@ -2515,6 +2515,8 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  "harkstone": 5,
                  # #1628: the obs box is the cart's own; 2 px of margin.
                  "icicle": 2,
+                 # #1766: Bogheart's spore marks, likewise.
+                 "spore": 2,
                  # #1495: a fault lane and a thorn ring come exact from the
                  # env (the cart's own hit boxes in hero-centre space), so
                  # they need no margin.
@@ -3963,6 +3965,17 @@ def shot_eta(obs: dict, horizon: int) -> int | None:
     return best
 
 
+def walks_curtain(obs: dict) -> bool:
+    """#1766: a Colossus's curtain (bullet-kit shots) is made to be walked
+    through, and there is always one in the air. Warding each time kept a ward
+    up 26-45% of Bogheart's fight, a live ward pauses Will (will_support.c),
+    and the four heroes with one lost their MAX: they dealt half the damage
+    and won nothing, while Picsean, whose hold is a heal, won 8 of 8. A player
+    steps aside, and keeps the ward for the last third of the hits."""
+    return (obs["hp"] * 3 > obs["hp_max"]
+            and any(g.get("giant") for g in obs["hostiles"]))
+
+
 def ward_wanted(obs: dict) -> bool:
     """#1619: start a hold-B ward now (each kit's own, magic.c cast_ward).
 
@@ -3989,6 +4002,8 @@ def ward_wanted(obs: dict) -> bool:
     if c == 3:
         return (not obs.get("cure_used") and bool(obs["hostiles"])
                 and obs["hp"] * 2 <= obs["hp_max"])
+    if walks_curtain(obs):
+        obs = {**obs, "projectiles": [p for p in obs["projectiles"] if not p.get("kit")]}
     if not obs["projectiles"]:
         return False
     if c == 2:
@@ -4335,6 +4350,8 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             and not _ward["hold"]):
         threats = []
         for shot in obs["projectiles"]:
+            if shot.get("kit") and walks_curtain(obs):
+                continue
             for eta in range(1, 31):
                 sx = shot["x"] + shot["vx"] * eta
                 sy = shot["y"] + shot["vy"] * eta

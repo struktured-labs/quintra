@@ -162,14 +162,10 @@ def _in_sprite_tiles(index, ranges):
     return any(lo <= index < hi for lo, hi in ranges)
 
 
-def _at_instruction_start(rom, index, starts):
-    """Decode forward from the nearest symbol in the same bank.
-
-    A raw byte match can be the operand of another instruction (#461:
-    `jp c,0x69F0` holds `F0 69`). Count it only when the instruction stream
-    from the enclosing symbol lands on it. With no symbol to anchor on, keep
-    the conservative answer and count it.
-    """
+def _decodes_to(rom, index, starts):
+    """Decode forward from the nearest symbol in the same bank: True when an
+    instruction starts at `index`, False when it is an operand, None when
+    there is no symbol to anchor on or the stream runs into data."""
     lo, hi = 0, len(starts)
     while lo < hi:
         mid = (lo + hi) // 2
@@ -178,16 +174,24 @@ def _at_instruction_start(rom, index, starts):
         else:
             hi = mid
     if lo == 0 or starts[lo - 1] // 0x4000 != index // 0x4000:
-        return True
+        return None
     pc = starts[lo - 1]
     while pc < index:
         if rom[pc] in _INVALID:
             # Decoding data (a const table, or code after one whose static
-            # function has no .noi symbol): the stream may be out of step,
-            # so keep the conservative answer rather than miss a real read.
-            return True
+            # function has no .noi symbol): the stream may be out of step.
+            return None
         pc += _insn_len(rom[pc])
     return pc == index
+
+
+def _at_instruction_start(rom, index, starts):
+    """A raw byte match can be the operand of another instruction (#461:
+    `jp c,0x69F0` holds `F0 69`). Count it only when the instruction stream
+    lands on it; when that cannot be told, keep the conservative answer and
+    count it rather than miss a real read.
+    """
+    return _decodes_to(rom, index, starts) is not False
 
 
 def _in_pointer_table(rom, index):
@@ -218,6 +222,26 @@ def _in_pointer_table(rom, index):
     return word(index) is not None and (hi - lo) // 2 + 1 >= 5
 
 
+def _is_call_operand(rom, index, starts):
+    """True when `F0 69`/`F0 6B` is the address of a call (#1814).
+
+    A bank with a function at 0x6BF0 spells `CD F0 6B` at each call. Where a
+    const table keeps the decode above out of step, it cannot tell. Count it
+    as a call only when the same three bytes are cleanly decoded as one
+    somewhere else in the bank.
+    """
+    if index % 0x4000 == 0 or rom[index - 1] != 0xCD:
+        return False
+    bank = index // 0x4000 * 0x4000
+    call = rom[index - 1:index + 2]
+    at = rom.find(call, bank, bank + 0x4000)
+    while at >= 0:
+        if at != index - 1 and _decodes_to(rom, at, starts):
+            return True
+        at = rom.find(call, at + 1, bank + 0x4000)
+    return False
+
+
 def cram_read_sites(rom):
     """(bank, addr-after-instruction) of every palette-data read opcode."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
@@ -236,7 +260,8 @@ def cram_read_sites(rom):
                     and not (bank == 0 and 0x104 <= i < 0x150)
                     and not _in_sprite_tiles(i, tiles)
                     and _at_instruction_start(rom, i, starts)
-                    and not (pat[0] == 0xF0 and _in_pointer_table(rom, i))):
+                    and not (pat[0] == 0xF0 and _in_pointer_table(rom, i))
+                    and not (pat[0] == 0xF0 and _is_call_operand(rom, i, starts))):
                 sites.append((bank, addr, pat.hex()))
             i = rom.find(pat, i + 1)
     return sorted(sites)

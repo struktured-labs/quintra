@@ -21,6 +21,7 @@
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
+#include "game/bullet_kit.h"
 #include "game/boss_rush.h"
 #include "game/cinder_big.h"
 #include "game/boss_flash.h"
@@ -377,6 +378,7 @@ static void spores_tick(void) {
 
 static void spores_clear(void) {
     u8 k;
+    CURTAIN_STOP();                      // an act change, a Swallow, the kill
     for (k = 0; k < BOG_SPORES; ++k) bog_sp_t[k] = 0;
 }
 
@@ -575,6 +577,20 @@ static void beat_start(void) {
     if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
 }
 
+// Every other beat, as the valve shuts, the heart pumps a curtain out (#1766):
+// thump, strike, then weave. On the thump itself it burst in the face of
+// whoever stood under the open valve.
+static void curtain(void) {
+    u8 k = (u8)(bog_beats >> 1);
+    if (!(bog_beats & 1) || !kit_ready()) return;
+    ct_x = (BOG_TX + BOG_W / 2) * 8;
+    ct_y = FOOT_TY * 8 - 8;
+    // The ring opens over the floor, east round by the south, shifted half a
+    // gap from one to the next.
+    ct_a = (k & 1) ? kit_aim(ct_x, ct_y) : (u8)(8 - ((k >> 1) & 1));
+    kit_curtain((u8)(CURTAIN_BOG + bog_act), (u8)~k);
+}
+
 static void mode_tick(entity_t *core) {
     u8 a = bog_act;
     ++bog_t;
@@ -594,6 +610,7 @@ static void mode_tick(entity_t *core) {
         break;
     case BM_SLACK:
         if (!bog_open) {
+            curtain();
             begin(BM_REST);
             draw_valve();
         }
@@ -904,6 +921,7 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
     }
     if (bog_act == 2 && cinder_fire_tick()) hurt(1, 4);
     if (!busy) {
+        if (CURTAIN_LIVE()) kit_curtain_tick();
         pulses_tick();
         for (b = 0; b < BOG_BLADDERS; ++b)
             if (bog_bl[b] == BL_RIPE && bog_mode != BM_GASP && --bog_bl_t[b] == 0)

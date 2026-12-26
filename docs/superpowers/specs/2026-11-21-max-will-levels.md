@@ -263,9 +263,14 @@ own BG palette 5; in boss rooms the lane is not dimmed at all.
 
 **Bar and bank show (#1740).** The three bar segments are one composed bar of
 21 one-pixel steps (`hud_will.c`, `hud_will_bar.c`, `hud_will_pal.c`; tiles 26, 27 and 124, the
-last shared with the Aegis pips). The fill eases a pixel a beat (a beat is
-every second room tick). A bank strobes bar and digit for 14 beats and plays
-`sfx_play_will_bank`; the A MAX hint waits for the strobe. A stored tier hops
+last shared with the Aegis pips). The fill is the charge x 21 / max on
+every beat (a beat is every second room tick), never eased (#1814): an eased
+bar ran behind the charge, most under the recast padlock, and banked half
+full. A bank flashes the whole lane solid for 4 beats; the next tier is
+already filling, so the bar comes back near empty and the digit alone blinks
+on, 18 beats in all, with `sfx_play_will_bank`. The A MAX hint waits until the
+gauge is full, so it never covers a bar that is filling, and it comes down
+the moment the MAX is fired. A stored tier hops
 the digit and runs a glint along the fill, faster per tier. All of it is shape,
 because the BG-tile Colossi own palette 5; elsewhere the palette also climbs
 violet, pink, orange, gold, mint. Once a boss body has replaced palette 5 the

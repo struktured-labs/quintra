@@ -33,7 +33,8 @@
 // 120 with the bar-v2 retrofit (#1639; 85 before): Swallow's quiet omens
 // and the leeches' kills eased the fight. Stage-5 arena, 8 seeds a hero:
 // 85 -> average 10/40, 110 -> 5/40, 120 -> 2/40 (skilled 6/40, four heroes),
-// 130 -> skilled 2/40.
+// 130 -> skilled 2/40. That pilot did not see spore marks; one that does wins
+// 6/40 average and 33/40 skilled at 120 with the curtains on top (#1766).
 #define BOG_PHASE_HP 120
 // A ripe bladder left alone drains back up its vein and heals this much
 // (Normal only).

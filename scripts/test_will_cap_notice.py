@@ -6,8 +6,9 @@ with room to hold one. The Titan Glove, Tide Raft and Rift Hook each let
 the hero hold one more. That used to happen silently; the window now says
 WILL+1. The Rift Glass does not raise the cap and says nothing.
 
-Storing the first tier is the moment A becomes the MAX art; the window
-says A MAX then (and not for later tiers).
+The window says A MAX once a gauge begun from empty is full. With more
+tiers to hold it waits for the last one: the words would hide the bar while
+the next tier fills (#1814).
 
 The manual must describe the same thing: it used to say "You begin at
 tier 1" beside a digit that reads 0.
@@ -124,13 +125,21 @@ def main():
             f"Will did not bank tier {level + 1}")
         return False
 
-    assert bank(0), "storing the first Will tier did not say A MAX"
+    pb.memory[PLAYER + LEVEL_OFFSET] = 0      # spent: a new gauge begins
+    for _ in range(60):
+        pb.memory[PLAYER + WILL_CHARGE] = 0
+        pb.tick()
+    for level in (0, 1, 2):
+        assert not bank(level), (
+            f"A MAX covered the bar with tier {level + 1} of 4 stored")
+    assert bank(3), "a full gauge did not say A MAX"
     settle(pb)
-    assert not bank(1), "a second stored tier repeated A MAX"
+    pb.memory[PLAYER + LEVEL_OFFSET] = 3
+    assert not bank(3), "A MAX came again without a new gauge"
     pb.stop(save=False)
     print("[will-cap-notice] PASS digit starts at 0 with cap 1; Glove, Raft "
-          "and Hook each say WILL+1 (cap 4); Glass stays quiet; the first stored "
-          "tier says A MAX; manual agrees")
+          "and Hook each say WILL+1 (cap 4); Glass stays quiet; a full gauge "
+          "says A MAX; manual agrees")
 
 
 if __name__ == "__main__":

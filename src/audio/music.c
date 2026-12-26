@@ -73,14 +73,12 @@ u8 music_track_id;
 u8 music_stage_number;
 // #1283: two opt-in layers a track turns on after its selector (boss themes
 // now; stage themes later). Bass drive bounces the bass an octave up on the
-// off-beat eighth, a robot-master pulse. The frantic layer is the same song
-// with the hero at MUSIC_FRANTIC_HP or less: a tempo step, a sixteenth-note
-// arpeggio on CH1 and hi-hats on CH4. It is re-read every half bar, so it
-// arrives and leaves (on a heal) on a beat, never restarting the song;
-// music_layers & MUSIC_LAYER_FRANTIC reports it.
+// off-beat eighth, a robot-master pulse. The heartbeat (#1827) is a soft
+// lub-dub on CH4 with the hero at MUSIC_LOW_HP or less; music_fx_heart steps
+// its level once a bar, and the song under it never changes.
 // One byte, because WRAM sits at the stack floor: the long-form flag and
-// the two opt-in layers share it with the live frantic bit.
-// LAYER_LONG, LAYER_FRANTIC_OK and LAYER_DRIVE live in music_fx.h, which
+// the two opt-in layers share it with the heartbeat's live bits.
+// LAYER_LONG, LAYER_HEART_OK and LAYER_DRIVE live in music_fx.h, which
 // plays the per-row harmony and percussion.
 u8 music_layers;
 
@@ -205,7 +203,7 @@ void music_play_boss(void) {
         boss_development_melody[stage], boss_development_bass[stage],
         BANK(music_boss_score), BANK(music_development_score),
         (u8)(MUSIC_BOSS_BASE + stage));
-    music_layers |= LAYER_FRANTIC_OK | LAYER_DRIVE;
+    music_layers |= LAYER_HEART_OK | LAYER_DRIVE;
 }
 
 static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
@@ -305,7 +303,7 @@ void music_tick(void) {
     }
     if (++music_frame_div < current_row_frames) {
         if (music_section_fx & FX_TAP)
-            music_fx_tap(0, music_layers & MUSIC_LAYER_FRANTIC);
+            music_fx_tap(0);
         return;
     }
     music_frame_div = 0;
@@ -318,12 +316,8 @@ void music_tick(void) {
             music_form_step, boss_track);
     }
 
-    if ((music_layers & LAYER_LONG) && (music_pattern_row & 0x07) == 0) {
-        music_layers &= (u8)~MUSIC_LAYER_FRANTIC;
-        if ((music_layers & LAYER_FRANTIC_OK) && player.hp
-            && player.hp <= MUSIC_FRANTIC_HP)
-            music_layers |= MUSIC_LAYER_FRANTIC;
-    }
+    if ((music_layers & LAYER_HEART_OK) && music_pattern_row == 0)
+        music_fx_heart();
 
     if ((music_layers & LAYER_LONG) && music_pattern_row == 0) {
         u8 previous_bank = CURRENT_BANK;
@@ -338,13 +332,6 @@ void music_tick(void) {
         if (music_context == MUSIC_CONTEXT_MINIBOSS && music_form_step >= 2
             && music_form_step != 12)
             music_section_fx |= FX_TAP | FX_DENSE;
-    }
-    // #1430: at two hearts a doubled section taps instead, and a heal puts
-    // the doubling back, on the half bar like the rest of the frantic layer.
-    // An authored section is never both (music_compose.py rejects it).
-    if ((music_section_fx & FX_DOUBLE) && (music_pattern_row & 0x07) == 0) {
-        if (music_layers & MUSIC_LAYER_FRANTIC) music_section_fx |= FX_TAP;
-        else music_section_fx &= (u8)~FX_TAP;
     }
 
     if (music_layers & LAYER_LONG) {
@@ -384,7 +371,7 @@ void music_tick(void) {
     // A tapping section sweeps its chord on CH1 (music_fx.c) under the
     // lead, which stays on CH2 with the director's rising volume.
     if (music_section_fx & FX_TAP)
-        music_fx_tap(music_pattern_row == 0, music_layers & MUSIC_LAYER_FRANTIC);
+        music_fx_tap(music_pattern_row == 0);
     note = tone_freq[note_code < T_COUNT ? note_code : T_REST];
     if (note_code == T_HOLD) {
         // A tie consumes its score row but deliberately preserves CH2's
@@ -441,9 +428,7 @@ void music_tick(void) {
         // on every video frame. Long/short pairs retain the same total time;
         // the exposed bridge temporarily returns to a straight pulse.
         current_row_frames = frames_per_row;
-        if ((music_layers & MUSIC_LAYER_FRANTIC) && frames_per_row > 4) {
-            current_row_frames = frames_per_row - 1;   // the tempo step
-        } else if (swing_amount && music_form_step != 12) {
+        if (swing_amount && music_form_step != 12) {
             if (music_pattern_row & 0x01)
                 current_row_frames -= swing_amount;
             else

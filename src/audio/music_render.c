@@ -5,7 +5,7 @@
 // render_track (a stage index; bit 7 picks the stage theme over the boss
 // one; 0x40 | k picks title, game over, victory, village, Riftwild, Hollow
 // Riftwild or the Den, #1501, or Hexa Dragmar's theme, 0x40 | 7, #1529) and
-// the hero's HP (the frantic layer reads it), then sets render_request.
+// the hero's HP (the heartbeat reads it), then sets render_request.
 // It lives here, banked, rather than in main.c: bank 0 has no room for it
 // (#1670). In the gameplay build this file is empty.
 #ifdef QUINTRA_MUSIC_RENDER

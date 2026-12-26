@@ -152,11 +152,11 @@ def styles():
 HURT = (5, 9, 6, 6)          # the hero's hurtbox inside the sprite
 
 
-def walkable(track, start, world, margin):
+def walkable(track, start, world, margin, wall=None):
     """Can a box walk 1 px a pass through `track` (a list of bullet boxes per
     pass) from start, never within `margin` px of one? Positions on a 2 px
     grid, two passes a step. The first dozen passes are free: a bullet may be
-    born beside the hero.
+    born beside the hero. `wall`: a body (x0, y0, x1, y1) the feet stay off.
 
     A row of the grid is one integer, a bit a position, so a step is a few
     shifts instead of a visit to every position."""
@@ -179,21 +179,26 @@ def walkable(track, start, world, margin):
             live = [wide[r] | (wide[r - 1] if r else 0) | (wide[r + 1] if r + 1 < rows else 0)
                     for r in range(rows)]
         first = False
+        # Boxes of places closed this step, each an open interval both ways.
+        shut = []
+        if wall:
+            shut.append((wall[0] - 14, wall[1] - 16, wall[2] - 2, wall[3] - 8))
         if t >= 12:
             hw, hh = HURT[2] + 2 * margin, HURT[3] + 2 * margin
-            for bx, by, bw, bh in track[t] + track[t + 1]:
-                # nx + HURT[0] - margin lies strictly between bx - hw and bx + bw.
-                lx, ly = bx - hw - HURT[0] + margin, by - hh - HURT[1] + margin
-                hx, hy = bx + bw - HURT[0] + margin, by + bh - HURT[1] + margin
-                c0 = max(0, math.floor((lx - x0) / 2) + 1)
-                c1 = min(cols - 1, math.ceil((hx - x0) / 2) - 1)
-                r0 = max(0, math.floor((ly - y0) / 2) + 1)
-                r1 = min(rows - 1, math.ceil((hy - y0) / 2) - 1)
-                if c0 > c1:
-                    continue
-                clear = ~(((1 << (c1 - c0 + 1)) - 1) << c0)
-                for r in range(r0, r1 + 1):
-                    live[r] &= clear
+            # nx + HURT[0] - margin lies strictly between bx - hw and bx + bw.
+            shut += [(bx - hw - HURT[0] + margin, by - hh - HURT[1] + margin,
+                      bx + bw - HURT[0] + margin, by + bh - HURT[1] + margin)
+                     for bx, by, bw, bh in track[t] + track[t + 1]]
+        for lx, ly, hx, hy in shut:
+            c0 = max(0, math.floor((lx - x0) / 2) + 1)
+            c1 = min(cols - 1, math.ceil((hx - x0) / 2) - 1)
+            r0 = max(0, math.floor((ly - y0) / 2) + 1)
+            r1 = min(rows - 1, math.ceil((hy - y0) / 2) - 1)
+            if c0 > c1:
+                continue
+            clear = ~(((1 << (c1 - c0 + 1)) - 1) << c0)
+            for r in range(r0, r1 + 1):
+                live[r] &= clear
         if not any(live):
             return t
     return None

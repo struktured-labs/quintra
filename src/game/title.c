@@ -22,6 +22,7 @@
 #include "render/text.h"
 #include "render/tiles.h"
 #include "game/boss_rush.h"
+#include "render/lcd_veil.h"
 
 BANKREF(title_enter)
 
@@ -50,9 +51,7 @@ static u8 title_obj_committed;
 static u8 showing_stage_warp;
 static u8 lore_beat;
 static u8 lore_hold;
-static u16 title_idle;   // frames with no key held (attract timer), or the
-                         // START hold: TITLE_START_HELD | its frames (#1750)
-#define TITLE_START_HELD 0x8000u
+static u16 title_idle;   // frames with no key held (attract timer)
 
 u8 title_stage_warp = 0xFF;
 // Set when WATCH INTRO leaves the records page: the title comes back to it.
@@ -256,9 +255,7 @@ void title_exit(void) {
 
 screen_id_t title_tick(u8 keys, u8 pressed) {
     // Attract: 12 s untouched on the main title plays the intro or a demo.
-    // A START hold keeps its count; Records and the Rift Index end it.
     if (showing_records || showing_stage_warp) title_idle = 0;
-    else if (title_idle & TITLE_START_HELD) ;
     else if (keys) title_idle = 0;
     else if (++title_idle >= ATTRACT_TITLE_IDLE && !attract_mute)
         return attract_begin();
@@ -267,9 +264,11 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         if (!pressed) return SCREEN_SELF;
         result = title_cheat_tick(pressed);
         if (result == SCREEN_TITLE) {
+            // It left the page black, in the title's colours (rift_index.c).
             showing_stage_warp = 0;
             render_title();
             title_draw_spirits();
+            lcd_veil_down_sprites();
             return SCREEN_SELF;
         }
         return result;
@@ -317,10 +316,14 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
 
-    // Boss Rush (test build: always offered on the title). The cheat code's
-    // own B edge keeps priority.
-    if ((pressed & J_B) && !title_cheat_expects_b())
-        return rush_start_from_title();
+    // B: Boss Rush (test build: always offered on the title), or with UP the
+    // way into the Rift Index (#1817). The spiral code's own B passes through.
+    if (title_hold || (pressed & J_B)) {
+        u8 held = title_rift_hold(keys, pressed);
+        if (held == TITLE_HOLD_RUSH) return rush_start_from_title();
+        if (held == TITLE_HOLD_OPEN) goto rift_index;
+        if (held) return SCREEN_SELF;
+    }
     // Ask the cold recognizer only when a code-relevant edge arrives. Consume
     // the terminal A here before it can trigger CONTINUE below.
     {
@@ -361,16 +364,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         jingle_queue();
         return SCREEN_ROOM;
     }
-    // A new run starts when START is let go: held for five seconds it opens
-    // the Rift Index instead (#1750). Only a press made here counts.
     if (pressed & J_START) {
-        title_idle = TITLE_START_HELD;
-    } else if (title_idle & TITLE_START_HELD) {
-        if (keys & J_START) {
-            if (title_start_held((u16)(++title_idle & ~TITLE_START_HELD)))
-                goto rift_index;
-            return SCREEN_SELF;
-        }
         title_stage_warp = 0xFF;
         sfx_play_cue(SFX_CUE_CONFIRM);
         music_stop();
@@ -392,14 +386,17 @@ void title_draw(void) {
     pulse_phase = (u8)(pulse_phase + 1);
     if (pulse_phase >= 90) pulse_phase = 0;
 
+    // The Rift Index has all eight BG palettes.
+    if (showing_stage_warp) { title_cheat_draw(); return; }
+
     // OAM updates are deliberately coarse: the tableau reads as a living
     // procession at 7.5 Hz while leaving nearly all title frames untouched.
-    if (!showing_records && !showing_stage_warp && (pulse_phase & 7) == 0)
+    if (!showing_records && (pulse_phase & 7) == 0)
         title_draw_spirits();
 
     // Change the vow every three pulse cycles. The palette continues moving
     // between beats, giving the lore tableau a simple hardware-cheap animation.
-    if (pulse_phase == 0 && !showing_records && !showing_stage_warp) {
+    if (pulse_phase == 0 && !showing_records) {
         if (++lore_hold >= 3) {
             lore_hold = 0;
             lore_beat = (u8)((lore_beat + 1) % N_LORE_BEATS);

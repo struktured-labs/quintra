@@ -480,6 +480,7 @@ class QuintraPyBoyEnv:
                         "damage": mem[base + 14], "ttl": mem[base + 18],
                         "size": 15 if mem[base + 23] == KIT_MARKER
                                 and mem[base + 15] >= 6 else 7,
+                        "kit": mem[base + 23] == KIT_MARKER,
                         "pearl": mem[base + 23] == KIT_MARKER
                                  and mem[base + 15] == KIT_PEARL,
                     })
@@ -694,6 +695,7 @@ class QuintraPyBoyEnv:
             "projectiles": projectiles,
             "pickups": pickups,
             "hazards": (self._hazards(mem) + self._wyrm_icicles(hostiles)
+                        + self._bog_spores(hostiles)
                         + self._harkstone(mem, hostiles)),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
@@ -1197,6 +1199,21 @@ class QuintraPyBoyEnv:
                  "y1": my + 9, "delay": t - 1}
                 for mx, my, t in core["wyrm_target"]["icicle_ticks"]]
 
+    @staticmethod
+    def _bog_spores(hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1766: Bogheart's spore marks as hazards, as the Wyrm's icicles.
+        bogheart.c spores_tick hits a hero whose centre is within 9 px of a
+        mark on both axes, the tick its count runs out. Unseen by the evade
+        layer, they were nine hits in ten: among Act III's pools it vetoed
+        the step off a mark, and in Act IV the pilot left one and walked
+        back under it."""
+        core = next((h for h in hostiles if h.get("bog_target")), None)
+        if core is None:
+            return []
+        return [{"kind": "spore", "x0": mx - 9, "y0": my - 9, "x1": mx + 10,
+                 "y1": my + 10, "delay": t - 1}
+                for mx, my, t in core["bog_target"]["spore_ticks"]]
+
     BOG_SKIN = 4
 
     def _bog_live(self, mem) -> bool:
@@ -1228,6 +1245,9 @@ class QuintraPyBoyEnv:
                           mem[a["_bog_bl"] + k]) for k in range(4) if mem[a["_bog_bl"] + k]],
             "spores": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k])
                        for k in range(3) if mem[a["_bog_sp_t"] + k]],
+            "spore_ticks": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k],
+                             mem[a["_bog_sp_t"] + k])
+                            for k in range(3) if mem[a["_bog_sp_t"] + k]],
         }
 
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
