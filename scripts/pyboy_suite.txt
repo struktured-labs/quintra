@@ -52,6 +52,7 @@ scripts/test_briar_snake.py
 scripts/test_briar_rose_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
+scripts/test_harkstone_pylon_walk.py
 scripts/test_harkstone_armour.py
 scripts/test_harkstone_oracle.py timeout=1200
 scripts/test_heart_sources.py
