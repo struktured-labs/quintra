@@ -371,6 +371,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
 	uv run --quiet --with lupa python scripts/test_bot_seam_goal.py
 	uv run --quiet --with lupa python scripts/test_bot_body_dash_lane.py
+	uv run --quiet --with lupa python scripts/test_bot_route_field.py
 	uv run --quiet --with lupa python scripts/test_bot_loot_give_up.py
 	python3 scripts/test_verify_in_ci.py
 	uv run --quiet python scripts/test_room_harness.py

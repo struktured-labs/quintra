@@ -507,6 +507,7 @@ scripts/test_oam_cap_will_over_body.py
 # `make verify` contracts that had no CI step (#1442). The balance-bot unit
 # tests need lupa, which scripts/run_pyboy_suite.sh now provides.
 scripts/test_bot_body_dash_lane.py
+scripts/test_bot_route_field.py
 scripts/test_bot_doom_shelter.py
 scripts/test_bot_fang_lane.py
 scripts/test_bot_wall_sweep.py
