@@ -9,6 +9,7 @@
 #include "core/types.h"
 #include "game/player.h"
 #include "game/entity.h"
+#include "game/enemy_grid.h"
 #include "game/room.h"
 #include "game/waygear.h"
 #include "render/tiles.h"
@@ -161,12 +162,14 @@ static u8 golem_statue_box(i16 x, i16 y) {
 }
 
 u8 room_player_position_clear(i16 x, i16 y) BANKED {
-    if (x < 0 || y < 0
-        || x > (i16)(room_world_width - 16)
-        || y > (i16)(room_world_height - 16)) return 0;
+    // A negative reads as huge.
+    if ((u16)x > (u16)(room_world_width - 16)
+        || (u16)y > (u16)(room_world_height - 16)) return 0;
     // #1306: the huge Golem's statue is a wall to the hero (its tiles are
     // drawn straight to VRAM, so the tile probes below never see it).
     if (GOLEM_STATUE_FLAG() && golem_statue_box(x, y)) return 0;
+    // Open ground under the whole body: one table scan (as in room_step.c).
+    if (enemy_grid_clear((u8)(x + 1), (u8)(y - 1), 12, 16)) return 1;
     // The 12 probes: feet at y+8/y+15 must be walkable, the body at y/y+7
     // must not be a pillar or block, each at x+2/x+8/x+13. (y+7's row is
     // covered by the feet test, see below.) Inside the compact

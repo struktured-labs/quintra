@@ -197,6 +197,20 @@ def face_strike(pb, x, y, key, dx, dy):
     pb.button_release(key)
 
 
+def between_passes(pb, act):
+    """Run act() at the end of a loop pass: audio_tick comes after all of the
+    pass's own work, so nothing half done can write over what it changes."""
+    left = [act]
+    at = addr("_audio_tick")
+    pb.hook_register(at >> 16, at & 0xFFFF, lambda _: left and left.pop()(), None)
+    for _ in range(10):
+        if not left:
+            break
+        pb.tick()
+    pb.hook_deregister(at >> 16, at & 0xFFFF)
+    assert not left, "no loop pass ended in 10 frames"
+
+
 def settle(pb, frames=80):
     pb.tick(frames)
 
@@ -549,9 +563,19 @@ def run_stage(stage, frames, refused):
             refused.append(stage)
         play_solution(pb, r, frames, stage)
         # The seal: feet on the gold plate. The inmate must not block this.
+        # Put there between two passes, with the shots in flight gone: a hit
+        # under way when the hero is moved writes the knocked-back place over
+        # the new one, and they never stand on the seal at all.
         gx, gy = goal
-        put16(pb, PL + 9, gx * 8 - 8 + 8)
-        put16(pb, PL + 11, gy * 8 - 12 + 8)
+
+        def step_on():
+            for i in range(32):
+                ep = EN + i * 28
+                if pb.memory[ep] == 1:           # ENT_PROJECTILE
+                    pb.memory[ep] = pb.memory[ep + 1] = 0
+            put16(pb, PL + 9, gx * 8 - 8 + 8)
+            put16(pb, PL + 11, gy * 8 - 12 + 8)
+        between_passes(pb, step_on)
         for _ in range(30):
             pb.tick()
             if pb.memory[LOCKED] == 0:

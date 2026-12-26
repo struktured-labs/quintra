@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_fold_star_depth as D  # noqa: E402
+from quintra_vram import vram  # noqa: E402
 from test_boss_identity import EN, PL, addr  # noqa: E402
 
 BG_ORIGIN_X = addr("_room_bg_origin_x")
@@ -55,7 +56,8 @@ def check(cond, msg):
 def bg_tile(pb, tx, ty):
     mx = (pb.memory[BG_ORIGIN_X] + tx) & 31
     my = (pb.memory[BG_ORIGIN_Y] + ty) & 31
-    return pb.memory[0x9800 + my * 32 + mx]
+    # Bank 0 by name: a frame can end with the game on bank 1 (#1307).
+    return vram(pb, 0, 0x9800 + my * 32 + mx)
 
 
 def ent(slot):

@@ -65,7 +65,8 @@ def fight(easy):
         styles, born_in, rings, tight, dealt, pals = set(), {}, 0, [], set(), set()
         track, start, walks, stuck = [], None, 0, []
         wave, most = [-99, 0, None], 0        # last birth, bullets, hero
-        passes, frames, prev = m[LFC] | m[LFC + 1] << 8, 0, {}
+        # A curtain can be in the air already: its bullets are not born now.
+        passes, frames, prev = m[LFC] | m[LFC + 1] << 8, 0, kit(m)
         for _ in range(2600):
             # Keep the act: the fight must not end or move on.
             m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)

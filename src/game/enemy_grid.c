@@ -1,4 +1,4 @@
-#pragma bank 63   /* pinned: enemy_ai.c's bank has no room */
+#pragma bank 57   /* pinned: enemy_ai.c's bank has no room, and 63 is nearly full */
 // #1843: where a floating or wide body may stand, by map cell.
 //
 // enemy_try_step asked room_tile_at_px and room_tile_walkable at up to nine
@@ -31,6 +31,25 @@ const u8 enemy_grid_walk[128] = {
     W8(64), W8(72), W8(80), W8(88), W8(96), W8(104), W8(112), W8(120)
 };
 
+// A court or a Riftwild field: every row is stored, the first 17 in two pieces
+// (room_tile_at_wide). A lookup a cell was a far call each, and ground monsters
+// ask this for every step. On its own, so the usual way below keeps its registers.
+static u8 wide_clear(u8 c0, u8 c1, u8 r, u8 r1) {
+    const u8 *p;
+    u8 c;
+    do {
+        if (r >= ROOM_H) p = &room_world_bottom[r - ROOM_H][c0];
+        else if (c0 >= ROOM_W) p = &room_world_extension[r][c0 - ROOM_W];
+        else p = &room_tilemap[r][c0];
+        for (c = c0; ; ) {
+            if (!enemy_grid_walk[*p++ & 0x7F]) return 0;
+            if (c++ == c1) break;
+            if (c == ROOM_W && r < ROOM_H) p = room_world_extension[r];
+        }
+    } while (r++ != r1);
+    return 1;
+}
+
 u8 enemy_grid_clear(u8 x, u8 y, u8 ext_x, u8 ext_y) BANKED {
     u8 c0 = (u8)(x + 1) >> 3, c1 = (u8)(x + ext_x) >> 3;
     u8 r = (u8)(y + 1) >> 3, r1 = (u8)(y + ext_y) >> 3;
@@ -44,6 +63,9 @@ u8 enemy_grid_clear(u8 x, u8 y, u8 ext_x, u8 ext_y) BANKED {
                 && room_world_height <= ROOM_VIEW_H_PX && room_world_width > ROOM_VIEW_W_PX) {
             if (c0 >= ROOM_W) return 1;
             c1 = ROOM_W - 1;
+        } else if (room_world_height > ROOM_VIEW_H_PX && r1 < ROOM_WIDE_H_TILES
+                && c1 < ROOM_WIDE_W_TILES && (c1 < ROOM_W || room_world_width > ROOM_VIEW_W_PX)) {
+            return wide_clear(c0, c1, r, r1);
         } else {
             for (; r <= r1; ++r)
                 for (c = c0; c <= c1; ++c)
