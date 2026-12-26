@@ -28,6 +28,7 @@ from quintra_pyboy_env import ENEMY_HUE_MIMIC, QuintraPyBoyEnv  # noqa: E402
 from test_will_max import addr  # noqa: E402
 
 CORVIN = 2
+PICKUP_WAYFARER = 21
 STAGE = 4                    # stage 5: Mimics appear in stages 5-9
 SEED = 0xCAFE123C            # an ordinary court with a Mimic in view of the door (#1819)
 CELL = 5
@@ -49,6 +50,13 @@ def mimic_room(env: QuintraPyBoyEnv) -> None:
     tsa.enter_cell(pb, addrs, STAGE, SEED, CELL)
     for _ in range(8):
         pb.tick()
+    # The room's Bog Toad talks when A is pressed beside it. A pilot that ends
+    # up there closes the dialog and opens it again with its next shot, for
+    # good (#1853). Not what is on trial here: the toad goes.
+    entities = addrs["_entities"]
+    for e in range(entities, entities + 32 * 28, 28):
+        if pb.memory[e] == 3 and pb.memory[e + 1] & 1 and pb.memory[e + 17] == PICKUP_WAYFARER:
+            pb.memory[e] = pb.memory[e + 1] = 0
     if env.pb is not None:
         env.pb.stop(save=False)
     env.pb = pb
