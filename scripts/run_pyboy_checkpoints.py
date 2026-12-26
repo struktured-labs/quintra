@@ -2037,14 +2037,21 @@ def wyrm_mark_step(marks, px: int, py: int, open_at=None) -> int:
     return best if best is not None else ACTION_DOWN
 
 
-def wyrm_action(w: dict, px: int, py: int, elapsed: int,
-                open_at=None, facing: int | None = None) -> int | None:
+# The heroes whose A shot crosses a room (FIRE_RANGES 96): Corvin, Picsean.
+# A boss routine that walks to one firing spot takes them further back.
+ROOM_RANGE = (2, 3)
+WYRM_BACK = 12            # px further from the Wyrm's head and eyes
+
+
+def wyrm_action(w: dict, px: int, py: int, elapsed: int, open_at=None,
+                facing: int | None = None, back: int = 0) -> int | None:
     """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
     to the hero's row, so the pilot steps out of the column at the tell (and
     out of the breath's fan), then shoots up from under the stuck head. It
     waits mid-room, swaying 8 px every 32 frames off an icicle's mark, and
     fires at the throat while the wyrm inhales. In the whiteout it shoots
-    the eyes from just south of where the body would surface round them."""
+    the eyes from just south of where the body would surface round them.
+    ``back`` moves the firing spots that many px south (WYRM_BACK)."""
     cx, cy = px + 8, py + 12
     marks = w.get("icicles", ())
     if any(abs(cx - mx) < WYRM_MARK_NEAR and abs(cy - my) < WYRM_MARK_NEAR
@@ -2052,7 +2059,7 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int,
         # On a mark (they fall in ~40 ticks, from Act II in a row).
         return wyrm_mark_step(marks, px, py, open_at)
     if w["eyes"] is not None:
-        gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16, True
+        gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16 + back, True
     else:
         bx, by, mode = w["x"], w["y"], w["mode"]
         # Only the jaws bite (the head's columns, body px 24..56), and the
@@ -2065,7 +2072,7 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int,
         gx = bx + 32
         if w["open"] or mode == WYRM_INHALE:
             # #1828: the shut body hurts, so stand 4 px off an inhaling one.
-            gy, fire = by + (44 if w["open"] else 48), True
+            gy, fire = by + (44 if w["open"] else 48) + back, True
         else:
             gy, fire = WYRM_WAIT_Y, False
             gx += -8 if elapsed % 64 < 32 else 8
@@ -2152,6 +2159,53 @@ def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
     if py < gy - 2:
         return ACTION_DOWN
     if py > gy + 2:
+        return ACTION_UP
+    if px < gx - 2:
+        return ACTION_RIGHT
+    if px > gx + 2:
+        return ACTION_LEFT
+    return 0
+
+
+BOG_BACK = 16             # px south of the ring's safe row they shoot from
+BOG_BACK_DEPTH = 10       # and the depth of that firing band
+BOG_SOUTH = 112           # the lowest hero y used: spare floor below it
+
+
+def bog_stand_back(b: dict, px: int, py: int, elapsed: int) -> int:
+    """bog_action for a room-range hero: shoot the valve and the ripe
+    bladders from BOG_BACK px below the ring instead of from the heart's
+    foot, where the curtains burst out on top of the hero. Corvin's
+    average tier won 3 of 64 fights at the foot and 49 of 64 from here."""
+    cx, cy = px + 8, py + 12
+    foot_y, safe_y = b["foot"], b["foot"] + 24
+    marks = b.get("spores", ())
+    if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
+        return bog_spore_step(marks, cx, cy, b["vx"], foot_y)
+    if (b["mode"] == BOG_SWELL and not b["open"] and py < safe_y - 4
+            and b["vx"] - 56 <= cx <= b["vx"] + 56):
+        return ACTION_DOWN                    # the tell: out of the ring first
+    ripe = [(x, y) for x, y, st in b["bladders"] if st >= 3]
+    if ripe and b["mode"] != BOG_GASP:
+        bx, by = min(ripe, key=lambda r: abs(r[0] - px) + abs(r[1] - py))
+        gx, fire = bx, True
+        # Any row from just south of it to a screen's depth below, and never
+        # in the ring for one that hangs beside the heart.
+        near = max(by + 18, safe_y if abs(bx - b["vx"] + 8) < 56 else 0)
+        far = max(near, min(by + 18 + BOG_BACK + 24, BOG_SOUTH))
+    else:
+        gx, fire = b["vx"] - 8, bool(b["open"])
+        far = min(safe_y + BOG_BACK + BOG_BACK_DEPTH, BOG_SOUTH)
+        near = min(safe_y + BOG_BACK, far - 2)
+        if not b["open"] and b["mode"] != BOG_SWELL:
+            gx += -4 if elapsed % 64 < 32 else 4
+    if fire and abs(px - gx) <= 6 and near - 2 <= py <= far + 2 and elapsed % 2 == 0:
+        return ACTION_UP | ACTION_A
+    if abs(px - gx) > 2 and near - 6 <= py <= far + 6:
+        return ACTION_RIGHT if px < gx else ACTION_LEFT
+    if py < near:
+        return ACTION_DOWN
+    if py > far:
         return ACTION_UP
     if px < gx - 2:
         return ACTION_RIGHT
@@ -4653,11 +4707,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             action = wyrm_action(enemy["wyrm_target"], px, py, elapsed,
                                  lambda x, y: (pose_open(obs, x, y, False)
                                                and pose_open(obs, x, y)),
-                                 obs.get("facing"))
+                                 obs.get("facing"),
+                                 WYRM_BACK if class_id in ROOM_RANGE else 0)
             if action is not None:
                 return action
         elif enemy.get("bog_target"):
-            action = bog_action(enemy["bog_target"], px, py, elapsed)
+            fight = bog_stand_back if class_id in ROOM_RANGE else bog_action
+            action = fight(enemy["bog_target"], px, py, elapsed)
             if action is not None:
                 return action
         elif enemy.get("hydra_target"):
