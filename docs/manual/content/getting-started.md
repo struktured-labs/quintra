@@ -12,7 +12,8 @@ Caption: Class select, same capture. MODE NORMAL is the mode you are in. SELECT 
 
 - If no run is suspended, press START.
 - If a run is waiting, A continues it. START begins a new expedition and leaves the old one.
-- SELECT opens Records, then Help. Records lists best score, runs, wins, fallen, and a fast win when one exists. Once a run has ended holding all nine Farfold relics, the page also shows FARFOLD CROWN under its title. Help is two pages: the journey, then the controls. A turns the page. B goes back.
+- SELECT opens Records: the five heroes, each lit and crowned once that hero has won, then the high score, the fastest win, and the runs, wins and fallen. Once a run has ended holding all nine Farfold relics, the foot of the page also reads FARFOLD CROWN.
+- On Records, A turns to Help, two pages: the controls, then the journey. RIGHT turns to the best Boss Rush, and LEFT comes back. START watches the intro. B goes back.
 
 There is no difficulty row on the title. Difficulty is chosen with the champion.
 

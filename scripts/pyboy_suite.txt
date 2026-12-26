@@ -373,6 +373,7 @@ scripts/test_text_plus.py
 scripts/test_timed_states.py
 scripts/test_title_stage_warp.py
 scripts/test_rift_index.py
+scripts/test_records_page.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
