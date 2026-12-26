@@ -143,8 +143,8 @@ def authored_overlay_cells(seed, counter, bosses_beaten=0):
 
 
 def cache_rooms():
-    """The Farfold Cache (#1820): the corner, the framing and all 90 tiles
-    around the relic, ROM against the Rust reference, on every stage."""
+    """The Farfold Cache (#1820): the corner, the framing with all 90 tiles
+    around the relic, how the room is turned and its own large walls, ROM against the Rust reference, on every stage."""
     from test_cache_court import Stage, seeds
     failures = 0
     for stage in range(9):
@@ -156,13 +156,14 @@ def cache_rooms():
                     [str(DUMP.with_name("cache-dump")), str(seed), str(stage)],
                     capture_output=True, text=True, check=True,
                 ).stdout.splitlines()
-                corner, frame, _, _ = map(int, out[0].split())
+                corner, frame, _, _, turn, plan = map(int, out[0].split())
                 bad = [(x, y, got[y][x], t) for x, y, t in
                        (map(int, line.split()) for line in out[1:])
                        # An ambient Law switch may stand on the open lane.
                        if got[y][x] != t and (x, y) != (3, 8)]
                 print(f"  {'FAIL' if bad else 'PASS'} cache stage={stage + 1} "
-                      f"seed={seed:08x} corner={corner} framing={frame}"
+                      f"seed={seed:08x} corner={corner} framing={frame} "
+                      f"turn={turn} walls={plan}"
                       f"{f': {bad[:4]}' if bad else ''}")
                 failures += bool(bad)
         finally:

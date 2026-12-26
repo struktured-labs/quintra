@@ -100,10 +100,11 @@ static void load_palette(u8 dim) {
     u16 body[4];
     const u16 *pal = boss_stage_pal[gh_statue_skin];
     u8 i;
-    body[0] = boss_arena_floor_palette[2];   // open pixels read as floor
+    // Open pixels read as floor: the live one, which room.c dims first.
+    body[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     for (i = 1; i < 4; ++i) body[i] = pal[i];
     if (dim)   // the pause dim's halving (room.c palette_bg_load_dimmed)
-        for (i = 0; i < 4; ++i) body[i] = (u16)((body[i] >> 1) & 0x3DEF);
+        for (i = 1; i < 4; ++i) body[i] = (u16)((body[i] >> 1) & 0x3DEF);
     palette_bg_load(BGPAL_CRYSTAL, body);
 }
 

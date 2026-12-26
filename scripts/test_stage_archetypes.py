@@ -7,7 +7,8 @@ from pathlib import Path
 from pyboy import PyBoy
 from quintra_maxwill import pin_full_art  # noqa: E402
 from quintra_topology import (
-    STAGE_START, veil_host_cell, dungeon_entry_cell, dungeon_maze_neighbor,
+    STAGE_START, veil_host_cell, dungeon_cache_cell, dungeon_entry_cell,
+    dungeon_maze_neighbor,
     dungeon_predecessor, dungeon_size, mission_graph, rime_reserved_cells,
 )
 from make_stage_states import (
@@ -107,6 +108,15 @@ def is_ordinary_cell(stage, seed, cell):
             and cell != dungeon_entry_cell(size, seed, stage)
             and cell != veil_host_cell(seed, stage)
             and cell not in rime_reserved_cells(seed, stage))
+
+
+def silhouette_seeds(stage, base, count):
+    """``count`` seeds from ``base`` whose sample shows the stage's own court:
+    the Farfold Cache has large walls of its own and is turned (#1820)."""
+    size = dungeon_size(stage)
+    seeds = (base + step for step in range(256))
+    return [seed for seed in seeds if archetype_sample_cell(stage, seed)
+            != dungeon_cache_cell(size, seed, stage)][:count]
 
 
 def ordinary_seed(stage, base, *cells):
@@ -461,7 +471,7 @@ def main():
         assert pb.memory[PL + 2] == 9, "mire hazard stopped damaging non-Picsean classes"
 
     mire_counts = []
-    for index, seed in enumerate((0xCAFE1234, 0xCAFE1235, 0xCAFE1236, 0xCAFE1237)):
+    for index, seed in enumerate(silhouette_seeds(4, 0xCAFE1234, 4)):
         sample_cell = archetype_sample_cell(4, seed)
         mire = generated_room(
             4, seed,
@@ -492,7 +502,7 @@ def main():
         )
 
     keep_counts = []
-    for index, seed in enumerate((0x5A0D0000, 0x5A0D0001)):
+    for index, seed in enumerate(silhouette_seeds(5, 0x5A0D0000, 2)):
         sample_cell = archetype_sample_cell(5, seed)
         keep = generated_room(
             5, seed,
@@ -526,7 +536,7 @@ def main():
         )
 
     temple_signatures = []
-    for index, seed in enumerate((0x601D0000, 0x601D0001)):
+    for index, seed in enumerate(silhouette_seeds(6, 0x601D0000, 2)):
         sample_cell = archetype_sample_cell(6, seed)
         temple = generated_room(
             6, seed,
@@ -570,7 +580,7 @@ def main():
         "Golden Temple seed variants collapsed to one inner-court layout"
     )
 
-    blood_seed = 0xB100D007
+    blood_seed = silhouette_seeds(7, 0xB100D007, 1)[0]
     blood = generated_room(7, blood_seed,
                            screenshot=ROOT / "tmp" / "bloodmoon-sigil.png")
     assert_no_false_one_tile_gaps("Bloodmoon", blood)
@@ -599,8 +609,7 @@ def main():
     for i in (4, 5):
         void_sites.extend(((i, i - 1), (19 - i, i - 1),
                            (i, 17 - i), (19 - i, 17 - i)))
-    for index, seed in enumerate((0xA01D0000, 0xA01D0001,
-                                  0xA01D0002, 0xA01D0003)):
+    for index, seed in enumerate(silhouette_seeds(8, 0xA01D0000, 4)):
         sample_cell = archetype_sample_cell(8, seed)
         void_pivots = []
         void = generated_room(

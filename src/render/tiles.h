@@ -42,6 +42,10 @@
 #define HUD_B_LETTER    126
 #define HUD_B_ICON      127
 #define HUD_B_ATTR      0x0F // HUD palette 7 | VRAM bank 1
+// The two magic digits while a boss wears palette 6 (hud_lent.c): the
+// Compass's first two glyphs, bank 0, which it loads each time it opens.
+// In Hexa's sanctum, which has art there, BGT_FLOOR and BGT_WALL instead.
+#define HUD_MP_LENT     49   // BGT_MAP_ROOM, BGT_MAP_HERE
 #define HUD_OFFER_HEAL   40
 #define HUD_OFFER_RELIC  41
 #define HUD_OFFER_VITAL  42

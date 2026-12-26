@@ -92,14 +92,13 @@ static void pillars_paint(void);
 
 // ------------------------------------------------------------ palettes
 
-// Colour 0 is the live floor palette's base (stage 4 has its own floor, so
-// the generic boss_arena_floor_palette left a lighter box round the body),
-// so the art's open pixels read as floor; 1 ice, 2 outline, 3 frost (the stage's boss ramp). Palette 6 is the
+// Colour 0 is the live floor's main shade (2 in every arena), so the art's
+// open pixels read as floor, in the whiteout too; 1 ice, 2 outline, 3 frost (the stage's boss ramp). Palette 6 is the
 // head's: it glows while the head is open and flashes on a tell.
 static void load_palettes(u8 lit) {
     u16 body[4], head[4];
     const u16 *pal = boss_stage_pal[WYRM_SKIN];
-    body[0] = head[0] = palette_bg_shadow[BGPAL_FLOOR][0];
+    body[0] = head[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     body[1] = head[1] = pal[2];
     body[2] = head[2] = pal[1];
     body[3] = head[3] = pal[3];
@@ -180,39 +179,33 @@ static void upload(u8 set) {
     set_sprite_data(EYE_TILE, 2, wyrm_eye_obj);
 }
 
-static u8 is_head(u8 i) {
-    u8 k;
-    for (k = 0; k < 12; ++k)
-        if (wyrm_head_cells[k] == i) return 1;
-    return 0;
-}
+// The head: columns 3..6 of rows 3..5 (wyrm_head_cells; test_frost_wyrm.py
+// holds the two together), and the throat its lowest row (wyrm_throat_cells).
+#define HEAD_X 3
+#define HEAD_Y 3
+#define HEAD_W 4
+#define HEAD_H 3
 
-// The tile at map cell i of the current picture: the set, the open throat
-// while it inhales.
-static u8 cell_tile(u8 i, u8 wreck) {
-    u8 k;
-    if (wreck) return wwreck_map[i];
-    if (wy_mode == WM_INHALE || wy_mode == WM_BREATH || wy_mode == WM_DOOM) {
-        const u8 *cells = wy_set ? wcrack_throat_cells : wyrm_throat_cells;
-        const u8 *ids = wy_set ? wcrack_throat : wyrm_throat;
-        for (k = 0; k < 4; ++k)
-            if (cells[k] == i) return ids[k];
-    }
-    return wy_set ? wcrack_map[i] : wyrm_map[i];
-}
-
-// One body row r at (tx, ty + r); blank cells show the room's own floor.
+// One body row r at (tx, ty + r): the set's picture, the open throat while it
+// inhales. Blank cells show the room's own floor. The whole body is drawn at
+// each step of a sway or a bite.
 static void draw_row(u8 tx, u8 ty, u8 r, u8 wreck) {
     u8 x, tile[WYRM_W], at[WYRM_W];
-    u8 i = (u8)(r * WYRM_W);
-    for (x = 0; x < WYRM_W; ++x, ++i) {
-        u8 t = cell_tile(i, wreck);
-        if (t == 0xFF) {
-            room_floor_cell((u8)(tx + x), (u8)(ty + r), &tile[x], &at[x]);
-            continue;
+    u8 head = !wreck && (u8)(r - HEAD_Y) < HEAD_H;
+    const u8 *m = wreck ? wwreck_map : wy_set ? wcrack_map : wyrm_map;
+    m += (u8)(r * WYRM_W);
+    for (x = 0; x < WYRM_W; ++x) {
+        u8 t = *m++;
+        if (head && (u8)(x - HEAD_X) < HEAD_W) {
+            if (r == HEAD_Y + HEAD_H - 1
+                && (wy_mode == WM_INHALE || wy_mode == WM_BREATH || wy_mode == WM_DOOM))
+                t = (wy_set ? wcrack_throat : wyrm_throat)[(u8)(x - HEAD_X)];
+            at[x] = ATTR_HEAD;
+        } else {
+            at[x] = wreck ? ATTR_WRECK : ATTR_BODY;
         }
         tile[x] = t;
-        at[x] = wreck ? ATTR_WRECK : is_head(i) ? ATTR_HEAD : ATTR_BODY;
+        if (t == 0xFF) room_floor_cell((u8)(tx + x), (u8)(ty + r), &tile[x], &at[x]);
     }
     VBK_REG = 0; set_bkg_tiles(tx, (u8)(ty + r), WYRM_W, 1, tile);
     VBK_REG = 1; set_bkg_tiles(tx, (u8)(ty + r), WYRM_W, 1, at);
@@ -885,9 +878,11 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
 // ------------------------------------------------------------ combat
 
 static u8 overlap(const entity_t *s, i16 x0, i16 y0, i16 w, i16 h) {
-    i16 sx = s->x, sy = s->y;
-    return sx + (s->hitbox >> 4) > x0 && sx < x0 + w
-        && sy + (s->hitbox & 15) > y0 && sy < y0 + h;
+    // Each axis: -size < shot - box < extent, as one unsigned range test.
+    u8 r = (u8)(s->hitbox & 15);
+    if ((u16)(s->y - y0 + r - 1) >= (u16)(h + r - 1)) return 0;
+    r = (u8)(s->hitbox >> 4);
+    return (u16)(s->x - x0 + r - 1) < (u16)(w + r - 1);
 }
 
 static void clink(void) {

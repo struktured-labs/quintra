@@ -65,7 +65,8 @@ def fight(easy):
         styles, born_in, rings, tight, dealt, pals = set(), {}, 0, [], set(), set()
         track, start, walks, stuck = [], None, 0, []
         wave, most = [-99, 0, None], 0        # last birth, bullets, hero
-        passes, frames, prev = m[LFC] | m[LFC + 1] << 8, 0, {}
+        # A curtain can be in the air already: its bullets are not born now.
+        passes, frames, prev = m[LFC] | m[LFC + 1] << 8, 0, kit(m)
         for _ in range(2600):
             # Keep the act: the fight must not end or move on.
             m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
@@ -156,8 +157,10 @@ def under_the_jaws():
     m = pb.memory
     tx, ty = addr("_wy_tx"), addr("_wy_ty")
     for where, dx, want in (("under the jaws", 0, False), ("out on the ice", 1, True)):
+        # A curtain is aimed at its start and thrown over 20 passes: let one
+        # aimed before the hero stood here finish first.
         born, prev = 0, set(kit(m))
-        for _ in range(900):
+        for f in range(960):
             m[core + 14] = m[core + 23]
             hold(m)
             if m[MODE] == IDLE:
@@ -168,7 +171,7 @@ def under_the_jaws():
                 tbk.put(m, PL + 11, y)
             pb.tick()
             now = set(kit(m))
-            born += len(now - prev)
+            born += len(now - prev) if f >= 60 else 0
             prev = now
         check(bool(born) == want, f"a hero {where}: {born} bullets")
     pb.stop(save=False)

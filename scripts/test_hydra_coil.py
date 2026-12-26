@@ -33,6 +33,7 @@ IFRAMES = PL + 15
 EN = addr("_entities")
 FX_SPAWN = addr("_fx_spawn")
 CASTS, TAP_CD = addr("_magic_casts"), addr("_magic_tap_cd")
+STATUS_KIND, STATUS_TICKS = addr("_enemy_status_kind"), addr("_enemy_status_ticks")
 FOOT = COIL[1] + COIL[3]          # the coil's bottom edge, px
 
 
@@ -231,6 +232,11 @@ def main():
     # box, so it asks hydra_shut (#1659): every head shut, it takes nothing;
     # a head open (the middle one, held at its tell), it hurts.
     settle(pb)
+    # A head shot in step 4 can set the Hydra alight, and a burn got in through
+    # an open head ticks on when it shuts: 1 HP every 35 frames, on main too.
+    # Only Thunder is on trial here, in both directions.
+    j = (boss - EN) // 28
+    pb.memory[STATUS_KIND + j] = pb.memory[STATUS_TICKS + j] = 0
     pb.memory[PL] = 1                 # the tap spell follows class_id (magic.c)
 
     def pose_heads(pb, open_head):

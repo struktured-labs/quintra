@@ -60,6 +60,9 @@ def check(label, ok, detail=""):
     print(f"[will-mastery-hud] ok   {label}{' ' + detail if detail else ''}")
 
 
+LENT = addr("_hud_lent")
+
+
 def tile(pb):
     return tuple(pb.memory[0, TILE_DATA + i] for i in range(16))
 
@@ -81,15 +84,27 @@ def expect(tier, pips, style="plain"):
     return tuple(out)
 
 
+def gold(t, tier):
+    """The same cell with its ink in colour 2."""
+    out = []
+    for lo, hi in zip(t[::2], t[1::2]):
+        ink = lo & hi | (hi if tier == LOCKED else 0)
+        out += [lo & ~ink, ink]
+    return tuple(out)
+
+
 def shown(pb):
     """(tier, pips) on the glass, or None when the lane is not the meter."""
-    if pb.memory[0, LANE] != TILE or pb.memory[1, LANE] != 5:
+    # Beside a boss that wears palette 5 the lane is on 7, in gold (#1842).
+    lent = pb.memory[LENT] & 1
+    if pb.memory[0, LANE] != TILE or pb.memory[1, LANE] != (7 if lent else 5):
         return None
     t = tile(pb)
+    ink = gold if lent else lambda t, _: t
     for tier in range(6):
         for pips in range(5):
-            if t == expect(tier, pips) or tier != LOCKED and t in (
-                    expect(tier, pips, "hop"), expect(tier, pips, "invert")):
+            if t == ink(expect(tier, pips), tier) or tier != LOCKED and t in (
+                    ink(expect(tier, pips, "hop"), tier), ink(expect(tier, pips, "invert"), tier)):
                 return tier, pips
     return None
 
@@ -284,8 +299,7 @@ def boss_arena():
                 break
         lit = pip_colour(pb)
         check("the pips read in a BG-Colossus arena", shown(pb) == (1, 3)
-              and len(lit) == 2     # the body palette's color 0 is not black
-              and max(map(sum, lit)) - min(map(sum, lit)) > 300,
+              and len(lit) == 1 and min(map(sum, lit)) > 300,    # gold on black
               f"{shown(pb)} {lit}")
         put16(pb, READY, (pb.memory[FRAME] | pb.memory[FRAME + 1] << 8) + 90)
         pb.memory[SLOW] = 1

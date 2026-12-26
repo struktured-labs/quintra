@@ -42,7 +42,11 @@ CLOCKED_AT = {"_pend_kind", "_pend_kind+1", "_pend_kind+2",   # sfx.c: a sound's
               "_br_shut_at",                            # run_timer when Briar Crown last shut
               "_bark_state",                            # sys_time when a bark began
               "_fight_soak_quiet+1",                    # fight_relief.c block_sfx_at
-              "_corvin_prop+4", "_corvin_prop+5"}       # sfx_impact.c ting_at, thump_at
+              "_corvin_prop+4", "_corvin_prop+5",       # sfx_impact.c ting_at, thump_at
+              "_powerup_drop_cool+1",                   # powerup.c: run_timer at the last drop
+              "_melody_lock_priority",                  # sfx.c: freed when the lock's frames run out
+              "_will_charge_fraction+7", "_will_charge_fraction+8",     # sfx_powerup.c, its note
+              "_trap_holes+21", "_trap_holes+22"}       # music_fx.c, the instruments' taps
 
 
 def regions(pb):
@@ -50,13 +54,23 @@ def regions(pb):
             bytes(vram(pb, 1, 0x9800, 0xA000)))
 
 
-def play(rom, stage, hero, act, seed, loops, start, out):
+def prism_room(stage, hero):
+    """The Prism Toggle chamber test_prism_toggle.py plays in this stage."""
+    from test_prism_toggle import PL, find_case
+    from test_stage_archetypes import generated_room
+    seed, _role, cell = find_case(stage)
+    pb = generated_room(stage, seed, local_room=cell, keep_running=True)
+    pb.memory[PL] = hero                 # after the class screen: the weapon, not the art
+    return pb, None
+
+
+def play(rom, stage, hero, act, seed, loops, start, out, prism):
     os.environ["QUINTRA_TEST_ROM"] = os.path.abspath(rom)
     from test_boss_identity import EN, PL, enter_boss
     sym = symbols(rom)
     site = after_input_poll(sym)
     keys = [sym["_input_" + n] for n in ("keys", "prev", "pressed", "released")]
-    pb, boss = enter_boss(stage, keep_open=True, hero=hero)
+    pb, boss = prism_room(stage, hero) if prism else enter_boss(stage, keep_open=True, hero=hero)
     m = pb.memory
     for _ in range(90):
         pb.tick()
@@ -81,7 +95,8 @@ def play(rom, stage, hero, act, seed, loops, start, out):
                     bytes(m[0xC000:0xE000]) + bytes(vram(pb, 0, 0x8000, 0xA000))
                     + bytes(vram(pb, 1, 0x8000, 0xA000))
                     + bytes(m[0xFE00:0xFEA0]) + bytes(m[0xFF80 + k] for k in range(0x7F))))
-            m[boss + 14] = max(1, m[boss + 23] * (100, 70, 45, 20)[act] // 100)
+            if boss:
+                m[boss + 14] = max(1, m[boss + 23] * (100, 70, 45, 20)[act] // 100)
         else:
             trail.append(regions(pb))
         if n % 12 == 0:
@@ -91,6 +106,11 @@ def play(rom, stage, hero, act, seed, loops, start, out):
         for at, v in zip(keys, (k, st["prev"], k & ~st["prev"] & 0xFF, st["prev"] & ~k & 0xFF)):
             m[at] = v
         st["prev"] = k
+        if prism:
+            # The burrows count real time (sys_time) and roll dice, so a faster
+            # build moves them against the passes: off, each pass, for a room
+            # entered again sets them up again.
+            m[sym["_puzzle_spawner_state"]] = 0
         m[PL + 2] = m[PL + 1]                    # hits land; nobody dies
 
     pb.hook_register(site >> 16, site & 0xFFFF, on_pass, None)
@@ -107,6 +127,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("roms", nargs=2)
     ap.add_argument("--stage", type=int, default=1, help="0-based")
+    ap.add_argument("--prism", action="store_true",
+                    help="the stage's Prism Toggle room, not its Colossus; --acts are only more inputs")
     ap.add_argument("--loops", type=int, default=1500)
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--heroes", type=int, nargs="+", default=list(range(5)))
@@ -115,14 +137,14 @@ def main():
     a = ap.parse_args()
     if a.one:
         hero, act, seed, start, out = a.one
-        play(a.roms[0], a.stage, int(hero), int(act), int(seed), a.loops, Path(start), Path(out))
+        play(a.roms[0], a.stage, int(hero), int(act), int(seed), a.loops, Path(start), Path(out), a.prism)
         return 0
     old, new = (symbols(r) for r in a.roms)
     ram = {n: v for n, v in old.items() if 0xC000 <= v < 0xE000 and not n.startswith("l_")}
     moved = [n for n, v in ram.items() if new.get(n) != v]
     assert not moved, f"WRAM moved between the builds: {moved[:6]}"
     names = sorted((v, n) for n, v in ram.items())
-    stack = max(v for v, _ in names) + 256
+    stack = max(v for v, _ in names)         # s__HEAP_END: no variable lies above it
     tmp = Path(os.environ.get("TMPDIR", Path(HERE).parent / "tmp"))
     bad, total, before, after = {}, 0, 0, 0
     for seed in range(a.seeds):
@@ -134,7 +156,8 @@ def main():
                 for k, rom in enumerate(a.roms):
                     out = tmp / f"lock-{os.getpid()}.{k}"
                     r = subprocess.run([sys.executable, __file__, rom, rom, "--stage", str(a.stage), "--loops",
-                                        str(a.loops), "--one", str(hero), str(act), str(seed * 100 + hero * 10 + act),
+                                        str(a.loops), *["--prism"][:a.prism], "--one", str(hero), str(act),
+                                        str(seed * 100 + hero * 10 + act),
                                         str(start), str(out)], capture_output=True, text=True)
                     assert r.returncode == 0, r.stderr[-1500:]
                     got.append((json.loads(r.stdout.strip().splitlines()[-1]), zlib.decompress(out.read_bytes())))

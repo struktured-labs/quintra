@@ -23,10 +23,11 @@ usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
 import re
 from pathlib import Path
 
-from test_boss_identity import enter_boss, put16, EN
+from test_boss_identity import addr, enter_boss, put16, EN
 from test_briar_crown import (BLOOM as BLOOM_ADDR, BURN_SEG, STATUS_KIND,
                               GROW, QSTATUS_BURN, TM, WITHER, cell_of, run)
 
+LIVE = addr("_serpent_body_live")
 ELEM_FIRE, ELEM_ICE, ELEM_LIGHTNING, ELEM_SHADOW, ELEM_POISON = 1, 2, 4, 8, 16
 # briar_crown.c BLOOM_ICE / BLOOM_SHADOW / BLOOM_POISON, Normal ticks.
 _SRC = (Path(__file__).resolve().parent.parent / "src/game/briar_crown.c").read_text()
@@ -85,6 +86,14 @@ def creep(pb, boss, element):
     """Light segment 20 with `element`; return (lit, bloom at arrival)."""
     fresh(pb, boss)
     run(pb, boss, 130)                # past any earlier creep's cooldown
+    # The regrown hedge is painted over a few long frames: wait for the cell.
+    tx, ty = cell_of(20)
+    for _ in range(60):
+        if pb.memory[LIVE + ty * 4 + (tx >> 3)] >> (tx & 7) & 1:
+            break
+        run(pb, boss, 1)
+    else:
+        raise AssertionError("segment 20 never came back")
     assert not fire(pb, boss, cell_of(20), element=element), "live hedge let a shot through"
     lit = pb.memory[BURN_SEG]
     if not lit:

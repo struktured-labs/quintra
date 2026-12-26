@@ -33,7 +33,7 @@ FAILS: list[str] = []
 # Room 21's plates on seed 0xC0FFEE01: (x, y, pitch), a rising phrase.
 RUNES = [(3, 4, 0), (16, 4, 1), (4, 12, 2), (15, 12, 3)]
 FLOOR = [1] * (pilot.ROOM_W * pilot.ROOM_H)
-LIVE_FRAMES = 6000
+LIVE_FRAMES = 9000     # the road there took 5,075 on one build (#1820)
 ROOM = 21
 
 

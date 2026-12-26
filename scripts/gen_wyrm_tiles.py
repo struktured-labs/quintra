@@ -67,6 +67,11 @@ def tile(g, tx, ty):
     return tuple("".join(g[ty * 8 + y][tx * 8:tx * 8 + 8]) for y in range(8))
 
 
+# The wreck lies in the arena floor's palette, whose main shade is 2 and whose
+# darkest is 0: its open pixels and its outline trade places (#1842).
+IN_FLOOR = str.maketrans(".2", "2.")
+
+
 def encode(t):
     out = []
     for row in t:
@@ -108,7 +113,8 @@ def tileset(prefix, art):
         inhale = variant(art, lambda g: throat_open(g, THROAT[prefix]))
         out["throat_cells"] = [y * W + x for x, y in cells]
         out["throat"] = [tid(tile(inhale, x, y)) for x, y in cells]
-    data = [b for t in tiles for b in encode(t)]
+    data = [b for t in tiles for b in encode(
+        [r.translate(IN_FLOOR) for r in t] if prefix == "wwreck" else t)]
     runs, start = [], 0
     for i in range(1, len(tiles) + 1):
         if i == len(tiles) or TILE_IDS[i] != TILE_IDS[i - 1] + 1:
