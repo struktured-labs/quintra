@@ -313,6 +313,25 @@ def test_continue_after_demo(save):
     e.pb.stop(save=False)
 
 
+def test_records_hold(save):
+    """A page behind SELECT stays: the idle timer waits until it is closed."""
+    e = Emu(save)
+    skip_boot(e)
+    e.tick(30)
+    e.tap("select")
+    e.tick(IDLE + 60)
+    check(e.scr() == TITLE and not e.m[DEMO], "Records is not taken away by attract")
+    e.tap("right")
+    e.tick(IDLE + 60)
+    check(e.scr() == TITLE and not e.m[DEMO], "nor is the Boss Rush page")
+    e.tap("b")
+    e.tick(IDLE - 60)
+    check(e.scr() == TITLE and not e.m[DEMO], "the title counts from its own start")
+    n = e.until(lambda: e.m[DEMO] == 1 or e.scr() == INTRO, 180)
+    check(n >= 0, "and then attract comes")
+    e.pb.stop(save=False)
+
+
 def main():
     test_boot_intro()
     save = make_save()
@@ -323,6 +342,7 @@ def main():
     test_start_held_over(save)
     test_held_key_exit(save)
     test_continue_after_demo(save)
+    test_records_hold(save)
     if FAIL:
         print(f"{len(FAIL)} failure(s)")
         sys.exit(1)

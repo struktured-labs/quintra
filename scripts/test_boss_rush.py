@@ -248,20 +248,20 @@ def full_run():
     check(rec is not None and rec["k"] == 10 and rec["tries"] == 1
           and rec["clears"] == 1 and rec["seed"] == e.live_seed(),
           f"record after a clear: {rec}")
-    # Records shows the >RUSH hint; RIGHT opens the rush page; B leaves.
+    # Records points to the rush page; RIGHT opens it; B leaves.
     e.tick(20)
     e.tap("select")
-    e.tick(10)
-    check(e.shows(2, 5, "- RECORDS -") and e.shows(17, 0, "A HELP B BACK >RUSH"),
-          "main records page carries the >RUSH hint")
+    e.tick(60)
+    check(e.shows(0, 6, "RECORDS") and e.shows(17, 0, "A HELP B BACK  RUSH"),
+          "main records page points to the rush page")
     e.tap("right")
-    e.tick(10)
-    check(e.shows(1, 3, "- BOSS  RUSH -") and e.shows(3, 1, "BEST  CLEARED"),
-          f"rush records page shows the clear: row3={e.row(3)}")
-    check(e.shows(13, 1, "RUSHES 1") and e.shows(14, 1, "CLEARS 1"),
+    e.tick(20)
+    check(e.shows(0, 5, "BOSS RUSH") and e.shows(2, 7, "CLEARED"),
+          f"rush records page shows the clear: row2={e.row(2)}")
+    check(e.shows(12, 1, "RUSHES           1") and e.shows(13, 1, "CLEARS           1"),
           "rush records page counts rushes and clears")
     e.tap("b")
-    e.tick(10)
+    e.tick(60)
     check(e.scr() == TITLE and e.shows(15, 4, "B  BOSS RUSH"),
           "B on the rush page returns to the title")
     e.pb.stop(save=False)
@@ -307,10 +307,10 @@ def death_run():
     e.until(lambda: e.scr() == TITLE, 300)
     e.tick(20)
     e.tap("select")
-    e.tick(10)
+    e.tick(60)
     e.tap("right")
-    e.tick(10)
-    check(e.shows(3, 1, "BEST  0 OF 10") and e.shows(4, 1, "DIED  HARKSTONE"),
+    e.tick(20)
+    check(e.shows(2, 7, "0 OF 10") and e.shows(3, 7, "FELL TO") and e.shows(4, 7, "HARKSTONE"),
           f"rush records page shows the death: row4={e.row(4)}")
     e.pb.stop(save=False)
 
@@ -327,12 +327,12 @@ def records_run():
         e.m[3, 0xA100 + i] = 0xFF
     e.tick(20)
     e.tap("select")
-    e.tick(10)
+    e.tick(60)
     e.tap("right")
-    e.tick(10)
-    check(e.scr() == TITLE and e.shows(6, 3, "NO RUSH YET"),
-          f"blank record reads NO RUSH YET: row6={e.row(6)}")
-    check(e.shows(16, 1, "A  START A RUSH"), "rush records page offers A START")
+    e.tick(20)
+    check(e.scr() == TITLE and e.shows(5, 5, "NO RUSH YET"),
+          f"blank record reads NO RUSH YET: row5={e.row(5)}")
+    check(e.shows(16, 3, "A START A RUSH"), "rush records page offers A START")
     e.tap("a")
     check(e.until(lambda: e.scr() == BOSS, 600) >= 0 and e.m[RUSH_STATE] != 0,
           "Records > RIGHT > A starts a rush")
@@ -376,10 +376,10 @@ def pick_run():
     e.until(lambda: e.scr() == TITLE, 300)
     e.tick(20)
     e.tap("select")
-    e.tick(10)
+    e.tick(60)
     e.tap("right")
-    e.tick(10)
-    check(e.shows(9, 7, "PICKED") and e.shows(10, 7, "REROLL"), "and so does the records page")
+    e.tick(20)
+    check(e.shows(8, 1, "PICKED") and e.shows(8, 13, "REROLL"), "and so does the records page")
     e.pb.stop(save=False)
 
 

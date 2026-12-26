@@ -24,28 +24,15 @@
 #define T_GEM   PAGE_T_GEM
 #define T_ARROW PAGE_T_ARROW
 
-#define NAVY BGR555(2, 1, 6)
-
-// Each panel has its own tint, so colour 0 is the panel's floor, 1 and 2 the
-// frame's inner and outer line, 3 the text.
+// Each panel has its own tint: page_palettes() (page_panel.h).
 #define PR_TEXT  0u
-#define PR_HERO  1u
-#define PR_STATS 2u
-#define PR_KIT   3u
-#define PR_OPT   4u
-#define PR_GOLD  5u   // title rule, button names, the lit option's bar
-#define PR_SLOT  6u   // A / B / + marks and the kit's gold text
-#define PR_NAME  7u   // hero name, on the hero's tint
-
-static const u16 reveal_bg_pal[7][4] = {
-    { BGR555(7, 3, 1), BGR555(16, 9, 2), BGR555(31, 22, 6), BGR555(31, 30, 22) },
-    { BGR555(0, 4, 7), BGR555(2, 11, 15), BGR555(6, 26, 27), BGR555(28, 31, 31) },
-    { BGR555(5, 1, 10), BGR555(13, 5, 21), BGR555(24, 12, 31), BGR555(31, 29, 31) },
-    { BGR555(8, 1, 2), BGR555(17, 3, 4), BGR555(31, 9, 8), BGR555(31, 28, 25) },
-    { NAVY, BGR555(14, 8, 2), BGR555(26, 18, 4), BGR555(31, 26, 10) },
-    { BGR555(5, 1, 10), BGR555(13, 5, 21), BGR555(24, 12, 31), BGR555(31, 25, 8) },
-    { BGR555(7, 3, 1), BGR555(16, 9, 2), BGR555(31, 22, 6), BGR555(31, 23, 5) },
-};
+#define PR_HERO  PAGE_PAL_BROWN
+#define PR_STATS PAGE_PAL_TEAL
+#define PR_KIT   PAGE_PAL_PURPLE
+#define PR_OPT   PAGE_PAL_RED
+#define PR_GOLD  PAGE_PAL_GOLD   // title rule, button names, the lit option's bar
+#define PR_SLOT  PAGE_PAL_PURPLE_GOLD   // A / B / + marks and the kit's gold text
+#define PR_NAME  PAGE_PAL_BROWN_GOLD    // hero name, on the hero's tint
 
 // The five starter weapons share one steel-and-gold set.
 static const u16 starter_pal[4] = {
@@ -109,9 +96,8 @@ void rush_build_option(u8 line, const char *text, u8 lit) BANKED {
 }
 
 void rush_build_dress(void) BANKED {
-    u8 i;
     page_frame(PR_GOLD);
-    for (i = 0; i < 7u; ++i) palette_bg_load((u8)(i + 1u), reveal_bg_pal[i]);
+    page_palettes();
     page_paint(3, 0, 14, PR_GOLD);
 
     panel(0, 1, 9, 5, PR_HERO, "VESSEL");

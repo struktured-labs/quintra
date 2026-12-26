@@ -28,8 +28,10 @@
 #include "input/input.h"
 #include "render/lcd_veil.h"
 #include "render/page_panel.h"
+#include "render/page_words.h"
 #include "render/palette.h"
 #include "render/rift_index_art.h"
+#include "render/title_page.h"
 
 #define PAL_LINE  0u
 #define PAL_GOLD  7u
@@ -61,17 +63,6 @@ static u8 pulse;
 static u8 cell_x(u8 s) { return (u8)(GRID_X + 1u + (u8)(s % 3u) * 5u); }
 static u8 cell_y(u8 s) { return (u8)(GRID_Y + 1u + (u8)((u8)(s / 3u) << 2)); }
 
-// A string of this bank's, centred on columns x..19-x, the rest of them
-// cleared: page_panel.c is in another bank, so it goes through RAM.
-static void centred(u8 x, u8 y, const char *text) {
-    u8 row[20];
-    u8 i, n = 0;
-    while (text[n]) ++n;
-    for (i = 0; i < 20u; ++i) row[i] = 0;
-    for (i = 0; i < n; ++i) row[(u8)((u8)((20u - n) >> 1) + i)] = PAGE_FONT((u8)text[i]);
-    page_tiles(x, y, (u8)(20u - (u8)(x << 1)), row + x);
-}
-
 static void colours(u8 s, u8 lit) {
     u8 slot = slot_of[s];
     if (slot & SPR) palette_obj_load((u8)(slot & 7u), rift_pal[s][lit]);
@@ -93,8 +84,8 @@ static void frame(u8 s, u8 pal) {
 }
 
 static void names(void) {
-    centred(0, 13, stage_names[cursor]);
-    centred(0, 14, "");
+    page_centred(0, 13, stage_names[cursor]);
+    page_centred(0, 14, "");
     gotoxy(boss_x[cursor], 14);
     boss_card_draw(cursor, 0);
 }
@@ -118,6 +109,20 @@ static void draw_lines(void) {
     }
 }
 
+// Stage s's portrait as twelve sprites from OAM `oam` and OBJ tile `tile`, its
+// corner on cell (x, y), in OBJ palette `pal`. The Boss Rush records use it too.
+void rift_portrait(u8 s, u8 oam, u8 tile, u8 x, u8 y, u8 pal) BANKED {
+    u8 i;
+    set_sprite_data(tile, RIFT_ART_TILES, rift_tiles[s]);
+    for (i = 0; i < RIFT_ART_TILES; ++i, ++oam, ++tile) {
+        set_sprite_tile(oam, tile);
+        set_sprite_prop(oam, pal);
+        move_sprite(oam, (u8)((u8)((u8)(x + (i & 3u)) << 3) + 8u),
+            (u8)((u8)((u8)(y + (i >> 2)) << 3) + 16u));
+    }
+    palette_obj_load(pal, rift_pal[s][1]);
+}
+
 static void draw_portraits(void) {
     u8 row[4];
     u8 s, i, j, x, y, slot, tile = 0, obj = 0;
@@ -126,13 +131,8 @@ static void draw_portraits(void) {
         x = cell_x(s);
         y = cell_y(s);
         if (slot & SPR) {
-            set_sprite_data((u8)(T_OBJ + obj), RIFT_ART_TILES, rift_tiles[s]);
-            for (i = 0; i < RIFT_ART_TILES; ++i, ++obj) {
-                set_sprite_tile(obj, (u8)(T_OBJ + obj));
-                set_sprite_prop(obj, (u8)(slot & 7u));
-                move_sprite(obj, (u8)((u8)((u8)(x + (i & 3u)) << 3) + 8u),
-                    (u8)((u8)((u8)(y + (i >> 2)) << 3) + 16u));
-            }
+            rift_portrait(s, obj, (u8)(T_OBJ + obj), x, y, (u8)(slot & 7u));
+            obj += RIFT_ART_TILES;
         } else {
             VBK_REG = 1;
             set_bkg_data(tile, RIFT_ART_TILES, rift_tiles[s]);
@@ -167,14 +167,14 @@ void title_cheat_begin(void) BANKED {
     VBK_REG = 1;
     set_bkg_data(T_LINES, 11, rift_line_tiles);
     VBK_REG = 0;
-    centred(0, 0, "");                   // page_frame's title rule
+    page_centred(0, 0, "");                   // page_frame's title rule
     draw_lines();
-    centred(HEAD_X, 0, "RIFT INDEX");
+    page_centred(HEAD_X, 0, "RIFT INDEX");
     page_paint(HEAD_X, 0, 10, PAL_GOLD);
     draw_portraits();
     page_paint(0, 13, 20, PAL_GOLD);
-    centred(0, 16, "STAGE READY BUILD");
-    centred(0, 17, "A CHOOSE   B CLOSE");
+    page_centred(0, 16, "STAGE READY BUILD");
+    page_centred(0, 17, "A CHOOSE   B CLOSE");
     page_paint(1, 17, 1, PAL_GOLD);
     page_paint(12, 17, 1, PAL_GOLD);
     palette_bg_load(PAL_LINE, line_pal);
@@ -206,30 +206,6 @@ static void move_to(u8 to) {
     sfx_play_cue(SFX_CUE_CURSOR);
 }
 
-// The title's colours and heroes (title.c): its art is still in VRAM.
-static void restore_title(void) {
-    static const u16 title_pal[4] = {
-        BGR555(1, 0, 5), BGR555(6, 2, 14), BGR555(20, 8, 26), BGR555(30, 30, 31)
-    };
-    u8 i;
-    palette_obj_cache_title();
-    for (i = 0; i < 8u; ++i) {
-        palette_bg_load(i, title_pal);
-        palette_obj_load(i, obj_pal_cache[i]);
-    }
-    for (i = 0; i < 20u; ++i) set_sprite_prop(i, (u8)((i >> 2) + 1u));
-}
-
-// Off the page: black, no portraits, every cell back on tile 0 of bank 0 and
-// palette 0. The next page (or title.c) lifts the veil.
-static void leave(void) {
-    u8 i;
-    lcd_veil_up();
-    for (i = 0; i < 40u; ++i) move_sprite(i, 0, 0);
-    palette_bg_fill_attrs(0);
-    cls();
-}
-
 // LEFT and RIGHT go through all nine in order, round from 9 to 1. UP and DOWN
 // stay in their column. `pressed` is edges, so a held direction moves once. A
 // contact that opens for a frame, going down or coming up, is the same press:
@@ -242,14 +218,13 @@ screen_id_t title_cheat_tick(u8 pressed) BANKED {
     else if (pressed & J_UP) to = to < 3u ? (u8)(to + 6u) : (u8)(to - 3u);
     else if (pressed & J_B) {
         sfx_play_cue(SFX_CUE_CANCEL);
-        leave();
-        restore_title();
+        title_page_restore();
         return SCREEN_TITLE;
     } else if (pressed & (J_A | J_START)) {
         title_stage_warp = cursor;
         sfx_play(SFX_HEART);
         music_stop();
-        leave();
+        title_page_leave();
         return SCREEN_CLASS_SELECT;
     } else return SCREEN_SELF;
     if (still < 2u) return SCREEN_SELF;

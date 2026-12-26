@@ -5,10 +5,10 @@
 byte 11) when a run ends with all nine Farfold relics. The title's Records
 page (SELECT) now reads it:
 
-  * a blank cart, or one without the bit: row 3 is empty, so the page does
-    not announce the trophy before it is earned;
+  * a blank cart, or one without the bit: the page does not announce the
+    trophy before it is earned; row 15 has the motto;
   * with the bit (and the meta checksum, byte 12 = sum of bytes 0..11):
-    row 3 reads FARFOLD CROWN, and the other records rows are unchanged;
+    row 15 reads FARFOLD CROWN, and the other records rows are unchanged;
   * the bit survives a power cycle: the line is still there after a reboot
     with the same cart RAM.
 """
@@ -33,8 +33,8 @@ def open_records(e):
     check(e.until(lambda: e.scr() == T.TITLE, 3000) >= 0, "title reached")
     e.tick(20)
     e.tap("select")
-    e.tick(20)
-    check(e.shows(2, 5, "- RECORDS -"), "SELECT opens Records")
+    e.tick(60)
+    check(e.shows(0, 6, "RECORDS"), "SELECT opens Records")
 
 
 def set_crown(e):
@@ -58,19 +58,19 @@ def main():
     e = T.Emu()
     open_records(e)
     plain = page(e)
-    check(e.row(3) == T.font_tiles(" " * 20), f"no trophy line before it is earned: {e.row(3)}")
+    check(e.shows(15, 1, "KNOWLEDGE PERSISTS"), f"no trophy line before it is earned: {e.row(15)}")
     e.tap("b")
-    e.tick(20)
+    e.tick(60)
 
     # Earn it (set_crown writes a valid meta block if the cart has none).
     set_crown(e)
     e.tap("select")
-    e.tick(20)
-    check(e.shows(3, 3, "FARFOLD CROWN"), f"row 3 reads FARFOLD CROWN: {e.row(3)}")
+    e.tick(60)
+    check(e.shows(15, 3, "FARFOLD CROWN"), f"row 15 reads FARFOLD CROWN: {e.row(15)}")
     crowned = page(e)
     # A valid meta block can add FAST WIN etc. only from real values; this
-    # one holds zeros and no win time, so only row 3 may differ.
-    other = [y for y in range(18) if y != 3 and crowned[y] != plain[y]]
+    # one holds zeros and no win time, so only row 15 may differ.
+    other = [y for y in range(18) if y != 15 and crowned[y] != plain[y]]
     check(not other, f"no other Records row changed (rows {other})")
     sram = bytes(e.m[1, 0xA000 + i] for i in range(64))
     e.pb.stop(save=False)
@@ -80,7 +80,7 @@ def main():
     for i, b in enumerate(sram):
         e.m[1, 0xA000 + i] = b
     open_records(e)
-    check(e.shows(3, 3, "FARFOLD CROWN"), "the trophy survives a power cycle")
+    check(e.shows(15, 3, "FARFOLD CROWN"), "the trophy survives a power cycle")
     e.pb.stop(save=False)
 
     if FAIL:

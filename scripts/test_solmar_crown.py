@@ -23,7 +23,7 @@ Names, in a run as Solmar (Wolfkin's attack, Picsean's magic):
 Boss Rush, Solmar taken through the reveal page's PICK:
 - the reveal and the results read SOLMAR;
 - the best-rush record keeps him as hero 5, and Records > RUSH reads
-  HERO  SOLMAR.
+  HERO, SOLMAR.
 
     PYTHONPATH=scripts/quintra_sitecustomize:scripts uv run --with "pyboy==2.7.0" \\
         python scripts/test_solmar_crown.py
@@ -286,10 +286,10 @@ def rush() -> None:
         press(pb, "start")
         hw.wait_screen(pb, SCREEN_TITLE, 300)
         pb.tick(20)
-        press(pb, "select"); pb.tick(10)
-        press(pb, "right"); pb.tick(10)
-        check(tile_row(pb, 8)[1:13] == letters("HERO") + [0, 0] + letters("SOLMAR"),
-              f"Records > RUSH reads HERO  SOLMAR ({tile_row(pb, 8)[1:13]})")
+        press(pb, "select"); pb.tick(60)
+        press(pb, "right"); pb.tick(20)
+        check(tile_row(pb, 7)[1:19] == letters("HERO") + [0] * 8 + letters("SOLMAR"),
+              f"Records > RUSH reads HERO, SOLMAR flush right ({tile_row(pb, 7)[1:19]})")
     finally:
         pb.stop(save=False)
 
