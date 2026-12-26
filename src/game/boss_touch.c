@@ -30,11 +30,15 @@
 // ------------------------------------------------------------ the numbers
 
 // Half-hearts, by fight: stages 1 to 9, then Hexa Dragmar. A floor after DEF
-// and every other cut. One full heart everywhere (the coordinator, Dec 25; a
+// and every other cut. One full heart (the coordinator, Dec 25; a
 // first table of 2, 3 and 4 by stage left the skilled pilot no win on stages
 // 2 and 4 to 7). Raise a fight here.
+// Briar Crown alone costs half a heart (the coordinator, Dec 26): at a full
+// one the skilled pilot's Corvin won 3 fights of 32 and Vespine 2, against 9
+// and 8 before; at half, 9 and 8.
+#define BOSS_TOUCH_BRIAR 1
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { 2, 2, 2,  2, 2, 2,  2, 2, 2,  2 }
+#define BOSS_TOUCH_NORMAL { 2, BOSS_TOUCH_BRIAR, 2,  2, 2, 2,  2, 2, 2,  2 }
 #endif
 #ifndef BOSS_TOUCH_EASY
 #define BOSS_TOUCH_EASY   { 1, 1, 1,  1, 1, 1,  1, 1, 1,  1 }

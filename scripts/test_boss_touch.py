@@ -8,7 +8,7 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c): one full heart. It throws the hero at least 8 px. Never twice inside the safety time.
+   costs at least the table (boss_touch.c): one full heart, Briar half. It throws the hero at least 8 px. Never twice inside the safety time.
  - Easy: exactly one half-heart, with 180 i-frames.
  - A ward blocks it all.
  - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
@@ -137,7 +137,7 @@ def walked_over():
 def main():
     pilot_keeps_off()
     walked_over()
-    assert all(e <= 2 for e in EASY) and min(NORMAL) >= 2, (NORMAL, EASY)
+    assert set(EASY) == {1} and NORMAL == [2, 1] + [2] * 8, (NORMAL, EASY)   # stage 2: Briar
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)

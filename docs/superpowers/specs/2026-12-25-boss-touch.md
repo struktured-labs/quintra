@@ -10,6 +10,7 @@ Sun Golem's torso had no touch at all.
 | | Normal | Easy |
 |---|---|---|
 | a touch of any boss's body | 2 half-hearts, one full heart | 1 |
+| Briar Crown, hedge and crown (`BOSS_TOUCH_BRIAR`) | 1 | 1 |
 | the Golem's fused slam; any strike of Hexa's | 3 | 1 |
 | Rimeweaver's fangs (#1756) | 4 | 1 |
 | the Kilnbacks, the Kiln King's pack | 1 | 1 |
@@ -54,6 +55,9 @@ Sun Golem's torso had no touch at all.
   beside the jaws, which catch the player who stepped out of them (2), and her
   rise through the ice under the hero in Act III (3). At a full heart the rise
   alone cost 3.6 half-hearts a fight, and Corvin and Vespine never won.
+- **Briar Crown costs half a heart** (the coordinator, Dec 26). At a full one
+  the skilled pilot's Corvin won 3 of 32 fights and Vespine 2, against 9 and 8
+  before #1828; at half, 9 and 8.
 - The ward, Aegis and a Doom Strike's shelter work as before.
 
 ## The pilot

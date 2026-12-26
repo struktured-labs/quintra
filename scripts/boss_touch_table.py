@@ -6,7 +6,8 @@ _C = (Path(__file__).resolve().parent.parent / "src/game/boss_touch.c").read_tex
 
 
 def _row(name: str) -> list[int]:
-    return [int(v) for v in re.findall(r"\d+", re.search(rf"#define {name}\s+\{{(.*?)\}}", _C)[1])]
+    row = re.search(rf"#define {name}\s+\{{(.*?)\}}", _C)[1].split(",")
+    return [int(v) if v.strip().isdigit() else _num(v.strip()) for v in row]
 
 
 def _num(name: str) -> int:
