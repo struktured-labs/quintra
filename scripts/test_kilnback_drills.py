@@ -8,7 +8,7 @@ From the stage-3 Colossus checkpoint (Wolfkin, Normal and Easy):
            him, after at least KP_TELL - 2 passes of kp_tell on one body;
   hits     strong shots planted in the open vent: a Kilnback takes at least
            KP_HITS (KP_HITS_EASY) of them, and does fall;
-  contact  one touch of a body costs more on Normal than one pool did (2 raw);
+  contact  one touch costs half a heart, and none while the vent is open;
   drills   each drill's line at the charge: a still hero is hit by all three,
            the tell lasts, and a hero who steps to the gap is never hit.
 
@@ -195,25 +195,22 @@ def check_hits(f: Fight, bad: list, least: int, tag: str) -> None:
 
 
 def check_contact(f: Fight, bad: list) -> None:
-    f.begin(0, (104, 60), timer=60)
-    calls = []
-    f.hook = None
-    f.pin = (104, 60)
-    # The raw cost is the soak's argument: a banked call leaves it on the
-    # stack, 6 bytes above its entry SP.
-    noi = ROM.with_suffix(".noi").read_text()
-    full = int(re.search(r"DEF _fight_colossus_soak 0x([0-9A-Fa-f]+)", noi)[1], 16)
-    pb = f.env.pb
-    pb.hook_register(full >> 16, full & 0xFFFF, 
-                     lambda _c: calls.append(f.m[pb.register_file.SP + 6]), None)
-    f.put("_cinder_pack_x", 104)
-    f.put("_cinder_pack_y", 60)
-    f.m[f.pl + 15] = 0
-    f.run(8)
-    pb.hook_deregister(full >> 16, full & 0xFFFF)
-    print(f"[drills] contact asks the soak for {calls}")
-    if not calls or calls[0] != 2:
-        bad.append(f"a Kilnback's touch costs {calls[:1]} raw, want 2")
+    """#1828: a touch costs half a heart, uncut; none while the vent is open."""
+    for timer, want in ((60, 1), (150, 0)):
+        f.begin(0, (104, 60), timer=timer)
+        lost = []
+
+        def hook():                          # _pass has just filled the HP
+            f.put("_cinder_pack_x", 104)
+            f.put("_cinder_pack_y", 60)
+        f.hook = hook
+        f.m[f.pl + 15] = 0
+        for _ in range(8):
+            f.env.pb.tick()
+            lost.append(f.m[f.pl + 1] - f.m[f.pl + 2])
+        print(f"[drills] contact at timer {timer} costs {max(lost)}")
+        if max(lost) != want:
+            bad.append(f"a Kilnback's touch at timer {timer} costs {max(lost)}, want {want}")
 
 
 def check_drill(f: Fight, bad: list, drill: int, pin, step, tag: str) -> None:

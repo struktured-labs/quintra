@@ -36,6 +36,7 @@ usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
 import re
 from pathlib import Path
 
+from boss_touch_table import touch_cost
 from test_boss_identity import EN, PL, addr, enter_boss, put16
 from quintra_harkstone import _header_int, breathe_next, guard_next
 
@@ -331,11 +332,17 @@ def armour_vs_hit():
         pb.stop(save=False)
 
 
+SYS_TIME = addr("_sys_time")
+COST = touch_cost(0)                         # #1828
+
+
 def touched(pb, boss, open_):
     """Hold still 6 ticks with the hero's i-frames off: 1 if anything set
     them (the stone's contact; hostile shots are cleared), and the HP lost."""
     pb.memory[HP] = 10
     hp0 = pb.memory[HP]
+    if not open_:                      # shut long ago: past its free ticks (#1828)
+        put16(pb, addr("_boss_open_at"), (pb.memory[SYS_TIME] | pb.memory[SYS_TIME + 1] << 8) - 200 & 0xFFFF)
     pb.memory[IFRAMES] = 0
     hit = 0
     for _ in range(6):
@@ -362,7 +369,7 @@ def contact():
             opened = touched(pb, boss, True)
             walk_in(pb, boss, face, open_=False, back=2)
             short = touched(pb, boss, False)
-            assert shut == (1, 1), f"{face[0]}: expected one half-heart and recovery, got {shut}"
+            assert shut == (1, COST), f"{face[0]}: expected {COST} half-hearts and recovery, got {shut}"
             assert opened == (0, 0), f"{face[0]}: hit during the melee window"
             assert short == (0, 0), f"{face[0]}: hit from two pixels away"
         goto_well(pb, boss, 1)
@@ -372,14 +379,14 @@ def contact():
         pb.memory[shield] = 24
         assert touched(pb, boss, False) == (0, 0), "guarded contact damaged Sauran"
         pb.memory[shield] = 0
-        assert touched(pb, boss, False) == (1, 1), "unguarded Sauran took no damage"
+        assert touched(pb, boss, False) == (1, COST), "unguarded Sauran took no damage"
         goto_well(pb, boss, 2)
         bx, by, side = stone_box(pb)
         put16(pb, PL + 9, bx + 16)
         put16(pb, PL + 11, by + side - 8)
         assert touched(pb, boss, False) == (0, 0), "no escape under well 2"
         pb.button_press("up")
-        assert touched(pb, boss, False) == (1, 1), "walking into well 2 from below"
+        assert touched(pb, boss, False) == (1, COST), "walking into well 2 from below"
         pb.button_release("up")
     finally:
         pb.stop(save=False)
@@ -467,7 +474,7 @@ def main():
           f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
           f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
           f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
-          f"on all shut faces costs 1 HP, safe while open or 2 px off; "
+          f"on all shut faces costs {COST} HP, safe while open or 2 px off; "
           f"pressed hits Wolfkin {wolf}, Corvin {corv}")
 
 

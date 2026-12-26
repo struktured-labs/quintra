@@ -82,6 +82,7 @@ EVENT_FIELDS = ("skill,seed,hero,stage,difficulty,room_id,fixture,frame,event,ki
 DAMAGE_LABELS = {
     "boss_link": {"hurt": "boss_link"},
     "boss_phase": {"hurt": "boss_phase"},
+    "boss_touch": {"boss_touch_hurt": "boss_touch"},   # #1828: a boss's own contact
     "caster_ai": {"hurt_hero": "caster_bolt"},
     "colossus_signature": {"signature_hurt": "colossus_signature"},
     "combat": {"combat_resolve": "contact"},
@@ -91,7 +92,6 @@ DAMAGE_LABELS = {
     "enemy_new_ai": {"fuse_hurt_at": "fuse_blast", "leybeam_tick": "leybeam"},
     "enemy_patrol": {"stage_reaper_mortal_hit": "reaper_mortal"},
     "enemy_serpent": {"serpent_motion_tick": "serpent_bite"},
-    "enemy_serpent_tail": {"serpent_tail_contact": "serpent_tail"},
     "fold_bloom": {"fold_bloom_tick": "fold_bloom"},
     "fold_laser": {"fold_laser_tick": "fold_laser"},
     "puzzle": {"update_sequence": "rune_penalty"},

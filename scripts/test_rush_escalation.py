@@ -195,6 +195,9 @@ def rally(e, slot, b, kind, frac, label, kill_minions):
         n = -1
         for f in range(900):
             heal(e)   # the minions and strikes keep coming meanwhile
+            # No hits: each one pauses the fight, and the ward counts ticks
+            # (#1828: the crown touches a hero who stands in her way).
+            e.m[PL + PL_IFRAMES] = 60
             if e.m[WARD] == 0:
                 n = f
                 break

@@ -33,13 +33,7 @@
 // still chill for 2) or out of the whole 80px column (no damage). The fangs
 // reach the hero's whole sprite, so the south wall is no refuge either.
 #define WYRM_BITE_TY 9
-// The least half-hearts the lunge's fangs take on Normal, after the stage's
-// share of a hit (#1756). That share is 14-32% here by hero, so the bite cost
-// 0 or 1: Vespine paid 0.6 for the signature attack. balance_arena, 12 seeds
-// a hero, average / skilled wins of 60: before 32 / 44; 2 17 / 34; 3 13 / 27;
-// 4 8 / 26. The coils keep the share: the player who steps out of the jaws
-// is brushed by them, and a sure half-heart there took skilled wins to 8.
-#define WY_LUNGE_FANGS 4
+// The fangs' cost on Normal, two hearts: boss_touch.c (#1756, #1828).
 #define WYRM_HP 255
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).
@@ -122,10 +116,9 @@ void colossus_body_spawn(entity_t *core) BANKED;
 void wyrm_stamp(void) BANKED;
 // boss_phase_tick, every update (the stagger included: `busy`).
 void wyrm_tick(entity_t *core, u8 busy) BANKED;
-// large_boss.c: a player shot's answer, the hero's contact (0: the coil is a
-// wall, a lunge's bite is dealt in the tick), the eyes' OBJ.
+// large_boss.c: a player shot's answer, the eyes' OBJ. The hero's
+// contact is boss_touch.c's; a lunge's bite is dealt in the tick.
 u8 wyrm_shot(const entity_t *shot) BANKED;
-u8 wyrm_contact(void) BANKED;
 u8 wyrm_draw(u8 oam) BANKED;
 // combat_defeat_enemy, on the kill: the wyrm shatters into its wreck.
 void wyrm_fall(void) BANKED;

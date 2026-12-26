@@ -5,6 +5,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/enemy_ai.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
@@ -256,6 +257,7 @@ void boss_motion_tick(entity_t *e) BANKED {
             e->state = next;
             e->x = FIX8(anchor_x[next]);
             e->y = FIX8(anchor_y[next]);
+            boss_touch_landed(e);           // #1828
             // #1255: the jump recomputes the on-screen flag on this tick.
             // A flag left from the old anchor kept the core undrawn and
             // unhittable until the camera next changed sector.

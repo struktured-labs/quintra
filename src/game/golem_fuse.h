@@ -54,7 +54,6 @@ extern u8 sun_state[];
 #define SG_FUSE_LOCK     50      // of them held still: the tell (Easy 75)
 #define SG_FUSE_SPEED     6      // px a tick at the end
 #define SG_FUSE_STUCK   100      // the punish window (Easy 130)
-#define SG_FUSE_DMG       3      // into the wall (Easy 1)
 #define SG_GIANT         32      // px
 
 extern u8 sg_fuse;               // FU_*

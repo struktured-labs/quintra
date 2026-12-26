@@ -10,6 +10,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_phase.h"
 #include "game/bullet_kit.h"
 #include "game/kiln_curtain.h"
@@ -225,16 +226,6 @@ static void place_anchor(entity_t *e) {
     e->x = FIX8((u8)(BX + 24));
     e->y = FIX8((u8)(BY + (kset ? 28 : 24)));
     e->hitbox = 0xFF;
-}
-
-static void hurt(void) {
-    u8 taken;
-    if (player.iframes || player.shield_timer) return;
-    taken = fight_colossus_soak(1);
-    player.hp = (player.hp > taken) ? (u8)(player.hp - taken) : 0;
-    player.iframes = EASY ? 150 : 36;
-    if (fight_hurt_feedback(taken, SFX_HURT))   // #1645: 0 is a block
-        room_shake(1, 8);
 }
 
 // A burned champion is shoved out of the kiln to its nearest open face, so a
@@ -588,7 +579,7 @@ static void charge_tick(entity_t *e) {
     r = step(e, charge_dir);
     if (r == 1) return;
     if (r == 2) {                            // ran into the champion
-        hurt();
+        boss_touch_at((i16)BX + 32, (i16)BY + 28, TOUCH_BODY);
         begin(KM_IDLE);
         return;
     }
@@ -726,10 +717,14 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
         default: idle_tick(e); break;
     }
     e->state = kiln_mode;
+    // #1828: brick, so nobody stays inside it. A hero still safe from an
+    // earlier hit is only pushed out: left in there, they paid when the
+    // safety ran out. The open door is free, as on every boss.
+    BOSS_LIES_OPEN(kiln_door);
     if (body_touches_player(kiln_tx, kiln_ty)) {
-        u8 was = player.iframes | player.shield_timer;
-        hurt();
-        if (!was) push_out();
+        u8 hit = boss_touch_armed(kiln_door) && boss_touch_hurt(TOUCH_BODY);
+        push_out();
+        if (hit) boss_touch_throw((i16)BX + 32, (i16)BY + 28);
     }
     armor(e);
     if (kiln_door) e->flags |= EF_ON_SCREEN;

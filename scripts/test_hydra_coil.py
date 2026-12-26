@@ -103,7 +103,7 @@ def settle(pb):
     raise AssertionError(f"heads never went idle: {states(pb)}")
 
 
-def parked(pb, x, y, frames=150):
+def parked(pb, x, y, frames=150, up=True):
     """Body-contact hits pinned at (x, y), firing up, with heads idle and
     hostile shots cleared. A contact hit shoves the hero away from the core
     in the frame it lands; a Colossus signature or area hit (on the boss's
@@ -121,7 +121,8 @@ def parked(pb, x, y, frames=150):
             pb.button_press("a")
         else:
             pb.button_release("a")
-        pb.button_press("up")
+        if up:
+            pb.button_press("up")
         pb.tick()
         h = pb.memory[PLAYER_HP]
         # Shoved down, away from the core above, on the hit's frame or the
@@ -190,7 +191,9 @@ def main():
     hurt = {y: parked(pb, x, y) for y in (40, 46)}
     for y, n in hurt.items():
         assert n > 0, f"parked at ({x},{y}) against the coil: no contact hit in 150 frames"
-    clear = parked(pb, x, FOOT + 8)
+    # Not holding Up: a pin that loses to the pass lets the hero climb back
+    # into the coil, and #1828's 18 px throw then counts as a shove from here.
+    clear = parked(pb, x, FOOT + 8, up=False)
     assert clear == 0, f"{LOG[-clear:]} {clear} contact hit(s) at ({x},{FOOT + 8}), clear of the coil's art"
 
     # 3. Shots on coil cells are spent there with sparks, and the Hydra's

@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 
+from boss_touch_table import touch_cost
 from test_boss_identity import authored_fight
 from quintra_briar import keep_open  # noqa: E402
 from quintra_vram import vram
@@ -216,10 +217,14 @@ def main():
             put16(pb, pl+11, 68-12)
             pb.memory[pl+2] = 10
             pb.memory[pl+15] = pb.memory[pl+20] = 0
+            # #1828: only a hero who walks into the hedge pays.
+            if offset == 7:
+                pb.button_press("left")
             pb.tick(3)
+            pb.button_release("left")
             hp = pb.memory[pl+2]
             report['collision_probes'].append([offset, hp])
-            assert hp == (9 if offset == 7 else 10), ('body-edge collision', offset, hp)
+            assert hp == (10 - touch_cost(1) if offset == 7 else 10), ('body-edge collision', offset, hp)
 
         # Resolve a real lethal collision, including reward-slot reuse.
         # Briar Crown's crown is shut unless it blooms (#1467): hold it open.

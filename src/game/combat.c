@@ -17,6 +17,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/combat.h"
+#include "game/boss_touch.h"
 #include "game/claw_knock.h"
 #include "game/hexa_boss.h"
 #include "game/wolfkin_sword.h"
@@ -1014,22 +1015,19 @@ u8 combat_resolve(void) BANKED {
         // its own timed drain; ordinary body collision would double-charge
         // damage every iframe cycle.
         for (i = 0; (i = contact_next(i)) != 0xFF; ++i) {
-            u8 touching, taken;
+            u8 touching, taken, body = 0;
             hostile_entity = contact_at;
             if (i == large_boss_index) touching=large_boss_contact(hostile_entity);
             else if (hexa_boss_active && i == hexa_core_entity)
                 touching = hexa_touches_player();
-            else touching=aabb_overlap_player(hostile_entity);
-            // #1119: the Ember Colossus anchor is on screen only while the
-            // Cinder Rex's head is open (combat's targetability bit), and
-            // its generic hitbox then hurt outside the Rex's 36x24 body box.
-            // cinder_body_contact owns all Ember contact, so the anchor's
-            // own box never hurts. Tested only after a touch.
-            if (touching && hostile_entity->type == ENT_ENEMY
+            // The other giants are drawn far past their hitbox (#1828). The
+            // Ember anchor (skin 2) never hurts: boss_touch_pack and
+            // the kiln own that contact (#1119).
+            else if (i == boss_sprite_slot && hostile_entity->type == ENT_ENEMY
                     && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
-                    && (hostile_entity->ai_data[3] & 1)
-                    && hostile_entity->ai_data[2] == 2)
-                touching = 0;
+                    && (hostile_entity->ai_data[3] & 1))
+                touching = boss_touch_sprite(hostile_entity);
+            else touching=aabb_overlap_player(hostile_entity);
             // The rush's frontal guard absorbs this contact; sides and
             // back still land below. Nothing is shoved either way.
             if (touching && wolfkin_wave_guard_ticks
@@ -1047,29 +1045,22 @@ u8 combat_resolve(void) BANKED {
                 // the hit first, as the power-up spec requires.
                 if (powerup_aegis_absorb(i)) break;
                 // DEF soaks incoming damage (min 1 half-heart gets through).
-                // A giant colossus is already a moving wall inside a dense
-                // bullet pattern. Its body is a positioning tax, not a
-                // second full-strength projectile.
                 taken = status_hostile_damage_taken(i);
-                if (hostile_entity->type == ENT_ENEMY
+                // A boss's body has its own price, under no cut (#1828).
+                // The damage carry is left alone, so a touch cannot prime
+                // the next volley.
+                body = (hostile_entity->type == ENT_ENEMY
                     && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
-                    && hostile_entity->ai_data[3]) {
-                    // Boss body contact is half its computed hit (round up,
-                    // min 1): a real cost that scales with the stage without
-                    // turning the body into a second full-strength bullet.
-                    taken = (u8)((taken + 1) >> 1);
-                    if (!taken) taken = 1;
+                    && hostile_entity->ai_data[3] && touching != TOUCH_FLOOR);
+                if (body) taken = boss_touch_taken(taken, touching);
+                else {
+                    // Tester Easy deliberately makes every impact legible but
+                    // inexpensive: one half-heart, regardless of late-game
+                    // power. Normal reaches this point unchanged.
+                    if (RUN_IS_EASY()) taken = 1;
+                    taken = fight_colossus_soak(taken);   // #661: Normal stages 1-3
+                    taken = fight_body_share(i, taken);   // #710: melee classes
                 }
-                // Tester Easy deliberately makes every impact legible but
-                // inexpensive: one half-heart, regardless of late-game power.
-                // Normal reaches this point unchanged.
-                if (RUN_IS_EASY()) taken = 1;
-                // Harkstone's closed body always costs one half-heart.
-                // Guards and i-frames were checked above. Leave the damage
-                // carry alone so body contact cannot prime the next volley.
-                if (i == large_boss_index && HK_LIVE()) taken = 1;
-                else taken = fight_colossus_soak(taken);   // #661: Normal stages 1-3
-                taken = fight_body_share(i, taken);   // #710: melee classes
                 if (boss_link_active) boss_link_share(i,taken);
                 if (player.hp > taken) {
                     player.hp = (u8)(player.hp - taken);
@@ -1079,10 +1070,7 @@ u8 combat_resolve(void) BANKED {
                     // the normal 30-frame knockback grace expires, while
                     // dungeon and boss hit pacing remains unchanged.
                     {
-                        u8 recovery = run_state.world_mode ? 60
-                            : (hostile_entity->type == ENT_ENEMY
-                               && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
-                               && hostile_entity->ai_data[3]) ? 45 : 30;
+                        u8 recovery = run_state.world_mode ? 60 : 30;
                         // Easy is a deliberately coarse deep-test assist, not
                         // a separately authored encounter table. The extended
                         // post-hit read/reposition beat keeps late bullet hell
@@ -1090,7 +1078,7 @@ u8 combat_resolve(void) BANKED {
                         if (RUN_IS_EASY()) {
                             recovery = (u8)(recovery * EASY_IFRAME_MULTIPLIER);
                         }
-                        player.iframes = recovery;
+                        player.iframes = body ? boss_touch_iframes() : recovery;
                     }
                     fight_contact_recover(i);   // #710: Fold Stars cannot pin
                     // Thorn Crown makes a risky contact build tangible: the
@@ -1118,7 +1106,8 @@ u8 combat_resolve(void) BANKED {
                     // Knockback: shove the player up to 6px away from the
                     // source, one wall-checked pixel at a time (Zelda feel +
                     // breaks contact so iframes aren't instantly re-spent).
-                    {
+                    if (body) boss_touch_throw_from(hostile_entity);
+                    else {
                         i16 sx = FIX8_TO_INT(hostile_entity->x);
                         i16 sy = FIX8_TO_INT(hostile_entity->y);
                         i8 kx = ((i16)player.x > sx) ? 1 : ((i16)player.x < sx) ? -1 : 0;

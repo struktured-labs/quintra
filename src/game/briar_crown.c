@@ -7,6 +7,7 @@
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "game/boss_touch.h"
 #include "game/boss_phase.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -47,7 +48,7 @@
 #define ACT_WITHER   BR_ACT_WITHER
 // States past the Storm Serpent's feed 0, constrict 1 and unwind 2.
 #define ST_TELL      3              // the lunge lane is marked
-#define ST_DASH      4
+#define ST_DASH      BRIAR_ST_DASH
 #define ST_SNAG      5              // tangled in its own briar, open
 #define ST_LAST      6              // Last Bloom at the arena centre
 #define ST_DOOM      7              // Crown of Thorns' omen (briar_bar.c, #1579)
@@ -843,6 +844,7 @@ void briar_tick(entity_t *e) BANKED {
         br_shut_at = (u8)run_state.run_timer;
         br_auto_open = 0;
     }
+    BOSS_LIES_OPEN(br_bloom);
     if (!br_bloom) was_open = rest = 0;
     else if (!was_open) { was_open = 1; hush(); }
     act_tick(e);

@@ -1934,6 +1934,31 @@ def onto_kiln(obs: dict, pad: int, travel: int = 2) -> bool:
     return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
 
 
+# A stab lunges about 14 px (wolfkin_sword.c); a walk is read a few px ahead.
+SHUT_BODY_WALK, SHUT_BODY_STAB = 8, 16
+
+
+def onto_shut_body(obs: dict, pad: int, travel: int) -> bool:
+    """#1828: does `pad` carry the hero centre into a body that hurts now:
+    Harkstone's shut stone, the shut Rimeweaver, Bogheart or Sun Golem, or a
+    boss drawn as sprites (Briar's shut crown, Duskharrow, The Unnamer)?
+    Wolfkin's stabs at the shut stone, begun from the pilot's margin, ended in
+    it: 58% of the touches it took there. Already inside, evasion steers."""
+    boxes = [h for h in obs.get("hazards", ())
+             if h["kind"] in ("harkstone", "solid", "body") and not h["delay"]]
+    if not boxes:
+        return False
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+
+    def inside(x, y):
+        return any(h["x0"] <= x < h["x1"] and h["y0"] <= y < h["y1"] for h in boxes)
+
+    if inside(cx, cy):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
+
+
 # A pad direction's player.facing (player.h: FACE_S 0, E 1, N 2, W 3).
 KILN_FACE = {ACTION_DOWN: 0, ACTION_RIGHT: 1, ACTION_UP: 2, ACTION_LEFT: 3}
 
@@ -2013,7 +2038,7 @@ def wyrm_mark_step(marks, px: int, py: int, open_at=None) -> int:
 
 
 def wyrm_action(w: dict, px: int, py: int, elapsed: int,
-                open_at=None) -> int | None:
+                open_at=None, facing: int | None = None) -> int | None:
     """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
     to the hero's row, so the pilot steps out of the column at the tell (and
     out of the breath's fan), then shoots up from under the stuck head. It
@@ -2039,13 +2064,15 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int,
             return 0          # clear of the jaws: hold until the lunge lands
         gx = bx + 32
         if w["open"] or mode == WYRM_INHALE:
-            gy, fire = by + 44, True
+            # #1828: the shut body hurts, so stand 4 px off an inhaling one.
+            gy, fire = by + (44 if w["open"] else 48), True
         else:
             gy, fire = WYRM_WAIT_Y, False
             gx += -8 if elapsed % 64 < 32 else 8
     gy = min(gy, WYRM_ARENA_H - 24)   # the south wall (mirrors the Lua clamp)
     if fire and abs(px - gx) <= 10 and py >= gy - 4 and elapsed % 2 == 0:
-        return ACTION_UP | ACTION_A
+        # An aim tap also walks: held up, it walked into the throat (#1828).
+        return ACTION_A if facing == KILN_FACE[ACTION_UP] else ACTION_UP | ACTION_A
     if py < gy - 2:
         return ACTION_DOWN
     if py > gy + 6:
@@ -2513,6 +2540,11 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  "thorn": 1,
                  # #1766: a player keeps about 5 px off the shut stone.
                  "harkstone": 5,
+                 # #1828: the shut Rimeweaver, Bogheart and Sun Golem. The
+                 # box is exact, and their open spots are hit from its edge.
+                 "solid": 2,
+                 # The bosses drawn as sprites: they move, so keep more off.
+                 "body": 5,
                  # #1628: the obs box is the cart's own; 2 px of margin.
                  "icicle": 2,
                  # #1766: Bogheart's spore marks, likewise.
@@ -2807,12 +2839,16 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
     return hits
 
 
+DASH_KEEP_OFF = frozenset({"hydra_head", "body", "solid", "harkstone", "tail"})
+
+
 def dash_into_strike(obs: dict, bit: int) -> bool:
     """#1659: a dodge-dash along `bit` (DASH_TRAVEL px) would end in, or
     cross, a Hydra head's marked strike (its tell or lunge column). An aim
     tap re-pressed 8 frames after stepping out of a tell dashed the hero
-    20 px back under the head for the bite."""
-    marks = [h for h in obs.get("hazards", ()) if h.get("kind") == "hydra_head"]
+    20 px back under the head for the bite. #1828: nor into a boss's body,
+    where the dash's i-frames lapse (Duskharrow's robe)."""
+    marks = [h for h in obs.get("hazards", ()) if h.get("kind") in DASH_KEEP_OFF]
     if not marks:
         return False
     dx, dy = pad_delta(bit)
@@ -3888,6 +3924,14 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 action &= ~bit
         if action & 0x0F and onto_kiln(obs, action & 0x0F):
             action &= ~0x0F
+        # #1828: nor into any other body that costs a heart.
+        reach = (SHUT_BODY_STAB if action & ACTION_A and obs.get("class_id") == 0
+                 else SHUT_BODY_WALK)
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_shut_body(obs, bit, reach):
+                action &= ~bit
+        if action & 0x0F and onto_shut_body(obs, action & 0x0F, reach):
+            action &= ~0x0F
         # Nor sideways or up into the Hydra's coil. With no pad left, go
         # down: the coil hangs from the top wall and the floor is below it.
         coil = [bit for bit in DIR_ACTIONS
@@ -4427,7 +4471,8 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # painted only without overlays) and the pilot's keep-outs.
             action = wyrm_action(enemy["wyrm_target"], px, py, elapsed,
                                  lambda x, y: (pose_open(obs, x, y, False)
-                                               and pose_open(obs, x, y)))
+                                               and pose_open(obs, x, y)),
+                                 obs.get("facing"))
             if action is not None:
                 return action
         elif enemy.get("bog_target"):

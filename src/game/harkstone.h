@@ -34,6 +34,7 @@
 #define HK_ANCHOR_Y { 48, 32, 72 }
 #define HK_WELL_TX  { 2, 11, 21 }
 #define HK_WELL_TY  { 5, 3, 8 }
+#define HK_WELL_LAST_TY 8     // the last of HK_WELL_TY
 // Act II on: the tuning pylons (2x2 tiles at HK_PYLON_TX/TY).
 #define HK_PYLONS 3
 #define HK_PYLON_TX { 8, 13, 18 }

@@ -7,6 +7,7 @@
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/bullet_kit.h"
@@ -690,6 +691,7 @@ u8 sun_tick(entity_t *e) BANKED {
     if (!sg_live || sg_room != run_state.room_counter) return 0;
     if (boss_act > S(SS_ACT)) act_begin(e, boss_act);
     if (S16(SS_SINCE) < 0xFFF0u) S16(SS_SINCE)++;
+    BOSS_LIES_OPEN(sg_open || sg_fuse || sg_mode);
     boss_floor_tick();
     shots_tick();
     if (sg_mode) {

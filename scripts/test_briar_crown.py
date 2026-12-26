@@ -219,8 +219,14 @@ def main():
     run(pb, boss, 40, hero=(wx - 8, wy - 12), safe=False)
     assert pb.memory[PL + 2] == 10, f"withered hedge lashed ({pb.memory[PL + 2]})"
     lx, ly = trail_point(15)
-    for _ in range(60):               # stop at the first loss: the hero lives
-        run(pb, boss, 1, hero=(lx - 8, ly - 12), safe=False)
+    # Walking in, from each side in turn: standing still is free (#1828).
+    for key, sx, sy in (("right", -6, 0), ("left", 6, 0), ("down", 0, -6), ("up", 0, 6)):
+        pb.button_press(key)
+        for _ in range(15):           # stop at the first loss: the hero lives
+            run(pb, boss, 1, hero=(lx - 8 + sx, ly - 12 + sy), safe=False)
+            if pb.memory[PL + 2] < 10:
+                break
+        pb.button_release(key)
         if pb.memory[PL + 2] < 10:
             break
     assert pb.memory[PL + 2] < 10, "live hedge did not lash"

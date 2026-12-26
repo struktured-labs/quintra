@@ -390,23 +390,6 @@ u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED {
     return ramped < hp ? (u8)ramped : hp;
 }
 
-// Late-rush pass (owner, Dec 13: "the collision damage is way too low on
-// these bosses"): on Normal a rush Colossus body adds this many half-hearts
-// after the campaign's halving and soak. The pilot said a stronger touch is
-// a wall: skipping the halving (about 2x) cleared fight 5 in 2 of 40 and a
-// full unsoaked hit (4x) in 0 of 40. With this table and the HP shares
-// above the pilot clears fights 6-9 in 25/32/9/16 of 40 on main 9b5b9cb
-// (main: 38/40/16/27); melee heroes pay most. Zero the table to go back to
-// HP alone. Easy is unchanged.
-static const u8 rush_body_extra[RUSH_HERO_STAGES] = {
-    0, 0, 0, 0, 0, 1, 1, 1, 1 };
-
-u8 rush_body_hit(u8 taken) BANKED {
-    u8 k = run_state.bosses_beaten;
-    if (k < RUSH_HERO_STAGES) taken += rush_body_extra[k];
-    return taken;
-}
-
 static void apply_kit(void) {
     u8 r = rnext();
     R->had = 0;      // a new kit is a new rush (#1735)

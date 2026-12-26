@@ -109,7 +109,7 @@ The owner: "the boss rush is cool however I slaughtered the last 4 or 5 enemies 
 
 **Change.**
 - `rush_colossus_hp_pct`: fights 4-9 go from 80/80/70/45/80/70 to 110/110/80/80/100/70. Fights 1-3 and the Hexa finale (35%) are unchanged.
-- Boss contact on Normal rushes: after the campaign's halving and soak, fights 6-9 add one half-heart (`rush_body_extra`, boss_rush.c; hook in `fight_body_share`, fight_relief.c). Easy is unchanged.
+- Boss contact on Normal rushes: after the campaign's halving and soak, fights 6-9 add one half-heart (`rush_body_extra`, boss_rush.c; hook in `fight_body_share`, fight_relief.c). Easy is unchanged. *Replaced on 2026-12-25 (#1828): a Colossus's touch costs the same in the rush as in a run, `2026-12-25-boss-touch.md`.*
 
 **Pilot sweeps** (`balance_rush.py --heroes wolfkin sauran corvin picsean vespine --skills skilled average --seeds 4 --seed-base 101 --continue`, Normal, main's player start spot, not #1123). Clears of 40 per fight, median clear time in seconds in brackets:
 

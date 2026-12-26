@@ -21,6 +21,7 @@
 #include "input/input.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_touch.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
@@ -328,7 +329,7 @@ void harkstone_stamp(void) BANKED {
     w = core->state;
     if (w >= HK_WELLS) w = 1;
     upload_tiles(0);
-    hk_loaded = 1;
+    hk_loaded |= 1;
     load_palettes(hk_window ? 1 : 0);
     // A redraw mid-jump finishes it: the old well is the room's again. A
     // landing harkstone_tick has not seen yet (the motion ran after it this
@@ -427,7 +428,11 @@ static void crush(u8 w) {
             }
         }
     }
-    hk_hurt_src = 1; hurt(HK_HIT);
+    // Half a heart, whatever the pad does (#1828): the cracks warned them, and
+    // for nothing the best place in melee was under the stone. The opening jump
+    // lands on the arena's door and moves whoever stands there for nothing.
+    hk_hurt_src = 1;
+    if (hk_loaded & 2) boss_touch_hurt(TOUCH_GRAZE);
     room_shake(2, 10);
 }
 
@@ -1106,6 +1111,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // its stunner and its shots cleared (#1445 §10 playtest).
     if (!busy) hk_refract = 0;
     hk_stagger = busy && hk_refract;
+    if ((hk_window | hk_stagger) || hk_rows != HK_H) boss_open_at = sys_time;
     if (CURTAIN_LIVE()) kit_curtain_tick();
     if (boss_act != hk_act) act_begin(boss_act);
     if (w >= HK_WELLS) w = 1;
@@ -1203,6 +1209,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         }
         // A hero in the footprint (an echo's, in the Choir) is moved out.
         crush(w);
+        hk_loaded = 2;                   // landed once
         if (hk_act == 1 || hk_act == 3) {
             ripple_clear();
             hk_rip_w = w;
@@ -1358,11 +1365,13 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
 u8 harkstone_contact(void) BANKED {
     // A one-pixel overlap at the four movement stops. Keep the melee
     // opening safe and don't identify the real stone among Choir echoes.
-    if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
+    // Nor in the moment after it shuts or lands (#1828).
+    // (harkstone_tick stamps those).
+    if (!boss_touch_armed(hk_choir)) return 0;
     // The last well leaves only one walkable row underneath it. Allow
     // escape along that row, but pushing up into the armour still hurts.
     if (hk_well == HK_WELLS - 1 && !(input_keys & J_UP)
-        && player.y >= (u8)(well_ty[HK_WELLS - 1] * 8 + HK_BODY_PX - 8)) return 0;
+        && player.y >= HK_WELL_LAST_TY * 8 + HK_BODY_PX - 8) return 0;
     return box_hit((i16)player.x - 1, (i16)player.y + 7,
                    (i16)player.x + 17, (i16)player.y + 17);
 }

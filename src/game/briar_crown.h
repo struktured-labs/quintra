@@ -17,6 +17,7 @@
 #define BR_EASY_HP_PCT 73
 
 // Ticks the crown stays open.
+#define BRIAR_ST_DASH 4           // the core's state while it lunges
 extern u8 br_bloom;
 // Winded (#1726): an attack that ends with the crown shut for WIND_GAP
 // seconds leaves it panting in place; after a tell it hangs open by itself.

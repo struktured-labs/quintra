@@ -217,6 +217,7 @@ def bramble_case():
                 b.keys(0, 0)                     # the bot sees the walls idle
                 pb.memory[T.CREEP_T] = 1         # the creep starts on the hero
                 on_thorn = live = 0
+                at = None
                 out_at_live = on_twig = None
                 for n in range(1, 2 * 48 + T.HOLD + 200):
                     pb.memory[P.HP] = 10
@@ -237,6 +238,7 @@ def bramble_case():
                     ph = pb.memory[T.PHASE]
                     t, a = vram_cell(pb, feet((pb.memory[PL + 9] | pb.memory[PL + 10] << 8,
                                                pb.memory[PL + 11] | pb.memory[PL + 12] << 8)))
+                    before, at = at, (pb.memory[PL + 9], pb.memory[PL + 11])
                     if was == 1 and ph == 1:
                         # The last warning frame wins. Twigs are painted on bare
                         # floor only (a corner cell under the hedge stays
@@ -249,10 +251,11 @@ def bramble_case():
                         # The thorns are the twig tiles gone live. Buds, roses
                         # and the stretched neck (#1726) share the attribute.
                         # Only where it can bite: the body's throw (#1785) tries
-                        # its landing spots under fresh i-frames, and one may
-                        # lie on thorn for a frame or two.
+                        # its landing spots, and one may lie on thorn for a
+                        # frame or two: under fresh i-frames, or (#1828, a
+                        # free throw) with the hero not yet at rest.
                         on_thorn += (a == T.ATTR_LIVE and 9 <= t <= 11
-                                     and pb.memory[PL + 15] < 50)
+                                     and pb.memory[PL + 15] < 50 and at == before)
                     if live and ph == 0:
                         break
                     if n == 60 and not live and ph == 0:
