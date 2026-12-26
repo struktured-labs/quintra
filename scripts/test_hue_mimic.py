@@ -89,7 +89,14 @@ def poke_hue(pb, x=48, y=40, i=0, hp=18):
     e = poke_enemy(pb, HUE, x, y, hp=hp, i=i, hitbox=0xDD, damage=2)
     pb.memory[e + OFF_TILE] = SLOT_B
     pb.memory[e + OFF_PAL] = 3 | 0x08
-    return e
+    # Its first game pass picks the first colour; on a slow pass the first
+    # frame ends before that, with the variables still at their reset values.
+    for _ in range(8):
+        if pb.memory[addr("_hue_slot")] == i:
+            return e
+        safe(pb)
+        pb.tick()
+    raise AssertionError("the mimic never took its colour clock")
 
 
 def poke_player_shot(pb, x, y, i=30, dmg=4):

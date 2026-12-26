@@ -243,25 +243,28 @@ def run(pb, stage, name):
 
 def flash(pb, e, step, name):
     """A blow while the floor changes every tick, as under an omen."""
-    m, runs = pb.memory, []
+    m = pb.memory
     boss = next(i for i in range(32) if m[EN + i * 28] == 2 and m[EN + i * 28 + 17] == 1
                 and m[EN + i * 28 + 20] & 1)
     base = pal(m, 0)[2]
-    for moving in (False, True):
+    # One flash is lit for 4 to 7 frames on the glass, by where in the frame it
+    # starts and ends: compare four of each kind.
+    runs = [0, 0]
+    for blow in range(8):
+        moving = blow & 1
+        m[SHADOW + 4], m[SHADOW + 5] = base & 255, base >> 8
         step(60)
         e.call("_boss_flash_start", (boss, 1), ticks=0)
-        white = 0
         for k in range(24):
             if moving:
                 c = base ^ (k & 1)
                 m[SHADOW + 4], m[SHADOW + 5] = c & 255, c >> 8
             step()
             im = pb.screen.image.convert("RGB").crop((0, 16, 160, 136))
-            white += sum(min(p) > 240 for p in im.getdata()) > 900
-        runs.append(white)
+            runs[moving] += sum(min(p) > 240 for p in im.getdata()) > 900
     m[SHADOW + 4], m[SHADOW + 5] = base & 255, base >> 8
     step(20)
-    check(runs[0] >= 3 and runs[1] >= runs[0] - 1,
+    check(runs[0] >= 12 and runs[1] * 4 >= runs[0] * 3,
           f"{name}: a hit flash is as white while the floor changes {runs}")
 
 

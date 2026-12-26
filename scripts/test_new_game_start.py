@@ -140,9 +140,19 @@ def hero_tiles(cls):
             for slot in all_slots(cls) for k in range(4)}
 
 
+def idle(e, n):
+    """n frames in the room with the hero's HP kept full. Nobody plays here,
+    and one Facet Ram shot takes 5 of Corvin's 6 HP: some opening rooms kill
+    an idle hero within four seconds, and a death stops the music."""
+    for _ in range(n):
+        if e.scr() == ROOM and e.m[PL + 2]:
+            e.m[PL + 2] = e.m[PL + 1]
+        e.tick()
+
+
 def assert_room(e, label, cls, art=None):
     """Room built, hero inside it, class art on OAM, stage music running."""
-    e.tick(120)
+    idle(e, 120)
     img = e.pb.screen.image.convert("RGB")
     px = list(img.crop((0, 0, 160, 128)).getdata())   # above the HUD
     top = Counter(px).most_common(1)[0][1] / len(px)
@@ -158,7 +168,7 @@ def assert_room(e, label, cls, art=None):
     for _ in range(24):
         if oy > 24 + 16 or ox > 24 + 8:
             break
-        e.tick(1)
+        idle(e, 1)
         oy, ox = e.oam(0)[0], e.oam(0)[1]
     check(oy > 24 + 16 or ox > 24 + 8, f"{label}: hero OAM not in the top-left corner ({ox},{oy})")
     tiles = {e.oam(i)[2] for i in range(4)}
@@ -168,7 +178,7 @@ def assert_room(e, label, cls, art=None):
         bad = [t for t, b in art.items() if room_art.get(t) != b]
         check(not bad, f"{label}: vignette champion VRAM matched room art (tiles differing: {bad})")
     r0 = e.m[ROW]
-    e.tick(120)
+    idle(e, 120)
     check(e.m[TRACK] == STAGE1_TRACK and e.m[ROW] != r0,
           f"{label}: stage 1 music playing (track {e.m[TRACK]}, row {r0}->{e.m[ROW]})")
     check(tiles <= hero_tiles(cls) | {b + slot * STRIDE + k for b in (160, 180)
@@ -212,7 +222,7 @@ def new_game(path, cls):
     n = e.until(lambda: e.scr() == ROOM, 300)
     check(n >= 0, f"{label}: vignette hands to the room")
     assert_room(e, label, cls, art)
-    e.tick(240)   # first room writes the suspend save
+    idle(e, 240)   # first room writes the suspend save
     return e.stop_ram()
 
 
