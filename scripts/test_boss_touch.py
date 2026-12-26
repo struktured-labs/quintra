@@ -176,6 +176,11 @@ def main():
             print(f"  {audit.NAMES[s]}: the empty corners cost {got}")
             if any(got):
                 bad.append(f"{audit.NAMES[s]}: an empty corner hurt {got}")
+        # Five seconds can pass between two strikes: the other heroes' fights.
+        for s, part in STRIKES - struck:
+            if any(r[0] == part and r[1] for h in (1, 3, 4)
+                   for r in pool.submit(held, (s, h, False, False)).result()):
+                struck.add((s, part))
     bad += [f"{audit.NAMES[s]}'s {part} never struck" for s, part in STRIKES - struck]
     assert not bad, "\n".join(bad)
     print("[boss-touch] PASS")
