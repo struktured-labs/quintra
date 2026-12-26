@@ -39,7 +39,7 @@ import qa_sweep  # noqa: E402
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
 ENTER = 5600         # a run's cap to enter room 201 from the stage entry
-ROOM_BUDGET = 4200   # frames the pilot may spend in room 201 from entering it:
+ROOM_BUDGET = 4800   # frames the pilot may spend in room 201 from entering it:
                      # ~1,600-1,900 before #1268's stage-9 HP curve, up to
                      # 2,978 after it. On the hazard stack (#1398) phase 1
                      # took 3,995 with no stall: a 46 HP Bubble, a Hue Mimic
@@ -47,6 +47,12 @@ ROOM_BUDGET = 4200   # frames the pilot may spend in room 201 from entering it:
                      # falling in every 120-frame sample, the room clear at
                      # 3,764 in. The dither this guards (#1186) shows as
                      # pos_stall, which is still checked.
+                     # 4,200 until #1693, whose pilot sees this room's
+                     # pendulum and stays out of its swing. The same 17
+                     # arrivals, three timings each, before and after it:
+                     # median 2,785 -> 2,968 frames, slowest 3,717 -> 4,625,
+                     # deaths 10 -> 1 of 51, no stall in either. Without the
+                     # pendulum in its sight: 2,805 frames and 7 deaths.
 FRAMES = ENTER + ROOM_BUDGET
 SCAN = range(40)       # start phases (frames ticked after the state loads)
 PLAY = 2               # phases that reach room 201 and are played out (the

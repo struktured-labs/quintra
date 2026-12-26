@@ -107,6 +107,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_heart_open", "_hexa_head_open",   # #1818
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
+                 # #1693: a pendulum's wall slot + 1, 0 none (_pendulum_cells).
+                 "_trap_pend_live", "_trap_sink",
                  # #1300 step 5: the area attack's floor mark.
                  "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
@@ -478,9 +480,10 @@ class QuintraPyBoyEnv:
                         "x": x, "y": y,
                         "vx": vx, "vy": vy,
                         "damage": mem[base + 14], "ttl": mem[base + 18],
-                        "size": 15 if mem[base + 23] == KIT_MARKER
-                                and mem[base + 15] >= 6 else 7,
                         "kit": mem[base + 23] == KIT_MARKER,
+                        # entity_t.hitbox, the box entity.c's
+                        # aabb_overlap_player tests: width, height from (x, y).
+                        "w": mem[base + 25] >> 4, "h": mem[base + 25] & 15,
                         "pearl": mem[base + 23] == KIT_MARKER
                                  and mem[base + 15] == KIT_PEARL,
                     })
@@ -1576,7 +1579,9 @@ class QuintraPyBoyEnv:
                 or mem[a["_procgen_current_room_is_boss"]]
                 or mem[a["_run_state"] + 17]):
             return []
-        return self._fault_cells(mem) + self._thorn_cells(mem)
+        return (self._fault_cells(mem) + self._thorn_cells(mem)
+                + self._pendulum_cells(mem) + self._wheel_cells(mem)
+                + self._sink_cells(mem))
 
     def _fault_cells(self, mem) -> list[dict[str, int]]:
         """A live fault lane, in hero-centre space (x+8, y+12).
@@ -1626,6 +1631,83 @@ class QuintraPyBoyEnv:
             out.append({"kind": "fault", "x0": x0, "y0": top - 3,
                         "x1": x1, "y1": top + 24, "delay": delay})
         return out
+
+    # #1693: a pendulum's swing (trap_pendulum.c pend_sine), the frames there
+    # and back, and how far ahead its path is reported: PEND_NOW frames as
+    # hot, the next PEND_NOW as coming. A player sees the same steady beat.
+    TRAP_KIND_PENDULUM = 0x30
+    PEND_SINE = (0, 1, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16,
+                 17, 18, 19, 19, 20, 21, 21, 22, 22, 23, 23, 23, 24, 24, 24,
+                 24, 24, 24, 24, 23, 23, 23, 22, 22, 21, 21, 20, 19, 19, 18,
+                 17, 16, 15, 14, 13, 12, 11, 10, 9, 7, 6, 5, 4, 3, 1)
+    PEND_NOW = 12
+
+    @classmethod
+    def _pendulum_offset(cls, t: int) -> int:
+        half = len(cls.PEND_SINE)
+        t %= 2 * half
+        return cls.PEND_SINE[t] if t < half else -cls.PEND_SINE[t - half]
+
+    def _pendulum_cells(self, mem) -> list[dict[str, int]]:
+        """Where a pendulum's blade is and will be, in hero-centre space.
+
+        pend_hit tests the head's 12x12 core (hx-6..hx+5) against the body
+        x+3..x+12, y+4..y+15: the centre (x+8, y+12) is hit for cx in
+        [hx-10, hx+11) and cy in [hy-9, hy+14)."""
+        if "_trap_pend_live" not in self.addrs or not mem[self.addrs["_trap_pend_live"]]:
+            return []                       # none, or retired for the room
+        t = self.addrs["_reach_queue"] + self.TRAP_OFS
+        out = []
+        for i in range(min(mem[t + 5], 4)):
+            state = mem[t + 14 + i]
+            if state & self.TRAP_KIND_MASK != self.TRAP_KIND_PENDULUM:
+                continue
+            cx, cy = (mem[t + 6 + i] + 1) * 8, (mem[t + 10 + i] + 1) * 8
+            for lo in (1, 1 + self.PEND_NOW):
+                off = [self._pendulum_offset(mem[t + 18 + i] + k)
+                       for k in range(lo, lo + self.PEND_NOW)]
+                dx = (min(off), max(off)) if state & 4 else (0, 0)
+                dy = (0, 0) if state & 4 else (min(off), max(off))
+                out.append({"kind": "pendulum", "x0": cx + dx[0] - 10, "y0": cy + dy[0] - 9,
+                            "x1": cx + dx[1] + 11, "y1": cy + dy[1] + 14, "delay": lo - 1})
+        return out
+
+    # #1693: the spike wheel (trap_magma.h) shares the thorn's bytes; the count
+    # says which. It hurts the tile the hero's feet centre (x+8, y+12) is on,
+    # so a box is the tile itself. Magma swells sit there too and are left
+    # out: reported, they hit the pilot no less (17 and 22 hits in 586 fights),
+    # as it does not walk on their tiles.
+    WHEEL_MARK, WHEEL_SHADOW_PASSES = 0x80, 24
+    WHEEL_ARM = (((1, -1), (1, -2), (1, -3)), ((2, -1), (3, -2)),
+                 ((2, 1), (3, 1), (4, 1)), ((2, 2), (3, 3)),
+                 ((0, 2), (0, 3), (0, 4)), ((-1, 2), (-2, 3)),
+                 ((-1, 0), (-2, 0), (-3, 0)), ((-1, -1), (-2, -2)))
+
+    def _wheel_cells(self, mem) -> list[dict[str, int]]:
+        """The lit balls (delay 0) and, once its shadow shows, the arm's next
+        place (delay = passes to the step)."""
+        q = self.addrs["_reach_queue"]
+        if mem[q + self.MAGMA_COUNT_OFS] != self.WHEEL_MARK:
+            return []
+        hx, hy, angle, timer, turn, arms = (mem[q + self.THORN_OFS + f] for f in range(6))
+        poses = [(angle, 0)]
+        if timer <= self.WHEEL_SHADOW_PASSES:
+            poses.append((angle + turn, max(timer, 1)))
+        return [{"kind": "wheel", "x0": (hx + dx) * 8, "y0": (hy + dy) * 8,
+                 "x1": (hx + dx) * 8 + 8, "y1": (hy + dy) * 8 + 8, "delay": delay}
+                for a, delay in poses for n in range(min(arms, 2))
+                for dx, dy in self.WHEEL_ARM[(a + 4 * n) & 7]]
+
+    def _sink_cells(self, mem) -> list[dict[str, int]]:
+        """A Rift Sink's core, SINK_CORE_PX (4) round the seal's middle, while
+        it pulls (delay 0) or pulses (delay = passes left)."""
+        if "_trap_sink" not in self.addrs:
+            return []
+        x, y, phase, timer = (mem[self.addrs["_trap_sink"] + f] for f in range(4))
+        if not x or phase not in (1, 2):
+            return []
+        return [{"kind": "sink", "x0": x * 8 - 4, "y0": y * 8 + 4, "x1": x * 8 + 5,
+                 "y1": y * 8 + 13, "delay": max(timer, 1) if phase == 1 else 0}]
 
     def _thorn_cells(self, mem) -> list[dict[str, int]]:
         """A thorn bloom's ring as drawn (delay 0), the ring a repaint job is
