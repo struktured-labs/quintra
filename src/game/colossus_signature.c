@@ -4,6 +4,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
@@ -139,6 +140,12 @@ static void signature_warn(entity_t *e) {
     sfx_play(SFX_TICK);
 }
 
+// Event Horizon takes most of the arena; the others a lane, a row or a ring.
+static void signature_wind(entity_t *e) {
+    if (e->ai_data[2] == 8) sfx_floor_wind_big(e->ai_data[1]);
+    else sfx_floor_wind();
+}
+
 static void signature_fire(entity_t *e) {
     u8 stage = e->ai_data[2];
     u8 d;
@@ -149,6 +156,7 @@ static void signature_fire(entity_t *e) {
     i16 dx, dy;
 
     room_shake(3, 28);
+    if (stage == 8) sfx_floor_strike_big(); else sfx_floor_strike();
     e->ai_data[7] = 12;
     switch (stage) {
         case 0: // Crystal: three-wide Prism Lance
@@ -228,6 +236,7 @@ u8 colossus_signature_tick(entity_t *e) BANKED {
         e->ai_data[1] = 48;
         e->ai_data[7] = 20;
         signature_arm(e);
+        signature_wind(e);
         room_shake(1, 16);
         boss_voice(e->ai_data[2], BOSS_VOICE_PHASE);
         return 1;
@@ -241,6 +250,7 @@ u8 colossus_signature_tick(entity_t *e) BANKED {
         e->ai_data[1] = 36;
         e->ai_data[7] = 20;
         signature_arm(e);
+        signature_wind(e);
         room_shake(2, 18);
         boss_voice(e->ai_data[2], BOSS_VOICE_PHASE);
         return 1;
