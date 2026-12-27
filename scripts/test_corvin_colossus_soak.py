@@ -3,17 +3,18 @@
 
 #214 cut Corvin to three hearts. On Normal a Colossus's hits on him cost
 3/4 of that stage's soak share (fight_relief.c), so his three hearts last
-like four in a Colossus fight, and only there:
+like four in a Colossus fight, and only there. #1823: the Blood Hydra has a
+share per hero on top (Wolfkin 115%, Corvin 70% and Vespine 75% of the 3/4):
 
-  * stage 8 Colossus (share 100%): four 1-HP hits cost Wolfkin 4, Corvin 3;
+  * stage 8 Colossus: four 1-HP hits cost Wolfkin 4, Corvin 2 (52% each);
   * stage 8 entry room (no soak): the same four hits cost Corvin 8, since
     from stage 6 a hit costs at least 2 outside the Colossus arena (#1268).
 
 #936: Vespine gets the same 3/4 in a Colossus fight (her stinger must close
-in, and her room relief skips boss rooms): four hits cost her 3 there.
+in, and her room relief skips boss rooms): four hits cost her 2 there (56%).
 
-(Stage 8, not 7: #943 cut the Sun Golem to 80, and the cases need a full
-share so the Wolfkin control loses exactly one HP per hit.)
+(Stage 8, not 7: #943 cut the Sun Golem to 80, and the Wolfkin control has to
+lose at least one HP per hit.)
 
 Every other entity is cleared, so only the test's own hostile shots land.
 They go through the real combat_resolve() path, as test_colossus_checkpoint
@@ -30,8 +31,8 @@ from quintra_pyboy_env import DEFAULT_ROM, QuintraPyBoyEnv
 ROOT = Path(__file__).resolve().parent.parent
 STATES = ROOT / "tmp/stage-states"
 CASES = (("quintra-stage-08-boss-wolfkin.pyboy", 4),
-         ("quintra-stage-08-boss-corvin.pyboy", 3),
-         ("quintra-stage-08-boss-vespine.pyboy", 3),
+         ("quintra-stage-08-boss-corvin.pyboy", 2),
+         ("quintra-stage-08-boss-vespine.pyboy", 2),
          ("quintra-stage-08-entry-corvin.pyboy", 8))
 HITS = 4
 

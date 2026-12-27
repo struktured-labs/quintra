@@ -185,3 +185,32 @@ Follow-ups: the median win is 2.3 min against the 3.5 bar, with HP at the
 u8 cap; the next lever is the window (a shorter
 stuck window, or a longer idle between strikes). Corvin wins only on the
 skilled and bot tiers (3/8, 1/8).
+
+## Time to walk away (#1823, 2026-12-27)
+
+Measured again with a pilot that reacts to marks like a person (21 ticks for
+an average player) and walks out of a bite one way. `test_hydra_warning.py`
+holds these; they replace the numbers above.
+
+| | was | now |
+|---|---|---|
+| Bite's mark (`HH_TELL`), Act IV | 44, 32 | 60, 48 |
+| Blood Rain and wall vents, warning | 48 | 64 |
+| Blood Rain alight | 120 | 72 |
+| Wall vent out | 90 | 72 |
+| A head's rest between strikes, Act IV | 70, 24 | 100, 36 |
+| Act refill (`HY_PHASE_HP`) | 128 | 192: a full bar at every act |
+
+The warnings make the fight fairer, the rest and the refill make it longer, and
+the two about cancel out in difficulty. The average tier's median win goes from
+2.4 to 3.7 minutes. Easy gets the same warnings and rest, and no refill.
+
+Length is used up on the health side: the bar is a u8 and starts each act
+full. The next lever is still a head's rest.
+
+**Per hero, Normal only** (`fight_relief.c`, `HYDRA_NORMAL`): Wolfkin takes 115%
+of a hit, Picsean 80%, Corvin 70% and Vespine 75% of their usual three
+quarters. Bullets, pools and signatures; bites keep their full price. At the
+plain share an average Corvin lived 60% as long as a kill takes, now 80%. The
+skilled tier's wins of 16 are 12 / 10 / 11 / 12 / 13. Easy and Boss Rush keep
+the old shares.
