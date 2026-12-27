@@ -433,7 +433,7 @@ def react_after_cue(easy):
     pb, boss = enter_boss(0, keep_open=True, easy=easy)
     try:
         hp = pb.memory[boss + 14]
-        assert hp == (37 if easy else 170), f"unexpected starting HP {hp}"
+        assert hp == (36 if easy else 190), f"unexpected starting HP {hp}"
         for _ in range(10):
             wait_landing(pb, boss)
             if pb.memory[HK_WINDOW] and pb.memory[HK_WELL] != 0:

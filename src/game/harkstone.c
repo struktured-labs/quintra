@@ -443,15 +443,22 @@ static void crush(u8 w) {
 // stone draws that row first, over them.
 static void draw_cracks(u8 w, u8 on) {
     const u8 *map = hk_body_map + (HK_H - 1) * HK_W;
-    u8 x, tx = well_tx[w], ty = (u8)(well_ty[w] + HK_H - 1);
+    u8 x, r = 0, tx = well_tx[w];
     u8 t = BGT_FLOOR2, a = hk_guard ? BGPAL_WALL : BGPAL_CRACK;
-    if (!on) { restore_row(tx, ty); return; }
-    for (x = 0; x < HK_W; ++x) {
-        if (!map[x]) continue;
-        set_bkg_tiles((u8)(tx + x), ty, 1, 1, &t);
-        VBK_REG = 1;
-        set_bkg_tiles((u8)(tx + x), ty, 1, 1, &a);
-        VBK_REG = 0;
+    // Both edges of the landing spot: with the bottom row alone, a hero just
+    // above the bar stood in the middle of it and could not know.
+    for (;;) {
+        u8 ty = (u8)(well_ty[w] + r);
+        if (!on) restore_row(tx, ty);
+        else for (x = 0; x < HK_W; ++x) {
+            if (!map[x]) continue;
+            set_bkg_tiles((u8)(tx + x), ty, 1, 1, &t);
+            VBK_REG = 1;
+            set_bkg_tiles((u8)(tx + x), ty, 1, 1, &a);
+            VBK_REG = 0;
+        }
+        if (r) return;
+        r = HK_H - 1;
     }
 }
 

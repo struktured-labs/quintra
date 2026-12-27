@@ -68,7 +68,8 @@
 // The hearing (spec §4): a 0..3 meter. Every third clank, each dodge-dash
 // and each spell is a step; 192 quiet ticks take one off. A full meter turns
 // the next jump toward the hero and fires the Echo on landing; a landing at
-// 0 opens the long window. The landing well's floor cracks at 36 ticks.
+// 0 opens the long window. The landing well's floor cracks HK_CRACK_TICKS
+// before.
 #define HK_NOISE_MAX        3
 #define HK_CLANKS_PER_NOISE 3
 #define HK_NOISE_DECAY      192
@@ -79,13 +80,15 @@
 // half-heart on every face (harkstone_contact), and 255 on top of that left
 // the average tier 1 win in 30 (spec, "Contact costs a half-heart").
 #ifndef HK_HP_NORMAL
-#define HK_HP_NORMAL 170
+// #1823: 170 until the landing could be walked out of (HK_CRACK_TICKS); that
+// took the average tier from 42 to 51 wins of 80, and 190 brought it to 43.
+#define HK_HP_NORMAL 190
 #endif
-// Easy keeps 22% (37 HP; #1657 had 38). #1657 gives Easy about four
+// Easy keeps 19% (36 HP; #1657 had 38, and 22% of 170 was 37). #1657 gives Easy about four
 // times the open time (one landing in 2, windows half again as long), and
 // test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
 // stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
-#define HK_EASY_HP_PCT 22u
+#define HK_EASY_HP_PCT 19u
 // #1766: ticks from a guard landing to its curtain (harkstone_curtain).
 #define HK_CURTAIN 30
 // Neither is a multiple of the three wells, so the open well and the Lance's
@@ -109,7 +112,11 @@
 #ifndef HK_BREATH_EVERY_RUSH
 #define HK_BREATH_EVERY_RUSH 3
 #endif
-#define HK_CRACK_TICKS      36
+// #1823: long enough to walk out of on sight. An average player starts to
+// move 21 ticks after the cracks show, and the longest way off a landing spot
+// takes the slowest hero about 34 (test_harkstone_crack_warning). At 36 the
+// landing was 40% of the health lost in this fight.
+#define HK_CRACK_TICKS      56
 
 // Boss bar v2 (#1578). Prism Cataclysm, the Doom Strike: from the act's
 // HK_DOOM_LANDING-th landing in Acts II-IV (Act IV: twice), at the first

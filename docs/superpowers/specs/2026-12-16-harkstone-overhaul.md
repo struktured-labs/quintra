@@ -132,9 +132,9 @@ standing at the base is never hit by art that is not there yet.
 **Crush.** A hero inside the destination footprint when Harkstone lands
 takes a boss touch (`2026-12-25-boss-touch.md`) and is put beside
 the footprint, using the Hydra coil contact path. This is telegraphed by
-**destination cracks**: from 36 ticks before the jump, the destination
-well's socket tiles crack, and they flash on the 18-tick tick. The tick
-itself is unchanged. The extra 36-tick glow also covers the
+**destination cracks**: from `HK_CRACK_TICKS` (56) before the jump, the top
+and the bottom row of the destination well's footprint crack (§15). The
+18-tick tick is unchanged. The cracks also cover the
 `ARENA_CUE_MIN_WARN` (30) off-screen arrow when the destination is out of
 view, since wells A and C are 152 px apart and never both on screen.
 
@@ -218,7 +218,7 @@ The old fight, made honest.
 
 | attack | telegraph | notes |
 |---|---|---|
-| **Well jump** (kept) | destination cracks at 36 ticks; tick plus flash at 18 | 96/18/34, unchanged |
+| **Well jump** (kept) | destination cracks at 56 ticks; tick plus flash at 18 | 96/18/34, unchanged |
 | **Shard Fan**: aimed 3-shot fan | chest-prism tile swap opens 8 ticks before; `SFX_TICK` | existing volley, now with a body tell |
 | **Shard Ring**: 8-way | crown tiles flare (tile-data swap) for 12 ticks | existing alternate volley |
 | **Echo** | both ears ringing (noise 3) | §4 |
@@ -346,7 +346,7 @@ Acts II–III, and Rhythm in the dark of Act IV.
 
 | attack | lead | channels |
 |---|---|---|
-| Well jump | 36 ticks (cracks), 18 ticks (tick, kept) | destination socket tiles, flash, `SFX_TICK`, off-screen arrow cue |
+| Well jump | 56 ticks (cracks, §15), 18 ticks (tick, kept) | destination socket tiles, flash, `SFX_TICK`, off-screen arrow cue |
 | Crush on landing | same as the jump | destination cracks outline the footprint |
 | Shard Fan | 8 ticks | chest-prism open (tile swap), `SFX_TICK` |
 | Shard Ring | 12 ticks | crown flare (tile swap) |
@@ -726,3 +726,29 @@ was cut off by most jumps. Every guard landing now brings one curtain, see
 `2026-12-25-bullet-kit.md`. The shared pilot also learned the rule of section
 13: it stays about 5 px off the shut stone (`_harkstone` in
 `quintra_pyboy_env.py`). Without it the arena won 0 of 160 fights.
+
+## 15. The landing can be left on sight (#1823)
+
+In 120 traced fights (stage-1 arena, five heroes, a pilot that reacts like a
+person) the landing was the largest single cost: 40% of the health an average
+player lost, 19 of 47 killing blows. 88% of the heroes it hit had less than
+16 px left to walk. The cracks showed for 36 ticks, an average player reacts
+after 21, and the longest way off a landing spot takes the slowest hero about
+34 more.
+
+- **The cracks show for 56 ticks,** the shortest warning that lets the slowest
+  hero leave every spot of every well on sight. At 52, 18 of the test's spots
+  still cost health; at 36, 92.
+- **They frame the spot:** its top row and its bottom row. The bottom row
+  alone read as a bar, and a hero just above it stood in the middle of the
+  landing.
+- **Act III keeps no cracks.** The Choir stands in every well, and cracks would
+  give the real stone away.
+- **`HK_CLOSE_WARN` stays 24.** 32 was tried and changed nothing (average 33
+  wins of 80, then 30; skilled 30 of 40, then 26). The shut stone already
+  waits `BOSS_TOUCH_ARM` (48) ticks before it hurts, so the blink was never the
+  short part.
+- **190 health on Normal, was 170.** With the fair landing alone the average
+  player won 51 fights of 80 where main won 42; with 190 they win 43, and the
+  median win goes from 2.3 to 2.8 minutes. Easy's share drops from 22% to 19%
+  so that it does not get harder: 36 health, was 37. Boss Rush has its own.
