@@ -117,6 +117,7 @@ IN_VIEW = frozenset({
     "solid", "body", "kiln", "kilnback", "tail", "coil", "limb",
     "pendulum", "wheel", "sink"})
 
+VOID_PATTERN = 8            # The Unnamer's skin: collapse 1 is World Collapse's charge
 MARK_MEMORY = 8             # frames a person remembers a mark that dropped out
 
 # Two bosses hand the pilot their moves outside the hazard list: the target's
@@ -140,6 +141,7 @@ class HumanFilter:
         self.patches: dict[tuple, int] = {}
         self.grid = None
         self.moves: dict[str, tuple[int, int, int]] = {}
+        self.omens: dict[str, list] = {}
         self.lapse = self.slip = self.aim = self.drop = 0
         self.lapse_keys = self.slip_dir = self.aim_dir = self.last = self.last_in = 0
         self.think = self.between(self.p["pause"]) if self.p else 0
@@ -201,10 +203,46 @@ class HumanFilter:
         self.patches = {p: self.patches.get(p, frame) for p in patches}
         grid = obs.get("sun_grid")
         self.grid = None if grid is None else frame if self.grid is None else self.grid
-        hostiles = [self._boss_sight(g, hazards, frame) for g in obs.get("hostiles", ())]
-        return {**obs, "hazards": hazards, "hostiles": hostiles,
+        hostiles = [self._charge_sight(self._boss_sight(g, hazards, frame), obs, frame)
+                    for g in obs.get("hostiles", ())]
+        doom, dusk = obs.get("doom"), obs.get("dusk")
+        if not self._noticed("doom", doom is not None, frame):
+            doom = None
+        harvest = bool(dusk and dusk.get("mode") == 2)
+        if not self._noticed("harvest", harvest, frame) and harvest:
+            dusk = {**dusk, "mode": 0, "rects": []}
+        return {**obs, "hazards": hazards, "hostiles": hostiles, "doom": doom, "dusk": dusk,
                 "floor_patches": [p for p in patches if frame - self.patches[p] >= wait],
                 "sun_grid": grid if grid is not None and frame - self.grid >= wait else None}
+
+    def _noticed(self, name: str, there: bool, frame: int, note=None):
+        """Has this person reacted to the omen `name`? Its first frame counts,
+        through a gap of MARK_MEMORY. Returns what was noted on that frame."""
+        omen = self.omens.get(name)
+        if not there:
+            if omen and frame - omen[1] >= MARK_MEMORY:
+                del self.omens[name]
+            return None
+        if omen is None:
+            omen = self.omens[name] = [frame, frame, note or True]
+        omen[1] = frame
+        return omen[2] if frame - omen[0] >= self.p["reaction"] else None
+
+    def _charge_sight(self, enemy: dict, obs: dict, frame: int) -> dict:
+        """A Colossus winding up its signature (World Collapse is The
+        Unnamer's) looks calm until the person reacts; then they know where it
+        was aimed on its first frame."""
+        if not enemy.get("giant"):
+            return enemy
+        collapse = enemy.get("pattern") == VOID_PATTERN and enemy.get("collapse") == 1
+        aimed = self._noticed("charge", bool(enemy.get("charging") or collapse), frame,
+                              (enemy.get("x", 0) + 12, enemy.get("y", 0) + 12,
+                               obs.get("x", 0) + 8, obs.get("y", 0) + 12))
+        if not (enemy.get("charging") or collapse):
+            return enemy
+        if aimed:
+            return {**enemy, "aimed": aimed}
+        return {**enemy, "charging": False, **({"collapse": 0} if collapse else {})}
 
     def _boss_sight(self, enemy: dict, hazards: list[dict], frame: int) -> dict:
         """A boss whose tell (BOSS_TELLS) this person has not reacted to yet
