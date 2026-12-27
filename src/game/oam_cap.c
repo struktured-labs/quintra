@@ -679,6 +679,7 @@ void oam_cap_begin(void) BANKED {
 
 void oam_cap_end(void) BANKED {
     oam_cap_apply();
+    if (oam_cap_hidden) oam_cap_exact();   // #1883
     oam_guard_end();
 }
 
@@ -951,7 +952,7 @@ void oam_cap_apply(void) BANKED {
         if (hi) grid(blo, w, hi);
     }
     lines_pairs();
-    if (!oc_over) return;
+    if (!oc_over || oam_cap_fits()) return;             // #1883: the real lines
     // The generic cells, below any fixed overlay cell that is live: the
     // reward icon 39, the raft 36..38, the new-monster specialists 35..39.
     lo = oam_cap_gen_lo;

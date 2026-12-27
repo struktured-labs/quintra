@@ -125,7 +125,8 @@ LAW_LABEL, LAW_SEARCH = "ll_label", "ll_bfs"
 ONE_CALL = ("mark_spawn_reachable", "mark_enemy_spawn_reachable",
             "spawn_reachable_enemy", "snap_reward_to_reachable",
             "snap_major_pickup_to_reachable", "riftwild_setpiece_apply",
-            "combat_player_shots", "escape_ok", "boss_projectile_batch")
+            "combat_player_shots", "escape_ok", "boss_projectile_batch",
+            "oam_cap_exact")
 ISRS = ("obj_band_isr", "loop_vbl_isr")
 
 # The trap placers' floor map (trap_hazards.h).
@@ -144,6 +145,7 @@ FLOOR_SHARERS = {
     "game/combat_cut": "the melee cut list",
     "game/law_lock_gen": "the Law Lock search scratch",
     "game/vignette": "the stage vignette",
+    "game/oam_cap_exact": "the line cap's counts, live inside one oam_cap_end",
 }
 DISPATCH = {("game/loop", "loop_run"), ("game/loop", "loop_switch"),
             ("game/loop", "loop_init")}

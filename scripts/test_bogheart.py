@@ -64,13 +64,16 @@ def bg(pb, bank, x, y):
 
 
 def settle_notice(pb):
-    """A notice inks its glyphs into the B box's tiles (hud_lent.c)."""
+    """A notice inks its glyphs into the B box's tiles (hud_lent.c). After the
+    kill four come in a row, a frame apart: wait for the end of the last."""
+    quiet = 0
     for _ in range(1500):
-        if not pb.memory[addr("_hud_notice_ticks")]:
-            break
+        quiet = 0 if pb.memory[addr("_hud_notice_ticks")] else quiet + 1
+        if quiet == 12:
+            return
         pb.memory[addr("_player") + 2] = pb.memory[addr("_player") + 1]
         pb.tick()
-    pb.tick(4)
+    raise AssertionError("the notices never ended")
 
 
 def hud_tiles(pb):

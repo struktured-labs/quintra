@@ -46,6 +46,11 @@ frozen (oam_cap.c walk() never advances *first) 52; that plus the draw
 rotation frozen (edr_rot = 0) 151. The draw rotation frozen alone stays at
 3: on a static line the cap's own round robin does the sharing.
 
+#1883: the cap used to count 8-line bands two at a time, so it hid sprites on
+lines that had room. Every finished build of the arena and of the static line
+is now held to the real rule: over 10 on no line, and nothing hidden that fits.
+A build about to miss VBlank skips the second look and says so (oam_cap_late).
+
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap.py
 """
@@ -73,24 +78,41 @@ LAG_TOLERANCE = 0.08
 PATTERN = ["left", "up", "right", "down"]
 
 
+def hidden_that_fit(mem, shadow, hid):
+    """1 if a sprite the cap hid has eight lines with room on them (#1883), on a
+    build that had the time to look (oam_cap_late)."""
+    if mem[addr("_oam_cap_late")]:
+        return 0
+    lines, ys = [0] * 176, []
+    for i in range(40):
+        y = mem[shadow + i * 4]
+        if 0 < y < 160:
+            for ly in range(y, y + 8):
+                lines[ly] += 1
+        if mem[hid + i]:
+            ys.append(mem[hid + i])
+    return int(any(max(lines[y:y + 8]) < 10 for y in ys))
+
+
 def fight(capped):
     pb, _boss = enter_boss(5, keep_open=True)
     mem = pb.memory
     base_a, y_a, rows_a = (addr(n) for n in (
         "_large_boss_oam_base", "_large_boss_oam_y", "_large_boss_oam_rows"))
     hidden_a, hid_y_a = addr("_oam_cap_hidden"), addr("_oam_cap_hid_y")
-    loop_a = addr("_loop_frame_counter")
+    loop_a, shadow_a = addr("_loop_frame_counter"), addr("_shadow_OAM")
     if not capped:
         mem[addr("_oam_cap_lines_off")] = 1
     start = mem[loop_a] | mem[loop_a + 1] << 8
     res = {"body_over": 0, "worst_body": 0, "worst_any": 0, "engaged": 0,
-           "hero_hidden": 0, "max_run": 0, "builds": 0, "frames": FRAMES}
+           "hero_hidden": 0, "max_run": 0, "builds": 0, "frames": FRAMES, "fit": 0}
     run = [0] * 40
     end = addr("_oam_guard_end")
 
     def built(_ctx):
         # Counted per finished build, not per sampled frame (#1165).
         res["builds"] += 1
+        res["fit"] += hidden_that_fit(mem, shadow_a, hid_y_a)
         for i in range(40):
             if mem[hid_y_a + i]:
                 run[i] += 1
@@ -172,7 +194,8 @@ def static_line():
 
     shadow, hid = sym["_shadow_OAM"], sym["_oam_cap_hid_y"]
     res = {"builds": 0, "engaged": 0, "worst": 0, "run": [0] * len(xs),
-           "max_run": [0] * len(xs), "shown": [0] * len(xs), "moved": 0}
+           "max_run": [0] * len(xs), "shown": [0] * len(xs), "moved": 0,
+           "crowded": 0, "wrong": 0, "fit": 0, "late": 0}
 
     def built(_ctx):
         if mem[sym["_room_camera_x"]] != cx or mem[sym["_room_camera_y"]] != cy:
@@ -180,6 +203,7 @@ def static_line():
         res["builds"] += 1
         res["engaged"] += mem[sym["_oam_cap_hidden"]] > 0
         rows, hidden, shown = [0] * 144, set(), set()
+        full = [0] * 144                    # the lines as drawn, before the cap
         for i in range(40):
             y, x = mem[shadow + i * 4], mem[shadow + i * 4 + 1]
             k = next((j for j, ex in enumerate(xs) if ex <= x - 8 + cx < ex + 8), None)
@@ -190,7 +214,16 @@ def static_line():
                     shown.add(k)
             if mem[hid + i] and k is not None and i >= 4:
                 hidden.add(k)
+            drawn = mem[hid + i] or y
+            if 0 < drawn < 160:
+                for ly in range(max(0, drawn - 16), min(144, drawn - 8)):
+                    full[ly] += 1
         res["worst"] = max(res["worst"], max(rows))
+        res["crowded"] += max(full) > 10
+        res["fit"] += hidden_that_fit(mem, shadow, hid)
+        late = mem[sym["_oam_cap_late"]]
+        res["late"] += late
+        res["wrong"] += (max(full) > 10) != (mem[sym["_oam_cap_hidden"]] > 0) and not late
         for k in range(len(xs)):
             res["shown"][k] += k in shown
             res["run"][k] = res["run"][k] + 1 if k in hidden else 0
@@ -220,7 +253,8 @@ def main():
               f"any line {r['worst_any']}, loop frames {r['loops']}")
     print(f"[oam-cap] capped: engaged {on['engaged']} frames, longest hide "
           f"{on['max_run']} builds of {on['builds']}, hero hidden {on['hero_hidden']}")
-    print(f"[oam-cap] static line: {line['builds']} builds, engaged {line['engaged']}, "
+    print(f"[oam-cap] static line: {line['builds']} builds, over 10 as drawn {line['crowded']}, "
+          f"engaged {line['engaged']}, no time {line['late']}, "
           f"worst line {line['worst']}, longest hide per crawler {line['max_run']}, "
           f"shown per crawler {line['shown']}")
     fails = []
@@ -244,9 +278,21 @@ def main():
     if line["builds"] < STATIC_BUILDS or line["moved"]:
         fails.append(f"static line: {line['builds']} builds, camera moved on "
                      f"{line['moved']}; the fixture is not static")
-    if line["engaged"] < line["builds"]:
-        fails.append(f"CONTROL: the static line crowded only {line['engaged']} of "
+    if line["crowded"] < line["builds"] * 0.9:
+        fails.append(f"CONTROL: the static line crowded only {line['crowded']} of "
                      f"{line['builds']} builds")
+    # #1883: the crawlers bob, so on some builds no real line is over 10. The
+    # cap hides something on exactly the builds where one is.
+    if line["late"] > line["builds"] * 0.4:
+        fails.append(f"static line: {line['late']} of {line['builds']} builds had no time to "
+                     f"count the real lines")
+    if line["wrong"]:
+        fails.append(f"static line: on {line['wrong']} builds the cap hid with every "
+                     f"line at 10 or under, or let one go over")
+    for name, res in (("the fight", on), ("the static line", line)):
+        if res["fit"]:
+            fails.append(f"{name}: {res['fit']} of {res['builds']} builds hid a sprite whose "
+                         f"lines all had room")
     if line["worst"] > 10:
         fails.append(f"static line: a build left {line['worst']} OBJs on a line")
     if max(line["max_run"]) > STATIC_MAX_RUN:
