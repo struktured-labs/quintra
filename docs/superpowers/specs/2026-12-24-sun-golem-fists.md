@@ -23,7 +23,8 @@ ones `boss_phase.c` already runs, at 75, 50 and 25% HP.
 - **Beside his upper body** (#1879) a slam follows the hero up to the ceiling.
   Slams used to stop at his feet's row, and a hero above it fought him in
   peace. The fist lands beside the body, never on it, and hangs lower under
-  the ceiling so the tell stays on screen. A sweep would cross his own chest,
+  the ceiling so the tell stays on screen, and trembles in front of the gold
+  wall. A sweep would cross his own chest,
   so a fist whose sweep is due slams there instead.
 - A fist rests longer the more there are: 200 ticks with three, 250 with four,
   230 in Act IV (two fists: 170, 130, 100, unchanged). Tell, speed and damage

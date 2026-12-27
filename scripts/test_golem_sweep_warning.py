@@ -16,7 +16,8 @@ the open and at the far wall:
   * a slam costs nothing above the spot it lands on, and hurts on the spot;
   * beside his upper body, on both sides and up to the ceiling, a hero who
     stays is hit by a slam (#1879: no fist used to reach there). The fist
-    holds still in full view first, never lands on the body, and one whose
+    holds still in full view first (it trembles in front of the gold wall at
+    the top, where it would be lost), never lands on the body, and one whose
     sweep is due slams too: a sweep would cross his own chest;
   * one fist sweeps at a time, though two come due together: a pair on the
     hero's row hid the bullets around the hero for the whole hold;
@@ -163,7 +164,7 @@ def pair(pb):
 def beside(pb, k, x, y, due):
     """Fist k's attack on a hero who stays at (x, y) beside the body: (HP lost
     in the tell, HP lost, ticks held still out of view, landed on the body,
-    px from the hero's row where it landed, swept)."""
+    px from the hero's row where it landed, swept, heights it held at)."""
     m = pb.memory
 
     def ready(pb):
@@ -176,7 +177,7 @@ def beside(pb, k, x, y, due):
     assert until(pb, lambda: fist(pb, k)[3] & 0x7F != REST, 12, ready), "no attack"
     early = lost = unseen = 0
     on_body = swept = False
-    off = 99
+    off, heights = 99, set()
     for _ in range(140):
         fx, fy, fh, fs, ft = fist(pb, k)
         state = fs & 0x7F
@@ -185,6 +186,7 @@ def beside(pb, k, x, y, due):
         swept |= state == SWEEP
         if state == TRACK and ft <= num("SG_FIST_TELL"):
             unseen += fy < fh or not 0 <= fx - m[CAMERA] <= 144
+            heights.add(fh)
         if state == LANDED:
             left = m[SCRATCH + 15] * 8
             on_body |= fx + 16 > left and fx < left + GH_W * 8 and fy < 56
@@ -196,7 +198,7 @@ def beside(pb, k, x, y, due):
         lost = max(lost, 8 - m[PLAYER_HP])
         if fist(pb, k)[3] & 0x7F == TRACK:
             early = lost
-    return early, lost, unseen, on_body, off, swept
+    return early, lost, unseen, on_body, off, swept, len(heights)
 
 
 def main():
@@ -228,11 +230,12 @@ def main():
                 check(not early and not late, f"{name}: a slow walker loses {early + late}")
         for k, x, y in ((0, 61, 21), (0, 61, 2), (0, LEANS, 45), (1, 146, 21), (1, 146, 45), (0, 20, 30)):
             for due in (False, True):
-                early, lost, unseen, on_body, off, swept = beside(pb, k, x, y, due)
+                early, lost, unseen, on_body, off, swept, heights = beside(pb, k, x, y, due)
                 fair = x == LEANS or lost and not early
-                check(fair and off <= 8 and not unseen and not on_body and not swept,
+                trembles = heights == (2 if y < 32 else 1)
+                check(fair and trembles and off <= 8 and not unseen and not on_body and not swept,
                       f"{tag}, hero stays at ({x}, {y}), {'sweep' if due else 'slam'} due: loses {lost}, "
-                      f"{early} in the tell, {unseen} ticks of it out of view, lands {off} px off their row"
+                      f"{early} in the tell, {unseen} ticks of it out of view, lands {off} px off their row, {heights} height(s)"
                       f"{', ON THE BODY' if on_body else ''}{', SWEPT' if swept else ''}")
         most, swept = pair(pb)
         check(most == 1 and swept == 2, f"{tag}: {most} sweep at a time, {swept} of 2 fists swept")

@@ -45,6 +45,14 @@ void golem_fist_aim(u8 *f) BANKED {
     u8 left = (u8)(gh_box_x << 3), right = (u8)(left + BODY_W);
     u8 x = (u8)player.x, y = (u8)player.y;
     u8 edge = (u8)(room_world_width - 24), low = (u8)(room_world_height - 24);
+    if (f[GH_FT] <= SG_FIST_TELL) {
+        // Holding still. In front of the gold wall it trembles, or it is lost
+        // on it; the last tick is back on its height.
+        y = f[GH_FY];
+        if (y < GH_RISE + 8)
+            f[GH_FH] = (u8)((y < GH_RISE ? y : GH_RISE) - ((f[GH_FT] >> 1) & 1));
+        return;
+    }
     if (GH_HERO_BESIDE()) {
         if (x < left) { if (x > (u8)(left - 16)) x = (u8)(left - 16); }
         else if (x < right) x = right;
