@@ -20,7 +20,7 @@ import re
 
 from test_boss_identity import EN, PL, addr, enter_boss, put16
 from test_huge_golem import oam_line_max
-from test_sun_golem import (DOOM, ENT_PROJECTILE, FAR, IFRAMES, LAY_X, PLAYER_HP, ROOT, SG, SUN, calm, const,
+from test_sun_golem import (DOOM, ENT_PROJECTILE, FAR, IFRAMES, LAY_X, PLAYER_HP, ROOT, SG, SOAK_CARRY, SUN, calm, const,
                             hit_core, hold, place_feet, PIL_X, PIL_Y, plant, run, s, shot, to_act, until, force_judgment)
 from boss_touch_table import touch_cost
 from quintra_vram import vram
@@ -123,7 +123,7 @@ def test_judgment(report):
         n = 0
 
         def exposed(pb):
-            m[IFRAMES] = 0
+            m[IFRAMES], m[SOAK_CARRY] = 0, 0xFF       # the authored cost, no hero's share
             place_feet(pb, *FAR)
         m[PLAYER_HP] = 8
         # Every shot at the lower fists' pose first, then the upper ones'.

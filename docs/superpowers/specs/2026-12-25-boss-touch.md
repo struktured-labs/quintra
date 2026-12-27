@@ -11,6 +11,7 @@ Sun Golem's torso had no touch at all.
 |---|---|---|
 | a touch of any boss's body | 2 half-hearts, one full heart | 1 |
 | Briar Crown, hedge and crown (`BOSS_TOUCH_BRIAR`) | 1 | 1 |
+| the Sun Golem's shut body (his fists: the full price) | 1 | 1 |
 | the Golem's fused slam; any strike of Hexa's | 3 | 1 |
 | Rimeweaver's fangs (#1756) | 4 | 1 |
 | the Kilnbacks, the Kiln King's pack | 1 | 1 |
@@ -62,6 +63,10 @@ Sun Golem's torso had no touch at all.
 - **Briar Crown costs half a heart** (the coordinator, Dec 26). At a full one
   the skilled pilot's Corvin won 3 of 32 fights and Vespine 2, against 9 and 8
   before #1828; at half, 9 and 8.
+- **The Sun Golem's shut body costs half a heart** (the coordinator, Dec 27),
+  not in the descent. It used to cost three half-hearts, half of his heavy hit.
+  Wolfkin fights him from 32 px, and with a human reaction time the pilot lost
+  more than half of Wolfkin's health to it and won 0 of 24.
 - The ward, Aegis and a Doom Strike's shelter work as before.
 
 ## The pilot

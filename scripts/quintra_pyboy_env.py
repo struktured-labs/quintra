@@ -951,12 +951,12 @@ class QuintraPyBoyEnv:
     # #1583: the huge Golem's fists (golem_huge.c), 5 bytes each, the first two
     # in SCRATCH_GOLEM, the third and fourth (#1742) in the Sun Golem's own
     # state (golem_fuse.h, SUN_* below): x, y (16x16 mark, top-left), height, state, timer. A
-    # player sees the fist hold still over its mark (the last 24 tracking
+    # player sees the fist hold still over its mark (the last 40 tracking
     # frames), the drop, the dust of the landing and the sweep along a row.
     # golem_huge_contact in hero-centre space (x+8, y+12) is the half-open box
     # fx-2..fx+19, fy+2..fy+19: a fist only hurts on the ground (#1874).
     GH_TRACK, GH_DROP, GH_LANDED, GH_SWEEP = 1, 2, 3, 5
-    GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 24   # SG_FIST_TELL
+    GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 40   # SG_FIST_TELL
     # golem_fuse.h: SS_FIST2, SS_FISTS, SS_FUSE_T / X / Y / DIR, and FU_AIM,
     # FU_CHARGE. test_golem_fists.py holds them to the header.
     SUN_FIST2, SUN_FISTS, SUN_FUSE_T, SUN_FUSE_X, SUN_FUSE_Y, SUN_FUSE_DIR = 45, 55, 63, 64, 65, 66

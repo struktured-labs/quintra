@@ -92,6 +92,13 @@ void fight_stop_thaw(void) BANKED {
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
+// #1823: Normal's Sun Golem has its own rows (stage SUN_NORMAL); Easy and Boss
+// Rush keep the ones above. With a pilot that has a human reaction time, once
+// his slam could be dodged on sight, Sauran won 51 of 56 fights and Wolfkin 2,
+// and Picsean's old cut (PICSEAN_SUN_PCT) was a gift: there is none here.
+#define SUN_NORMAL 9
+#define SAURAN_SUN_NORMAL_PCT 150
+#define WOLFKIN_SUN_NORMAL_PCT 60
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
@@ -128,7 +135,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // Wolfkin has to stand at the stone: 0 of 24 average-tier wins on main, and
 // still 0 at 180 HP. At 70% it wins like the rest (spec, same section).
 #define WOLFKIN_HARK_PCT 70
-#define HERO_STAGE_CUTS 15
+#define HERO_STAGE_CUTS 18
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
@@ -145,6 +152,9 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 5, 4, VESPINE_KEEP_PCT },     // #1079
     { 6, 3, PICSEAN_SUN_PCT },      // #1080
     { 6, 2, CORVIN_SUN_PCT },       // #1080
+    { SUN_NORMAL, 0, WOLFKIN_SUN_NORMAL_PCT },   // #1823
+    { SUN_NORMAL, 1, SAURAN_SUN_NORMAL_PCT },
+    { SUN_NORMAL, 2, CORVIN_SUN_PCT },
 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
@@ -213,6 +223,7 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // appears once, so the order is the old one.
     {
         u8 i;
+        if (stage == 6 && !RUN_IS_EASY() && !rush_active) stage = SUN_NORMAL;
         for (i = 0; i < HERO_STAGE_CUTS; ++i)
             if (hero_stage_cut[i][0] == stage
                 && hero_stage_cut[i][1] == player.class_id) {

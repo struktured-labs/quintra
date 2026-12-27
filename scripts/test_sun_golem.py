@@ -309,8 +309,9 @@ def test_spared_half_easy(report):
     m[PLAYER_HP] = 8
 
     def exposed(pb):
-        # Off the shadows, open to the strike (the omen holds the volley).
-        m[IFRAMES] = 0
+        # Off the shadows, open to the strike (the omen holds the volley), at
+        # its authored cost: no hero's share (test_colossus_relief.py).
+        m[IFRAMES], m[SOAK_CARRY] = 0, 0xFF
         place_feet(pb, *FAR)
     # Act II's third fist (#1742) hangs above the first and breaks in one hit.
     third = [m[SUN + 45 + i] for i in range(5)]
@@ -430,18 +431,15 @@ def test_grid_pillars(report):
     assert until(pb, lambda: s(pb, "GRID") == 2 and s16(pb, "GRID_CUR") >= 338, 120, on(safe)), (
         "the warning never burned")
     assert m[PLAYER_HP] == 8, f"burned on the safe parity: {m[PLAYER_HP]}"
-    # This Colossus's share is 120% (fight_relief.c): a burn of 2 costs 2.4 and
-    # carries the rest, so after a hit that left 60 or more it costs 3, as any
-    # hit here does. Start from none, whatever the fight did before.
+    # Wolfkin takes 60% of this Colossus's 120% (fight_relief.c, #1823): a burn
+    # of 2 costs 1.44 and carries the rest. Start from none, whatever the fight
+    # did before.
     m[SOAK_CARRY] = 0
     m[IFRAMES] = 0
-    # Stage 7 costs 120% of a hit and carries the fraction: a carry of 60 or
-    # more from an earlier hit makes this one 3.
-    m[addr("_colossus_soak_carry")] = 0
     place_feet(pb, hot[0] * 8 + 4, hot[1] * 8 + 4)
     run(pb, 2, lambda pb: put16(pb, SUN + SS["SINCE"], 0))
-    assert m[PLAYER_HP] == 6, f"the burn took {8 - m[PLAYER_HP]} (want 2)"
-    assert m[SOAK_CARRY] == 40, f"one burn carries 40, not {m[SOAK_CARRY]}: was the hero hit twice?"
+    assert m[PLAYER_HP] == 7, f"the burn took {8 - m[PLAYER_HP]} (want 1)"
+    assert m[SOAK_CARRY] == 44, f"one burn carries 44, not {m[SOAK_CARRY]}: was the hero hit twice?"
     fx, fy = ((m[PL + 9] | m[PL + 10] << 8) + 8) >> 3, ((m[PL + 11] | m[PL + 12] << 8) + 12) >> 3
     assert (fx, fy) == safe, f"the burn did not stumble the hero out: {fx},{fy} (safe {safe})"
     shot(pb, "grid_burn")

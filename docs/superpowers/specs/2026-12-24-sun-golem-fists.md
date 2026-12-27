@@ -27,8 +27,8 @@ ones `boss_phase.c` already runs, at 75, 50 and 25% HP.
   wall. A sweep would cross his own chest,
   so a fist whose sweep is due slams there instead.
 - A fist rests longer the more there are: 200 ticks with three, 250 with four,
-  230 in Act IV (two fists: 170, 130, 100, unchanged). Tell, speed and damage
-  of a fist are unchanged.
+  230 in Act IV (two fists: 170, 130, 100, unchanged). A slam holds still for
+  40 ticks (#1823; it was 24).
 - With three or more, the resting fists stack in two rows beside the torso,
   above the hero's lane and the idols' rows. That keeps every line at 10 OBJ.
 

@@ -8,7 +8,8 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c): one full heart, Briar half. It throws the hero at least 8 px. Never twice inside the safety time.
+   costs at least the table (boss_touch.c): one full heart, Briar and the Sun
+   Golem's shut body half. It throws the hero at least 8 px. Never twice inside the safety time.
  - Easy: exactly one half-heart, with 180 i-frames.
  - A ward blocks it all.
  - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
@@ -30,8 +31,10 @@ from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E4
 
 # Parts that hurt only while they strike.
 STRIKES = {(6, "fist"), (7, "head")}
-# The Kilnbacks: one half-heart (#1828).
-GRAZES = {(2, "pack")}
+# One half-heart: the Kilnbacks (#1828), and the Sun Golem's shut body (#1823).
+# The pack throws nobody.
+PACK, GOLEM_BODY = (2, "pack"), (6, "body")
+GRAZES = {PACK, GOLEM_BODY}
 CORVIN, WOLFKIN = 2, 0
 BOSSES_BEATEN = 11                    # in run_state_t
 
@@ -154,10 +157,23 @@ def descent_briar():
     assert min(r[7] for r in rows) < 2 or NORMAL[1] >= 2, rows
 
 
+def descent_golem():
+    """Past the ninth Colossus his body is a full heart again."""
+    from test_boss_identity import addr
+
+    def down(pb):
+        pb.memory[addr("_run_state") + BOSSES_BEATEN] = 15
+    rows = [r for r in audit.job((6, WOLFKIN, False, ""), defs=(10,), before=down)
+            if (6, r[1]) == GOLEM_BODY]
+    print("  Sun Golem in the descent:", [(r[1], r[5], r[7], r[8]) for r in rows])
+    assert rows and all(r[5] and r[7] >= NORMAL[6] for r in rows), rows
+
+
 def main():
     pilot_keeps_off()
     walked_over()
     descent_briar()
+    descent_golem()
     assert set(EASY) == {1} and NORMAL == [2, 1] + [2] * 8, (NORMAL, EASY)   # stage 2: Briar
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
@@ -183,12 +199,12 @@ def main():
                         bad.append(f"{who}: never hurt")
                     continue
                 if graze and high > 1:
-                    bad.append(f"{who}: a Kilnback's touch cost {high}, not half a heart")
+                    bad.append(f"{who}: cost {high}, not half a heart")
                 if low < (1 if graze else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")
-                if thrown < 8 and not graze and (s, part) != (2, "body"):
+                if thrown < 8 and (s, part) not in (PACK, (2, "body")):
                     bad.append(f"{who}: thrown {thrown} px")
                 if hits > audit.FRAMES // touch_iframes(e) + 1:
                     bad.append(f"{who}: {hits} touches in {audit.FRAMES} frames")

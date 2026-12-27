@@ -370,8 +370,7 @@ static void fist_tick(u8 i, u8 busy) {
         return;
     case GH_TRACK:
         // Hover over the hero; the last SG_FIST_TELL frames hold still (the
-        // tell). #1583: 24, was 12: a hero at 1 px a frame needs about 12 to
-        // leave the fist's box, so 12 frames was no tell at all.
+        // tell).
         golem_fist_aim(f);
         if (--f[GH_FT]) return;
         f[GH_FS] = (u8)(GH_DROP | next_sweep);
