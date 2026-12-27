@@ -572,6 +572,9 @@ class QuintraPyBoyEnv:
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
         self._mark_kiln_target(mem, hostiles, player)
+        for enemy in hostiles:
+            if enemy["giant"]:
+                enemy["shut"] = self._body_shut(mem, enemy)
 
         giant_alive = any(enemy["giant"] for enemy in hostiles)
 
@@ -1298,6 +1301,27 @@ class QuintraPyBoyEnv:
                 for mx, my, t in core["bog_target"]["spore_ticks"]]
 
     BOG_SKIN = 4
+
+    def _body_shut(self, mem, core: dict) -> bool:
+        """The shut bodies that turn a MAX away (will_maxfx.c body_shut):
+        wyrm_shut, bog_shut, hydra_shut, briar_shut. The level stays banked, so
+        trying again only holds the hero in place. A player sees each body
+        open: the head lies in the ice, the valve and the crown open, a head
+        rises. Harkstone turns it away too and is left out on purpose: waiting
+        there cost wins (skilled 65 -> 52 of 80)."""
+        a, skin = self.addrs, core["pattern"]
+        if not mem[a["_procgen_current_room_is_boss"]]:
+            return False
+        if skin == self.WYRM_SKIN and "_wy_open" in a:
+            return not mem[a["_wy_open"]]
+        if skin == self.BOG_SKIN and "_bog_open" in a:
+            return not mem[a["_bog_open"]]
+        if skin == self.HYDRA_SKIN and "hydra_heads" in core:
+            tide = mem[a["_reach_queue"] + self.DOOM_OFS]      # SCRATCH_DOOM[0]
+            return not (tide or any(h["open"] for h in core["hydra_heads"]))
+        if skin == 1 and "_br_bloom" in a:
+            return not mem[a["_br_bloom"]]
+        return False
 
     def _bog_live(self, mem) -> bool:
         a = self.addrs

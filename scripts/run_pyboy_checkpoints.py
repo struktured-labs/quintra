@@ -2800,9 +2800,10 @@ def will_max_lane(obs: dict) -> int:
     giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
     if giant is None:
         return 0
-    # #1575: Bogheart's bark turns a MAX and keeps the level banked, so the
-    # beat repeated every other frame and walked the hero into the thump.
-    if giant.get("bog_target") and not giant["bog_target"]["open"]:
+    # A shut body turns a MAX and keeps the level banked, so the beat repeated
+    # every other frame, over the pilot's own dodge: into Bogheart's thump
+    # (#1575), and up under Rimeweaver's jaws until he bit (#1823).
+    if giant.get("shut"):
         return 0
     # #1628: on a Frost Wyrm icicle mark the step off comes first; the MAX
     # beat (Up + A at the head) outranked it and held the hero on the mark.

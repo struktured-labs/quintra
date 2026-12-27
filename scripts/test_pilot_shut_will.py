@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""The pilot keeps a banked Will level while the boss's body is shut (#1823).
+
+Five bosses turn a MAX away while they are shut (will_maxfx.c body_shut), and
+the level stays banked. The pilot repeated the beat every other frame, over its
+own dodge: at Rimeweaver it walked Vespine up under the jaws and held her there
+until he bit, and she won 2 of 32 fights. Only Bogheart had a guard (#1575).
+
+Harkstone, the fifth, is left out on purpose: keeping the level there cost wins
+(skilled 65 -> 52 of 80 over the same fights).
+
+Live ROM, closed loop, Vespine in each of the other four arenas for FRAMES
+frames, with a level banked and the health held:
+
+  * no MAX beat while the body is shut, by the cart's own bytes;
+  * the body opens in that time, and the beat comes then. Not at Blood Hydra:
+    the beat aims at the core in the coil, where no lane leads, so his level
+    goes with an ordinary press;
+  * control: the Kiln King turns no MAX away, and never reads as shut;
+  * body_shut in the cart still asks these five bosses, and each of the four
+    rules still reads the byte the pilot reads.
+
+usage: PYTHONPATH=scripts/quintra_sitecustomize \\
+       uv run --with pyboy python scripts/test_pilot_shut_will.py
+"""
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import run_pyboy_checkpoints as rpc  # noqa: E402
+from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
+
+ROM = ROOT / "rom/working/quintra.gbc"
+STATES = Path(os.environ.get("QUINTRA_STAGE_STATE_DIR", ROOT / "tmp/stage-states"))
+SYM = {m[1]: int(m[2], 16) for m in re.finditer(
+    r"DEF (\S+) 0x([0-9A-Fa-f]+)", ROM.with_suffix(".noi").read_text())}
+PL = SYM["_player"]
+HP, WILL_LEVEL = PL + 2, PL + 48
+FRAMES = 3600
+BOSSES = {2: "Briar Crown", 4: "Rimeweaver", 5: "Bogheart", 8: "Blood Hydra"}
+RULES = {  # each *_shut, and the byte its answer hangs on
+    "wyrm": ("frost_wyrm.c", r"return !wy_open;"),
+    "bog": ("bogheart.c", r"return !bog_open;"),
+    "hydra": ("hydra_huge.c", r"return SCRATCH_DOOM\[0\] \? 0 : 1;"),
+    "briar": ("briar_crown.c", r"return is_crown\(j\) && !br_bloom;")}
+
+
+def play(stage):
+    """(frames shut, frames open, beats while shut, beats while open)"""
+    env = QuintraPyBoyEnv(ROM)
+    obs = env.load_state(STATES / f"quintra-stage-{stage:02d}-boss-vespine.pyboy")
+    mem, asked, count = env.pb.memory, [], [0, 0, 0, 0]
+    real = rpc.will_max_lane
+    rpc.will_max_lane = lambda o: asked.append(real(o)) or asked[-1]
+    rpc.reset_pilot()
+    try:
+        for frame in range(FRAMES):
+            asked.clear()
+            giant = next((h for h in obs["hostiles"] if h["giant"]), None)
+            action = rpc.controller_action(obs, frame)
+            if giant is not None:
+                shut = giant["shut"]
+                count[0 if shut else 1] += 1
+                count[2 if shut else 3] += any(asked)
+            mem[HP], mem[WILL_LEVEL] = max(mem[HP], 8), 1
+            obs, *_ = env.step(action, 1)
+    finally:
+        rpc.will_max_lane = real
+        env.pb.stop(save=False)
+    return count
+
+
+def main():
+    src = (ROOT / "src/game/will_maxfx.c").read_text()
+    body = src[src.index("static u8 body_shut("):]
+    asked = set(re.findall(r"(\w+)_shut\(j\)", body[:body.index("\n}")]))
+    known = set(RULES) | {"harkstone"}
+    assert asked == known, f"body_shut asks {asked}, this test knows {known}"
+    for name, (path, rule) in RULES.items():
+        assert re.search(rule, (ROOT / "src/game" / path).read_text()), f"{name}_shut changed"
+
+    report = []
+    for stage, name in BOSSES.items():
+        shut, opened, bad, good = play(stage)
+        assert shut > 200, f"{name} was shut for only {shut} frames"
+        assert not bad, f"{name}: the pilot tried a MAX on the shut body {bad} times in {shut} frames"
+        assert opened and (good or stage == 8), f"{name}: open {opened} frames, and no MAX tried then"
+        report.append(f"{name} {shut}/{opened} frames shut/open, {good} beats")
+    shut, _opened, _bad, good = play(3)
+    assert not shut and good, f"control: the Kiln King read as shut {shut} frames, {good} beats"
+    print("[pilot-shut-will] PASS " + "; ".join(report))
+
+
+if __name__ == "__main__":
+    main()
