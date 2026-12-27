@@ -472,6 +472,27 @@ def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
     return 0
 
 
+def onto_floor_patch(obs: dict, pad: int, travel: int = 4) -> bool:
+    """`pad` carries feet that are off every boss_floor patch onto one within
+    `travel` px. Route steps go round the patches (observation_grid), but aim
+    taps, kiting and dodges press raw directions: 102 of 112 floor hits at the
+    Blood Hydra were a step onto a patch that was already burning. On a patch,
+    floor_patch_escape steers."""
+    patches = obs.get("floor_patches")
+    if not patches:
+        return False
+
+    def on(x: int, y: int) -> bool:          # boss_floor_tick's feet cell
+        cx, cy = (x + 8) >> 3, (y + 12) >> 3
+        return any(tx <= cx < tx + w and ty <= cy < ty + h
+                   for tx, ty, w, h, _k in patches)
+
+    x, y = obs["x"], obs["y"]
+    dx, dy = pad_delta(pad)
+    return not on(x, y) and any(on(x + dx * k, y + dy * k)
+                                for k in range(1, travel + 1))
+
+
 def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
     """#1227: True when `pad` would carry feet that are off every live
     warning plate onto one within `reach` px. Route steps already go round
@@ -2969,6 +2990,14 @@ def dash_into_strike(obs: dict, bit: int) -> bool:
     return False
 
 
+def in_head_strike(obs: dict) -> bool:
+    """The hero stands in a Hydra head's marked strike (tell, lunge or bite)."""
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    return any(h["kind"] == "hydra_head"
+               and h["x0"] <= cx < h["x1"] and h["y0"] <= cy < h["y1"]
+               for h in obs.get("hazards", ()))
+
+
 # #1495: room traps (env _room_trap_cells). Never in a boss room. evade_filter
 # breaks its ties by the frames a move spends in one of these; another
 # floor hazard that should weigh the same is one more kind here (#1673).
@@ -4227,6 +4256,13 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 action &= ~bit
         if action & 0x0F and onto_fading_plate(obs, action & 0x0F):
             action &= ~0x0F
+        # Nor onto a boss's burning floor. Wolfkin's stab lunges (above).
+        reach = DASH_REACH if action & ACTION_A and obs.get("class_id") == 0 else 4
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_floor_patch(obs, bit, reach):
+                action &= ~bit
+        if action & 0x0F and onto_floor_patch(obs, action & 0x0F, reach):
+            action &= ~0x0F
         # #1480: never step into the Kiln King's hot brick. The planner's
         # walls are its cells, but an aim tap, a route step toward a door
         # with no lane-legal pose (a short reach) or a fallback chase can
@@ -4275,8 +4311,10 @@ def controller_action(obs: dict, elapsed: int) -> int:
                      or doom is not None
                      or onto_thorn(obs, bit, DASH_TRAVEL + 4)
                      # #1659: an aim tap re-pressed in the Hydra's tell
-                     # dashed the hero back into the strike's column.
-                     or dash_into_strike(obs, bit)
+                     # dashed the hero back into the strike's column. Inside
+                     # the column already, the press is the way out: dropping
+                     # it held the hero under the head until the bite.
+                     or (dash_into_strike(obs, bit) and not in_head_strike(obs))
                      # #1662: an aim tap's double tap lunged into a resting
                      # Reaper's body.
                      or onto_reaper(obs, bit, DASH_TRAVEL + 4)
