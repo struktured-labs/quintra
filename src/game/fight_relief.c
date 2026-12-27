@@ -111,6 +111,10 @@ void fight_stop_thaw(void) BANKED {
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
+// #1872: The Unnamer's share by hero, in the Normal campaign's full fight. His
+// bullets were priced for one of half a minute. Whole shares: no other cut
+// below applies on top. Easy and Boss Rush keep colossus_hit_pct's 100.
+static const u8 unnamer_hit_pct[5] = { 28, 27, 16, 27, 15 };
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     HARKSTONE_PCT, 27, 50,  32, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; Wyrm 32 (15 before it opened after every bite); #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
@@ -215,6 +219,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
+    if (stage == 8 && player.class_id < 5 && !RUN_IS_EASY() && !rush_active)
+        return soak(unnamer_hit_pct[player.class_id], taken);
     if (stage == 0 && rush_active)                       // #1642
         v = RUSH_HARKSTONE_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;

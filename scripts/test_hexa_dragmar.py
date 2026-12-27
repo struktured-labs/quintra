@@ -275,6 +275,7 @@ def test_unlock_kill():
         pb.memory[slot + 16] = 90
         pb.memory[slot + 25] = 0xFF
         pb.memory[slot + 26] = 255
+        pb.memory[addr("_ub_force")] = 0xFF     # no health back at the act (#1872)
         pb.memory[boss + 14] = 1
         for _ in range(90):
             pb.tick()

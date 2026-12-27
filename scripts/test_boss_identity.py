@@ -221,8 +221,9 @@ def main():
     pb, void_lord = enter_boss(8, keep_open=True)
     # The final encounter's authored cap is 220 HP (it avoids a deterministic
     # late-collapse loss after the full World Collapse positioning test);
-    # Normal keeps 25% of it (#1369; Easy and Boss Rush 20%, #202).
-    assert pb.memory[void_lord + 14] == 55, (  # 220 x 0.25
+    # Normal keeps 72% of it, with more at each act (#1872: at 25% he fell
+    # in half a minute); Easy 40%, Boss Rush 20%.
+    assert pb.memory[void_lord + 14] == 158, (  # 220 x 0.72
         f"Void Lord HP balance cap drifted: {pb.memory[void_lord + 14]}")
     pb.stop(save=False)
     pb, temple = enter_boss(6, keep_open=True)

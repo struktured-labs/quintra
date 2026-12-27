@@ -63,7 +63,7 @@ STAGE_SHOT_DAMAGE = {6: 4, 7: 4}     # 7: at Wolfkin's 115% the usual shot kills
 # u8 cap, with 80 phase HP an act on top; it was 102. #1575: Bogheart
 # (stage 5) keeps its authored 255, and the Mire Heart's Normal Picsean cut
 # (MIRE_PCT, #1049) went with it.
-HP_PCT = {4: 255, 5: 255, 6: 230, 8: 55}       # stage index -> Normal HP (#1369: 7, 9; #1575: 5)
+HP_PCT = {4: 255, 5: 255, 6: 230, 8: 158}      # stage index -> Normal HP (#1369: 7; #1575: 5; #1872: 9)
 CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 17); #1095: Corvin 80% of 14; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37
@@ -72,7 +72,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
              7: (115, 100, 52, 80, 56),           # #1823: Wolfkin 115%, Picsean 80%, Corvin 70% and Vespine 75% of 3/4
-             8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
+             8: (28, 27, 16, 27, 15)}             # #1872: The Unnamer, by hero
 EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
                   3: {2: 14, 3: 27, 4: 20},
@@ -81,16 +81,18 @@ EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Eas
                   6: {2: 43, 3: 47},
                   7: {2: 75, 3: 100, 4: 75},      # #1823: the Normal rows stay on Normal
                   8: {1: 75}}                     # #1260
-# Easy and Boss Rush keep the stage-7 Sun Golem's old 68 family (#1369) and,
-# since #1823, Bogheart's old shares and the plain share at the Blood Hydra.
-OLD_CLASS_PCT = {4: (24, 56, 34, 40, 18), 6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75)}
-EASY_HP = {6: 92, 8: 44}                        # 230 x 0.40, 220 x 0.20 (#202)
+# #1369: Easy (and Boss Rush) keep the stage-7 Sun Golem's old 68 family;
+# #1823: Bogheart's old shares and the plain share at the Blood Hydra; #1872:
+# and The Unnamer's whole hit, with #1260's 3/4 for Sauran.
+OLD_CLASS_PCT = {4: (24, 56, 34, 40, 18), 6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75),
+                 8: (100, 75, 75, 100, 75)}
+EASY_HP = {6: 92, 8: 88}                        # 230 x 0.40 (#202), 220 x 0.40 (#1872)
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
-HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 22, 5: 42, 6: 72, 7: 115, 8: 100}
+HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 22, 5: 42, 6: 72, 7: 115, 8: 28}
 
 
 def put_fix8(pb, address, pixels):

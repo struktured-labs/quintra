@@ -47,17 +47,22 @@
 #define COLOSSUS_HP_STAGES 9
 // #1369 (Normal, average tier, balance_arena 16 seeds a hero): the stage-7
 // Sun Golem keeps its full 230 HP (was 40%: 92 HP fell in ~1,000 frames
-// for 1.2% deaths) and the stage-9 Void Lord 25% (was 20: 44 -> 55 HP;
-// 52.5% -> 68.8% deaths, above stages 6-7). Easy keeps the old shares
-// below, so Easy stays the easier mode and its contracts keep their fights;
+// for 1.2% deaths) and the stage-9 Void Lord got 25% (was 20: 44 -> 55 HP;
+// 52.5% -> 68.8% deaths, above stages 6-7; 72% since #1872, below).
+// Easy keeps the old Sun Golem share below, so Easy stays the easier mode and
+// its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 42, 66,  75, 45, 40,  100, 45, 25 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
+    40, 42, 66,  75, 45, 40,  100, 45, 72 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
 #define EASY_SUN_GOLEM_HP_PCT 40
 // #1481: Normal Briar went 36 -> 42 when every hero's element began to creep
 // the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
 #define EASY_BRIAR_HP_PCT 36
-#define EASY_VOID_LORD_HP_PCT 20
+// #1872: The Unnamer keeps 72% (158 HP, and unnamer_bar.c gives some back at
+// each act): at 25% he fell in half a minute. Easy 40% (was 20); Boss Rush
+// keeps the 20 its own share was tuned on.
+#define EASY_VOID_LORD_HP_PCT 40
+#define RUSH_VOID_LORD_HP_PCT 20
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
@@ -1461,7 +1466,7 @@ void procgen_generate_room_body(void) BANKED {
                     // #579/#661/#202: each Colossus keeps its stage's share
                     // of that HP (stages 1-3: 220/240/240 -> 88/100/158,
                     // the Briar 86 on Easy;
-                    // 7-9 on Normal: 230/150/220 -> 230/67/55, #1369), on
+                    // 7-9 on Normal: 230/150/220 -> 230/67/158, #1369, #1872), on
                     // Easy too so Easy stays the easier mode. Post-win
                     // descent stages (>= 9) keep the full cap.
                     if (stage < COLOSSUS_HP_STAGES) {
@@ -1471,7 +1476,7 @@ void procgen_generate_room_body(void) BANKED {
                         if (RUN_IS_EASY() || rush_active) {
                             if (stage == 1) pct = EASY_BRIAR_HP_PCT;
                             else if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
-                            else if (stage == 8) pct = EASY_VOID_LORD_HP_PCT;
+                            else if (stage == 8) pct = rush_active ? RUSH_VOID_LORD_HP_PCT : EASY_VOID_LORD_HP_PCT;
                         }
                         entities[idx].hp = (u8)((u16)entities[idx].hp
                             * pct / 100);

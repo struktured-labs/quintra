@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live-ROM regression: Void Lord World Collapse has one real safe pocket."""
-from test_boss_identity import EN, PL, RS, enter_boss, put16
+from test_boss_identity import EN, PL, RS, authored_fight, enter_boss, put16
 
 
 ENTITY_SIZE = 28
@@ -27,6 +27,7 @@ def clear_projectiles(pb):
 
 def resolve_collapse(x, y, safe_slot, easy=False):
     pb, boss = enter_boss(8, keep_open=True)
+    authored_fight(pb)           # the whole blast, not the hero's share (#1872)
     clear_projectiles(pb)
     put16(pb, PL + 9, x)
     put16(pb, PL + 11, y)
@@ -77,8 +78,9 @@ def main():
         f"got {easy_before}->{easy_after}; post-state={easy_state}"
     )
     # The final boss also recovers one HP on a deliberately slow independent
-    # clock. Drive the last beat and prove both the heal and hard max cap.
-    pb, boss = enter_boss(8, keep_open=True)
+    # clock. Drive the last beat and prove both the heal and hard max cap. On
+    # Easy: Normal's campaign heals at the acts instead (#1872).
+    pb, boss = enter_boss(8, keep_open=True, easy=True)
     maximum = pb.memory[boss + 23]
     pb.memory[boss + 14] = maximum - 2
     pb.memory[boss + 11] = 179
@@ -100,7 +102,7 @@ def main():
 
     # Use a fresh encounter for the cap check so a forced near-max heal cannot
     # share an emulator handoff frame with the following synthetic write.
-    pb, boss = enter_boss(8, keep_open=True)
+    pb, boss = enter_boss(8, keep_open=True, easy=True)
     maximum = pb.memory[boss + 23]
     pb.memory[boss + 14] = maximum
     pb.memory[boss + 11] = 179

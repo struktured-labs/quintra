@@ -18,9 +18,13 @@
 #ifndef UB_BULLET
 #define UB_BULLET 3
 #endif
+// #1872, Normal campaign: health he takes back at each act, up to his full.
+#ifndef UB_PHASE_HP
+#define UB_PHASE_HP 50
+#endif
 #define UB_ADDS 2                // Void Halos alive at once
 
-extern u8 ub_force;              // tests: 1 the next Collapse is the doom; 0xFF none, no tiles or adds
+extern u8 ub_force;              // tests: 1 the next Collapse is the doom; 0xFF none, no tiles, adds or act health
 extern u8 ub_dooms;              // dooms this act
 
 // Every Unnamer tick (enemy_ai.c, the large-boss path).

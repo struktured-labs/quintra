@@ -43,3 +43,22 @@ appear. Tests that poke the phase byte for stages 7 and 8 use the four-act
 numbering.
 
 HP caps are unchanged here; durability is #323.
+
+## The Unnamer's length (#1872)
+
+His health was cut to 20% on Dec 11 and 25% on Dec 15, for a test pilot whose
+faults were found later. At 55 HP he fell in half a minute. On Normal, in the
+campaign:
+
+| What | Was | Now |
+|---|---|---|
+| health (`normal_colossus_hp_pct`) | 55 | 158 |
+| health back at each act (`UB_PHASE_HP`) | none | 50, up to his full |
+| a point of health every 3 s | yes | no, the acts give it |
+| his hits (`unnamer_hit_pct`, by hero) | 100% (75% for three heroes) | 28 / 27 / 16 / 27 / 15% |
+
+The shares run Wolfkin, Sauran, Corvin, Picsean, Vespine. Touches and the Doom
+Strike ignore them.
+
+Easy has 88 HP (it was 44) and nothing else new. Boss Rush and the descent keep
+their health, hits and slow healing.
