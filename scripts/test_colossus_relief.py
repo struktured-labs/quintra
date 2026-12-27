@@ -24,7 +24,8 @@ Vespine keep 3/4 of the share (#815, #936), and on stage 2 only Corvin keeps
 keeps 85% of the share (#1030; #1505 had 60). On stage 5
 (#1575) Bogheart: Sauran pays 140% of the share, Corvin 115% of his, and
 Wolfkin and Vespine keep 60%; Picsean takes it plain (the Mire Heart's
-Picsean cut, #1049, went with it): 24, 56, 34, 40, 18. On stage 6 Vespine keeps 80%
+Picsean cut, #1049, went with it): 24, 56, 34, 40, 18, on Easy and in Boss
+Rush; Normal's Bogheart has its own rows (#1823): 22, 43, 34, 60, 15. On stage 6 Vespine keeps 80%
 of her 3/4 share (#1079): 42, 42, 31, 42, 24. On stage 7 Corvin keeps 85% of
 his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51, on Easy and in Boss
 Rush; Normal has 120 (#1369) and its own rows (#1823): 72, 180, 76, 120, 90. #1095: Corvin
@@ -67,7 +68,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37
              3: (32, 32, 14, 27, 20),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%, Vespine 85% of 24
-             4: (24, 56, 34, 40, 18),            # #1575: Bogheart 40; per-hero swaps
+             4: (22, 43, 34, 60, 15),            # Bogheart 40; #1823: Normal's own rows
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
              7: (115, 100, 52, 80, 56),           # #1823: Wolfkin 115%, Picsean 80%, Corvin 70% and Vespine 75% of 3/4
@@ -75,21 +76,21 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
 EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
                   3: {2: 14, 3: 27, 4: 20},
-                  4: {0: 24, 1: 56, 2: 34, 4: 18},  # #1575
+                  4: {0: 24, 1: 56, 2: 34, 3: 40, 4: 18},  # #1575
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
                   6: {2: 43, 3: 47},
                   7: {2: 75, 3: 100, 4: 75},      # #1823: the Normal rows stay on Normal
                   8: {1: 75}}                     # #1260
-# #1369: Easy (and Boss Rush) keep the stage-7 Sun Golem's old 68 family, and
-# #1823: the plain share at the Blood Hydra.
-OLD_CLASS_PCT = {6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75)}
+# Easy and Boss Rush keep the stage-7 Sun Golem's old 68 family (#1369) and,
+# since #1823, Bogheart's old shares and the plain share at the Blood Hydra.
+OLD_CLASS_PCT = {4: (24, 56, 34, 40, 18), 6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75)}
 EASY_HP = {6: 92, 8: 44}                        # 230 x 0.40, 220 x 0.20 (#202)
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
-HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 24, 5: 42, 6: 72, 7: 115, 8: 100}
+HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 22, 5: 42, 6: 72, 7: 115, 8: 100}
 
 
 def put_fix8(pb, address, pixels):

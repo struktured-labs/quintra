@@ -136,6 +136,13 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 #define WOLFKIN_BOG_PCT 60
 #define VESPINE_BOG_PCT 60
 #define CORVIN_BOG_PCT 115
+// #1823: Normal's Bogheart has its own rows (stage BOG_NORMAL); Easy and Boss
+// Rush keep the ones above.
+#define BOG_NORMAL 11
+#define WOLFKIN_BOG_NORMAL_PCT 55
+#define SAURAN_BOG_NORMAL_PCT 108
+#define PICSEAN_BOG_NORMAL_PCT 150
+#define VESPINE_BOG_NORMAL_PCT 52
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
@@ -144,7 +151,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // Wolfkin has to stand at the stone: 0 of 24 average-tier wins on main, and
 // still 0 at 180 HP. At 70% it wins like the rest (spec, same section).
 #define WOLFKIN_HARK_PCT 70
-#define HERO_STAGE_CUTS 22
+#define HERO_STAGE_CUTS 27
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
@@ -168,6 +175,11 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { HYDRA_NORMAL, 2, CORVIN_HYDRA_PCT },
     { HYDRA_NORMAL, 3, PICSEAN_HYDRA_PCT },
     { HYDRA_NORMAL, 4, VESPINE_HYDRA_PCT },
+    { BOG_NORMAL, 0, WOLFKIN_BOG_NORMAL_PCT },   // #1823
+    { BOG_NORMAL, 1, SAURAN_BOG_NORMAL_PCT },
+    { BOG_NORMAL, 2, CORVIN_BOG_PCT },
+    { BOG_NORMAL, 3, PICSEAN_BOG_NORMAL_PCT },
+    { BOG_NORMAL, 4, VESPINE_BOG_NORMAL_PCT },
 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
@@ -238,6 +250,7 @@ u8 fight_colossus_soak(u8 taken) BANKED {
         u8 i;
         // The two late fights with rows of their own on Normal: 6 -> 9, 7 -> 10.
         if ((stage == 6 || stage == 7) && !RUN_IS_EASY() && !rush_active) stage += 3;
+        if (stage == 4 && !RUN_IS_EASY() && !rush_active) stage = BOG_NORMAL;
         for (i = 0; i < HERO_STAGE_CUTS; ++i)
             if (hero_stage_cut[i][0] == stage
                 && hero_stage_cut[i][1] == player.class_id) {

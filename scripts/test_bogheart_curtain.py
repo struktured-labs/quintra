@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bogheart's curtains (#1766, bullet_curtain.c), in the campaign fight.
 
-- The heart pumps a curtain on every other thump of an act, and only as its
+- The heart pumps a curtain on every thump of an act on Normal (#1823), on
+  every other one on Easy, in Boss Rush and on the descent, and only as its
   valve shuts, so a hero under the open valve is never shot in the face.
 - Two kinds take turns. Act I: diamonds, bolts at the hero. Act II: blades, a
   spore that splits. Act III: diamonds, a double helix of stars. Act IV:
@@ -105,7 +106,9 @@ def act_run(act, easy, frames=2400):
     check(len(born) >= 20, f"{tag}: {len(born)} bullets left the heart")
     mine = [f for f in fired if f[0] == act]
     check(kinds == ODD[act], f"{tag}: pumps {sorted(kinds)}")
-    check(beats // 2 - 1 <= len(mine) <= beats // 2 + 2, f"{tag}: {len(mine)} curtains, every other thump")
+    due = beats // 2 if easy else beats
+    check(due - 1 <= len(mine) <= due + 2,
+          f"{tag}: {len(mine)} curtains, {'every other' if easy else 'every'} thump")
     check(not any(f[1] for f in mine) and not near,
           f"{tag}: none while the valve is open ({near} bullets)")
     check(walks >= 2 and not stuck, f"{tag}: a hero walks through all {walks} spells (stuck: {stuck})")
@@ -116,7 +119,26 @@ def act_run(act, easy, frames=2400):
     pb.stop(save=False)
 
 
+def slow_run(name, rush=0, beaten=4):
+    """Act I on Normal outside the campaign: every other thump, as on Easy."""
+    pb, core = enter_boss(4, keep_open=True, clock=777)
+    m = pb.memory
+    m[addr("_rush_state")], m[tbi.RS + 11] = rush, beaten
+    hp, fired, beats, mode = m[core + 14], [], 0, m[MODE]
+    pb.hook_register(CURTAIN >> 16, CURTAIN & 0xFFFF, fired.append, None)
+    for _ in range(1500):
+        m[PL + 15], m[PL + 2], m[core + 14] = 120, m[PL + 1], hp
+        pb.tick()
+        beats += mode == BM_SWELL and m[MODE] == BM_SLACK
+        mode = m[MODE]
+    pb.stop(save=False)
+    check(beats >= 6 and beats // 2 - 1 <= len(fired) <= beats // 2 + 2,
+          f"{name}: {len(fired)} curtains on {beats} thumps, every other one")
+
+
 def main():
+    slow_run("Boss Rush", rush=1)
+    slow_run("Descent", beaten=13)
     for easy in (False, True):
         for act in range(4):
             act_run(act, easy)

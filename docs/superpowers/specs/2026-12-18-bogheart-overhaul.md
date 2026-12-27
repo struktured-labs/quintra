@@ -411,3 +411,51 @@ raise average wins (p = 0.02). No fight hit the limit.
 Average-tier wins still run long at 90, mostly Vespine's and Sauran's. How hard
 the fight should be is a separate question, left to the nine-boss table and to
 playing it.
+
+## 17. A curtain on every beat (#1823)
+
+With a pilot that sees what a player sees, and reacts as late, Bogheart was the
+easiest of the nine. Two changes, **in the campaign on Normal only**. Easy, Boss
+Rush and the post-win descent keep what they had.
+
+- **The curtain comes on every beat, not every other one** (`curtain()` in
+  `bogheart.c`). The bullets, their speed, their damage and every warning are
+  as before, and none comes while the valve is open or in Swallow's omen. A
+  hero-sized box still walks through every volley (`test_bogheart_curtain.py`).
+- **Each hero has a share of the hit for it** (`BOG_NORMAL` in
+  `fight_relief.c`). The old shares were set with a pilot blind to spores.
+
+| Share of a hit | Wolfkin | Sauran | Corvin | Picsean | Vespine |
+|---|---|---|---|---|---|
+| before, and still on Easy and in Boss Rush | 24% | 56% | 34% | 40% | 18% |
+| Normal now | 22% | 43% | 34% | 60% | 15% |
+
+**Why both.** Average-tier wins of 16, the same 16 seeds for each build:
+
+| Build | Wolfkin | Sauran | Corvin | Picsean | Vespine | All |
+|---|---|---|---|---|---|---|
+| every other beat (before) | 16 | 8 | 16 | 16 | 16 | 72 of 80 |
+| every beat, old shares | 2 | 0 | 9 | 16 | 0 | 27 of 80 |
+| every beat, new shares | 5 | 5 | 9 | 8 | 5 | 32 of 80 |
+
+Two beats in three left 58 of 80. Every beat alone has the right total, but it
+shuts out the heroes who fight at the heart's foot and never troubles Picsean,
+who stands back and heals. Curtain bullets were two thirds of the health lost
+before and are four fifths now; Acts III and IV take the most.
+
+**Confirmed on fresh seeds** (201-216, never used in tuning; `balance_arena`'s
+frozen pilot of Dec 27; 20 minutes allowed, no fight hit it). Wins of 16:
+
+| Tier | Build | Wolfkin | Sauran | Corvin | Picsean | Vespine | All | Median win | Longest |
+|---|---|---|---|---|---|---|---|---|---|
+| average | before | 16 | 13 | 16 | 16 | 16 | 77 of 80 | 4.9 min | 7.5 min |
+| average | now | 7 | 3 | 10 | 7 | 4 | **31 of 80** | 5.1 min | 7.4 min |
+| skilled | before | 16 | 16 | 16 | 16 | 16 | 80 of 80 | 4.4 min | 6.1 min |
+| skilled | now | 15 | 15 | 16 | 16 | 16 | **78 of 80** | 5.0 min | 7.5 min |
+
+Easy, 80 fights a build, nonexpert and average: 80 of 80 before and now, at the
+same health lost a minute. Undrawn bullet-frames: 0.7% at most in any act, 0.6%
+before; at most 9 sprites on a line.
+
+The goal is provisional: about 1 average win in 3. Skilled stays easy; the
+curtain does not separate the two tiers further.

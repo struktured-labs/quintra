@@ -578,12 +578,18 @@ static void beat_start(void) {
     if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
 }
 
-// Every other beat, as the valve shuts, the heart pumps a curtain out (#1766):
-// thump, strike, then weave. On the thump itself it burst in the face of
-// whoever stood under the open valve.
+// As the valve shuts, the heart pumps a curtain out (#1766): thump, strike,
+// then weave. On the thump itself it burst in the face of whoever stood under
+// the open valve. Every beat in the campaign on Normal (#1823: at every other
+// beat the average tier won 72 of 80); Easy, Boss Rush and the descent keep
+// every other one.
 static void curtain(void) {
-    u8 k = (u8)(bog_beats >> 1);
-    if (!(bog_beats & 1) || !kit_ready()) return;
+    u8 k = bog_beats;
+    if (EASY || rush_active || run_state.bosses_beaten != 4) {
+        if (!(k & 1)) return;
+        k >>= 1;
+    }
+    if (!kit_ready()) return;
     ct_x = (BOG_TX + BOG_W / 2) * 8;
     ct_y = FOOT_TY * 8 - 8;
     // The ring opens over the floor, east round by the south, shifted half a

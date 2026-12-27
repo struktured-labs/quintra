@@ -246,8 +246,10 @@ pilot that keeps off the shut stone:
 
 ## Bogheart
 
-The heart fired no bullets before. Now it pumps a curtain out on every other
-thump, as its valve shuts: thump, strike, then weave. Two kinds take turns.
+The heart fired no bullets before. Now it pumps a curtain out as its valve
+shuts: thump, strike, then weave. Two kinds take turns. It came on every other
+thump at first; since #1823 the campaign on Normal has one on every thump
+(`2026-12-18-bogheart-overhaul.md` section 17).
 
 | Act | One turn | The other |
 |---|---|---|
