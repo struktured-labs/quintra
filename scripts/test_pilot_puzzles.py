@@ -9,7 +9,9 @@ Prism Toggle, against the Rust reference (quintra-procgen prism-dump):
     headings, stopped by walls; Wolfkin's claw through walls), and a replay
     of the plan on the model is legal step by step;
   * every plan needs the reference's fewest strikes and its return trips
-    (Stages 1; 2-3; 4-6; 7-9: 0; 1; 1; 2), diagonal shots included.
+    (Stages 1; 2-3; 4-6; 7-9: 0; 1; 1; 2), diagonal shots included;
+  * from round every switch, the one Sauran's plan strikes next is the one
+    their three-way fan throws first (#1881).
 Rune Sequence: the next plate follows the pitch order, other unlit plates
   are never crossed, and a dark opening plate flips the guessed direction.
 Sun Lattice: strike counts follow SL_NEXT_ANG; the crystal goes first.
@@ -19,6 +21,7 @@ Sun Lattice: strike counts follow SL_NEXT_ANG; the crystal goes first.
 from __future__ import annotations
 
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -152,6 +155,66 @@ def returns(struck: str) -> int:
                if i and c in struck[:i] and struck[i - 1] != c)
 
 
+def first_struck(field, pose, heading, switches, class_id):
+    """The switch a press at ``pose`` throws, from every shot it fires, tick
+    by tick: Sauran's fan is three (projectile_tail_fan), a diagonal one
+    living 8 ticks of 4 px, a straight one 12."""
+    compass = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+    at = compass.index(pp._unit(heading))
+    lanes = [compass[(at + turn) % 8] for turn in ((0, 1, -1) if class_id == 1 else (0,))]
+    live = {n: d for n, d in enumerate(lanes)}
+    for px in range(1, 97):
+        for n, (dx, dy) in list(live.items()):
+            x, y = (pose[0] + 6 + dx * px) >> 3, (pose[1] + 6 + dy * px) >> 3
+            if (x, y) in switches:
+                return switches[(x, y)]
+            if (field[y * PW + x] not in rp.WALKABLE
+                    or class_id == 1 and px >= (33 if dx and dy else 49)):
+                del live[n]
+    return None
+
+
+def fan_checks(tpls) -> None:
+    """#1881: from wherever Sauran stands, the switch the plan strikes next is
+    the one the fan throws first."""
+    checked = wrong = 0
+    for t in tpls:
+        for mirror in (False, True):
+            tiles, classes, _ = court(t["rows"], mirror)
+            raised, flips = t["gate_up"], t["flips"]
+            gates, switches = pp.prism_parts(classes, raised, flips)[:2]
+            field = pp.prism_tiles(tiles, PW, gates, raised)
+            near = sorted({(x + dx, y + dy) for x, y in switches
+                           for dx in range(-6, 7) for dy in range(-6, 7)
+                           if rp.cell_open(field, PW, PH, x + dx, y + dy)})
+            k = pp.kit(1)
+            for start in random.Random(1881).sample(near, 6):
+                plan = pp.prism_plan(field, PW, PH, classes, raised, start, k, flips=flips)
+                hit = next((arg for kind, arg in (plan or ((), 0))[0]
+                            if kind == "strike"), None)
+                if hit is None:
+                    continue
+                checked += 1
+                heading, pose, orb = hit
+                wrong += first_struck(field, pose, heading, switches, 1) != switches[orb]
+    check(checked > 60 and not wrong,
+          f"Sauran, {checked} first strikes from round the switches: {wrong} throw another "
+          f"switch, or none")
+
+    # Another shot than the plan knows (a MATES orb) threw the wrong switch:
+    # that stance is dropped for the state it was planned in.
+    switches, flips = {(9, 9): 0, (5, 5): 1}, (1, 2, 4)
+    for raised, dropped in ((0b011, True), (0b000, False), (0b001, False)):
+        pp._state.clear()
+        pp._state["commit"] = {"signature": ("prism", 0b001), "cell": (4, 4),
+                               "target": (9, 9), "pressed": 10}
+        pp.note_wrong_switch(raised, flips, switches)
+        check(((("prism", 1), (4, 4)) in pp._state.get("failed", ())) == dropped,
+              f"gates 001 -> {raised:03b} after a strike at switch 1: stance "
+              f"{'dropped' if dropped else 'kept'}")
+    pp._state.clear()
+
+
 def prism_checks() -> None:
     tpls = templates()
     check(len(tpls) == 11, f"prism_layout.c has 11 chambers ({len(tpls)})")
@@ -197,6 +260,7 @@ def prism_checks() -> None:
             print(f"     {label}: reference {r_seq}, heroes {row}")
             seen += 1
     check(seen == 22, f"all 22 chambers checked ({seen})")
+    fan_checks(tpls)
 
     # While the cart builds the room prism_class holds template letters.
     half = [[ord(".")] * pp.PRISM_W] + classes[1:]

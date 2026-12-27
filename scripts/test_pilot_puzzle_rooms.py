@@ -19,6 +19,9 @@ there the pilot alone drives; nothing else writes WRAM:
                   north door
   s2 prism        stage 2, seed 0x7A11C0DE, room 27: a Waystone Prism Toggle,
                   its guards retired at the start (the inmate stays penned)
+  s5 prism sauran stage 5, seed 1, room 88 (the QA soak's, #1881), Easy, with
+                  its guards: Sauran's fan threw the near switch,
+                  over and over
 
 The original repros (seed 0xDEC13001 rooms 13 and 30, played from the stage
 states) passed on #1100 but depended on the pilot's route there (#1113).
@@ -32,6 +35,7 @@ frame ~2360 by luck, and the solver opens it at ~1020.
 """
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -45,6 +49,7 @@ from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
 from run_pyboy_checkpoints import controller_action  # noqa: E402
 
 ROM = ROOT / "rom/working/quintra.gbc"
+STATES = Path(os.environ.get("QUINTRA_STAGE_STATE_DIR", ROOT / "tmp/stage-states"))
 # #1388: the rune cases play every one of these start offsets (frames ticked
 # after the start state loads). The case used to pass at phase 0 only: at
 # phases 1-5 the guard fight backed onto the north edge beside the door
@@ -64,6 +69,10 @@ CASES = (
     ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal", True), 27, pp.PUZZLE_PRISM, 3000, (0,)),
     # The deeper coupled bands (#1728), burrows sending bodies all the while.
     ("s4 prism", ("room", 3, 0x7A11C0DE, 19, "normal", True), 83, pp.PUZZLE_PRISM, 5000, (0,)),
+    # #1881: Sauran's fan threw the switch beside the one aimed at. From this
+    # door luck got the old pilot out at 2157 to 4751; now 1014 to 1163.
+    ("s5 prism sauran", ("hero", "sauran", 4, 0x1, 1), 88, pp.PUZZLE_PRISM, 1700,
+     (0, 5, 11)),
     ("s7 prism", ("room", 6, 0x7A11C0DE, 7, "normal", True), 144, pp.PUZZLE_PRISM, 6000, (0,)),
 )
 
@@ -94,6 +103,19 @@ def room_start(stage: int, seed: int, cell: int, difficulty: str,
     with open(path, "wb") as f:
         pb.save_state(f)
     pb.stop(save=False)
+    return path
+
+
+def hero_start(hero: str, stage: int, seed: int, cell: int, out: Path) -> Path:
+    """Enter a puzzle room as a given hero, from their own stage state."""
+    import test_stage_archetypes as tsa
+    env = QuintraPyBoyEnv(ROM)
+    env.load_state(STATES / f"quintra-stage-{stage + 1:02d}-entry-{hero}-easy.pyboy")
+    tsa.enter_cell(env.pb, tsa.symbol_addresses(ROM), stage, seed, cell)
+    path = out / "start.state"
+    with open(path, "wb") as f:
+        env.pb.save_state(f)
+    env.pb.stop(save=False)
     return path
 
 
@@ -128,6 +150,8 @@ def main() -> int:
             if start[0] == "rime":
                 state = rime_start({"kind": "rime", "seed": start[1],
                                     "difficulty": start[2]}, Path(scratch))
+            elif start[0] == "hero":
+                state = hero_start(*start[1:], Path(scratch))
             else:
                 state = room_start(*start[1:], Path(scratch))
             for phase in phases:
