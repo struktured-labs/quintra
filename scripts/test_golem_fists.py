@@ -20,7 +20,7 @@ import re
 
 from test_boss_identity import EN, PL, addr, enter_boss, put16
 from test_huge_golem import oam_line_max
-from test_sun_golem import (DOOM, FAR, IFRAMES, LAY_X, PLAYER_HP, ROOT, SG, SUN, calm, const,
+from test_sun_golem import (DOOM, ENT_PROJECTILE, FAR, IFRAMES, LAY_X, PLAYER_HP, ROOT, SG, SUN, calm, const,
                             hit_core, hold, place_feet, PIL_X, PIL_Y, plant, run, s, shot, to_act, until, force_judgment)
 from boss_touch_table import touch_cost
 from quintra_vram import vram
@@ -417,9 +417,57 @@ def test_pilot_view(report):
     report.append("the pilot reads all four and the giant's lane")
 
 
+def test_slam_area(report):
+    """The danger box the pilot is told, against the cart's own slam. A fist
+    that hurts from 12 px up hits a hero who stands above its landing box:
+    67 of 91 slam hits in the #1823 fights, none of them in the pilot's box."""
+    from quintra_pyboy_env import QuintraPyBoyEnv as Env
+    pb, _boss = enter_boss(6, keep_open=True)
+    run(pb, 20, calm)
+    m = pb.memory
+    env = Env.__new__(Env)
+    env.addrs = {n: addr(n) for n in ("_reach_queue", "_sun_state", "_sg_fuse", "_room_world_width")}
+    env._hydra_heads_at = lambda: SCRATCH
+    env._last_hostiles = [{"giant": True, "pattern": Env.GOLEM_SKIN}]
+    fx, fy = 24, 84
+    wrong, above, tried = [], 0, 0
+    poses = [(fx, fy + dy) for dy in range(-26, 14)] + [(fx + dx, fy - 8) for dx in range(-14, 15)]
+    for px, py in poses:
+        # One fist over its mark, two ticks from the drop; the rest wait.
+        for k in range(count(pb)):
+            base = SCRATCH + k * 5 if k < 2 else SUN + SS["FIST2"] + (k - 2) * 5
+            m[base + 3], m[base + 4] = REST, 200
+        for i, v in enumerate((fx, fy, 24, TRACK, 2)):
+            m[SCRATCH + i] = v
+        told, = env._golem_fists(m)
+        lost = False
+        for _ in range(16):
+            calm(pb)
+            for i in range(32):             # no bullet may take the blame
+                e = EN + i * 28
+                if m[e] == ENT_PROJECTILE:
+                    m[e + 1] = 0
+            put16(pb, PL + 9, px)
+            put16(pb, PL + 11, py)
+            m[IFRAMES], m[PLAYER_HP] = 0, HP
+            pb.tick()
+            lost |= m[PLAYER_HP] < HP
+        inside = (told["x0"] <= px + 8 < told["x1"] and told["y0"] <= py + 12 < told["y1"])
+        tried += 1
+        above += lost and py + 12 < fy + 2
+        if lost != inside:
+            wrong.append((px - fx, py - fy, lost))
+    pb.stop(save=False)
+    reach = env._fist_drop_reach()
+    assert above == reach, f"the slam hit {above} poses above its landing box, the C rule says {reach}"
+    assert not wrong, f"pilot and cart differ on {len(wrong)} of {tried} poses (dx, dy, hurt): {wrong[:8]}"
+    report.append(f"the slam's danger box matches the cart on {tried} poses, {above} above the landing box")
+
+
 def main():
     report = []
     test_pilot_view(report)
+    test_slam_area(report)
     test_ramp(report)
     test_judgment(report)
     test_fusion(report)
