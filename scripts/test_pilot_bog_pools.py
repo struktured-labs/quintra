@@ -10,9 +10,11 @@ the way the evade layer dropped the step and the hero stood at the arena's
 side while the valve opened and shut.
 
   * Sauran (the soak's hero), Wolfkin (blade) and Corvin (shoots from
-    further back) keep landing hits. One fight's count swings by half with
-    its start, so three starts are summed; six starts each, before and after:
-    Sauran 13-21 and 21-42, Wolfkin 20-35 and 43-63, Corvin 25-44 and 63-79;
+    further back) keep landing hits. The heart's curtains are taken out: a
+    hero who dodges bullets hits less, whatever the pools do. One fight's
+    count swings with its start, so three starts are summed. Two sums each,
+    with the pilot before #1882's fix and after: Sauran 68, 70 and 157, 151;
+    Wolfkin 96, 96 and 178, 163; Corvin 141, 151 and 264, 276;
   * they do not pay for it: at most 9 half-hearts over the three;
   * pure: bog_dry_ways leads round a pool, never into one, picks a dry row
     when one covers the spot, and says so when there is no dry way.
@@ -37,8 +39,9 @@ SYM = {m[1]: int(m[2], 16) for m in re.finditer(
     r"DEF (\S+) 0x([0-9A-Fa-f]+)", ROM.with_suffix(".noi").read_text())}
 EN, PL, ACT = SYM["_entities"], SYM["_player"], SYM["_boss_act"]
 FRAMES, ACT_III = 5400, 2
+KIT_MARKER = 0xD1         # bullet_kit.h, ai_data[6]
 STARTS = (0, 19, 48)      # idle frames before the pilot takes over
-WANT = {"sauran": 65, "wolfkin": 115, "corvin": 160}
+WANT = {"sauran": 110, "wolfkin": 130, "corvin": 205}
 ROOM = (28, 17)
 BOG = {"vx": 111, "vy": 63, "foot": 68, "mode": 0, "open": False,
        "bladders": [], "spores": []}
@@ -58,6 +61,11 @@ def fight(hero, idle):
     for f in range(FRAMES + 1200):
         full = mem[core + 14] = max(1, mem[core + 23] * 45 // 100)
         hp = mem[PL + 2] = mem[PL + 1]
+        # The curtains go: a hero who dodges more bullets lands fewer hits,
+        # which says nothing about the pools (#1823 doubled them).
+        for e in range(EN, EN + 32 * 28, 28):
+            if mem[e] == 1 and mem[e + 23] == KIT_MARKER:
+                mem[e] = mem[e + 1] = 0
         obs, *_ = env.step(rpc.controller_action(obs, f), 1)
         if mem[ACT] != ACT_III:
             continue
