@@ -80,13 +80,15 @@
 // half-heart on every face (harkstone_contact), and 255 on top of that left
 // the average tier 1 win in 30 (spec, "Contact costs a half-heart").
 #ifndef HK_HP_NORMAL
-#define HK_HP_NORMAL 170
+// #1823: 170 until the landing could be walked out of (HK_CRACK_TICKS); that
+// took the average tier from 42 to 51 wins of 80, and 190 brought it to 43.
+#define HK_HP_NORMAL 190
 #endif
-// Easy keeps 22% (37 HP; #1657 had 38). #1657 gives Easy about four
+// Easy keeps 19% (36 HP; #1657 had 38, and 22% of 170 was 37). #1657 gives Easy about four
 // times the open time (one landing in 2, windows half again as long), and
 // test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
 // stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
-#define HK_EASY_HP_PCT 22u
+#define HK_EASY_HP_PCT 19u
 // #1766: ticks from a guard landing to its curtain (harkstone_curtain).
 #define HK_CURTAIN 30
 // Neither is a multiple of the three wells, so the open well and the Lance's

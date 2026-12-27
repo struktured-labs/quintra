@@ -748,3 +748,7 @@ after 21, and the longest way off a landing spot takes the slowest hero about
   wins of 80, then 30; skilled 30 of 40, then 26). The shut stone already
   waits `BOSS_TOUCH_ARM` (48) ticks before it hurts, so the blink was never the
   short part.
+- **190 health on Normal, was 170.** With the fair landing alone the average
+  player won 51 fights of 80 where main won 42; with 190 they win 43, and the
+  median win goes from 2.3 to 2.8 minutes. Easy's share drops from 22% to 19%
+  so that it does not get harder: 36 health, was 37. Boss Rush has its own.
