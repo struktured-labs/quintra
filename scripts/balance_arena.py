@@ -6,7 +6,8 @@ checkpoint and lets the maintained PyBoy pilot (run_pyboy_checkpoints.
 controller_action) play through a human filter:
 
   * reaction delay: a new hostile shot is invisible to the pilot until it has
-    been on screen for `reaction` frames,
+    been on screen for `reaction` frames, and so is a marked attack (a fist, a
+    bite, a burning patch: MARKED_ATTACKS),
   * imperfect dodging: a share of shots is never noticed at all,
   * lapses (stale input), D-pad slips, aim error on attack presses and
     dropped attack inputs, plus an orientation pause on arrival.
@@ -105,6 +106,29 @@ DIRS = (A_RIGHT, A_RIGHT | A_DOWN, A_DOWN, A_DOWN | A_LEFT,
         A_LEFT, A_LEFT | A_UP, A_UP, A_UP | A_RIGHT)
 
 
+# The env's hazard kinds that appear as an attack: seen late, like a shot. The
+# rest is always in view (a boss's body, its limbs and tail, the Kiln's brick,
+# a room's pendulum, wheel and sink) and is never hidden. Every kind is in one
+# of the two; test_human_marks.py reads them from the env.
+MARKED_ATTACKS = frozenset({
+    "hydra_head", "fist", "floor", "kiln_charge", "brand", "harkstone", "icicle",
+    "spore", "mark", "thorn", "thorn_bloom", "fault", "fold", "leybeam"})
+IN_VIEW = frozenset({
+    "solid", "body", "kiln", "kilnback", "tail", "coil", "limb",
+    "pendulum", "wheel", "sink"})
+
+MARK_MEMORY = 8             # frames a person remembers a mark that dropped out
+
+# Two bosses hand the pilot their moves outside the hazard list: the target's
+# key, the modes that are a tell or its blow (frost_wyrm.h WM_REAR and WM_BITE,
+# WM_BREATH, WM_CRACK; bogheart.h BM_SWELL), and its floor marks' lists with
+# the hazard kind that carries each mark's box and how far the box reaches
+# from the mark. Until the person has reacted, the move before is what they see.
+BOSS_TELLS = {
+    "wyrm_target": (({2, 3}, {8}, {11}), ("icicles", "icicle_ticks"), "icicle", 8),
+    "bog_target": (({1},), ("spores", "spore_ticks"), "spore", 9)}
+
+
 class HumanFilter:
     """Degrade one pilot's per-frame decision like a person's hands."""
 
@@ -112,6 +136,10 @@ class HumanFilter:
         self.p = PROFILES.get(skill)
         self.rng = random.Random(f"{skill}:{seed}:{cls}")
         self.proj: dict[int, tuple[int, bool]] = {}
+        self.marks: list[tuple[str, tuple[int, int, int, int], int, int]] = []
+        self.patches: dict[tuple, int] = {}
+        self.grid = None
+        self.moves: dict[str, tuple[int, int, int]] = {}
         self.lapse = self.slip = self.aim = self.drop = 0
         self.lapse_keys = self.slip_dir = self.aim_dir = self.last = self.last_in = 0
         self.think = self.between(self.p["pause"]) if self.p else 0
@@ -143,6 +171,62 @@ class HumanFilter:
             if slot not in live:
                 del self.proj[slot]
         return hidden
+
+    def sight(self, obs: dict, frame: int) -> dict:
+        """`obs` without the marked attacks this person has not reacted to yet:
+        each stays hidden for `reaction` frames, as a shot does. A mark that
+        moves or changes shape is the same one while it overlaps itself from
+        frame to frame, and through a gap of MARK_MEMORY frames: many blink, or
+        drop out for a frame or two between two states. No share is missed for good, as with shots: a mark is
+        large, and most are drawn on the hero."""
+        if not self.p:
+            return obs
+        wait = self.p["reaction"]
+        marks, hazards = [], []
+        for h in obs.get("hazards", ()):
+            if h["kind"] not in MARKED_ATTACKS:
+                hazards.append(h)
+                continue
+            x0, y0, x1, y1 = box = (h["x0"], h["y0"], h["x1"], h["y1"])
+            born = min((b for kind, (a0, b0, a1, b1), b, _last in self.marks
+                        if kind == h["kind"] and a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1),
+                       default=frame)
+            marks.append((h["kind"], box, born, frame))
+            if frame - born >= wait:
+                hazards.append(h)
+        fresh = {(kind, box) for kind, box, _born, _last in marks}
+        self.marks = marks + [m for m in self.marks if m[:2] not in fresh
+                              and frame - m[3] < MARK_MEMORY]
+        patches = obs.get("floor_patches") or ()
+        self.patches = {p: self.patches.get(p, frame) for p in patches}
+        grid = obs.get("sun_grid")
+        self.grid = None if grid is None else frame if self.grid is None else self.grid
+        hostiles = [self._boss_sight(g, hazards, frame) for g in obs.get("hostiles", ())]
+        return {**obs, "hazards": hazards, "hostiles": hostiles,
+                "floor_patches": [p for p in patches if frame - self.patches[p] >= wait],
+                "sun_grid": grid if grid is not None and frame - self.grid >= wait else None}
+
+    def _boss_sight(self, enemy: dict, hazards: list[dict], frame: int) -> dict:
+        """A boss whose tell (BOSS_TELLS) this person has not reacted to yet
+        still shows the move before it, and no mark `hazards` leaves out."""
+        for key, (tells, lists, kind, reach) in BOSS_TELLS.items():
+            if not enemy.get(key):
+                continue
+            t = dict(enemy[key])
+            group = next((i for i, modes in enumerate(tells) if t["mode"] in modes), -1)
+            was, born, before = self.moves.get(key, (-1, frame, t["mode"]))
+            if group != was:
+                born = frame
+            if group < 0:
+                before = t["mode"]
+            elif frame - born < self.p["reaction"]:
+                t["mode"] = before
+            self.moves[key] = (group, born, before)
+            shown = {(h["x0"] + reach, h["y0"] + reach) for h in hazards if h["kind"] == kind}
+            for name in lists:
+                t[name] = [m for m in t[name] if (m[0], m[1]) in shown]
+            return {**enemy, key: t}
+        return enemy
 
     def apply(self, keys: int, threatened: bool) -> int:
         p = self.p
@@ -390,7 +474,7 @@ def run_slice(task: dict) -> dict:
             threatened = bool(view["projectiles"]) or any(
                 max(abs(e["x"] - obs["x"]), abs(e["y"] - obs["y"])) <= 40
                 for e in obs["hostiles"])
-            action = human.apply(controller_action(view, frame), threatened)
+            action = human.apply(controller_action(human.sight(view, frame), frame), threatened)
             if (kind in MINIBOSS_KINDS and obs["hostiles"]
                     and steps_out_door(obs, action & 0x0F)):
                 # The pilot's own door guard keeps it in a live room, but a

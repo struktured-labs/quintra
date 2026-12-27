@@ -193,7 +193,7 @@ def run_rush(task: dict) -> list[dict]:
                 threatened = bool(view["projectiles"]) or any(
                     max(abs(e["x"] - obs["x"]), abs(e["y"] - obs["y"])) <= 40
                     for e in obs["hostiles"])
-                action = human.apply(controller_action(view, frame), threatened)
+                action = human.apply(controller_action(human.sight(view, frame), frame), threatened)
                 env._set_action(action)
                 pb.tick()
                 frame += 1
