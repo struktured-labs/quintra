@@ -15,6 +15,9 @@ two ways out:
 At most a twentieth of the heroes, over the poses round each traced one, are
 still in the mark as the bite lands.
 
+And with no bite, a hero between the coil and a pool who aims up at a head does
+not walk down into the pool: the coil's guard used to press DOWN unasked.
+
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_pilot_bite_escape.py
 """
@@ -32,6 +35,7 @@ ROM = ROOT / "rom/working/quintra.gbc"
 STATE = Path(os.environ.get("QUINTRA_STAGE_STATE_DIR", ROOT / "tmp/stage-states")) \
     / "quintra-stage-08-boss-corvin.pyboy"
 LEFT = 23
+STRIDE = 4                   # px a hero walks in one busy pass of the room loop
 SITUATIONS = {       # hero, the bite's box, floor patches (tile x, y, w, h, kind)
     "pool": ((131, 66), (128, 65, 150, 83), [(14, 9, 3, 2, 1)]),
     "coil": ((95, 66), (92, 65, 114, 93), [(13, 10, 3, 2, 1)]),
@@ -69,6 +73,33 @@ def bitten(obs, at, box, patches):
     return caught, n
 
 
+def pooled(obs):
+    """(heroes the coil's guard walked into the pool below them, heroes). The
+    layers before it hold the traced press, Up and A at a head above."""
+    walked = n = 0
+    layers, rpc._pilot_action = rpc._pilot_action, lambda *_: rpc.ACTION_UP | rpc.ACTION_A
+    try:
+        for sx in range(76, 145, 4):
+            for sy in range(62, 68):
+                y = sy
+                pool = ((sx + 8) // 8 - 1, (sy + 12) // 8 + 1, 3, 2, 1)
+                if rpc.on_hydra_coil(obs, sx, y) or not rpc.on_hydra_coil(obs, sx, y - 4):
+                    continue
+                rpc.reset_pilot()
+                for t in range(24):
+                    seen = {**obs, "x": sx, "y": y, "projectiles": [],
+                            "loop_counter": (obs["loop_counter"] + t) & 0xFFFF,
+                            "floor_patches": [pool], "hazards": []}
+                    y += STRIDE * rpc.pad_delta(rpc.controller_action(seen, 700 + t) & 0x0F)[1]
+                    if (y + 12) >> 3 >= pool[1]:
+                        walked += 1
+                        break
+                n += 1
+    finally:
+        rpc._pilot_action = layers
+    return walked, n
+
+
 def main():
     env = QuintraPyBoyEnv(ROM)
     obs = env.load_state(STATE)
@@ -82,7 +113,10 @@ def main():
         print(f"[bite-escape] {'PASS' if ok else 'FAIL'} {name}: {caught} of {n} still in the mark")
         if not ok:
             bad.append(name)
-    return 1 if bad else 0
+    walked, n = pooled(obs)
+    print(f"[bite-escape] {'PASS' if n >= 8 and not walked else 'FAIL'} "
+          f"under the coil: {walked} of {n} walked down into a pool")
+    return 1 if bad or walked or n < 8 else 0
 
 
 if __name__ == "__main__":

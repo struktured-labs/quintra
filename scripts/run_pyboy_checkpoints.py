@@ -4552,7 +4552,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if action & 0x0F and onto_hydra_coil(obs, action & 0x0F):
             coil.append(action & 0x0F)
             action &= ~0x0F
-        if coil and not action & 0x0F and not onto_hydra_coil(obs, ACTION_DOWN):
+        if (coil and not action & 0x0F and not onto_hydra_coil(obs, ACTION_DOWN)
+                and not onto_floor_patch(obs, ACTION_DOWN)):
             action |= ACTION_DOWN
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
