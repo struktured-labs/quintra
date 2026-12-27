@@ -5,7 +5,7 @@
 // The fight runs out of the 40 OBJ, and a bullet without one still hits
 // (#1883), so he takes only cells that show something: none on a frame he is
 // blinked out, and in the fold and the wisp the two middle columns. The outer
-// ones are blank tiles, and cost 10 of his 20. Standing, his top left tile is.
+// ones are blank tiles, and cost 10 of his 20. Standing, he skips `skip`.
 #include <gb/gb.h>
 #include "game/boss_flash.h"
 #include "game/entity.h"
@@ -15,6 +15,13 @@
 
 #define DUSK_TILE 40u
 #define SWAY_TILE 128u          // the swayed hem, bank-1 OBJ 128..131
+
+// The cells each standing pose (REST, RAISE, LINK, CAST) goes without: the
+// blank top left one, and those with 8 or fewer pixels, all outline.
+// test_reaper_animation.py checks them against the art.
+static const u8 skip[4][5] = {
+    { 0, 4, 8, 255 }, { 0, 3, 4, 8, 255 }, { 0, 3, 4, 255 }, { 0, 3, 255 },
+};
 
 u8 dusk_oam_draw(u8 oam, u8 sx, u8 sy, u8 pal, u8 hide) BANKED {
     OAM_item_t *it = &shadow_OAM[oam];
@@ -43,11 +50,13 @@ u8 dusk_oam_draw(u8 oam, u8 sx, u8 sy, u8 pal, u8 hide) BANKED {
         for (c = 0; c != 4; ++c) it[16 + c].tile = (u8)(SWAY_TILE + c);
     }
     if (!narrow) {
-        // His top left tile is blank in every standing pose: the last cell
-        // takes its place.
-        --cells;
-        it[0] = it[cells];
-        it[cells].y = 0;                // or its copy stays on when nothing follows
+        // The last cells take the skipped ones' places.
+        const u8 *s = skip[reaper_loaded];
+        do {
+            --cells;
+            it[*s] = it[cells];
+            it[cells].y = 0;            // or its copy stays on when nothing follows
+        } while (*++s != 255);
     }
     return (u8)(oam + cells);
 }

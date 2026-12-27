@@ -89,13 +89,14 @@ def main():
                         tile_count = (21 if stage == 7 else 24 if large
                                       else 8 if stage == 6
                                       else 20 if stage == 5 else 16)
-                        shown = 19 if stage == 5 else tile_count   # #1883: his blank corner takes no OBJ
+                        # #1883: he skips 2 to 4 (nearly) blank cells, by the pose.
+                        shown = (16, 17, 18) if stage == 5 else (tile_count,)
                         bank1 = large or stage == 5
                         count = sum(40 <= pb.memory[0xFE02+i*4] < 40+tile_count
                                     and pb.memory[0xFE00+i*4] != 0
                                     and bool(pb.memory[0xFE03+i*4]&8) == bank1 for i in range(40))
                         r['entry_oam_trace'].append([frame,count,pb.memory[boss+24]])
-                        stable = stable+1 if count == shown else 0
+                        stable = stable+1 if count in shown else 0
                         if stable >= 3:
                             break
                         pb.memory[PL+2] = pb.memory[PL+1]
