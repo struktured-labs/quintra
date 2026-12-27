@@ -1990,6 +1990,65 @@ def onto_solid_body(obs: dict, pad: int, travel: int = SOLID_BODY_STEP) -> bool:
     return onto_shut_body(obs, pad, travel, ("solid",))
 
 
+# Room a hero with range keeps from a shut solid body, px from the hero's
+# centre to its edge. A slipped thumb walks up to 8 px and a touch costs a
+# heart: fought from 2-6 px, slips were nine in ten of the body hits there.
+SOLID_ROOM = 14
+SOLID_ROOM_LEAST = 10            # closer than this, walk back out to SOLID_ROOM
+_solid_room = {"out": False}
+
+
+def solid_gap(obs: dict, x: int, y: int) -> int | None:
+    """px from the hero centre at pose (x, y) to a shut solid body."""
+    gaps = [max(h["x0"] - x - 8, x + 9 - h["x1"], h["y0"] - y - 12, y + 13 - h["y1"])
+            for h in obs.get("hazards", ()) if h["kind"] == "solid" and not h["delay"]]
+    return min(gaps, default=None)
+
+
+def solid_stand_off(obs: dict, lane: int) -> int:
+    """The pad that takes a hero with range back out to SOLID_ROOM, or 0. Back
+    along its firing `lane` if that helps, so that the lane stays open."""
+    here = solid_gap(obs, obs["x"], obs["y"])
+    if here is None or here >= SOLID_ROOM:
+        _solid_room["out"] = False
+        return 0
+    if here < SOLID_ROOM_LEAST:
+        _solid_room["out"] = True
+    if not _solid_room["out"]:
+        return 0
+
+    def after(pad):
+        x, y = _path(obs, pad)[3]
+        return -99 if hazard_score(obs, x, y) else solid_gap(obs, x, y)
+
+    back = (lane << 2 | lane >> 2) & 0x0F
+    best = max(((back,) if back else ()) + _CANDIDATES, key=after)
+    return best if after(best) > here else 0
+
+
+def golem_from_range(obs: dict, enemy: dict, reach: int, elapsed: int) -> int | None:
+    """The shut Sun Golem for a hero with range: strike from SOLID_ROOM off.
+    None: he lies open, or no spot that far has a lane."""
+    gap = solid_gap(obs, obs["x"], obs["y"])
+    if gap is None:
+        return None
+    lane = hostile_firing_action(obs, enemy, reach)
+    out = solid_stand_off(obs, lane)
+    if out:
+        return out
+    if not lane:
+        return route_to_hostile(
+            obs, enemy, reach, 0,
+            lambda x, y: solid_gap(obs, x, y) >= SOLID_ROOM) or None
+    if hazard_score(obs, obs["x"], obs["y"]):
+        return None
+    if elapsed % 180 < 4 and obs["mp"] >= 1:
+        return lane | ACTION_B
+    # Tap the pad only to turn: every aim tap walks 1-2 px in.
+    turn = KILN_FACE.get(lane) != obs.get("facing")
+    return (lane | ACTION_A) if turn and elapsed % 8 < 2 else ACTION_A
+
+
 def make_room(obs: dict, pad: int) -> int:
     """#1828: the step back from a solid body the hero has crept up to (an aim
     tap walks 1-2 px), when aim tap `pad` has no room left; 0 when A alone does.
@@ -3201,6 +3260,7 @@ def reset_pilot() -> None:
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
     _pearl["held"] = 0
+    _solid_room["out"] = False
     _talk.update(leaving=False, last_a=0)
     _blocked_doors.clear()
     _blocked_world_edges.clear()
@@ -3684,6 +3744,7 @@ PIT_LOOKAHEAD = 4
 
 
 DUSK_SKIN = 5             # ai_data[2] of Duskharrow (src/game/duskharrow.h)
+GOLEM_SKIN = 6
 
 
 def dusk_linked(obs: dict) -> bool:
@@ -4889,6 +4950,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # again; 24/44 kept the most clears with the fewest deaths.
             retreat = VESPINE_ROOM_RETREAT
             fire_ranges = FIRE_RANGES[:4] + (VESPINE_ROOM_FIRE,)
+        if class_id != 0 and enemy.get("giant") and enemy.get("pattern") == GOLEM_SKIN:
+            action = golem_from_range(obs, enemy, fire_ranges[class_id], elapsed)
+            if action is not None:
+                return action
         if reach < retreat:
             if enemy.get("giant"):
                 aim = axis_action(dx, dy)
