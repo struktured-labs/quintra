@@ -2170,12 +2170,48 @@ ROOM_RANGE = (2, 3)
 WYRM_BACK = 12            # px further from the Wyrm's head and eyes
 
 
+# Rimeweaver's body is 80 px wide and only the head's 32 columns bite. The hero
+# waits just outside the jaws, this far from the body's left edge.
+WYRM_WAIT_LEFT, WYRM_WAIT_RIGHT = 2, 64
+WYRM_X0, WYRM_X1 = 8, 200           # the arena's floor, hero x
+
+
+def wyrm_room(bx: int, side: int) -> bool:
+    """The floor beside the body on `side` (-1 left, 1 right) holds a hero."""
+    return bx - 14 >= WYRM_X0 if side < 0 else bx + 79 <= WYRM_X1
+
+
+def wyrm_under_jaws(bx: int, px: int) -> bool:
+    return px + 13 >= bx + 20 and px + 2 < bx + 60
+
+
+def wyrm_wait_x(bx: int, px: int) -> int:
+    """Where to wait between moves: beside the jaws, on the hero's side of the
+    head if there is floor beyond it. The pilot used to wait right under the
+    head and count on leaving the moment it reared: 24 px in the 32-tick tell,
+    which nobody with a reaction time can do."""
+    side = -1 if px + 8 < bx + 40 else 1
+    if not wyrm_room(bx, side):
+        side = -side
+    return bx + (WYRM_WAIT_LEFT if side < 0 else WYRM_WAIT_RIGHT)
+
+
+def wyrm_way_out(bx: int, px: int) -> int:
+    """Out of a lunge: off the jaws by the nearer side, then on out from under
+    the coils, which cost a heart too, where there is floor beyond them."""
+    side = -1 if px + 8 < bx + 40 else 1
+    under_body = px + 13 >= bx and px + 2 < bx + 80
+    if wyrm_under_jaws(bx, px) or (under_body and wyrm_room(bx, side)):
+        return ACTION_LEFT if side < 0 else ACTION_RIGHT
+    return 0
+
+
 def wyrm_action(w: dict, px: int, py: int, elapsed: int, open_at=None,
                 facing: int | None = None, back: int = 0) -> int | None:
     """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
     to the hero's row, so the pilot steps out of the column at the tell (and
     out of the breath's fan), then shoots up from under the stuck head. It
-    waits mid-room, swaying 8 px every 32 frames off an icicle's mark, and
+    waits beside the jaws (wyrm_wait_x), swaying off an icicle's mark, and
     fires at the throat while the wyrm inhales. In the whiteout it shoots
     the eyes from just south of where the body would surface round them.
     ``back`` moves the firing spots that many px south (WYRM_BACK)."""
@@ -2189,20 +2225,20 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int, open_at=None,
         gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16 + back, True
     else:
         bx, by, mode = w["x"], w["y"], w["mode"]
-        # Only the jaws bite (the head's columns, body px 24..56), and the
-        # breath fans out of the head: step clear of them at the tell.
-        under_jaws = px + 13 >= bx + 20 and px + 2 < bx + 60
-        if mode in (WYRM_REAR, WYRM_BITE, WYRM_BREATH):
-            if under_jaws:
+        if mode in (WYRM_REAR, WYRM_BITE):
+            return wyrm_way_out(bx, px)
+        if mode == WYRM_BREATH:
+            # The breath fans out of the head: step clear of it, then hold.
+            if wyrm_under_jaws(bx, px):
                 return ACTION_LEFT if px + 8 < bx + 40 else ACTION_RIGHT
-            return 0          # clear of the jaws: hold until the lunge lands
+            return 0
         gx = bx + 32
         if w["open"] or mode == WYRM_INHALE:
             # #1828: the shut body hurts, so stand 4 px off an inhaling one.
             gy, fire = by + (44 if w["open"] else 48) + back, True
         else:
             gy, fire = WYRM_WAIT_Y, False
-            gx += -8 if elapsed % 64 < 32 else 8
+            gx = wyrm_wait_x(bx, px) + (-4 if elapsed % 64 < 32 else 4)
     gy = min(gy, WYRM_ARENA_H - 24)   # the south wall (mirrors the Lua clamp)
     if fire and abs(px - gx) <= 10 and py >= gy - 4 and elapsed % 2 == 0:
         # An aim tap also walks: held up, it walked into the throat (#1828).
@@ -2219,6 +2255,7 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int, open_at=None,
 
 
 BOG_SWELL, BOG_GASP = 1, 3          # bogheart.h BM_*
+BOG_LOW = 20              # px under the firing spot a 48 px shot still reaches from
 
 
 # #1575: the Bogheart arena (28x17 tiles) in hero-centre space, and the
@@ -2248,7 +2285,69 @@ def bog_spore_step(marks, cx: int, cy: int, vx: int, foot_y: int) -> int:
     return best
 
 
-def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
+def bog_dry_ways(obs: dict, b: dict, low: int):
+    """Bogheart's Act III flood lays up to eight 3x3 pools. None with no pool
+    down, else ``way(gx, near, far)``: how to walk round them to a pose within
+    4 px of column ``gx`` on a row ``near``..``far``, or up to ``low`` px
+    below when pools cover those: (next press, 0 when there, None with no dry
+    way; the lowest row that serves).
+
+    The routines below walk straight at their spot, evade_filter drops a step
+    into a pool, and nothing offered another way: Sauran stood at the arena's
+    side for 3,000 frames while the valve opened and shut (#1882)."""
+    pools = [h for h in obs.get("hazards", ()) if h["kind"] == "brand"]
+    if not pools:
+        return None
+    tiles, room_w, room_h = observation_grid(obs)
+    grow = HAZARD_MARGIN["brand"]
+    swell = b["mode"] == BOG_SWELL and not b["open"]
+
+    def wet(cx: int, cy: int) -> bool:
+        return any(h["x0"] - grow <= cx < h["x1"] + grow
+                   and h["y0"] - grow <= cy < h["y1"] + grow for h in pools)
+
+    def dry(cell) -> bool:
+        cx, cy = cell[0] * 8 + 6, cell[1] * 8 + 4   # the hero centre there
+        side = abs(cx - b["vx"])
+        return not (wet(cx, cy)
+                    or side < BOG_HALF_W and cy < b["foot"] + 12       # the bark
+                    or swell and side <= 56 and cy < b["foot"] + 32)   # the ring
+
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    _, parent = _bfs(tiles, room_w, room_h, start, (), dry)
+
+    def way(gx: int, near: int, far: int):
+        # parent keeps _bfs's order, so the first match is the nearest.
+        for last in (far, min(far + low, BOG_SOUTH)):
+            cell = next((c for c in parent if abs(c[0] * 8 - 2 - gx) <= 4
+                         and near <= c[1] * 8 - 8 <= last), None)
+            if cell is not None:
+                break
+        else:
+            return None, far
+        ax, ay = start[0] * 8 - 2 - obs["x"], start[1] * 8 - 8 - obs["y"]
+        if cell == start:                     # the last px: they fire within 6
+            ax = ax if abs(obs["x"] - gx) > 6 else 0
+            ay = 0 if near <= obs["y"] <= last else ay
+            return axis_action(ax, ay) if ax or ay else 0, last
+        while parent[cell] != start:
+            cell = parent[cell]
+        dx, dy = cell[0] - start[0], cell[1] - start[1]
+        if wet(obs["x"] + 8 + 4 * dx, obs["y"] + 12 + 4 * dy) and (ax if dy else ay):
+            return axis_action(ax if dy else 0, 0 if dy else ay), last   # line up
+        return grid_step_action(obs, start, dx, dy), last
+    return way
+
+
+def bog_ripe(b: dict, px: int, py: int, spot, way):
+    """The nearest ripe bladder the hero can get at, or None."""
+    ripe = sorted(((x, y) for x, y, st in b["bladders"] if st >= 3),
+                  key=lambda r: abs(r[0] - px) + abs(r[1] - py))
+    return next((r for r in ripe if way is None or way(*spot(*r))[0] is not None), None)
+
+
+def bog_action(b: dict, px: int, py: int, elapsed: int, way=None) -> int | None:
     """#1575: Bogheart's bark is armour and each beat thumps the rows at its
     foot, so the pilot waits below the ring and steps in under the valve
     while it is open (the slack after a thump, or a gasp), backing out on
@@ -2263,13 +2362,13 @@ def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
         return bog_spore_step(marks, cx, cy, b["vx"], foot_y)
     # The ring is a tile wider than the heart each side.
     in_ring = py < safe_y - 4 and b["vx"] - 56 <= cx <= b["vx"] + 56
-    ripe = [(x, y) for x, y, st in b["bladders"] if st >= 3]
+    ripe = bog_ripe(b, px, py, lambda x, y: (x, y + 16, y + 26), way)
     if b["mode"] == BOG_SWELL and not b["open"] and in_ring:
         return ACTION_DOWN                    # the tell: out of the ring first
     if ripe and b["mode"] != BOG_GASP:
-        bx, by = min(ripe, key=lambda r: abs(r[0] - px) + abs(r[1] - py))
+        bx, by = ripe
         gx, gy, fire = bx, by + 18, True
-        if abs(px - gx) > 10:
+        if abs(px - gx) > 10 and not way:
             gy = max(gy, safe_y)          # cross below the ring, then climb
     elif b["mode"] == BOG_SWELL and not b["open"]:
         gx, gy, fire = b["vx"] - 8, safe_y, False
@@ -2278,8 +2377,12 @@ def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
     else:
         gx, gy, fire = b["vx"] - 8, safe_y, False
         gx += -8 if elapsed % 64 < 32 else 8
-    if fire and abs(px - gx) <= 6 and abs(py - gy) <= 10 and elapsed % 2 == 0:
+    step, low = way(gx, gy - 2, gy + 8) if way else (None, gy)
+    if fire and abs(px - gx) <= 6 and gy - 10 <= py <= max(low, gy + 10) \
+            and elapsed % 2 == 0:
         return ACTION_UP | ACTION_A
+    if step is not None:
+        return step
     # Near the row already: line up first (the bark stops a climb short).
     if abs(py - gy) <= 8 and abs(px - gx) > 2:
         return ACTION_RIGHT if px < gx else ACTION_LEFT
@@ -2299,7 +2402,7 @@ BOG_BACK_DEPTH = 10       # and the depth of that firing band
 BOG_SOUTH = 112           # the lowest hero y used: spare floor below it
 
 
-def bog_stand_back(b: dict, px: int, py: int, elapsed: int) -> int:
+def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None) -> int:
     """bog_action for a room-range hero: shoot the valve and the ripe
     bladders from BOG_BACK px below the ring instead of from the heart's
     foot, where the curtains burst out on top of the hero. Corvin's
@@ -2312,22 +2415,29 @@ def bog_stand_back(b: dict, px: int, py: int, elapsed: int) -> int:
     if (b["mode"] == BOG_SWELL and not b["open"] and py < safe_y - 4
             and b["vx"] - 56 <= cx <= b["vx"] + 56):
         return ACTION_DOWN                    # the tell: out of the ring first
-    ripe = [(x, y) for x, y, st in b["bladders"] if st >= 3]
-    if ripe and b["mode"] != BOG_GASP:
-        bx, by = min(ripe, key=lambda r: abs(r[0] - px) + abs(r[1] - py))
-        gx, fire = bx, True
+
+    def spot(bx: int, by: int) -> tuple[int, int, int]:
         # Any row from just south of it to a screen's depth below, and never
         # in the ring for one that hangs beside the heart.
         near = max(by + 18, safe_y if abs(bx - b["vx"] + 8) < 56 else 0)
-        far = max(near, min(by + 18 + BOG_BACK + 24, BOG_SOUTH))
+        return bx, near, max(near, min(by + 18 + BOG_BACK + 24, BOG_SOUTH))
+
+    ripe = bog_ripe(b, px, py, spot, way)
+    if ripe and b["mode"] != BOG_GASP:
+        (gx, near, far), fire = spot(*ripe), True
     else:
         gx, fire = b["vx"] - 8, bool(b["open"])
         far = min(safe_y + BOG_BACK + BOG_BACK_DEPTH, BOG_SOUTH)
         near = min(safe_y + BOG_BACK, far - 2)
+        if way and way(gx, near, far)[0] is None:
+            near = safe_y                     # pools on that band: from above
         if not b["open"] and b["mode"] != BOG_SWELL:
             gx += -4 if elapsed % 64 < 32 else 4
+    step = way(gx, near, far)[0] if way else None
     if fire and abs(px - gx) <= 6 and near - 2 <= py <= far + 2 and elapsed % 2 == 0:
         return ACTION_UP | ACTION_A
+    if step is not None:
+        return step
     if abs(px - gx) > 2 and near - 6 <= py <= far + 6:
         return ACTION_RIGHT if px < gx else ACTION_LEFT
     if py < near:
@@ -4898,7 +5008,9 @@ def _controller_action(obs: dict, elapsed: int) -> int:
                 return action
         elif enemy.get("bog_target"):
             fight = bog_stand_back if class_id in ROOM_RANGE else bog_action
-            action = fight(enemy["bog_target"], px, py, elapsed)
+            bog = enemy["bog_target"]
+            action = fight(bog, px, py, elapsed,
+                           bog_dry_ways(obs, bog, BOG_LOW if class_id else 0))
             if action is not None:
                 return action
         elif enemy.get("hydra_target"):

@@ -9,7 +9,9 @@ Prism Toggle, against the Rust reference (quintra-procgen prism-dump):
     headings, stopped by walls; Wolfkin's claw through walls), and a replay
     of the plan on the model is legal step by step;
   * every plan needs the reference's fewest strikes and its return trips
-    (Stages 1; 2-3; 4-6; 7-9: 0; 1; 1; 2), diagonal shots included.
+    (Stages 1; 2-3; 4-6; 7-9: 0; 1; 1; 2), diagonal shots included;
+  * from round every switch, the one Sauran's plan strikes next is the one
+    their three-way fan throws first (#1881).
 Rune Sequence: the next plate follows the pitch order, other unlit plates
   are never crossed, and a dark opening plate flips the guessed direction.
 Sun Lattice: strike counts follow SL_NEXT_ANG; the crystal goes first.
@@ -19,6 +21,7 @@ Sun Lattice: strike counts follow SL_NEXT_ANG; the crystal goes first.
 from __future__ import annotations
 
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -152,6 +155,97 @@ def returns(struck: str) -> int:
                if i and c in struck[:i] and struck[i - 1] != c)
 
 
+def first_struck(field, pose, heading, switches, class_id):
+    """(switch, px flown) a press at ``pose`` throws first, of every shot it
+    fires, px by px: Sauran's fan is three (projectile_tail_fan), a diagonal one
+    living 8 ticks of 4 px, a straight one 12."""
+    compass = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+    at = compass.index(pp._unit(heading))
+    lanes = [compass[(at + turn) % 8] for turn in ((0, 1, -1) if class_id == 1 else (0,))]
+    live = {n: d for n, d in enumerate(lanes)}
+    for px in range(1, 97):
+        for n, (dx, dy) in list(live.items()):
+            x, y = (pose[0] + 6 + dx * px) >> 3, (pose[1] + 6 + dy * px) >> 3
+            if (x, y) in switches:
+                return switches[(x, y)], px
+            if (field[y * PW + x] not in rp.WALKABLE
+                    or class_id == 1 and px >= (33 if dx and dy else 49)):
+                del live[n]
+    return None, 0
+
+
+def fan_checks(tpls) -> None:
+    """#1881: from wherever Sauran stands, the switch the plan strikes next is
+    the one the fan throws first."""
+    checked = wrong = 0
+    for t in tpls:
+        for mirror in (False, True):
+            tiles, classes, _ = court(t["rows"], mirror)
+            raised, flips = t["gate_up"], t["flips"]
+            gates, switches = pp.prism_parts(classes, raised, flips)[:2]
+            field = pp.prism_tiles(tiles, PW, gates, raised)
+            near = sorted({(x + dx, y + dy) for x, y in switches
+                           for dx in range(-6, 7) for dy in range(-6, 7)
+                           if rp.cell_open(field, PW, PH, x + dx, y + dy)})
+            k = pp.prism_kit(1)
+            for start in random.Random(1881).sample(near, 6):
+                plan = pp.prism_plan(field, PW, PH, classes, raised, start, k, flips=flips)
+                hit = next((arg for kind, arg in (plan or ((), 0))[0]
+                            if kind == "strike"), None)
+                if hit is None:
+                    continue
+                checked += 1
+                heading, pose, orb = hit
+                wrong += first_struck(field, pose, heading, switches, 1)[0] != switches[orb]
+    check(checked > 60 and not wrong,
+          f"Sauran, {checked} first strikes from round the switches: {wrong} throw another "
+          f"switch, or none")
+
+    # Two switches in an open court, every stance and heading that reaches the
+    # first: the shot is held exactly when another lands first or may tie.
+    tiles = [WALL if x in (0, PW - 1) or y in (0, PH - 1) else FLOOR
+             for y in range(PH) for x in range(PW)]
+    held = missed = needless = ties = 0
+    k = pp.prism_kit(1)
+    for other in ((15, 18), (18, 15), (12, 12), (15, 20)):
+        switches = {(x + dx, y + dy): n for n, (x, y) in enumerate(((15, 15), other))
+                    for dx in (0, 1) for dy in (0, 1)}
+        field = [pp.BGT_CRYSTAL if (i % PW, i // PW) in switches else t
+                 for i, t in enumerate(tiles)]
+        for x in range(70, 170, 3):
+            for y in range(70, 170, 3):
+                for heading in k["headings"]:
+                    if not pp.strike_hits(field, PW, PH, (x, y), heading, (15, 15), k):
+                        continue
+                    hold = pp.fan_strikes_first(field, PW, PH, (x, y), heading, (15, 15),
+                                                switches, k)
+                    got, at = first_struck(field, (x, y), heading, switches, 1)
+                    held += hold
+                    missed += got != 0 and not hold
+                    if hold and got == 0:     # only for a tie: a tick's flight
+                        late, then = first_struck(
+                            field, (x, y), heading,
+                            {c: n for c, n in switches.items() if n}, 1)
+                        ties += 1
+                        needless += late is not None and then - at > pp.FAN_TIE
+    check(held - ties > 20 and not missed and not needless,
+          f"beside a second switch: {held} shots held ({ties} for a tie), "
+          f"{missed} wrong ones let go, {needless} held for nothing")
+
+    # Another shot than the plan knows (a MATES orb) threw the wrong switch:
+    # that stance is dropped for the state it was planned in.
+    switches, flips = {(9, 9): 0, (5, 5): 1}, (1, 2, 4)
+    for raised, dropped in ((0b011, True), (0b000, False), (0b001, False)):
+        pp._state.clear()
+        pp._state["commit"] = {"signature": ("prism", 0b001), "cell": (4, 4),
+                               "target": (9, 9), "pressed": 10}
+        pp.note_wrong_switch(raised, flips, switches)
+        check(((("prism", 1), (4, 4)) in pp._state.get("failed", ())) == dropped,
+              f"gates 001 -> {raised:03b} after a strike at switch 1: stance "
+              f"{'dropped' if dropped else 'kept'}")
+    pp._state.clear()
+
+
 def prism_checks() -> None:
     tpls = templates()
     check(len(tpls) == 11, f"prism_layout.c has 11 chambers ({len(tpls)})")
@@ -180,7 +274,7 @@ def prism_checks() -> None:
             start = (1, 2)    # the reference's ring start, body at (1, 1)
             row = []
             for class_id, hero in enumerate(HEROES):
-                k = pp.kit(class_id)
+                k = pp.prism_kit(class_id)
                 live = pp.prism_tiles(tiles, PW, gates, raised)  # as the cart paints it
                 plan = pp.prism_plan(live, PW, PH, classes, raised, start, k,
                                      flips=flips)
@@ -197,6 +291,7 @@ def prism_checks() -> None:
             print(f"     {label}: reference {r_seq}, heroes {row}")
             seen += 1
     check(seen == 22, f"all 22 chambers checked ({seen})")
+    fan_checks(tpls)
 
     # While the cart builds the room prism_class holds template letters.
     half = [[ord(".")] * pp.PRISM_W] + classes[1:]
@@ -237,7 +332,7 @@ o....b..GG.#
     for y in (12, 13):
         for x in (13, 14):
             live[y * PW + x] = pp.BGT_FLOOR2
-    plan = pp.prism_plan(live, PW, PH, classes, 1, (13, 13), pp.kit(2))
+    plan = pp.prism_plan(live, PW, PH, classes, 1, (13, 13), pp.prism_kit(2))
     check(plan is not None and plan[1] == 0 and plan[0][0][0] == "step",
           f"a deferred gate under the hero is walked through, no strike "
           f"({plan and (plan[1], plan[0][:2])})")
@@ -441,7 +536,7 @@ def sun_checks() -> None:
         action = pp.puzzle_action(obs, f)
         if action & rp.ACTION_A:
             heading = action & 0x0F
-            k = pp.kit(2)
+            k = pp.prism_kit(2)
             struck = next((t for t in ((14, 5), (10, 5))
                            if pp.strike_hits(tiles, W, H, (obs["x"], obs["y"]),
                                              heading, t, k)), None)

@@ -139,6 +139,25 @@ def kit(class_id: int) -> dict:
     return {"pierce": False, "reach": reach, "headings": headings}
 
 
+# px a straight shot really flies, where FIRE_RANGES (a fight's range, body
+# included) says a little more: a switch does not come to meet it.
+SHOT_REACH = {1: 49, 4: 49}
+
+
+def prism_kit(class_id: int) -> dict:
+    """kit() as a Prism room needs it, reaches measured on the cart (#1881).
+
+    projectile_tail_fan: Sauran's every shot has one more 45 degrees to either
+    side, and a diagonal one lives 8 ticks of a straight one's 12. The Sun
+    Lattice plans for the same fan in its own way (_grazes): it may turn a
+    second vane when nothing else lands; here the nearer switch takes all."""
+    k = kit(class_id)
+    k["reach"] = SHOT_REACH.get(class_id, k["reach"])
+    if class_id == SAURAN:
+        k.update(diag=33, fan=True)
+    return k
+
+
 def _unit(heading: int) -> tuple[int, int]:
     rp = _rp()
     dx = 1 if heading & rp.ACTION_RIGHT else -1 if heading & rp.ACTION_LEFT else 0
@@ -149,33 +168,75 @@ def _unit(heading: int) -> tuple[int, int]:
 def strike_hits(tiles: list[int], room_w: int, room_h: int, pose: tuple[int, int],
                 heading: int, target: tuple[int, int], k: dict) -> bool:
     """Does ``heading``'s strike from pixel pose reach tile ``target``?"""
+    return strike_steps(tiles, room_w, room_h, pose, heading, target, k) is not None
+
+
+def strike_steps(tiles: list[int], room_w: int, room_h: int, pose: tuple[int, int],
+                 heading: int, target: tuple[int, int], k: dict) -> int | None:
+    """The px an axis that strike flies to tile ``target``, or None."""
     walkable = _rp().WALKABLE
     ox, oy = k["headings"][heading]
     dx, dy = _unit(heading)
     x, y = pose[0] + ox, pose[1] + oy
     # Would the line cross the target tile at all? When it does not, there is
     # nothing to walk (most stances of a planner's search).
-    near, far = 0, k["reach"]
+    reach = k.get("diag", k["reach"]) if dx and dy else k["reach"]
+    near, far = 0, reach
     for at, step, tile in ((x, dx, target[0]), (y, dy, target[1])):
         lo, hi = tile * 8 - at, tile * 8 + 7 - at
         if step == 0:
             if not lo <= 0 <= hi:
-                return False
+                return None
             continue
         if step < 0:
             lo, hi = -hi, -lo
         near, far = max(near, lo), min(far, hi)
     if near > far:
-        return False
-    for _ in range(k["reach"] + 1):
+        return None
+    for n in range(reach + 1):
         tx, ty = x >> 3, y >> 3
         if (tx, ty) == target:
-            return True
+            return n
         if not (0 <= tx < room_w and 0 <= ty < room_h):
-            return False
+            return None
         if not k["pierce"] and tiles[ty * room_w + tx] not in walkable:
-            return False
+            return None
         x, y = x + dx, y + dy
+    return None
+
+
+FAN_TIE = 5   # px: one tick's flight, inside which either shot may land first
+
+
+def fan_strikes_first(tiles: list[int], room_w: int, room_h: int,
+                      pose: tuple[int, int], heading: int,
+                      target: tuple[int, int], switches: dict, k: dict) -> bool:
+    """Would a side shot of the fan throw another switch before ``target``?
+
+    The cart takes the first switch struck and ignores the rest for
+    PRISM_STRIKE_COOLDOWN, longer than any shot flies. Stage-5 room 88 (#1881):
+    aimed past the blue switch at the red one, Sauran's downward side shot
+    threw the blue one every time, there and back, for 3,500 frames.
+    """
+    if not k.get("fan"):
+        return False
+    steps = strike_steps(tiles, room_w, room_h, pose, heading, target, k)
+    if steps is None:
+        return False
+    walkable = _rp().WALKABLE
+    ox, oy = k["headings"][heading]
+    for sx, sy in map(_unit, _fan_sides(heading)):
+        x, y = pose[0] + ox, pose[1] + oy
+        for _ in range(steps + FAN_TIE + 1):
+            at = (x >> 3, y >> 3)
+            if at in switches:
+                if switches[at] != switches[target]:
+                    return True
+                break
+            if not (0 <= at[0] < room_w and 0 <= at[1] < room_h) \
+                    or tiles[at[1] * room_w + at[0]] not in walkable:
+                break
+            x, y = x + sx, y + sy
     return False
 
 
@@ -383,7 +444,10 @@ def prism_plan(tiles: list[int], room_w: int, room_h: int, classes,
                         hit = next((o for o in clear_options(cell, orb)
                                     if strike_hits(field(r), room_w, room_h,
                                                    o[1], o[0], orb, k)
-                                    and stance_open(r, cell, o[1])), None)
+                                    and stance_open(r, cell, o[1])
+                                    and not fan_strikes_first(
+                                        field(r), room_w, room_h, o[1], o[0],
+                                        orb, switches, k)), None)
                         if hit:
                             found[n] = (*hit, orb)
                             break
@@ -445,7 +509,7 @@ COMMIT_FRAMES = 150   # a stance that changes nothing this long is given up
 
 def _strike_beat(obs: dict, tiles, room_w: int, room_h: int, cell,
                  target, heading: int, pose, signature, k: dict,
-                 elapsed: int) -> int:
+                 elapsed: int, switches=None) -> int:
     """Strike ``target`` along ``heading`` from the stance ``pose``.
 
     The strike commits: until the puzzle state (``signature``) changes, the
@@ -455,7 +519,8 @@ def _strike_beat(obs: dict, tiles, room_w: int, room_h: int, cell,
     Rime chamber). The hero fires as soon as its own pose lands the strike
     (input lag overshoots a 1 px stance), presses once, and waits
     STRIKE_WAIT frames for the puzzle to answer. A stance that answers
-    nothing for COMMIT_FRAMES is given up and planned around.
+    nothing for COMMIT_FRAMES is given up and planned around. With
+    ``switches`` it holds a shot that would throw another one first.
     """
     rp = _rp()
     commit = _state.get("commit")
@@ -472,7 +537,10 @@ def _strike_beat(obs: dict, tiles, room_w: int, room_h: int, cell,
         return 0
     here = (obs["x"], obs["y"])
     if strike_hits(tiles, room_w, room_h, here, commit["heading"],
-                   commit["target"], k):
+                   commit["target"], k) and not (
+            switches and fan_strikes_first(tiles, room_w, room_h, here,
+                                           commit["heading"], commit["target"],
+                                           switches, k)):
         commit["pressed"] = elapsed
         _state["strikes"] = _state.get("strikes", 0) + 1
         return commit["heading"] | rp.ACTION_A
@@ -615,6 +683,24 @@ def door_guard_field(obs: dict, tiles: list[int], room_w: int,
     return out
 
 
+def note_wrong_switch(raised: int, flips, switches: dict) -> None:
+    """Drop a stance whose strike threw another switch than the one aimed at.
+
+    fan_strikes_first knows Sauran's own fan. Shots the plan does not model
+    (the MATES power-up fires beside the hero) can still get there first, and
+    the plan from the new state led straight back to the same stance.
+    """
+    commit = _state.get("commit")
+    if (flips is None or commit is None or commit["pressed"] is None
+            or commit["signature"][0] != "prism"):
+        return
+    was = commit["signature"][1]
+    aimed = switches.get(commit["target"])
+    if raised != was and aimed is not None and raised != was ^ flips[aimed] \
+            and any(raised == was ^ f for f in flips):
+        _state.setdefault("failed", set()).add((commit["signature"], commit["cell"]))
+
+
 def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     tiles, room_w, room_h = rp.observation_grid(obs)
@@ -628,14 +714,16 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
         # '1') into classes, whose palettes are 2 to 4: no chamber yet.
         return 0
     start = _start_cell(obs, room_w, room_h)
-    k = kit(obs.get("class_id", 0))
+    k = prism_kit(obs.get("class_id", 0))
     signature = ("prism", raised)
     field = tiles
+    switches = prism_parts(classes, raised, flips)[1]
+    note_wrong_switch(raised, flips, switches)
     commit = _committed(signature)
     if commit is not None:
         return _strike_beat(obs, field, room_w, room_h, commit["cell"],
                             commit["target"], commit["heading"], commit["pose"],
-                            signature, k, elapsed)
+                            signature, k, elapsed, switches)
     failed = frozenset((raised, c) for c in _failed_for(signature))
     world = (tuple(tiles), raised, obs.get("class_id", 0), failed)
     key = (world, start)
@@ -663,7 +751,7 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     if kind == "strike":
         heading, pose, target = arg
         return _strike_beat(obs, field, room_w, room_h, start, target, heading,
-                            pose, signature, k, elapsed)
+                            pose, signature, k, elapsed, switches)
     return _walk_beat(obs, start, arg)
 
 
