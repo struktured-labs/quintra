@@ -142,6 +142,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   of the arena's part body (668), so only the Riftwild fit
 //                   maps (inside procgen) ever write it, and the swell tick
 //                   drops it in the Riftwild
+//   bytes 364..600  also the line cap's counts, one a top line (oam_cap_exact.c,
+//                   #1883): written and read inside one oam_cap_end, the
+//                   end of an OAM build, which none of the others is in
 //   bytes 364..518  also the trap placers' floor map (trap_hazards.h,
 //                   #1499): trap_floor_bits 364..487, trap_floor_row_built
 //                   488..518. A cache rebuilt from the tiles on every use,
