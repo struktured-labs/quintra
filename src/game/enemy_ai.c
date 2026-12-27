@@ -7,6 +7,7 @@
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
 #include "game/entity.h"
@@ -630,7 +631,7 @@ static void boss_tick(entity_t *e) {
             static const u8 safe_y[4] = { 20, 20, 100, 100 };
             fx_spawn(SPR_FX_IMPACT, 1, safe_x[e->ai_data[5] & 3],
                 safe_y[e->ai_data[5] & 3], 10);
-            sfx_play(SFX_TICK);
+            sfx_floor_left = e->ai_data[1];      // the wind-up's own clock
         }
         // Telegraph: blink white + a quiet click ~8 frames before every
         // volley (reuses the hit-flash pathway) so patterns read as

@@ -5,6 +5,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
 #include "game/combat.h"
@@ -309,7 +310,7 @@ void boss_doom_begin_len(u8 ticks) BANKED {
     job_start(JOB_PAINT);
     job_step(JOB_CELLS);
     hud_show_word(NW_DOOM);
-    sfx_play(SFX_TICK);
+    sfx_floor_wind_big(D_LEN);
 }
 
 // The light goes out now; the cells come back over the next few ticks
@@ -319,6 +320,7 @@ void boss_doom_cancel(void) BANKED {
     floor_restore();
     D_FLASH = 0;
     if (D_STATE == DOOM_OMEN) {
+        sfx_floor_stop();
         job_start(JOB_RESTORE);
         D_STATE = DOOM_RECOVER;
         D_T = DOOM_CANCEL_TICKS;
@@ -327,6 +329,7 @@ void boss_doom_cancel(void) BANKED {
 
 void boss_doom_cancel_now(void) BANKED {
     if (D_STATE == DOOM_IDLE && !D_JOB) { D_N = 0; return; }
+    sfx_floor_left = 0;
     finish();
 }
 
@@ -365,15 +368,13 @@ u8 boss_doom_tick(void) BANKED {
     if (!((u8)(D_LEN - D_T) & 7) || palette_bg_shadow[SAFE_PAL][3] != CALM_TOP)
         calm_load();
     third = (u8)(D_LEN / 3);
-    // Three steps toward amber, a tick on each: the skull count-down.
+    sfx_floor_left = D_T;            // the wind-up's pulses are the count-down
+    // Three steps toward amber.
     if (D_T == (u8)(third * 2) || D_T == third) {
         SET_STEP(D_STEP + 1);
         floor_load(D_STEP, 0);
-        sfx_play(SFX_TICK);
     } else {
         if (!((u8)(D_LEN - D_T) & 3)) floor_blink(D_STEP, 0);  // the throb
-        if (D_T < third && !(D_T & 7))
-            sfx_play(SFX_TICK);         // the last third ticks faster
     }
     if (--D_T) return DOOM_OMEN;
     // The strike.
@@ -383,6 +384,7 @@ u8 boss_doom_tick(void) BANKED {
         D_FLASH = DOOM_FLASH_TICKS;
         floor_load(0, 1);
         room_shake(3, 20);
+        sfx_floor_strike_big();
         D_STATE = DOOM_RECOVER;
         D_T = DOOM_RECOVER_TICKS;
         if (safe) return DOOM_SPARED;

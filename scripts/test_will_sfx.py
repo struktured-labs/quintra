@@ -141,7 +141,7 @@ def structural_contract():
     assert "NR2" not in voice, "Will power-up rewrote the music lead"
     assert "ch4(" not in voice, "Will power-up took the noise channel"
     assert "melody_lock(" not in voice, "Will power-up locked out combat SFX"
-    assert "ch1_busy_frames > 2" in sfx
+    assert "sfx_ch1_busy > 2" in sfx
     assert "will_chime_pending = 1" in sfx
 
     rewards = (ROOT / "src/audio/sfx_will.c").read_text()

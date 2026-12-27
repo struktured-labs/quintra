@@ -4,6 +4,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/fight_relief.h"
@@ -139,7 +140,7 @@ void boss_volley_tick(entity_t *e) BANKED {
                 }
                 if (unnamer_bar_owns_blast()) {
                     // The Doom Strike dealt it (or a broken Collapse).
-                } else if ((u16)(dx + dy) > 20 && !player.shield_timer) {
+                } else if (sfx_floor_strike_big(), (u16)(dx + dy) > 20 && !player.shield_timer) {
                     if (RUN_IS_EASY()) blast = 1;
                     blast = fight_colossus_soak(blast);   // #661
                     player.hp = player.hp > blast ? (u8)(player.hp - blast) : 0;
@@ -183,4 +184,5 @@ void boss_volley_tick(entity_t *e) BANKED {
     if (cadence > 34 && e->hp < (u8)(e->ai_data[6] >> 1))
         cadence = (u8)(cadence - 18);
     e->ai_data[1] = cadence;
+    if (e->ai_data[2] == 8 && e->ai_data[4] == 1) sfx_floor_wind_big(cadence);
 }
