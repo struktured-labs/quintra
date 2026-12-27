@@ -635,6 +635,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
             unreach = len(live) - len(reach)
             view = dict(obs)
             view["hostiles"] = reach
+            view = human.sight(view, frame)
             hidden = human.scan(mem, ent, frame)
             blind = human.p and mem[s_kind] == 5
             if hidden or blind:
