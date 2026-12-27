@@ -962,6 +962,15 @@ class QuintraPyBoyEnv:
     SUN_FIST2, SUN_FISTS, SUN_FUSE_T, SUN_FUSE_X, SUN_FUSE_Y, SUN_FUSE_DIR = 45, 55, 63, 64, 65, 66
     FU_AIM, FU_CHARGE = 2, 3
 
+    def _fist_drop_reach(self) -> int:
+        """How high (px) a dropping fist already hurts: golem_huge.c's
+        golem_fist_hurts, or 0 where a fist hurts only once it has landed."""
+        if not hasattr(self, "_drop_reach"):
+            text = (Path(__file__).resolve().parents[1] / "src/game/golem_huge.c").read_text()
+            rule = re.search(r"GH_DROP\)\s*return\s+f\[GH_FH\]\s*<=\s*(\d+)", text)
+            self._drop_reach = int(rule.group(1)) if rule else 0
+        return self._drop_reach
+
     def _golem_giant(self, mem) -> list[dict[str, int]] | None:
         """#1742: the four fists fused. A player sees the giant follow their
         row at a side wall, hold still, then cross to the other wall: its lane
@@ -1009,7 +1018,9 @@ class QuintraPyBoyEnv:
                 continue
             else:
                 continue
-            out.append({"kind": "fist", "x0": fx - 2, "y0": fy + 2,
+            # A fist that hurts as it falls hits a hero above the landing box.
+            reach = 0 if state == self.GH_LANDED else self._fist_drop_reach()
+            out.append({"kind": "fist", "x0": fx - 2, "y0": fy - reach + 2,
                         "x1": fx + 19, "y1": fy + 19, "delay": delay})
         # The Golem's floor patches (meteor shadows, then their rubble): a
         # player sees the cracked shadow and steps off it. Feet space, the
