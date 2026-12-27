@@ -144,6 +144,8 @@ kit bullets. Needles are thorns, stars are rose petals. Every bullet deals 1.
 - The storm's grains are kit bolts, 2 px a tick as before: the old seeds took
   four OBJs of the shot budget each, and the petals starved them.
 - Easy: the fans' lanes are a third wider, with two bullets fewer.
+- No thorns at a hero within 56 px of the crown: that fan flies as petals. A
+  needle crosses 47 px before an average player has seen it.
 - `scripts/test_briar_volley.py` walks a hero through every curtain and checks
   the rests, the storm and the lanes.
 

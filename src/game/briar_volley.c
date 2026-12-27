@@ -12,6 +12,7 @@
 #include "game/briar_crown.h"
 #include "game/bullet_kit.h"
 #include "game/entity.h"
+#include "game/player.h"
 #include "game/run_state.h"
 
 // {style, count, step, pause}, four to an act. An even count puts a gap on
@@ -30,6 +31,7 @@ static const u8 beats[64] = {
     KIT_BLADE | KIT_PETAL, 8, 3, 64,  KIT_NEEDLE,           5, 3, 48,
     KIT_CARRIER,          1, 0, 80,   KIT_STAR | KIT_PETAL, 16, 2, 72
 };
+#define THORN_NEAR 56u
 u8 br_beat;                      // the beat in the act's four
 
 u8 briar_beat(entity_t *e) BANKED {
@@ -49,6 +51,11 @@ u8 briar_beat(entity_t *e) BANKED {
         n = 6;
         step = 3;
     }
+    // A thorn covers the reach of a player's eye (21 ticks) in 47 px. With the
+    // hero nearer than that she throws petals, which take twice as long.
+    if (k == KIT_NEEDLE
+        && (u8)((u8)player.x + (8u + THORN_NEAR) - x) < 2u * THORN_NEAR
+        && (u8)((u8)player.y + (12u + THORN_NEAR) - y) < 2u * THORN_NEAR) k = KIT_STAR;
     // Easy: wider lanes, two bullets fewer. (A ring widens its own gap.)
     if (RUN_IS_EASY() && (u8)(n * step) < 32u) {
         ++step;

@@ -52,9 +52,10 @@
 #define ST_SNAG      5              // tangled in its own briar, open
 #define ST_LAST      6              // Last Bloom at the arena centre
 #define ST_DOOM      7              // Crown of Thorns' omen (briar_bar.c, #1579)
-#define LUNGE_TELL   24
-#define LUNGE_TELL_4 20
-#define LUNGE_TELL_E 32             // Easy, every act
+// The lane's mark (#1766): an average player sees it after 21 ticks and needs
+// 14 to walk out of it. It was 24, and 20 in Act IV.
+#define LUNGE_TELL   36
+#define LUNGE_TELL_E 40             // Easy
 #define LUNGE_SPEED  3              // px a tick
 #define LUNGE_MAX    80             // ticks: a dash always ends
 #define BLOOM_SNAG   120
@@ -546,7 +547,7 @@ static u8 aim8(entity_t *e) {
 
 static u8 tell_len(void) {
     if (RUN_IS_EASY()) return LUNGE_TELL_E;
-    return boss_act >= ACT_WITHER ? LUNGE_TELL_4 : LUNGE_TELL;
+    return LUNGE_TELL;
 }
 
 // Easy blooms last half as long again (§10).
