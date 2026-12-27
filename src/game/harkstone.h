@@ -68,7 +68,8 @@
 // The hearing (spec §4): a 0..3 meter. Every third clank, each dodge-dash
 // and each spell is a step; 192 quiet ticks take one off. A full meter turns
 // the next jump toward the hero and fires the Echo on landing; a landing at
-// 0 opens the long window. The landing well's floor cracks at 36 ticks.
+// 0 opens the long window. The landing well's floor cracks HK_CRACK_TICKS
+// before.
 #define HK_NOISE_MAX        3
 #define HK_CLANKS_PER_NOISE 3
 #define HK_NOISE_DECAY      192
@@ -109,7 +110,11 @@
 #ifndef HK_BREATH_EVERY_RUSH
 #define HK_BREATH_EVERY_RUSH 3
 #endif
-#define HK_CRACK_TICKS      36
+// #1823: long enough to walk out of on sight. An average player starts to
+// move 21 ticks after the cracks show, and the longest way off a landing spot
+// takes the slowest hero about 34 (test_harkstone_crack_warning). At 36 the
+// landing was 40% of the health lost in this fight.
+#define HK_CRACK_TICKS      56
 
 // Boss bar v2 (#1578). Prism Cataclysm, the Doom Strike: from the act's
 // HK_DOOM_LANDING-th landing in Acts II-IV (Act IV: twice), at the first

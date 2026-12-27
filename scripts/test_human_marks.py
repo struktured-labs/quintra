@@ -121,6 +121,8 @@ def main():
     warn = int(re.search(r"#define HK_CLOSE_WARN\s+(\d+)", (root / "src/game/harkstone.h").read_text()).group(1))
     env_text = (root / "scripts/quintra_pyboy_env.py").read_text()
     assert f'mem[a["_hk_window"]] >= {warn}:' in env_text, "Harkstone's blink and the pilot's mark differ"
+    warn = int(re.search(r"#define HK_CRACK_TICKS\s+(\d+)", (root / "src/game/harkstone.h").read_text()).group(1))
+    assert f"if k != well and delay > {warn}:" in env_text, "Harkstone's cracks and the pilot's mark differ"
     for head, names in (("frost_wyrm.h", {"WM_REAR": 2, "WM_BITE": 3, "WM_BREATH": 8, "WM_CRACK": 11}),
                         ("bogheart.h", {"BM_SWELL": 1})):
         text = (root / "src/game" / head).read_text()

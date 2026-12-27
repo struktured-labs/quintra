@@ -138,7 +138,7 @@ def _beat_addr(rom=ROM):
 
 
 def breathe_next(pb):
-    """Make the next decided landing (its cracks, 36 ticks out) a breath
+    """Make the next decided landing (its cracks, HK_CRACK_TICKS out) a breath
     landing: the core opens. Call before the crack tick."""
     pb.memory[_beat_addr()] = BREATH_EVERY - 1
 
