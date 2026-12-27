@@ -8,8 +8,8 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c): one full heart, Briar and the Sun
-   Golem's shut body half. It throws the hero at least 8 px. Never twice inside the safety time.
+   costs at least the table (boss_touch.c): one full heart, Briar, the Kiln
+   King and the Sun Golem's shut body half. It throws the hero at least 8 px. Never twice inside the safety time.
  - Easy: exactly one half-heart, with 180 i-frames.
  - A ward blocks it all.
  - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
@@ -174,7 +174,7 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    assert set(EASY) == {1} and NORMAL == [2, 1] + [2] * 8, (NORMAL, EASY)   # stage 2: Briar
+    assert set(EASY) == {1} and NORMAL == [2, 1, 1] + [2] * 7, (NORMAL, EASY)   # Briar, the Kiln King
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)

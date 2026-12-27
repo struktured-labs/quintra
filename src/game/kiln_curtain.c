@@ -51,9 +51,10 @@ void kiln_spit(u8 x, u8 y, u8 what) BANKED {
         kit_ring(x, y, (u8)(a + 4), 2, 16, KIT_BLADE | KIT_PETAL);
         return;
     }
-    if (what == SPIT_ORB) { kit_shot(x, y, a, KIT_ORB); return; }
-    // A fan: an even count leaves the hero on a gap. Never point-blank.
+    // Never point-blank: a hero under the kiln got the orb from 10 px.
     if ((u8)(player.x + 40 - x) < 64 && (u8)(player.y + 44 - y) < 64) return;
+    if (what == SPIT_ORB) { kit_shot(x, y, a, KIT_ORB); return; }
+    // A fan: an even count leaves the hero on a gap.
     n = 3;
     if (RUN_IS_EASY()) { n = 4; what -= 2; }
     kit_ring(x, y, a, n, what, KIT_SHARD);

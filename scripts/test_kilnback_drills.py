@@ -8,7 +8,8 @@ From the stage-3 Colossus checkpoint (Wolfkin, Normal and Easy):
            him, after at least KP_TELL - 2 passes of kp_tell on one body;
   hits     strong shots planted in the open vent: a Kilnback takes at least
            KP_HITS (KP_HITS_EASY) of them, and does fall;
-  contact  one touch costs half a heart, and none while the vent is open;
+  contact  walking into one costs half a heart, standing under one nothing,
+           and neither does while the vent is open;
   drills   each drill's line at the charge: a still hero is hit by all three,
            the tell lasts, and a hero who steps to the gap is never hit.
 
@@ -61,8 +62,9 @@ class Fight:
         self.m = self.env.pb.memory
         self.pl = self.s["_player"]
         self.hook = None
+        self.keys = 0
         self.pin = None
-        self.pi = PassInput(self.env.pb, ROM, on_pass=self._pass, keys=lambda _n: 0)
+        self.pi = PassInput(self.env.pb, ROM, on_pass=self._pass, keys=lambda _n: self.keys)
         for _ in range(3000):
             self.env.pb.tick()
             if self.g("_cinder_pack_active") and self.g("_cinder_timer") > 2:
@@ -194,10 +196,15 @@ def check_hits(f: Fight, bad: list, least: int, tag: str) -> None:
         bad.append(f"{tag}: fell={fell} after {hits} hits, want at least {least}")
 
 
+J_UP = 0x04
+
+
 def check_contact(f: Fight, bad: list) -> None:
-    """#1828: a touch costs half a heart, uncut; none while the vent is open."""
-    for timer, want in ((60, 1), (150, 0)):
+    """#1828: walking into one costs half a heart, uncut; none while the vent is
+    open. #1823: nor for a hero it walks over, outside a drill's charge."""
+    for timer, keys, want in ((60, 0, 0), (60, J_UP, 1), (150, J_UP, 0)):
         f.begin(0, (104, 60), timer=timer)
+        f.keys = keys
         lost = []
 
         def hook():                          # _pass has just filled the HP
@@ -208,9 +215,11 @@ def check_contact(f: Fight, bad: list) -> None:
         for _ in range(8):
             f.env.pb.tick()
             lost.append(f.m[f.pl + 1] - f.m[f.pl + 2])
-        print(f"[drills] contact at timer {timer} costs {max(lost)}")
+        f.keys = 0
+        what = f"{'walking into' if keys else 'standing under'} a Kilnback at timer {timer}"
+        print(f"[drills] {what} costs {max(lost)}")
         if max(lost) != want:
-            bad.append(f"a Kilnback's touch at timer {timer} costs {max(lost)}, want {want}")
+            bad.append(f"{what} costs {max(lost)}, want {want}")
 
 
 def check_drill(f: Fight, bad: list, drill: int, pin, step, tag: str) -> None:
