@@ -3997,12 +3997,18 @@ def fist_guard(obs: dict, action: int) -> int:
     square, so the hero waited under the fist on a safe one. Here: the pose
     soonest reached outside every fist's box, off the grid's squares and the
     floor's patches, kept until the hero stands there. Outside the boxes, no
-    step back in. A and B are kept."""
+    step back in. A and B are kept.
+
+    A Blood Hydra bite is the same: a marked box, the whole tell to walk out of
+    it. In 76 of 162 bites that landed, the hero had flipped between two ways
+    out, or stood still: evade_filter's way crossed a Blood Rain pool or the
+    coil, and the guards after it cancelled each step."""
     fists = [h for h in obs.get("hazards", ())
-             if h["kind"] == "fist" and h["delay"] <= HAZARD_WARN_FRAMES]
+             if h["kind"] in ("fist", "hydra_head") and h["delay"] <= HAZARD_WARN_FRAMES]
     if not fists:
         _fist["goal"] = None
         return action
+    px, py = obs["x"], obs["y"]
     par = (obs.get("sun_grid") or {}).get("par")
     keep_off = [h for h in obs["hazards"] if h["kind"] in ("floor", "solid")]
 
@@ -4012,13 +4018,31 @@ def fist_guard(obs: dict, action: int) -> int:
         return any(h["x0"] - m <= x < h["x1"] + m and h["y0"] - m <= y < h["y1"] + m
                    for h in boxes)
 
+    patches = obs.get("floor_patches") or ()
+
+    def pooled(x, y):
+        cx, cy = (x + 8) >> 3, (y + 12) >> 3
+        return any(tx <= cx < tx + w and ty <= cy < ty + h
+                   for tx, ty, w, h, _k in patches)
+
+    def barred(x, y):
+        """A step the guards after this one cancel."""
+        return pooled(x, y) and not pooled(px, py) or on_hydra_coil(obs, x, y)
+
+    def clear_way(dx, dy):
+        """The walk there, as it is pressed: the diagonal first."""
+        ux, uy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
+        return not any(barred(px + ux * min(k, abs(dx)), py + uy * min(k, abs(dy)))
+                       for k in range(3, max(abs(dx), abs(dy)) + 3, 3))
+
     def good(gx, gy):
         cx, cy = gx + 8, gy + 12
+        if pooled(gx, gy) or on_hydra_coil(obs, gx, gy):
+            return False
         return (not within(fists, cx, cy, 1) and not within(keep_off, cx, cy, 0)
                 and not (par is not None and sun_grid_burns(cx >> 3, cy >> 3, par))
                 and pose_open(obs, gx, gy))
 
-    px, py = obs["x"], obs["y"]
     if not within(fists, px + 8, py + 12, 1):
         _fist["goal"] = None
         pad = action & 0x0F
@@ -4030,7 +4054,7 @@ def fist_guard(obs: dict, action: int) -> int:
                 return (action & ~0x0F) | side
         return action & ~0x0F
     goal = _fist["goal"]
-    if goal is None or not good(*goal):
+    if goal is None or not good(*goal) or not clear_way(goal[0] - px, goal[1] - py):
         best = None
         for dy in range(-FIST_SEARCH, FIST_SEARCH + 1, 2):
             for dx in range(-FIST_SEARCH, FIST_SEARCH + 1, 2):
@@ -4042,7 +4066,8 @@ def fist_guard(obs: dict, action: int) -> int:
                 if within(body, px + 8 + ux * DASH_REACH, py + 12 + uy * DASH_REACH, 0):
                     cost += FIST_BODY_COST
                 if (best is None or cost < best[0]) and good(px + dx, py + dy) \
-                        and pose_open(obs, px + dx // 2, py + dy // 2):
+                        and pose_open(obs, px + dx // 2, py + dy // 2) \
+                        and clear_way(dx, dy):
                     best = (cost, (px + dx, py + dy))
         if best is None:
             return action
