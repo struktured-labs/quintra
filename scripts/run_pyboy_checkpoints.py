@@ -3296,6 +3296,7 @@ def reset_pilot() -> None:
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
     _pearl["held"] = 0
+    _fist["goal"] = None
     _solid_room["out"] = False
     _talk.update(leaving=False, last_a=0)
     _blocked_doors.clear()
@@ -3904,6 +3905,78 @@ def link_guard(obs: dict, action: int) -> int:
             and blade_on_reaper(obs, obs["x"], obs["y"], action & 0x0F)):
         return action
     return action & ~ACTION_A
+
+
+FIST_SEARCH = 36           # px around the hero to look for a way out
+FIST_BODY_COST = 8         # a way out that points at the body must save this much
+FIST_AHEAD = (3, 6, 9)     # px ahead that must not lead back under a fist
+_fist = {"goal": None}
+
+
+def fist_guard(obs: dict, action: int) -> int:
+    """#1823: out from under a Sun Golem fist by one way, chosen once.
+
+    A player who sees the fist hang over them picks the near side and goes. The
+    pilot's layers each picked their own way: the route went back toward the
+    body while evade_filter left by the other side, flipping every few frames
+    until the fist landed, and grid_guard cancelled any step over a warned
+    square, so the hero waited under the fist on a safe one. Here: the pose
+    soonest reached outside every fist's box, off the grid's squares and the
+    floor's patches, kept until the hero stands there. Outside the boxes, no
+    step back in. A and B are kept."""
+    fists = [h for h in obs.get("hazards", ())
+             if h["kind"] == "fist" and h["delay"] <= HAZARD_WARN_FRAMES]
+    if not fists:
+        _fist["goal"] = None
+        return action
+    par = (obs.get("sun_grid") or {}).get("par")
+    keep_off = [h for h in obs["hazards"] if h["kind"] in ("floor", "solid")]
+
+    body = [h for h in keep_off if h["kind"] == "solid"]
+
+    def within(boxes, x, y, m):
+        return any(h["x0"] - m <= x < h["x1"] + m and h["y0"] - m <= y < h["y1"] + m
+                   for h in boxes)
+
+    def good(gx, gy):
+        cx, cy = gx + 8, gy + 12
+        return (not within(fists, cx, cy, 1) and not within(keep_off, cx, cy, 0)
+                and not (par is not None and sun_grid_burns(cx >> 3, cy >> 3, par))
+                and pose_open(obs, gx, gy))
+
+    px, py = obs["x"], obs["y"]
+    if not within(fists, px + 8, py + 12, 1):
+        _fist["goal"] = None
+        pad = action & 0x0F
+        for side in (pad, pad & (ACTION_LEFT | ACTION_RIGHT),
+                     pad & (ACTION_UP | ACTION_DOWN)):
+            dx, dy = pad_delta(side)
+            if side and not any(within(fists, px + 8 + dx * k, py + 12 + dy * k, 1)
+                                for k in FIST_AHEAD):
+                return (action & ~0x0F) | side
+        return action & ~0x0F
+    goal = _fist["goal"]
+    if goal is None or not good(*goal):
+        best = None
+        for dy in range(-FIST_SEARCH, FIST_SEARCH + 1, 2):
+            for dx in range(-FIST_SEARCH, FIST_SEARCH + 1, 2):
+                a, b = sorted((abs(dx), abs(dy)))
+                cost = a / 0.75 + b - a        # a diagonal pixel is slower
+                # Not toward the shut body: controller_action drops a second
+                # tap whose dash would reach it.
+                ux, uy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
+                if within(body, px + 8 + ux * DASH_REACH, py + 12 + uy * DASH_REACH, 0):
+                    cost += FIST_BODY_COST
+                if (best is None or cost < best[0]) and good(px + dx, py + dy) \
+                        and pose_open(obs, px + dx // 2, py + dy // 2):
+                    best = (cost, (px + dx, py + dy))
+        if best is None:
+            return action
+        goal = _fist["goal"] = best[1]
+    gx, gy = goal
+    pad = (ACTION_RIGHT if gx > px else ACTION_LEFT if gx < px else 0) \
+        | (ACTION_DOWN if gy > py else ACTION_UP if gy < py else 0)
+    return (action & ~0x0F) | pad
 
 
 # #1766: the pearl (bullet_bat.c). A press swings for 8 passes and rests 20;
@@ -4595,6 +4668,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pit_guard(obs, action)
     action = harvest_guard(obs, action)
     action = grid_guard(obs, action)
+    action = fist_guard(obs, action)
     action = pearl_guard(obs, link_guard(obs, action))
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
