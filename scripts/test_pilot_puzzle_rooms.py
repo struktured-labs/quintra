@@ -71,7 +71,10 @@ CASES = (
     ("s4 prism", ("room", 3, 0x7A11C0DE, 19, "normal", True), 83, pp.PUZZLE_PRISM, 5000, (0,)),
     # #1881: Sauran's fan threw the switch beside the one aimed at. From this
     # door luck got the old pilot out at 2157 to 4751; now 1014 to 1163.
-    ("s5 prism sauran", ("hero", "sauran", 4, 0x1, 1), 88, pp.PUZZLE_PRISM, 1700,
+    # The limit was 1700, from those three offsets. Over 32 (#1892): today's
+    # pilot 938 to 1778 on main's cart and 945 to 1823 on #1892's; the old one
+    # is over 2100 from 27 of 32.
+    ("s5 prism sauran", ("hero", "sauran", 4, 0x1, 1), 88, pp.PUZZLE_PRISM, 2100,
      (0, 5, 11)),
     ("s7 prism", ("room", 6, 0x7A11C0DE, 7, "normal", True), 144, pp.PUZZLE_PRISM, 6000, (0,)),
 )

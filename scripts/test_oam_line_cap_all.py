@@ -27,9 +27,11 @@ That task is replayed twice with qa_sweep's pilot, reading hardware OAM
                 build holds more;
               * the cap hid something (it engaged);
               * the hero's OAM 0..3 and the Colossus body are never hidden;
-              * tiers: on a build, no tagged OBJ (FX, pickup) is shown in a
-                band where an untagged one was hidden (same band = same two
-                pairs, so the untagged one went first only if nothing could);
+              * tiers: on a build, no untagged OBJ stays hidden that would fit
+                if the FX and pickups were not there (#1883: on the real lines;
+                it used to be a shared 8-line band, which refused an FX beside
+                a hidden shot even where they share no full line). A build
+                about to miss VBlank keeps to the bands (oam_cap_late);
               * rotation: no enemy, shot or bolt is hidden on more than
                 MAX_RUN builds in a row. FX and pickups go first by design, so
                 theirs is only reported (they stay off while enemies fill
@@ -56,6 +58,8 @@ SEED = 0x13371337
 FRAMES = 2160              # lane1's task ran 2161 (the hero fell at f2161)
 MAX_RUN = 30               # builds an enemy or shot may stay hidden in a row (half a
                            # second; one the hardware always drops stays off for good)
+MAX_TIER = 12              # builds: a Will MAX art's cel the walk kept can hold the
+                           # place an enemy would fit in (6 measured, #1883)
 TAG = 0x10                 # OAM_CAP_LOW
 
 
@@ -72,6 +76,7 @@ def addr(name: str) -> int:
 
 SHADOW, HID_Y, OFF = addr("_shadow_OAM"), addr("_oam_cap_hid_y"), addr("_oam_cap_lines_off")
 HIDDEN, GEN_LO = addr("_oam_cap_hidden"), addr("_oam_cap_gen_lo")
+LATE = addr("_oam_cap_late")
 BOSS_LO, BOSS_HI = addr("_oam_cap_boss_lo"), addr("_oam_cap_boss_hi")
 # A live Will MAX art's cels (WILL_MAXFX_OAM_LO..+3) are cosmetic: oam_cap's
 # hole_take puts them in the low tier with the FX (#1175), untagged.
@@ -92,15 +97,11 @@ def line_max(mem, base: int) -> int:
     return max(rows)
 
 
-def band(y: int) -> int:
-    return ((y - 1) & 0xFF) >> 3
-
-
 def run(capped: bool) -> dict:
     import pyboy
     res = {"frames": 0, "shown_max": 0, "shown_over": 0, "build_max": 0, "builds": 0,
            "engaged": 0, "hero_hidden": 0, "boss_hidden": 0, "pre_hidden": 0,
-           "tier": 0, "max_run": 0, "max_run_tag": 0}
+           "tier": 0, "late": 0, "max_run": 0, "max_run_tag": 0}
     run_len = [0] * 40
     real = pyboy.PyBoy
 
@@ -135,8 +136,8 @@ def run(capped: bool) -> dict:
                      if k == 0 else mem[SHADOW + (MAXFX_LO + c) * 4 + k])
                     == mem[MAXFX_OAM + c * 4 + k] for c in lit for k in range(4)):
                 art_owned = [MAXFX_LO + c for c in lit]
-            shown_tag_bands = set()
-            hid_bands = set()
+            kept = [0] * 176                # shown OBJs on each line, less the FX
+            hid_ys = []
             for i in range(40):
                 hy = mem[HID_Y + i]
                 y = mem[SHADOW + i * 4]
@@ -149,12 +150,14 @@ def run(capped: bool) -> dict:
                     res["boss_hidden"] += i in boss and i not in art_owned
                     res["pre_hidden"] += 4 <= i < mem[GEN_LO]
                     if not tagged:
-                        hid_bands.add(band(hy))
+                        hid_ys.append(hy)
                 else:
                     run_len[i] = 0
-                    if tagged and 0 < y < 160 and mem[GEN_LO] <= i:
-                        shown_tag_bands.add(band(y))
-            res["tier"] += len(hid_bands & shown_tag_bands) > 0
+                    if 0 < y < 160 and not (tagged and mem[GEN_LO] <= i):
+                        for ly in range(y, y + 8):
+                            kept[ly] += 1
+            res["late"] += mem[LATE]
+            res["tier"] += not mem[LATE] and any(max(kept[hy:hy + 8]) < 10 for hy in hid_ys)
 
     orig_scan = qa_sweep.scanline_max
 
@@ -189,8 +192,8 @@ def main() -> int:
           f"{off['frames']} frames (lane1 on beta109: 18, 360/2161)")
     print(f"  capped:  worst line {on['shown_max']}, over 10 on {on['shown_over']}/"
           f"{on['frames']} frames; worst build {on['build_max']} of {on['builds']}; "
-          f"engaged {on['engaged']}; longest hide {on['max_run']} builds "
-          f"(FX and pickups {on['max_run_tag']})")
+          f"engaged {on['engaged']}, no time {on['late']}; longest hide {on['max_run']} builds "
+          f"(FX and pickups {on['max_run_tag']}); tier {on['tier']}")
     fails = []
     if off["shown_over"] == 0:
         fails.append("control: no line went over 10 with the pass off; the fight "
@@ -207,9 +210,9 @@ def main() -> int:
                       ("pre_hidden", "art drawn before the generic cells")):
         if on[key]:
             fails.append(f"{what} hidden {on[key]} times")
-    if on["tier"]:
-        fails.append(f"{on['tier']} builds showed an FX or pickup in a band where an "
-                     f"enemy or shot was hidden")
+    if on["tier"] > MAX_TIER:
+        fails.append(f"{on['tier']} builds hid an enemy or shot that fits "
+                     f"without the FX and pickups")
     if on["max_run"] > MAX_RUN:
         fails.append(f"a slot stayed hidden {on['max_run']} builds in a row "
                      f"(limit {MAX_RUN}): the rotation is not sharing")

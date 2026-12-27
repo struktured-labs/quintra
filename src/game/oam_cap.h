@@ -22,8 +22,14 @@ void oam_cap_apply(void) BANKED;    /* after the build, before oam_guard_end() *
    oam_guard_end(): a guarded, capped build's bracket. */
 void oam_cap_begin(void) BANKED;
 void oam_cap_end(void) BANKED;
+/* 1 if the lines lines_pairs calls full all hold 10 or fewer (#1883). */
+u8 oam_cap_fits(void) BANKED;
+/* After an apply that hid something: gives back every OBJ whose own eight
+   lines still have room (oam_cap_exact.c, #1883). */
+void oam_cap_exact(void) BANKED;
 
 extern u8 oam_cap_hidden;
+extern u8 oam_cap_late;     /* 1: the last build over 10 had no time for these two */
 extern u8 oam_cap_lines_off;           /* tests: 1 skips the line pass */
 extern u8 oam_cap_hid_y[40];
 /* The generic entity pass (#1145): its first cell, and the cells of the one

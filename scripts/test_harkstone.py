@@ -22,6 +22,7 @@ from quintra_vram import vram
 from quintra_harkstone import _header_int, breathe_next, guard_next
 
 BREATH_HOLD = _header_int("HK_BREATH_HOLD")      # #1657
+CRACK_TICKS = _header_int("HK_CRACK_TICKS")      # #1823: 56 (was 36)
 BREATH_EVERY = _header_int("HK_BREATH_EVERY")
 PUNISH = _header_int("HK_PUNISH_TICKS")          # #1657: 90 (was 34)
 QUIET = _header_int("HK_QUIET_TICKS")            # #1657: 110 (was 50)
@@ -179,7 +180,7 @@ def main():
         clear_hostile_shots(pb)
         put16(pb, PL + 9, bx + 16)
         put16(pb, PL + 11, by + HK * 8 + 2)
-        if pb.memory[boss + 10] > 36:
+        if pb.memory[boss + 10] > CRACK_TICKS:
             breathe_next(pb)
         hp = pb.memory[boss + 14]
         if f & 1:
@@ -364,7 +365,7 @@ def hearing():
     """Spec §4: cracks, the meter, the answer and the long quiet window."""
     pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
     noise = addr("_hk_noise")
-    # 1. Cracks: 36 ticks out, the next well's floor (under the stone's
+    # 1. Cracks: HK_CRACK_TICKS out, the next well's floor (under the stone's
     # bottom row) shows the cracked tile: amber on a breath landing (the core
     # opens), the wall's grey on a guard landing (it stays shut).
     wait_jump(pb, boss)
@@ -661,14 +662,14 @@ def acts():
         hold_safe(pb)
         clear_hostile_shots(pb)
         pb.tick()
-        if pb.memory[boss + 10] > 40:
+        if pb.memory[boss + 10] > CRACK_TICKS + 4:
             break
     for _ in range(300):                # the lance may be charging: wait it out
         hold_safe(pb)
         clear_hostile_shots(pb)
         put16(pb, PL + 9, 8)
         put16(pb, PL + 11, 112)
-        if pb.memory[boss + 10] > 36:
+        if pb.memory[boss + 10] > CRACK_TICKS:
             guard_next(pb)              # the ring is a guard landing's
         pb.tick()
         if 0 < pb.memory[boss + 10] < 4:
@@ -841,7 +842,7 @@ def spell_armour():
             bx, by = WELLS[w][0] * 8, WELLS[w][1] * 8
             put16(pb, PL + 9, bx + 16)
             put16(pb, PL + 11, by + HK * 8 + 2)
-            if pb.memory[boss + 10] > 36:
+            if pb.memory[boss + 10] > CRACK_TICKS:
                 (breathe_next if window else guard_next)(pb)
             pb.memory[HK_WINDOW] = window
             pb.memory[PL + 3] = max(pb.memory[PL + 3], 9)
@@ -932,7 +933,7 @@ def splash_armour():
         for _ in range(count):
             hold_safe(pb)
             clear_hostile_shots(pb)
-            if pb.memory[boss + 10] > 36:
+            if pb.memory[boss + 10] > CRACK_TICKS:
                 (breathe_next if window else guard_next)(pb)
             pb.memory[HK_WINDOW] = window
             if pb.memory[boss + 14] < 40:         # keep the open core alive
