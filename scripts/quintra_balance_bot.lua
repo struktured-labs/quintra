@@ -1348,17 +1348,24 @@ end
 -- landmark.  Seeking it when a resource is genuinely missing exercises the
 -- same walk-into interaction a player uses, rather than falsely treating
 -- every post-boss crossing as a no-healing gauntlet.
+-- A well the route never closes on is given up like any other drop
+-- (loot_pursuit_stale, #1892's CI). A Hex Walker stood by the first one: the
+-- well drew a hurt hero in, the 56 px flee step turned him back to the exit,
+-- and he paced between the two for 10,000 frames, two rooms into the run.
 function riftwell_target(px, py, hp, hp_max, mp, mp_max)
     local best, bestd = nil, 65535
     if EN == 0 or (hp >= hp_max and mp >= mp_max) then return nil end
+    local given_up = RS ~= 0 and pickup_refused_room == emu:read8(RS + 1)
+        and pickup_refused or {}
     for i = 0, 31 do
         local p = EN + i * 28
         if emu:read8(p) == 3 and emu:read8(p + 1) % 2 == 1
             and emu:read8(p + 17) == 16 then
             local ex, ey = emu:read8(p + 3), emu:read8(p + 7)
             local d = math.abs(ex - px) + math.abs(ey - py)
-            if ex <= 152 and ey <= 128 and d < bestd then
-                best, bestd = {x=ex, y=ey, kind=16}, d
+            local key = i * 65536 + ex * 256 + ey
+            if ex <= 152 and ey <= 128 and d < bestd and not given_up[key] then
+                best, bestd = {x=ex, y=ey, kind=16, key=key}, d
             end
         end
     end

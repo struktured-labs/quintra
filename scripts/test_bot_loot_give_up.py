@@ -20,7 +20,10 @@ the body one pixel per pressed direction:
      takes over;
   3. a coin the route does reach is collected and never given up;
   4. an interrupted pursuit (combat in between) starts its clock over;
-  5. a pursuit that keeps closing in, however slowly, is never given up.
+  5. a pursuit that keeps closing in, however slowly, is never given up;
+  6. a Riftwell is judged the same way: a hurt hero turned back from it by a
+     body beside it gives it up and goes on (#1892's CI: 10,000 frames of
+     pacing), while a well he can reach, or one in another room, still draws him.
 
 Run: uv run --with lupa python scripts/test_bot_loot_give_up.py
 """
@@ -167,6 +170,38 @@ gave_up = loot is None or any(
 check(not gave_up and g.pickup_target(140, 60, 10, 10, 0) is not None,
       "a pursuit that keeps closing in is never given up")
 
+# 6. The Riftwell at (40,48), as in hold 63: the flee step holds the hero
+# between 107 and 109 px, so the distance stops falling.
+mem = room16()
+p = EN + SLOT * 28
+mem[p + 3], mem[p + 7], mem[p + 17] = 40, 48, 16
+lua = load_bot(mem)
+g = lua.globals()
+check(g.riftwell_target(108, 60, 16, 16, 4, 4) is None, "a hero at full health ignores the well")
+gone = None
+for f in range(3000):
+    px = 107 + f % 3
+    well = g.riftwell_target(px, 60, 15, 16, 4, 4)
+    if well is None:
+        gone = f
+        break
+    g.loot_pursuit_stale(well, px, 60, f)
+check(gone is not None and gone <= budget + gap + 2,
+      f"a well he is turned back from is given up within {budget} frames (f{gone})")
+mem[RS + 1] = 17
+check(g.riftwell_target(108, 60, 15, 16, 4, 4) is not None, "a well in the next room draws him again")
+mem = room16()
+mem[p + 3], mem[p + 7], mem[p + 17] = 40, 48, 16
+lua = load_bot(mem)
+g = lua.globals()
+kept = True
+for f in range(1300):               # a pixel every 20 frames: slow, but closing in
+    well = g.riftwell_target(108 - f // 20, 60, 15, 16, 4, 4)
+    kept = kept and well is not None
+    if well is not None:
+        g.loot_pursuit_stale(well, 108 - f // 20, 60, f)
+check(kept, "a well he keeps closing in on is never given up")
+
 print(f"[bot-loot-give-up] {'FAIL' if failures else 'PASS'} "
-      f"{6 - len(failures)}/6")
+      f"{10 - len(failures)}/10")
 raise SystemExit(1 if failures else 0)
