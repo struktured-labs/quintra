@@ -207,3 +207,10 @@ the two about cancel out in difficulty. The average tier's median win goes from
 
 Length is used up on the health side: the bar is a u8 and starts each act
 full. The next lever is still a head's rest.
+
+**Per hero, Normal only** (`fight_relief.c`, `HYDRA_NORMAL`): Wolfkin takes 115%
+of a hit, Picsean 80%, Corvin 70% and Vespine 75% of their usual three
+quarters. Bullets, pools and signatures; bites keep their full price. At the
+plain share an average Corvin lived 60% as long as a kill takes, now 80%. The
+skilled tier's wins of 16 are 12 / 10 / 11 / 12 / 13. Easy and Boss Rush keep
+the old shares.

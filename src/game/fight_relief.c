@@ -99,6 +99,15 @@ void fight_stop_thaw(void) BANKED {
 #define SUN_NORMAL 9
 #define SAURAN_SUN_NORMAL_PCT 150
 #define WOLFKIN_SUN_NORMAL_PCT 60
+// Normal's Blood Hydra too (stage HYDRA_NORMAL). At the plain share the average
+// tier's Wolfkin lived 94% as long as a kill takes and won 15 of 24; Sauran,
+// 83%, 4 of 24; Picsean 70%, Vespine 64% and Corvin 61%, 2 of 72 together.
+// These bring the three up to about Sauran's. Bites are not cut (boss_touch.c).
+#define HYDRA_NORMAL 10
+#define WOLFKIN_HYDRA_PCT 115
+#define CORVIN_HYDRA_PCT 70
+#define PICSEAN_HYDRA_PCT 80
+#define VESPINE_HYDRA_PCT 75
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
@@ -135,7 +144,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // Wolfkin has to stand at the stone: 0 of 24 average-tier wins on main, and
 // still 0 at 180 HP. At 70% it wins like the rest (spec, same section).
 #define WOLFKIN_HARK_PCT 70
-#define HERO_STAGE_CUTS 18
+#define HERO_STAGE_CUTS 22
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
@@ -155,6 +164,10 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { SUN_NORMAL, 0, WOLFKIN_SUN_NORMAL_PCT },   // #1823
     { SUN_NORMAL, 1, SAURAN_SUN_NORMAL_PCT },
     { SUN_NORMAL, 2, CORVIN_SUN_PCT },
+    { HYDRA_NORMAL, 0, WOLFKIN_HYDRA_PCT },      // #1823
+    { HYDRA_NORMAL, 2, CORVIN_HYDRA_PCT },
+    { HYDRA_NORMAL, 3, PICSEAN_HYDRA_PCT },
+    { HYDRA_NORMAL, 4, VESPINE_HYDRA_PCT },
 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
@@ -223,7 +236,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // appears once, so the order is the old one.
     {
         u8 i;
-        if (stage == 6 && !RUN_IS_EASY() && !rush_active) stage = SUN_NORMAL;
+        // The two late fights with rows of their own on Normal: 6 -> 9, 7 -> 10.
+        if ((stage == 6 || stage == 7) && !RUN_IS_EASY() && !rush_active) stage += 3;
         for (i = 0; i < HERO_STAGE_CUTS; ++i)
             if (hero_stage_cut[i][0] == stage
                 && hero_stage_cut[i][1] == player.class_id) {
