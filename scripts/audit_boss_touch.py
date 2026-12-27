@@ -63,7 +63,8 @@ def poses(stage, pb, core, part, A):
         return m[t + k] + 4 - 11 & 0xFF, m[A("_serpent_tail_y") + k] + 4 - 12 & 0xFF, "right"
     if stage == 2:
         if part == "pack":
-            return m[A("_cinder_pack_x")], (m[A("_cinder_pack_y")] - 2) & 0xFF, None
+            # A still hero is walked over for free (#1823): press down into it.
+            return m[A("_cinder_pack_x")], (m[A("_cinder_pack_y")] - 2) & 0xFF, "down"
         return m[A("_kiln_tx")] * 8 + 24, m[A("_kiln_ty")] * 8 + 12, None
     if stage == 6 and part == "body":
         return under

@@ -11,6 +11,7 @@ Sun Golem's torso had no touch at all.
 |---|---|---|
 | a touch of any boss's body | 2 half-hearts, one full heart | 1 |
 | Briar Crown, hedge and crown (`BOSS_TOUCH_BRIAR`) | 1 | 1 |
+| the Kiln King (`BOSS_TOUCH_KILN`) | 1 | 1 |
 | the Sun Golem's shut body (his fists: the full price) | 1 | 1 |
 | the Golem's fused slam; any strike of Hexa's | 3 | 1 |
 | Rimeweaver's fangs (#1756) | 4 | 1 |
@@ -53,9 +54,13 @@ Sun Golem's torso had no touch at all.
   corners of the box never hurt. Duskharrow, The Unnamer and Briar's crown,
   drawn as sprites, hurt where the body is drawn, not in a 13 px square at its
   top-left corner; Duskharrow's scythe and torn hem do not.
-- **The Kilnbacks cost half a heart**, the King's own body the full one. At a
-  heart each, the pack left the skilled pilot no win on stage 3. Standing by
+- **The Kilnbacks cost half a heart**. At a heart each, the pack left the
+  skilled pilot no win on stage 3. Only a drill's charge is marked, so off one
+  they cost only a hero who walks into them (#1823): 114 of 125 touches traced
+  were a Kilnback walking onto the hero, 91 of them with no mark. Standing by
   or walking to their place, they do not throw either (#1753).
+- **The Kiln King's body costs half a heart** (#1823). His orb is not spat
+  point-blank, as his fans are not: a hero under the kiln got it from 10 px.
 - **Two of Rimeweaver's moves keep the stage's share**, as they did: the coils
   beside the jaws, which catch the player who stepped out of them (2), and her
   rise through the ice under the hero in Act III (3). At a full heart the rise
