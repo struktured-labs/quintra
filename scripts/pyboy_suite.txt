@@ -468,6 +468,7 @@ scripts/test_boss_floor_wall.py
 scripts/test_pilot_floor_patch.py
 scripts/test_pilot_strike_exit.py
 scripts/test_pilot_wyrm_stance.py
+scripts/test_pilot_fist_escape.py
 scripts/test_human_marks.py
 # #1495: room 202's thorn bloom and fault line send most phases to 203, so
 # the scan for two that enter room 201 runs past 600 s (402 s locally).
