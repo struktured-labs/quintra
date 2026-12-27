@@ -379,7 +379,7 @@ void powerup_tick(void) BANKED {
             if (!player.will_level && !STATUS_PLAYER_MUTED()) {
                 player.will_level = 1;
                 player.will_charge = 0;
-                sfx_play_will();
+                sfx_play_will_bank();   // a stored tier like any other (#1901)
             }
         }
     }

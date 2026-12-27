@@ -279,7 +279,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_sauran_aftershock.py
 	$(PYBOY_RUN) scripts/test_corvin_max_will_pickup.py
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
-	$(PYBOY_RUN) scripts/test_will_sfx.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_will_sfx.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
 	$(PYBOY_RUN) scripts/test_will_ready_cue.py
 	$(PYBOY_RUN) scripts/test_pack_slots.py
