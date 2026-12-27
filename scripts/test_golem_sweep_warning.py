@@ -14,6 +14,10 @@ the open and at the far wall:
   * a hero who takes 21 ticks to react and walks at the slowest hero's pace
     is off its row in time, from right beside it too;
   * a slam costs nothing above the spot it lands on, and hurts on the spot;
+  * beside his upper body, on both sides and up to the ceiling, a hero who
+    stays is hit by a slam (#1879: no fist used to reach there). The fist
+    holds still in full view first, never lands on the body, and one whose
+    sweep is due slams too: a sweep would cross his own chest;
   * one fist sweeps at a time, though two come due together: a pair on the
     hero's row hid the bullets around the hero for the whole hold;
   * never more than 10 sprites on a line.
@@ -25,11 +29,12 @@ import re
 
 from test_boss_identity import PL, addr, enter_boss, put16
 from test_golem_fists import CAMERA, DROP, IFRAMES, LANDED, REST, SCRATCH, SS, SUN, SWEEP, TRACK, fist
-from test_huge_golem import oam_line_max
+from test_huge_golem import GH_W, oam_line_max
 from test_sun_golem import PLAYER_HP, ROOT, calm, run, to_act, until
 
 SUN_H = (ROOT / "src/game/sun_golem.h").read_text()
 VOLLEY = addr("_entities")
+LEANS = 66                     # x of a hero against the shut body, whose own touch hurts
 REACT, PACE = 21, 0.8          # ticks to react; px a tick, the slowest hero
 
 
@@ -155,6 +160,45 @@ def pair(pb):
     return most, len(swept)
 
 
+def beside(pb, k, x, y, due):
+    """Fist k's attack on a hero who stays at (x, y) beside the body: (HP lost
+    in the tell, HP lost, ticks held still out of view, landed on the body,
+    px from the hero's row where it landed, swept)."""
+    m = pb.memory
+
+    def ready(pb):
+        only_fists(pb)
+        put16(pb, PL + 9, x)
+        put16(pb, PL + 11, y)
+    assert until(pb, lambda: all(fist(pb, i)[3] & 0x7F == REST for i in (0, 1)), 700, ready)
+    run(pb, 30, ready)
+    arm(pb, k, due)
+    assert until(pb, lambda: fist(pb, k)[3] & 0x7F != REST, 12, ready), "no attack"
+    early = lost = unseen = 0
+    on_body = swept = False
+    off = 99
+    for _ in range(140):
+        fx, fy, fh, fs, ft = fist(pb, k)
+        state = fs & 0x7F
+        if state not in (TRACK, DROP, LANDED, SWEEP):
+            break
+        swept |= state == SWEEP
+        if state == TRACK and ft <= num("SG_FIST_TELL"):
+            unseen += fy < fh or not 0 <= fx - m[CAMERA] <= 144
+        if state == LANDED:
+            left = m[SCRATCH + 15] * 8
+            on_body |= fx + 16 > left and fx < left + GH_W * 8 and fy < 56
+            off = abs(fy - y)
+        ready(pb)
+        if x != LEANS:
+            bare(pb, x, y)
+        pb.tick()
+        lost = max(lost, 8 - m[PLAYER_HP])
+        if fist(pb, k)[3] & 0x7F == TRACK:
+            early = lost
+    return early, lost, unseen, on_body, off, swept
+
+
 def main():
     bad = 0
 
@@ -182,6 +226,14 @@ def main():
                 check(not early and late, f"{name}: costs {early} while it holds, {late} once it slides")
                 _, _, _, _, early, late = sweep(pb, k, x, y, True)
                 check(not early and not late, f"{name}: a slow walker loses {early + late}")
+        for k, x, y in ((0, 61, 21), (0, 61, 2), (0, LEANS, 45), (1, 146, 21), (1, 146, 45), (0, 20, 30)):
+            for due in (False, True):
+                early, lost, unseen, on_body, off, swept = beside(pb, k, x, y, due)
+                fair = x == LEANS or lost and not early
+                check(fair and off <= 8 and not unseen and not on_body and not swept,
+                      f"{tag}, hero stays at ({x}, {y}), {'sweep' if due else 'slam'} due: loses {lost}, "
+                      f"{early} in the tell, {unseen} ticks of it out of view, lands {off} px off their row"
+                      f"{', ON THE BODY' if on_body else ''}{', SWEPT' if swept else ''}")
         most, swept = pair(pb)
         check(most == 1 and swept == 2, f"{tag}: {most} sweep at a time, {swept} of 2 fists swept")
         costs = {up: slam(pb, 60, 100, up) for up in (18, 14, 12, 0)}

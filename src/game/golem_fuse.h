@@ -60,6 +60,8 @@ extern u8 sg_fuse;               // FU_*
 
 // The act's fists: new ones tear loose from the torso and fly to rest.
 void golem_fists_act(u8 act) BANKED;
+// One tick of a slam's aim, after the hero (golem_poise.c).
+void golem_fist_aim(u8 *f) BANKED;
 // How many fists are off their rest.
 u8 golem_fists_moving(void) BANKED;
 // The Solar Judgment's: raised over the shadows, trembling, struck by a hero

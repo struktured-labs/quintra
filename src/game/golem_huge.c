@@ -36,7 +36,6 @@
 #include "generated/stages.h"
 
 #define GH_FIST_TILE 40          // bank-0 OBJ: freed SPR_BOSS_BIG cells
-#define GH_RISE      24          // px a tracking fist hangs above its mark
 #define GH_REST_GAP  4           // px between a resting fist and the torso
 
 // #1583: the walk's offset (px) from the plinth.
@@ -352,7 +351,7 @@ static void fist_tick(u8 i, u8 busy) {
         if (f[GH_FT] > 1) { --f[GH_FT]; return; }
         if (busy || attackers() >= SG_FIST_ATTACKERS) return;
         // #1583: sweeps from Act II (the four acts' boss_act).
-        if (boss_act >= 1 && next_sweep) {
+        if (boss_act >= 1 && next_sweep && !GH_HERO_BESIDE()) {
             if (sweeping()) return;
             // Sweep: drop at the screen's edge on the hero's row, tremble
             // there (the tell, #1874), then slide.
@@ -373,10 +372,7 @@ static void fist_tick(u8 i, u8 busy) {
         // Hover over the hero; the last SG_FIST_TELL frames hold still (the
         // tell). #1583: 24, was 12: a hero at 1 px a frame needs about 12 to
         // leave the fist's box, so 12 frames was no tell at all.
-        if (f[GH_FT] > SG_FIST_TELL) {
-            f[GH_FX] = toward(f[GH_FX], clamp_x(player.x), 3);
-            f[GH_FY] = toward(f[GH_FY], clamp_y(player.y), 3);
-        }
+        if (f[GH_FT] > SG_FIST_TELL) golem_fist_aim(f);
         if (--f[GH_FT]) return;
         f[GH_FS] = (u8)(GH_DROP | next_sweep);
         return;
