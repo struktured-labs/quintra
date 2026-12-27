@@ -120,9 +120,9 @@ penta-dragon-remake/
 
 ### Cart spec
 - **MBC5 + RAM + battery** (cart type 0x1B)
-- **1 MiB ROM (64 banks)**: banks 1-31 are full, so new files are pinned to
-  bank 32 and up (`#pragma bank 32`); `scripts/check_cartridge.py` expects
-  this size
+- **2 MiB ROM (128 banks)**: banks 1-63 are full or nearly so, so new files
+  are pinned to bank 64 and up (`#pragma bank 64`); `scripts/check_cartridge.py`
+  expects this size
 - **Auto-sized ROM** via `-autobank` — NEVER add a fixed bank count
   (`-Wm-yo<n>`/`-Wl-yo`): it suppresses auto sizing and collapses banked code
   into banks 0–1, breaking boot silently (see Makefile warning)

@@ -41,7 +41,7 @@ from retro_chip_music.profiles import gbc                # noqa: E402
 
 SONGS = ROOT / "src/audio/songs"
 FIRST_BANK = 33         # banks 1-31 are full (CLAUDE.md); 32 is the pin floor
-LAST_BANK = 63          # a 1 MiB cart (scripts/check_cartridge.py)
+LAST_BANK = 127         # a 2 MiB cart (scripts/check_cartridge.py)
 
 
 def free_banks() -> list[int]:

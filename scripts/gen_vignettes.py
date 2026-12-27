@@ -267,6 +267,7 @@ def portcullis_states(pic, pals):
 # palettes. Times are frames from the end of the black load (60 fps).
 PICTURES = [
     dict(name="riftgate", png="riftgate.png", states=rift_states,
+         bank=65,
          # state 0 = base (open); states 1..5 = tear steps 0..4
          events=[(0, 1), (10, 2), (22, 3), (34, 4), (46, 5), (58, 0)],
          hero=dict(x=VX + 48, y0=VY + 100, y1=VY + 54, t0=30, t1=130,
@@ -279,6 +280,7 @@ PICTURES = [
                   motto="THE WILD FORGETS", pal=hollow),
          ]),
     dict(name="ember_depths", png="ember_depths.png", states=ember_states,
+         bank=65,
          events=[(0, 0), (56, 1), (64, 0), (132, 2), (136, 0), (140, 2),
                  (144, 0), (148, 2), (152, 0), (156, 2), (160, 0)],
          hero=dict(x=VX + 48, y0=VY + 100, y1=VY + 54, t0=16, t1=116,
@@ -334,7 +336,7 @@ PICTURES = [
          variants=[dict(id="VIG_STAGE_SHADOW", title="SHADOW KEEP",
                         motto="THE GATE WATCHES", pal=None, stage=5)]),
     dict(name="golden_temple", png="golden_temple.png", states=lambda pic, pals: [],
-         bank=23, fx=None,
+         bank=64, fx=None,
          events=[],
          hero=dict(x=VX + 48, y0=VY + 100, y1=VY + 54, t0=16, t1=116,
                    fade=92, step=9),
@@ -344,7 +346,7 @@ PICTURES = [
          variants=[dict(id="VIG_STAGE_GOLDEN", title="GOLDEN TEMPLE",
                         motto="THE SUN NEVER SETS", pal=None, stage=6)]),
     dict(name="bloodmoon", png="bloodmoon.png", states=lambda pic, pals: [],
-         bank=23, fx="bats",
+         bank=64, fx="bats",
          events=[],
          hero=dict(x=VX + 48, y0=VY + 100, y1=VY + 54, t0=16, t1=116,
                    fade=92, step=9),
@@ -354,7 +356,7 @@ PICTURES = [
          variants=[dict(id="VIG_STAGE_BLOODMOON", title="BLOODMOON",
                         motto="THE MOON BLEEDS", pal=None, stage=7)]),
     dict(name="void_sanctum", png="void_sanctum.png", states=lambda pic, pals: [],
-         bank=23, fx="shards",
+         bank=64, fx="shards",
          events=[],
          hero=dict(x=VX + 48, y0=VY + 100, y1=VY + 54, t0=16, t1=116,
                    fade=92, step=9),

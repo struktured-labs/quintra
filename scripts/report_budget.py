@@ -44,8 +44,8 @@ if headroom < home_floor:
     raise SystemExit(f"[budget] FAIL: less than {home_floor} bytes remain in always-mapped bank 0")
 if wram_end and stack_reserve < stack_floor:
     raise SystemExit(f"[budget] FAIL: stack reserve {stack_reserve} is under the {stack_floor}-byte floor")
-if banks > 64:
-    raise SystemExit("[budget] FAIL: ROM grew beyond the 1 MiB (64-bank) image")
+if banks > 128:
+    raise SystemExit("[budget] FAIL: ROM grew beyond the 2 MiB (128-bank) image")
 if fixed and min(fixed.values()) < 256:
     raise SystemExit("[budget] FAIL: a fixed switchable bank has less than 256 bytes free")
 print("[budget] OK")
