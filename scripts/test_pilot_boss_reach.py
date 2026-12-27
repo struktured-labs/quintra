@@ -10,6 +10,9 @@ its reach: 20 of 32 fights ended with no damage dealt at all.
     from the three spots where a hero used to freeze for the rest of the fight:
     one or two pixels short of a firing pose, and turned away from the body with
     no room for an aim tap;
+  * a hero with range fights the shut body from further off: at most NEAR of the
+    time inside 10 px of it, where a slipped thumb costs a heart. Wolfkin has to
+    stand there;
   * nor does the pilot pay for that by leaning on it: TOUCHES at most, a minute;
   * control: a hero that stands still trips the ten seconds.
 
@@ -36,10 +39,12 @@ FACING = PL + 13
 TEN_SECONDS = 600
 FRAMES = 1800
 TOUCHES = 3
+NEAR = 0.10
 
 
 def fight(hero, idle=0, pose=None, facing=None, pilot=True):
-    """(longest spell in frames without hurting the Golem, touches paid for)."""
+    """(longest spell in frames without hurting the Golem, touches paid for,
+    share of the shut frames spent within 10 px of the body)."""
     env = QuintraPyBoyEnv(ROM)
     obs = env.load_state(STATES / f"quintra-stage-07-boss-{hero}.pyboy")
     mem = env.pb.memory
@@ -59,15 +64,21 @@ def fight(hero, idle=0, pose=None, facing=None, pilot=True):
                     if n == "_boss_touch_throw_from")
     env.pb.hook_register(bank, at, lambda n: n.__setitem__(0, n[0] + 1), paid)
     full = mem[core + 14]
-    since = longest = 0
+    since = longest = near = shut = 0
     for f in range(FRAMES):
         mem[core + 14] = full
         mem[PL + 2] = max(1, mem[PL + 1] - 1)       # one hit down: no free sword beam
         obs, *_ = env.step(rpc.controller_action(obs, f) if pilot else 0, 1)
         since = 0 if mem[core + 14] < full else since + 1
         longest = max(longest, since)
+        cx, cy = obs["x"] + 8, obs["y"] + 12
+        for h in obs["hazards"]:
+            if h["kind"] == "solid" and f > 200:        # past the walk in
+                shut += 1
+                near += max(h["x0"] - cx, cx + 1 - h["x1"],
+                            h["y0"] - cy, cy + 1 - h["y1"]) < 10
     env.pb.stop(save=False)
-    return longest, paid[0]
+    return longest, paid[0], near / max(1, shut)
 
 
 def main():
@@ -78,14 +89,18 @@ def main():
             ("Corvin turned away at the body",
              dict(hero="corvin", idle=30, pose=(61, 28), facing=3)),
             ("Wolfkin a pixel short", dict(hero="wolfkin", pose=(61, 4), facing=2)),
+            ("Sauran from the door", dict(hero="sauran")),
+            ("Corvin from the door", dict(hero="corvin")),
+            ("Picsean from the door", dict(hero="picsean")),
             ("Vespine from the door", dict(hero="vespine"))):
-        gap, paid = fight(**args)
-        print(f"{what}: {gap} frames at most without a hit, {paid} touches")
-        if gap >= TEN_SECONDS or paid > TOUCHES:
+        gap, paid, near = fight(**args)
+        print(f"{what}: {gap} frames at most without a hit, {paid} touches, near {near:.0%}")
+        if (gap >= TEN_SECONDS or paid > TOUCHES
+                or args["hero"] != "wolfkin" and near > NEAR):
             bad.append(what)
-    gap, _ = fight("wolfkin", pilot=False)
+    gap, *_ = fight("wolfkin", pilot=False)
     assert gap >= TEN_SECONDS, f"control: a still hero went only {gap} frames"
-    assert not bad, f"stood idle, or leaned on the body: {bad}"
+    assert not bad, f"stood idle, or too near the body: {bad}"
     print("PASS pilot boss reach")
 
 
