@@ -122,7 +122,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 #define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 62
-#define VESPINE_FROST_PCT 85
+#define VESPINE_FROST_PCT 60   // #1823: was 85. She deals the least here, so the longer fight cost her most
 // #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a
 // hero and tier, with the drain cap and the pilots' pool/spore dodges).
 // Before any cut Wolfkin and Sauran won 7 and 8 of 8 while the ranged three

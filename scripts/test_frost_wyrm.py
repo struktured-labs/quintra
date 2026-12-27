@@ -269,6 +269,8 @@ def main():
     want = min(255, max_hp * 3 // 4 - 1 + const("WY_PHASE_HP"))   # a u8
     assert pb.memory[boss + 14] == want, (
         f"no refreeze at Act II: HP {pb.memory[boss + 14]}, want {want}")
+    # #1823: to a full bar, at this act and the next two: the fight's length.
+    assert want == max_hp, f"Act II starts at {want} of {max_hp}"
     pb.memory[boss + 14] = max_hp // 2 - 1
     sunk = False
     for _ in range(120):
@@ -280,6 +282,7 @@ def main():
             break
     assert pb.memory[BOSS_ACT] == 2, f"no Act III at 50% (act {pb.memory[BOSS_ACT]})"
     assert sunk, "the wyrm never went under the ice"
+    assert pb.memory[boss + 14] == max_hp, f"Act III starts at {pb.memory[boss + 14]} of {max_hp}"
     for _ in range(10):
         hold_safe(pb)
         clear_hostile_shots(pb)
@@ -333,6 +336,8 @@ def main():
         clear_hostile_shots(pb)
         pb.tick()
     assert pb.memory[BOSS_ACT] == 3, f"no Act IV at 25% (act {pb.memory[BOSS_ACT]})"
+    # From 62 of 255, so one point short: not a pixel of the bar.
+    assert pb.memory[boss + 14] >= max_hp - 1, f"Act IV starts at {pb.memory[boss + 14]} of {max_hp}"
     assert pb.memory[WY["set"]] == 1 and not pb.memory[WY["sunk"]], "Act IV did not rise cracked"
     assert palette_word(pb, 0, 1) == floor_before, "the whiteout did not thaw"
     # Compare outside the inhale/breath, whose open throat swaps four cells.

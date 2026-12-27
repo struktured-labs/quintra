@@ -208,6 +208,11 @@ review fix).
   12 seeds a hero: average tier 27/60 (Wolfkin 4, Sauran 8, Corvin 5, Picsean
   7, Vespine 3), median win 3.1 min; skilled 49/60. Before: 22/60, 5.0 min,
   Corvin and Vespine 0; skilled 38/60.
+- **#1823, Dec 27:** with a pilot that reacts like a person he was too easy
+  and too short (main: average 58 of 80, median win 3.0 min). `WY_PHASE_HP` is
+  192 now, a full bar at every act, and Vespine keeps 60% of her share, not 85:
+  she deals the least here, so the longer fight cost her most. Seeds 401-416:
+  average 39 of 80 (3.4 min), skilled 77 of 80 (3.8 min).
 - **Easy:** 30% of the HP, applied at spawn (the Harkstone and Kiln
   precedent: the mGBA pilot crosses this fight). All tells 1.5× longer,
   no Act IV breath.

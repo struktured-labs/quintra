@@ -67,7 +67,7 @@ HP_PCT = {4: 255, 5: 255, 6: 230, 8: 55}       # stage index -> Normal HP (#1369
 CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 17); #1095: Corvin 80% of 14; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37
-             3: (32, 32, 14, 27, 20),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%, Vespine 85% of 24
+             3: (32, 32, 14, 27, 14),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%; #1823: Vespine 60% of 24
              4: (22, 43, 34, 60, 15),            # Bogheart 40; #1823: Normal's own rows
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
@@ -75,7 +75,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
 EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
-                  3: {2: 14, 3: 27, 4: 20},
+                  3: {2: 14, 3: 27, 4: 14},
                   4: {0: 24, 1: 56, 2: 34, 3: 40, 4: 18},  # #1575
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
                   6: {2: 43, 3: 47},

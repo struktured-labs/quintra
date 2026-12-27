@@ -38,7 +38,9 @@
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).
 // The 255 cap is a u8's; this is how its fight reaches 3-8 minutes.
-#define WY_PHASE_HP 80
+// #1823: 192, a full bar at every act and the most it can do. At 80 the average
+// tier won 55 of 80 fights in a median 2.8 minutes.
+#define WY_PHASE_HP 192
 #define WYRM_EASY_HP_PCT 30u
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
