@@ -126,13 +126,14 @@ static void bloodtide(entity_t *core) {
     boss_voice(7, BOSS_VOICE_PHASE);
 }
 
-// Blood Rain: a marked 3x2 pool on the hero, red-hot for two seconds.
+// Blood Rain: a marked 3x2 pool on the hero, then red-hot for 72 ticks. #1823:
+// it burned 120, and most floor damage was a step onto one already alight.
 static void rain(void) {
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
     u8 tx = hx > 2 ? (u8)(hx - 1) : 1, ty = hy > 1 ? (u8)(hy - 1) : 1;
     if (tx > 24) tx = 24;
     if (ty > 14) ty = 14;
-    boss_floor_add(BF_LAVA, tx, ty, 3, 2, 48, 120);
+    boss_floor_add(BF_LAVA, tx, ty, 3, 2, 64, 72);
 }
 
 // A wall vent: spikes out of the side wall nearest the hero, along their row.
@@ -140,7 +141,7 @@ static void vent(void) {
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
     u8 ty = hy > 2 ? (u8)(hy - 2) : 1;
     if (ty > 12) ty = 12;
-    boss_floor_add(BF_WALL, hx < 14 ? 1 : 25, ty, 2, 4, 48, 90);
+    boss_floor_add(BF_WALL, hx < 14 ? 1 : 25, ty, 2, 4, 64, 72);
     sfx_play(SFX_TICK);
 }
 

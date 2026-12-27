@@ -29,7 +29,7 @@
 // Normal campaign: HP the core regains at each act, up to its latched max
 // (the length knob; boss-length rule: phase HP, never hero damage).
 #ifndef HY_PHASE_HP
-#define HY_PHASE_HP 128      // 255 left skilled 7/40, bot 10/40 (gate: ~1 in 3)
+#define HY_PHASE_HP 192      // #1823: a full bar at every act, the most it can do
 #endif
 
 extern u8 hb_force;              // tests: 1 erupt now; 0xFF no doom, tiles, adds or act refill
