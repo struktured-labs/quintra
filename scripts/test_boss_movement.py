@@ -165,16 +165,19 @@ def main():
     pb, mire = enter_boss(4, keep_open=True)
     wait_boss_live(pb, mire)
     rooted = pos(pb, mire)
-    volleys = 0
+    volleys, bare = 0, set()
     for _ in range(300):
         pb.memory[PL + 15] = 255
         pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.tick()
         assert pos(pb, mire) == rooted, f"Bogheart moved: {rooted} -> {pos(pb, mire)}"
-        volleys += sum(1 for i in range(32)
-                       if pb.memory[EN + i * 28] == 1 and pb.memory[EN + i * 28 + 1] & 1
-                       and not pb.memory[EN + i * 28 + 1] & 0x10
-                       and pb.memory[EN + i * 28 + 23] != 0xD1)
+        # A frame can end while a kit bullet is being made, its marker not yet
+        # written: a shared shot is one still bare on the next frame.
+        was, bare = bare, {i for i in range(32)
+                           if pb.memory[EN + i * 28] == 1 and pb.memory[EN + i * 28 + 1] & 1
+                           and not pb.memory[EN + i * 28 + 1] & 0x10
+                           and pb.memory[EN + i * 28 + 23] != 0xD1}
+        volleys += len(was & bare)
     assert volleys == 0, f"the shared volley fired under Bogheart ({volleys} shot-frames)"
     pb.stop(save=False)
 
