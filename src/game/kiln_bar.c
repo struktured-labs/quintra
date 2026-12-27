@@ -169,7 +169,6 @@ void kiln_bar_brick_fall(void) BANKED {
         boss_floor_add(BF_COMET, (u8)tx, ty, KB_BRICK_W, 2,
                        (u8)(KB_BRICK_WARN + k * 12), KB_BRICK_LIVE);
     }
-    sfx_play(SFX_TICK);
 }
 
 void kiln_bar_repaint(void) BANKED {

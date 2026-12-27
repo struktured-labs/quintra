@@ -110,7 +110,6 @@ static void rift(void) {
     if ((u8)(tx + 3) > (u8)(AT_W - 1)) tx = (u8)(AT_W - 4);
     if ((u8)(ty + 3) > (u8)(AT_H - 1)) ty = (u8)(AT_H - 4);
     boss_floor_add(BF_VOID, tx, ty, 3, 3, 56, 120);
-    sfx_play(SFX_TICK);
 }
 
 void unnamer_bar_tick(entity_t *e) BANKED {
