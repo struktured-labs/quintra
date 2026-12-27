@@ -38,11 +38,12 @@
 // mark. It was 10, shorter than any reaction the balance model gives a
 // person (15 skilled, 21 average), so a bite was all but unavoidable. It
 // now covers an average reaction plus the ~14 frames a hero needs to walk
-// out of the strike's 22 px column; Act IV's rage keeps a shorter one.
+// out of the strike's 22 px column, with time to spare. #1823: 60 and 48; at
+// 44 and Act IV's 32 a mark left 23 and 11 once an average player had reacted.
 #ifndef HH_TELL
-#define HH_TELL      44
+#define HH_TELL      60
 #endif
-#define HH_TELL_RAGE 32
+#define HH_TELL_RAGE 48
 // #1659: the punish window. A head that has bitten stays in the ground,
 // open and harmless (only the lunge and bite hurt), before it draws back.
 #ifndef HH_STUCK
@@ -257,7 +258,7 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HX] = toward(h[HH_HX], (u8)(root_x[i] - 4), (u8)(i == 1 ? 2 : 3));
         if (h[HH_HY] != rest_y[i] || h[HH_HX] != (u8)(root_x[i] - 4)) return;
         h[HH_HS] = HH_IDLE;
-        h[HH_HT] = rage ? 24 : 70;
+        h[HH_HT] = rage ? 36 : 100;     // #1823: was 24 and 70; the length knob
         return;
     }
 }
