@@ -38,6 +38,7 @@ FRAMES = 3600
 ACT_TWO_HP = 160           # of 255: under 75%, over 50%
 LINK_LATE = 48             # frames into the link: half of its 96 ticks
 LINK_GAP, HUNT_GAP = 32, 20
+STARTS = (0, 8, 16, 24, 32)    # one fight is luck: Corvin lands 12 to 46 by the start frame
 
 
 def tile_ids():
@@ -48,10 +49,15 @@ def tile_ids():
     return ids
 
 
-def fight(hero, word):
+def fight(hero, word, start=0):
     env = QuintraPyBoyEnv(ROM)
     obs = env.load_state(STATES / f"quintra-stage-06-boss-{hero}.pyboy")
     mem = env.pb.memory
+    for _ in range(start):
+        mem[PL + 15] = 60                          # i-frames: he waits unhurt
+        env.pb.tick()
+    if start:
+        obs = env.observe()
     body = next(EN + i * 28 for i in range(32) if mem[EN + i * 28] == 2
                 and mem[EN + i * 28 + 1] & 1 and mem[EN + i * 28 + 20] & 1)
     rpc.reset_pilot()
@@ -92,6 +98,8 @@ def main():
     bad = 0
     for hero in ("corvin", "picsean", "vespine", "sauran", "wolfkin"):
         late, fired, hits, seen = fight(hero, word)
+        if hero in ("corvin", "picsean"):
+            hits = statistics.median([hits] + [fight(hero, word, s)[2] for s in STARTS[1:]])
         tests = [(seen >= 80, f"the HUD says NO ATK on {seen:.0f}% of the link"),
                  (late >= LINK_GAP, f"late in the link the gap to the robe is {late:.0f} px")]
         if hero in ("corvin", "picsean"):

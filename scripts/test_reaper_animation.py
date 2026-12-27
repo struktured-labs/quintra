@@ -58,7 +58,7 @@ def obj_tiles(pb, first, count, bank):
 # #1306: the tall 32x40 Duskharrow is BODY_TILES tiles in bank-1 OBJ 40..59,
 # its hem row 56..59 (the sway swaps in bank-1 128..131).
 BODY_ROWS = 5
-BODY_TILES = BODY_ROWS * 4
+BODY_TILES = BODY_ROWS * 4     # his top left tile is blank: 19 OBJ show it (#1883)
 HEM_FIRST = 40 + BODY_TILES - 4
 
 
@@ -297,7 +297,7 @@ def check_candidate(result):
         shown = [c for c in record["oam"] if c[0]]
         settled = record["y"] == last_y      # a step redraws the body next frame
         last_y = record["y"]
-        if record["pose"] != REST or len(shown) != BODY_TILES or not settled:
+        if record["pose"] != REST or len(shown) != BODY_TILES - 1 or not settled:
             previous, still = None, 0
             continue
         hem = tuple(sorted(c[2] for c in shown if c[2] >= HEM_FIRST))

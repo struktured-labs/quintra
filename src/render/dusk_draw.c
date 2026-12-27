@@ -47,6 +47,7 @@ u8 dusk_oam_draw(u8 oam, u8 sx, u8 sy, u8 pal, u8 hide) BANKED {
         // takes its place.
         --cells;
         it[0] = it[cells];
+        it[cells].y = 0;                // or its copy stays on when nothing follows
     }
     return (u8)(oam + cells);
 }
