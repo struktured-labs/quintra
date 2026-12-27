@@ -261,8 +261,12 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         e->palette = linked ? 3 : 6;
         if (boss_phase_clock >= 96 && boss_phase_clock < 224 && !(boss_phase_clock & 7)) {
             i16 dx = (player.x-e->x)/4, dy = (player.y-e->y)/4;
+            // One dot, halfway, while the last build filled the 40 OBJ: a
+            // bullet without one is unseen and still hits (#1883). The HUD's
+            // LINK sign, his colour and his pose show the link as well.
+            u8 full = entity_oam_high >= 40;
             for (i=1;i<4;++i)
-                fx_spawn(SPR_SHIELD_AURA, linked ? 3 : 5,e->x+8+dx*i,e->y+8+dy*i,9);
+                if (i == 2 || !full) fx_spawn(SPR_SHIELD_AURA, linked ? 3 : 5,e->x+8+dx*i,e->y+8+dy*i,9);
         }
         return 0;
     }

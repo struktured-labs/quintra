@@ -124,6 +124,7 @@ void entity_refresh_visibility_of(entity_t *e) BANKED;
 // AABB test: returns 1 if hitboxes overlap. Hitbox interpreted as
 // 4-bit w in high nibble, 4-bit h in low nibble; box anchored at (x,y).
 // Exclusive end of the OAM window generic entities may write this frame.
+extern u8 entity_oam_high;   // the first cell the last build left free
 extern u8 entity_oam_cap;
 // The cap outside Cinder Rex's fight: 40, or PEND_OAM_LO (34) while a
 // pendulum blade owns 34..39 (trap_hazards.h). Set on room build, so the

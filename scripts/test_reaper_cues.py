@@ -19,6 +19,10 @@ COLORS = {
 }
 
 
+# His body's OBJ by standing pose: 20 less dusk_draw.c's `skip` (#1883).
+SHOWN = {0: 17, 1: 16, 2: 17, 3: 18}
+
+
 def row(pb):
     return vram(pb, 0, 0x9C0A, 0x9C10)
 
@@ -70,7 +74,7 @@ def main():
                           and 0 < pb.memory[0xFE01+i*4] < 168
                           and 40 <= pb.memory[0xFE02+i*4] < 60
                           and bool(pb.memory[0xFE03+i*4] & 8) for i in range(40))
-            visible_streak = visible_streak+1 if visible == 20 and stable and standing() else 0
+            visible_streak = visible_streak+1 if visible == SHOWN.get(pb.memory[loaded]) and stable and standing() else 0
             report['trace'].append([frame, clock, linked, tiles, visible])
             for name, expected in ROWS.items():
                 if visible_streak < 3 or tiles != expected or name in report['observed']:

@@ -285,7 +285,9 @@ static void wisps_tick(entity_t *e, u8 heal) {
         w->y = FIX8(cy + orbit_y[a]);
         w->ai_data[1] = 255;              // it never shoots
         w->palette = 2;
-        if (!dk_tether_t)
+        // The tether's shimmer waits while the last build filled the 40 OBJ:
+        // a bullet without one is unseen and still hits (#1883).
+        if (!dk_tether_t && entity_oam_high < 40)
             fx_spawn(SPR_SHIELD_AURA, 2, cx + (orbit_x[a] >> 1),
                      cy + (orbit_y[a] >> 1), 7);
     }

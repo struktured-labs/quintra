@@ -45,6 +45,14 @@ LOADED = symbol("_reaper_loaded")
 CAMERA_X, CAMERA_Y = symbol("_room_camera_x"), symbol("_room_camera_y")
 
 
+def skipped():
+    """dusk_draw.c's `skip`: the body cells each standing pose goes without."""
+    text = (ROOT / "src/render/dusk_draw.c").read_text()
+    table = re.search(r"skip\[4\]\[5\] = \{(.*?)\n\};", text, re.S)[1]
+    return [[int(n) for n in row.split(",") if int(n) != 255]
+            for row in re.findall(r"\{([^{}]*)\}", table)]
+
+
 def c_array(path, name):
     text = (ROOT / path).read_text()
     body = re.search(rf"{name}\[\d+\] = \{{([^}}]*)\}}", text).group(1)
@@ -291,13 +299,22 @@ def check_candidate(result):
     assert bytes.fromhex(result["hem_bank1"]) == c_array(
         "src/render/reaper_narrow_gen.c", "reaper_hem_sway"), "swayed hem not in bank-1 OBJ 128..131"
 
+    # --- the cells he goes without show (nearly) nothing (#1883) --------------
+    poses = c_array("src/render/reaper_gen.c", "reaper_poses")
+    for pose, cells in enumerate(skipped()):
+        inked = [sum(bin(poses[k] | poses[k + 1]).count("1")
+                     for k in range(at, at + 16, 2))
+                 for at in range(pose * 256, pose * 256 + 256, 16)]
+        assert cells == [i for i, n in enumerate(inked) if n <= 8], (
+            f"pose {pose} skips cells {cells}; its tiles hold {inked} pixels")
+
     # --- idle is live --------------------------------------------------------
     hems, bobs, longest_still, still, previous, last_y = set(), set(), 0, 0, None, None
     for record in frames:
         shown = [c for c in record["oam"] if c[0]]
         settled = record["y"] == last_y      # a step redraws the body next frame
         last_y = record["y"]
-        if record["pose"] != REST or len(shown) != BODY_TILES or not settled:
+        if record["pose"] != REST or len(shown) != BODY_TILES - len(skipped()[REST]) or not settled:
             previous, still = None, 0
             continue
         hem = tuple(sorted(c[2] for c in shown if c[2] >= HEM_FIRST))

@@ -23,8 +23,8 @@ visible OBJ sits within 10 px of it. Two things are asked:
 
   * the undrawn share of each act stays within LIMIT, or within KNOWN where a
     boss still fails: those limits are what the act measures today, so that it
-    gets no worse. Duskharrow and The Unnamer really run out of the 40 OBJ;
-    their bodies would have to give some up;
+    gets no worse. The Unnamer really runs out of the 40 OBJ: his body would
+    have to give some up, as Duskharrow's did;
   * the cap hides next to no bullet that would have fitted: ROOM_LIMIT.
 """
 import collections
@@ -48,13 +48,13 @@ NAMES = ("Harkstone", "Briar Crown", "Kiln King", "Rimeweaver", "Bogheart",
          "Duskharrow", "Sun Golem", "Hydra", "The Unnamer", "Hexa Dragmar")
 # (boss, easy): the four acts' limits, where an act is over LIMIT or close to it.
 # A little over the worst of five sets of seeds on Dec 27: Duskharrow Normal
-# 1.7, 6.3, 5.7, 15.5 and Easy 1.4, 4.1, 2.0, 11.0; The Unnamer Normal 0.0, 3.1,
+# 0.9, 1.0, 1.5, 4.3 (all fifteen runs together 2.2 in Act IV; 6 to 15 before he
+# stopped taking OBJ for blank cells, dusk_draw.c); The Unnamer Normal 0.0, 3.1,
 # 7.0, 4.6; the Kiln King Normal 0.0, 0.7, 2.8, 2.9 (a shot's first frame or
 # two, before its sprite, on few shots).
 KNOWN = {
     (2, False): (3.0, 3.0, 3.5, 3.5),
-    (5, False): (3.0, 7.0, 7.0, 17.0),
-    (5, True): (3.0, 5.0, 3.0, 12.0),
+    (5, False): (3.0, 3.0, 3.0, 6.0),
     (8, False): (3.0, 4.0, 8.0, 6.0),
 }
 
