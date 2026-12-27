@@ -108,13 +108,19 @@ void fight_stop_thaw(void) BANKED {
 #define CORVIN_HYDRA_PCT 70
 #define PICSEAN_HYDRA_PCT 80
 #define VESPINE_HYDRA_PCT 75
+// #1872: and so does The Unnamer. Sauran's 3/4 (#1260, below) is from a fight of
+// half a minute and a weaker pilot: with it they won 13 of 16, Vespine 3.
+#define UNNAMER_NORMAL 12
+#define SAURAN_UNNAMER_PCT 133
+#define VESPINE_UNNAMER_PCT 85
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
-// #1872: The Unnamer's share by hero, in the Normal campaign's full fight. His
-// bullets were priced for one of half a minute. Whole shares: no other cut
-// below applies on top. Easy and Boss Rush keep colossus_hit_pct's 100.
-static const u8 unnamer_hit_pct[5] = { 28, 27, 16, 27, 15 };
+// #1872: The Unnamer on Normal, in his full fight. Easy and Boss Rush keep
+// his 100.
+#ifndef UNNAMER_NORMAL_PCT
+#define UNNAMER_NORMAL_PCT 53
+#endif
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     HARKSTONE_PCT, 27, 50,  32, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; Wyrm 32 (15 before it opened after every bite); #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
@@ -155,7 +161,11 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // Wolfkin has to stand at the stone: 0 of 24 average-tier wins on main, and
 // still 0 at 180 HP. At 70% it wins like the rest (spec, same section).
 #define WOLFKIN_HARK_PCT 70
-#define HERO_STAGE_CUTS 27
+#if SUN_NORMAL == HYDRA_NORMAL || BOG_NORMAL == SUN_NORMAL || BOG_NORMAL == HYDRA_NORMAL \
+    || UNNAMER_NORMAL == SUN_NORMAL || UNNAMER_NORMAL == HYDRA_NORMAL || UNNAMER_NORMAL == BOG_NORMAL
+#error "two fights share a row number for Normal"
+#endif
+#define HERO_STAGE_CUTS 29
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
@@ -184,6 +194,8 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { BOG_NORMAL, 2, CORVIN_BOG_PCT },
     { BOG_NORMAL, 3, PICSEAN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 4, VESPINE_BOG_NORMAL_PCT },
+    { UNNAMER_NORMAL, 1, SAURAN_UNNAMER_PCT },
+    { UNNAMER_NORMAL, 4, VESPINE_UNNAMER_PCT },
 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
@@ -219,8 +231,7 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
-    if (stage == 8 && player.class_id < 5 && !RUN_IS_EASY() && !rush_active)
-        return soak(unnamer_hit_pct[player.class_id], taken);
+    if (stage == 8 && !RUN_IS_EASY() && !rush_active) v = UNNAMER_NORMAL_PCT;
     if (stage == 0 && rush_active)                       // #1642
         v = RUSH_HARKSTONE_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
@@ -254,9 +265,13 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // appears once, so the order is the old one.
     {
         u8 i;
-        // The two late fights with rows of their own on Normal: 6 -> 9, 7 -> 10.
-        if ((stage == 6 || stage == 7) && !RUN_IS_EASY() && !rush_active) stage += 3;
-        if (stage == 4 && !RUN_IS_EASY() && !rush_active) stage = BOG_NORMAL;
+        // The fights with rows of their own on Normal: 6 -> 9, 7 -> 10
+        // (9 and up left above).
+        if (!RUN_IS_EASY() && !rush_active) {
+            if (stage == 4) stage = BOG_NORMAL;
+            else if (stage == 8) stage = UNNAMER_NORMAL;
+            else if (stage >= 6) stage += 3;
+        }
         for (i = 0; i < HERO_STAGE_CUTS; ++i)
             if (hero_stage_cut[i][0] == stage
                 && hero_stage_cut[i][1] == player.class_id) {

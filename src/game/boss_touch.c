@@ -207,8 +207,9 @@ u8 boss_touch_armed(u8 open) BANKED {
     return (u16)(sys_time - boss_open_at) >= BOSS_TOUCH_ARM;
 }
 
-// Ticks after a jump of The Unnamer's (it makes one every 36) before it hurts.
-#define UNNAMER_LANDED 16
+// Ticks after a jump of The Unnamer's (it makes one every 36) before it hurts:
+// an average player takes 21 to see where it came down.
+#define UNNAMER_LANDED 24
 
 // How far the hero walks between two contact tests, and a pixel over.
 #define WALKED_IN 3

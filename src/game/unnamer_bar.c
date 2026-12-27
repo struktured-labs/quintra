@@ -85,6 +85,10 @@ static u8 full_fight(void) {
     return !EASY && !rush_active && run_state.bosses_beaten < BOSSES_TO_WIN;
 }
 
+u8 unnamer_bullet(void) BANKED {
+    return full_fight() ? UB_BULLET_FULL : UB_BULLET;
+}
+
 static void act_change(entity_t *e) {
     // As the Blood Hydra does (#1659).
     if (boss_act > ub_act && ub_force != 0xFF && full_fight()) {

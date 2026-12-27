@@ -34,7 +34,7 @@ Sun Golem's torso had no touch at all.
   the hero's own last step took them in). Attacks
   still cost: Briar's lunge, the Kiln King's charge, the pack's drills. The
   Unnamer's jump onto the hero throws them clear too, with 30 ticks of safety
-  (#1872: the 30 ticks alone only put the bill off), and for 16 ticks of his
+  (#1872: the 30 ticks alone only put the bill off), and for 24 ticks of his
   jump clock (it stops while he reels) he costs nothing: he lands unannounced,
   also right before a hero on the run.
 - **An open body does not hurt**, on any boss, nor for 48 ticks after it shuts.

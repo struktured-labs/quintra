@@ -13,14 +13,17 @@
 #define UB_CORNER 5              // the safe corner's side (tiles)
 #define UB_STARS_EVERY 200       // Falling Stars, Acts II-IV
 #define UB_RIFT_EVERY 255        // a Void Rift, Acts III-IV
-// What each of its bullets deals (#1766), as the old shots did. At 1 or 2 the
-// lower tiers won far more often than before the curtains.
-#ifndef UB_BULLET
+// What each of its bullets deals (#1766), as the old shots did. #1872: 1 in
+// the campaign's full fight on Normal, where the marked attacks (World
+// Collapse, the ring, the Event Horizon) keep their price: a player who reads
+// the marks wins, not only one with fast eyes.
 #define UB_BULLET 3
+#ifndef UB_BULLET_FULL
+#define UB_BULLET_FULL 1
 #endif
 // #1872, Normal campaign: health he takes back at each act, up to his full.
 #ifndef UB_PHASE_HP
-#define UB_PHASE_HP 50
+#define UB_PHASE_HP 56
 #endif
 #define UB_ADDS 2                // Void Halos alive at once
 
@@ -33,6 +36,7 @@ void unnamer_bar_tick(entity_t *e) BANKED;
 // the Doom Strike (its omen started), and the caller times the blast by
 // boss_doom_left().
 u8 unnamer_bar_collapse(entity_t *e, u8 k) BANKED;
+u8 unnamer_bullet(void) BANKED;     // the bullets' damage in this fight
 // At the blast: 1 if the doom owns its damage (the caller deals none).
 u8 unnamer_bar_owns_blast(void) BANKED;
 

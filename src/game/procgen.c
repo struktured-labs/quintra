@@ -48,17 +48,17 @@
 // #1369 (Normal, average tier, balance_arena 16 seeds a hero): the stage-7
 // Sun Golem keeps its full 230 HP (was 40%: 92 HP fell in ~1,000 frames
 // for 1.2% deaths) and the stage-9 Void Lord got 25% (was 20: 44 -> 55 HP;
-// 52.5% -> 68.8% deaths, above stages 6-7; 72% since #1872, below).
+// 52.5% -> 68.8% deaths, above stages 6-7; 80% since #1872, below).
 // Easy keeps the old Sun Golem share below, so Easy stays the easier mode and
 // its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 42, 66,  75, 45, 40,  100, 45, 72 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
+    40, 42, 66,  75, 45, 40,  100, 45, 80 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
 #define EASY_SUN_GOLEM_HP_PCT 40
 // #1481: Normal Briar went 36 -> 42 when every hero's element began to creep
 // the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
 #define EASY_BRIAR_HP_PCT 36
-// #1872: The Unnamer keeps 72% (158 HP, and unnamer_bar.c gives some back at
+// #1872: The Unnamer keeps 80% (176 HP, and unnamer_bar.c gives some back at
 // each act): at 25% he fell in half a minute. Easy 30% (was 20; at 40 a
 // Picsean who had fought through the stage lost to him 17 times in 48); Boss Rush
 // keeps the 20 its own share was tuned on.
@@ -1467,7 +1467,7 @@ void procgen_generate_room_body(void) BANKED {
                     // #579/#661/#202: each Colossus keeps its stage's share
                     // of that HP (stages 1-3: 220/240/240 -> 88/100/158,
                     // the Briar 86 on Easy;
-                    // 7-9 on Normal: 230/150/220 -> 230/67/158, #1369, #1872), on
+                    // 7-9 on Normal: 230/150/220 -> 230/67/176, #1369, #1872), on
                     // Easy too so Easy stays the easier mode. Post-win
                     // descent stages (>= 9) keep the full cap.
                     if (stage < COLOSSUS_HP_STAGES) {
