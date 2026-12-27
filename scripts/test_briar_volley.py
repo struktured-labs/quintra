@@ -68,7 +68,7 @@ def rests():
     pb.stop(save=False)
 
 
-def stage(act, beat, easy=False, state=UNWIND):
+def stage(act, beat, easy=False, state=UNWIND, hero=(30, 96)):
     """Her arena in `act`, quiet, `beat` the next one, the hero far off."""
     pb, core = enter_boss(1, keep_open=True, clock=777, easy=easy)[:2]
     m = pb.memory
@@ -85,8 +85,8 @@ def stage(act, beat, easy=False, state=UNWIND):
                 m[core + 10], m[core + 16] = 60, 1     # half of it still to run
             if clock is not None:
                 m[core + CLOCK] = clock
-            put(m, PL + 9, 30)
-            put(m, PL + 11, 96)
+            put(m, PL + 9, hero[0])
+            put(m, PL + 11, hero[1])
             pb.tick()
     step(200)
     wipe(m)

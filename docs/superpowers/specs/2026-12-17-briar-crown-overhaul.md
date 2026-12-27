@@ -192,7 +192,7 @@ bark strip, `test_colossus_card_barks`), if the bank budget allows.
   today, but they are a 4-way cross at speed 1, and harmless where the hedge
   is withered.
 - **Lunge (the special projectile):** the crown marks a straight 8-way lane
-  for 24 ticks.
+  for 36 ticks (24 until §17).
   - The tell: thorn-sprout FX dots run down the lane every 4 ticks, plus
     `SFX_TICK` at 12.
   - Then the crown dashes 3 px/tick down the lane to the arena edge, and the
@@ -235,7 +235,7 @@ bark strip, `test_colossus_card_barks`), if the bank budget allows.
   to 16. The briar is spent, so the crown fights in the open.
 - **Thorn ring:** 12 ticks after each unwind corner, a ring of blades with one
   gap, on the hero (#1766; it was eight lanes at speed 2), 1 each.
-- The lunge comes every cycle, with a 20-tick tell (was 24).
+- The lunge comes every cycle, with the same 36-tick tell (20 until §17).
 - **No more buds.** The window comes from the **snag** (still possible on
   the remaining 16 segments; it gets harder as the hedge shrinks), or from
   the **Last Bloom**:
@@ -301,7 +301,7 @@ the total of chip over minutes that kills.
 | Thorns and petals (#1766) | crown flash + tick | 10 ticks | 1 | weave through the lanes |
 | Hedge lash | the hedge itself | always visible | 1 | don't touch live hedge |
 | Storm cross | hedge sparks | 6-tick pulses, visible | 1 | stay off the 4 lines |
-| Lunge | thorn-sprout dots down the lane + tick | 24 (Act IV 20) | 1 | step off the lane |
+| Lunge | thorn-sprout dots down the lane + tick | 36 | 1 | step off the lane |
 | Pollen Storm | pollen dots on 4 columns | 24 | 1 | stand in an unmarked column |
 | Thorn ring | crown flash at the corner | 12 | 1 | the ring's gap, on the hero |
 | Last Bloom spirals | crown opens at centre | 16 | 1 | the fixed 2-direction gap |
@@ -332,7 +332,7 @@ if the OAM line cap test flags it.
 - **Easy:**
   - buds take 2 hits;
   - blooms last 1.5×;
-  - lunge tells are 32 ticks;
+  - lunge tells are 40 ticks (32 until §17);
   - no Act IV die-back (the hedge stays 48);
   - HP about 80.
 - **Boss Rush and the post-win descent** keep their own HP scaling. The
@@ -443,7 +443,7 @@ differs, and why.
   curl and knot) scored 2.1/5 at best and lost to the placeholder at 8×8,
   so the placeholder stays (grokbot's call). The art spend was $3.09.
 - **Easy (§10):** HP 73% of Normal. Buds take 2 hits. Blooms (prune,
-  snag, burn) last 1.5×. Lunge tells are 32 ticks in every act. No Act IV
+  snag, burn) last 1.5×. Lunge tells were 32 ticks in every act (40 since §17). No Act IV
   die-back.
 - **A bud stays on its cell.** A bud that rode its trail segment slid
   8–16 px every few frames, and the trail carried every ripe bud off in
@@ -586,7 +586,7 @@ at the end of a leg. The tail only lashed: the hero could walk through it.
 
 ### Snakelets
 - `ENEMY_ROPE` in Briar's own art hatches from the live tail all fight, away
-  from the hero: 1 HP, 1 damage, at most a coin. They stop for a Doom omen
+  from the hero: 1 HP, 1 damage, no bleed (§17), at most a coin. They stop for a Doom omen
   and fall with an act change. They replace the Budlings (Shadow Keep's
   Bramble Sprites). Three alive at most (Easy two).
 
@@ -665,3 +665,22 @@ tier):
 Boss HP and the soak did not move. The body walk (`serpent_tail_contact`) got
 cheaper to pay for it: stage 2 runs at 50.1 fps on `test_perf_survey` with the
 Will bar in, against 49.8 on main.
+
+## 17. Time to read her (#1823, 2026-12-27)
+
+Goal: an average player wins about 1 in 2 on stages 1 to 3. With a test pilot
+that needs a human's time to react she stood at 17 of 80, 44 of 80 skilled. No
+damage or health moved. An average player sees a mark after 21 ticks.
+
+- **The lunge marks its lane for 36 ticks** in every act (24, and 20 in Act IV):
+  21 to see it, 14 to walk out of it. Easy 40 (32). The pilot does not see the
+  lane, so a person gains more from this than the table shows.
+- **No thorns up close.** A needle crosses 47 px in those 21 ticks. At a hero
+  within 56 px of the crown the same fan flies as petals. Needles were 26% of an
+  average player's losses, half of them in the air for under 17 ticks.
+- **A snakelet's bite does not bleed.** The bleed gave no warning and cost 17%,
+  more than the bites. An ordinary Rope still bleeds.
+
+160 fights on seeds never used in tuning, wins of 16 (Wolfkin / Sauran / Corvin /
+Picsean / Vespine): average 5 / 12 / 6 / 8 / 3, 34 of 80, median win 3.4 min;
+skilled 14 / 16 / 11 / 11 / 13, 65 of 80, 3.5 min. Easy: 80 of 80.

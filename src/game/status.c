@@ -7,6 +7,7 @@
 #include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/briar_snake.h"
 #include "game/entity.h"
 #include "game/rare_enemy.h"
 #include "game/antidote.h"
@@ -415,6 +416,10 @@ void status_try_hostile_hit(u8 hostile_idx) BANKED {
     }
     if (kind == QSTATUS_CONFUSION && confusion_immune) return;
     if (STATUS_KIND_IS_CONTROL(kind) && disarm_immune) return;
+    // Briar Crown's snakelets are Ropes in her skin: they bite, and that is all.
+    // The bleed came with no warning and cost more than the bites did.
+    if (e->type == ENT_ENEMY && kind == QSTATUS_BLEED
+        && e->sprite_tile == SPR_BRIAR_SNAKELET) return;
     // #316: a note crawler always stuns the attack, briefly.
     if (e->type == ENT_ENEMY && ENEMY_IS_NOTE_CRAWLER(e)) {
         status_player_apply(QSTATUS_DISARM, NOTE_CRAWLER_DISARM_TICKS);

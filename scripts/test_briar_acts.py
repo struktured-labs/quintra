@@ -3,7 +3,7 @@
 
 1. Acts: at 75 / 50 / 25% HP boss_act steps 1, 2, 3, each with the
    40-tick stagger.
-2. Act II lunge: the constrict ends in a lane tell (24 ticks) aimed at the
+2. Act II lunge: the constrict ends in a lane tell (36 ticks) aimed at the
    hero, then a dash. A hero who steps off the lane at the tell is never
    hit; one who stays on it is hit once, for 1.
 3. Snag: old hedge (more than 12 segments back) across the lane tangles
@@ -152,9 +152,9 @@ def check_lunge(f, hp):
             pb.memory[WITHER] = 1
             f.tick(hp=hp)
             tell += 1
-            assert tell < 40, "the tell never ended"
+            assert tell < 48, "the tell never ended"
         assert f.crown() == start, "the crown moved during its tell"
-        assert tell >= 20, f"lunge tell only {tell} ticks"
+        assert tell >= 35, f"lunge tell only {tell} ticks"
         # A hit is the i-frames it starts: the #661 soak can turn a 1 into 0
         # HP on Normal stages 1-3, so HP alone would miss it.
         hits = 0
