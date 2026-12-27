@@ -125,29 +125,37 @@ def _start_cell(obs: dict, room_w: int, room_h: int) -> tuple[int, int]:
 # 36 px claw reach (FIRE_RANGES).
 
 
-# px a straight shot really flies, where FIRE_RANGES (a fight's range, body
-# included) says a little more: a switch does not come to meet it.
-SHOT_REACH = {1: 49, 4: 49}
-
-
 def kit(class_id: int) -> dict:
     rp = _rp()
     if class_id == 0:
         return {"pierce": False, "reach": rp.FIRE_RANGES[0], "headings": {
             rp.ACTION_LEFT: (-4, 8), rp.ACTION_RIGHT: (20, 8),
             rp.ACTION_UP: (8, -4), rp.ACTION_DOWN: (8, 20)}}
-    reach = SHOT_REACH.get(class_id, rp.FIRE_RANGES[class_id % len(rp.FIRE_RANGES)])
+    reach = rp.FIRE_RANGES[class_id % len(rp.FIRE_RANGES)]
     cardinal = (rp.ACTION_LEFT, rp.ACTION_RIGHT, rp.ACTION_UP, rp.ACTION_DOWN)
     diagonal = tuple(v | h for v in (rp.ACTION_UP, rp.ACTION_DOWN)
                      for h in (rp.ACTION_LEFT, rp.ACTION_RIGHT))
     headings = {h: (6, 6) for h in cardinal + diagonal}
-    out = {"pierce": False, "reach": reach, "headings": headings}
-    if class_id == 1:
-        # projectile_tail_fan: Sauran's every shot has one more 45 degrees to
-        # either side, and the diagonal ones live 8 ticks of the straight
-        # one's 12: 33 px an axis, measured.
-        out.update(diag=33, fan=True)
-    return out
+    return {"pierce": False, "reach": reach, "headings": headings}
+
+
+# px a straight shot really flies, where FIRE_RANGES (a fight's range, body
+# included) says a little more: a switch does not come to meet it.
+SHOT_REACH = {1: 49, 4: 49}
+
+
+def prism_kit(class_id: int) -> dict:
+    """kit() as a Prism room needs it, reaches measured on the cart (#1881).
+
+    projectile_tail_fan: Sauran's every shot has one more 45 degrees to either
+    side, and a diagonal one lives 8 ticks of a straight one's 12. The Sun
+    Lattice plans for the same fan in its own way (_grazes): it may turn a
+    second vane when nothing else lands; here the nearer switch takes all."""
+    k = kit(class_id)
+    k["reach"] = SHOT_REACH.get(class_id, k["reach"])
+    if class_id == SAURAN:
+        k.update(diag=33, fan=True)
+    return k
 
 
 def _unit(heading: int) -> tuple[int, int]:
@@ -216,13 +224,8 @@ def fan_strikes_first(tiles: list[int], room_w: int, room_h: int,
     if steps is None:
         return False
     walkable = _rp().WALKABLE
-    dx, dy = _unit(heading)
-    # 45 degrees either way: a diagonal's own two axes, or an axis plus each
-    # way across it.
-    sides = ((dx, 0), (0, dy)) if dx and dy else \
-        ((dx or -1, dy or -1), (dx or 1, dy or 1))
     ox, oy = k["headings"][heading]
-    for sx, sy in sides:
+    for sx, sy in map(_unit, _fan_sides(heading)):
         x, y = pose[0] + ox, pose[1] + oy
         for _ in range(steps + FAN_TIE + 1):
             at = (x >> 3, y >> 3)
@@ -711,7 +714,7 @@ def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
         # '1') into classes, whose palettes are 2 to 4: no chamber yet.
         return 0
     start = _start_cell(obs, room_w, room_h)
-    k = kit(obs.get("class_id", 0))
+    k = prism_kit(obs.get("class_id", 0))
     signature = ("prism", raised)
     field = tiles
     switches = prism_parts(classes, raised, flips)[1]
