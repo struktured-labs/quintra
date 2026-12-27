@@ -1174,7 +1174,8 @@ class QuintraPyBoyEnv:
             return []
         out = []
         for k in (well, (well + 1) % 3):
-            if k == well and mem[a["_hk_window"]] > 20:
+            # HK_CLOSE_WARN: the first of the blinks before it shuts.
+            if k == well and mem[a["_hk_window"]] >= 24:
                 continue
             delay = 0 if k == well else core["vx"] & 0xFF
             if k != well and delay > 36:
