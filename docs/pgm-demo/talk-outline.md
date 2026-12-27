@@ -15,7 +15,7 @@ named below. Counts are as of `main` on 2026-12-11; refresh them with
 
 ## 2. The constraint that shapes everything (1 min)
 
-- 1 MiB of ROM in 16 KiB banks, and work RAM already at its limit. Every
+- 2 MiB of ROM in 16 KiB banks, and work RAM already at its limit. Every
   bank must keep 256 B free and the stack 384 B of headroom, or the build
   fails (`scripts/check_rom_layout.py`).
 - The ROM is C, but the content (items, enemies, stages) is typed Rust on

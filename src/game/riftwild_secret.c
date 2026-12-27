@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 67   /* pinned: autobank packs into the first bank with room and ignores its floor */
 
 // Riftwild field secrets: one small optional secret in each ordinary field
 // that hosts no fixture, den or cave merchant (14 per region). Ten need a

@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Current Status:** v0.20.57 (`QUINTRA_VERSION` in `src/game/version.h`;
 latest tag `v0.20.57-beta129`). Playable end to end, **banked ROM** (autobank; see
-the 2026-07-05 banking spec — new gameplay files need `#pragma bank 255` +
+the 2026-07-05 banking spec — new gameplay files need `#pragma bank 64` or up, never 255, +
 `BANKED`, and `scripts/check_rom_layout.py` gates every link). The cartridge
 is not in git. `make` writes `rom/working/quintra.gbc`; the ROM CI job
 uploads that file as the `quintra-gbc` artifact. The itch.io browser player
@@ -120,9 +120,9 @@ penta-dragon-remake/
 
 ### Cart spec
 - **MBC5 + RAM + battery** (cart type 0x1B)
-- **1 MiB ROM (64 banks)**: banks 1-31 are full, so new files are pinned to
-  bank 32 and up (`#pragma bank 32`); `scripts/check_cartridge.py` expects
-  this size
+- **2 MiB ROM (128 banks)**: banks 1-63 are full or nearly so, so new files
+  are pinned to bank 64 and up (`#pragma bank 64`); `scripts/check_cartridge.py`
+  expects this size
 - **Auto-sized ROM** via `-autobank` — NEVER add a fixed bank count
   (`-Wm-yo<n>`/`-Wl-yo`): it suppresses auto sizing and collapses banked code
   into banks 0–1, breaking boot silently (see Makefile warning)

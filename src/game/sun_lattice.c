@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 67   /* pinned: autobank packs into the first bank with room and ignores its floor */
 // Sun Lattice runtime: VRAM overlay, strikes, Hookshot spin, solve dwell.
 // Fixtures are BGT_PILLAR in room_tilemap; beams are pure display over
 // floor. Both are painted from VRAM bank 1 tiles 56..62 (spec question 2),
