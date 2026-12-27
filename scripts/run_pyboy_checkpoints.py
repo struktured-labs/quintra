@@ -2947,8 +2947,10 @@ def track_signature(obs: dict) -> None:
         return
     if _signature["armed"]:
         return
-    cx, cy = giant["x"] + 12, giant["y"] + 12
-    hx, hy = obs["x"] + 8, obs["y"] + 12
+    # The cart aims as the charge starts. A simulated person notices later
+    # (HumanFilter), but sees where it was aimed: "aimed" is both centres then.
+    cx, cy, hx, hy = giant.get("aimed") or (
+        giant["x"] + 12, giant["y"] + 12, obs["x"] + 8, obs["y"] + 12)
     dx, dy = hx - cx, hy - cy
     if abs(dx) >= abs(dy):
         direction = 2 if dx >= 0 else 6

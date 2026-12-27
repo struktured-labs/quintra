@@ -12,6 +12,8 @@ faster than anyone can. Pure Python, no ROM:
   - bodies and room fixtures are never hidden, and the bot tier sees all;
   - floor patches and the Solar Grid wait too, and so do the tells and floor
     marks Rimeweaver and Bogheart hand over outside the hazard list;
+  - so do the doom omens and a Colossus's charged signature, which the person
+    then dodges where it was aimed, not where they stand by then;
   - every hazard kind the env can report is sorted into one of the two sets.
 
 usage: PYTHONPATH=scripts uv run --with pyboy python scripts/test_human_marks.py
@@ -19,6 +21,7 @@ usage: PYTHONPATH=scripts uv run --with pyboy python scripts/test_human_marks.py
 import re
 from pathlib import Path
 
+import run_pyboy_checkpoints
 from balance_arena import IN_VIEW, MARK_MEMORY, MARKED_ATTACKS, PROFILES, HumanFilter
 
 
@@ -91,6 +94,26 @@ def main():
         assert bool(t["icicles"]) == bool(t["icicle_ticks"]) == (n >= wait), (n, t)
         assert got["hostiles"][1] == {"kind": 1} and wyrm["wyrm_target"]["icicles"], "obs was changed"
     assert modes[:5 + wait] == [0] * (5 + wait) and modes[5 + wait] == 2 and modes[-1] == 3, modes
+
+    # The doom omens and a Colossus's charge.
+    human = HumanFilter("average", 1)
+    for n in range(wait + 3):
+        got = human.sight({"hazards": [], "x": 40 + n, "y": 90, "hostiles": [
+            {"giant": True, "pattern": 8, "x": 100, "y": 30, "charging": True, "collapse": 1},
+            {"kind": 4, "collapse": 1}],
+            "doom": {"left": 180 - n, "length": 180, "rects": [(1, 1, 3, 3)]},
+            "dusk": {"mode": 2, "link": True, "rects": [(4, 4, 3, 3)]}}, n)
+        boss, other = got["hostiles"]
+        late = n >= wait
+        assert (got["doom"] is not None) == late and other["collapse"] == 1, (n, got)
+        assert got["dusk"]["link"] and (got["dusk"]["mode"] == 2) == bool(got["dusk"]["rects"]) == late
+        assert boss["charging"] == late and (boss["collapse"] == 1) == late, (n, boss)
+        # Noticed late, but aimed where the hero stood on the first frame.
+        assert boss.get("aimed") == ((112, 42, 48, 102) if late else None), (n, boss)
+    run_pyboy_checkpoints._signature["armed"] = False
+    run_pyboy_checkpoints.track_signature(got)
+    assert run_pyboy_checkpoints._signature["x"] == 48, "the strike is dodged where it was not aimed"
+    run_pyboy_checkpoints._signature["armed"] = False
 
     # Harkstone blinks from HK_CLOSE_WARN on: the pilot is told on that tick,
     # not later, or the reaction time would count from the wrong moment.
