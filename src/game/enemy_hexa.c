@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 66   /* pinned: autobank packs into the first bank with room and ignores its floor */
 // Hexa Dragmar. Five class limbs tick independently. The spotlight and the
 // fairness shunt never pause another limb's state machine.
 

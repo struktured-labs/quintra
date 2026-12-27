@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Current Status:** v0.20.57 (`QUINTRA_VERSION` in `src/game/version.h`;
 latest tag `v0.20.57-beta129`). Playable end to end, **banked ROM** (autobank; see
-the 2026-07-05 banking spec — new gameplay files need `#pragma bank 255` +
+the 2026-07-05 banking spec — new gameplay files need `#pragma bank 64` or up, never 255, +
 `BANKED`, and `scripts/check_rom_layout.py` gates every link). The cartridge
 is not in git. `make` writes `rom/working/quintra.gbc`; the ROM CI job
 uploads that file as the `quintra-gbc` artifact. The itch.io browser player

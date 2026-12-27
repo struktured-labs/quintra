@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 67   /* pinned: autobank packs into the first bank with room and ignores its floor */
 // The next active entity of a type from a slot, for 32-slot scans whose
 // matches are few (#1226). Banked: a call costs ~150 clocks a match, the C
 // walk it replaces ~350 clocks a slot.

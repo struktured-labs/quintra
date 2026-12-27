@@ -1,5 +1,5 @@
 // Hexa Dragmar — hidden colossus after Void Lord.
-// New gameplay lives in an autobank. Callers must see BANKED prototypes.
+// Lives in bank 66. Callers must see BANKED prototypes.
 #ifndef QUINTRA_GAME_HEXA_BOSS_H
 #define QUINTRA_GAME_HEXA_BOSS_H
 

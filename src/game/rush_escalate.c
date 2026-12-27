@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 67   /* pinned: autobank packs into the first bank with room and ignores its floor */
 // Boss Rush rallies (late fights only, rush only). See rush_escalate.h and
 // the "Late Boss Rush plan" page for the design.
 //
