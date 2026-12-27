@@ -2170,12 +2170,48 @@ ROOM_RANGE = (2, 3)
 WYRM_BACK = 12            # px further from the Wyrm's head and eyes
 
 
+# Rimeweaver's body is 80 px wide and only the head's 32 columns bite. The hero
+# waits just outside the jaws, this far from the body's left edge.
+WYRM_WAIT_LEFT, WYRM_WAIT_RIGHT = 2, 64
+WYRM_X0, WYRM_X1 = 8, 200           # the arena's floor, hero x
+
+
+def wyrm_room(bx: int, side: int) -> bool:
+    """The floor beside the body on `side` (-1 left, 1 right) holds a hero."""
+    return bx - 14 >= WYRM_X0 if side < 0 else bx + 79 <= WYRM_X1
+
+
+def wyrm_under_jaws(bx: int, px: int) -> bool:
+    return px + 13 >= bx + 20 and px + 2 < bx + 60
+
+
+def wyrm_wait_x(bx: int, px: int) -> int:
+    """Where to wait between moves: beside the jaws, on the hero's side of the
+    head if there is floor beyond it. The pilot used to wait right under the
+    head and count on leaving the moment it reared: 24 px in the 32-tick tell,
+    which nobody with a reaction time can do."""
+    side = -1 if px + 8 < bx + 40 else 1
+    if not wyrm_room(bx, side):
+        side = -side
+    return bx + (WYRM_WAIT_LEFT if side < 0 else WYRM_WAIT_RIGHT)
+
+
+def wyrm_way_out(bx: int, px: int) -> int:
+    """Out of a lunge: off the jaws by the nearer side, then on out from under
+    the coils, which cost a heart too, where there is floor beyond them."""
+    side = -1 if px + 8 < bx + 40 else 1
+    under_body = px + 13 >= bx and px + 2 < bx + 80
+    if wyrm_under_jaws(bx, px) or (under_body and wyrm_room(bx, side)):
+        return ACTION_LEFT if side < 0 else ACTION_RIGHT
+    return 0
+
+
 def wyrm_action(w: dict, px: int, py: int, elapsed: int, open_at=None,
                 facing: int | None = None, back: int = 0) -> int | None:
     """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
     to the hero's row, so the pilot steps out of the column at the tell (and
     out of the breath's fan), then shoots up from under the stuck head. It
-    waits mid-room, swaying 8 px every 32 frames off an icicle's mark, and
+    waits beside the jaws (wyrm_wait_x), swaying off an icicle's mark, and
     fires at the throat while the wyrm inhales. In the whiteout it shoots
     the eyes from just south of where the body would surface round them.
     ``back`` moves the firing spots that many px south (WYRM_BACK)."""
@@ -2189,20 +2225,20 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int, open_at=None,
         gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16 + back, True
     else:
         bx, by, mode = w["x"], w["y"], w["mode"]
-        # Only the jaws bite (the head's columns, body px 24..56), and the
-        # breath fans out of the head: step clear of them at the tell.
-        under_jaws = px + 13 >= bx + 20 and px + 2 < bx + 60
-        if mode in (WYRM_REAR, WYRM_BITE, WYRM_BREATH):
-            if under_jaws:
+        if mode in (WYRM_REAR, WYRM_BITE):
+            return wyrm_way_out(bx, px)
+        if mode == WYRM_BREATH:
+            # The breath fans out of the head: step clear of it, then hold.
+            if wyrm_under_jaws(bx, px):
                 return ACTION_LEFT if px + 8 < bx + 40 else ACTION_RIGHT
-            return 0          # clear of the jaws: hold until the lunge lands
+            return 0
         gx = bx + 32
         if w["open"] or mode == WYRM_INHALE:
             # #1828: the shut body hurts, so stand 4 px off an inhaling one.
             gy, fire = by + (44 if w["open"] else 48) + back, True
         else:
             gy, fire = WYRM_WAIT_Y, False
-            gx += -8 if elapsed % 64 < 32 else 8
+            gx = wyrm_wait_x(bx, px) + (-4 if elapsed % 64 < 32 else 4)
     gy = min(gy, WYRM_ARENA_H - 24)   # the south wall (mirrors the Lua clamp)
     if fire and abs(px - gx) <= 10 and py >= gy - 4 and elapsed % 2 == 0:
         # An aim tap also walks: held up, it walked into the throat (#1828).
