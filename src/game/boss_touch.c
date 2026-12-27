@@ -18,6 +18,7 @@
 #include "game/golem_fuse.h"
 #include "game/golem_huge.h"
 #include "game/hexa_boss.h"
+#include "game/kiln_pack.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -37,8 +38,11 @@
 // one the skilled pilot's Corvin won 3 fights of 32 and Vespine 2, against 9
 // and 8 before; at half, 9 and 8.
 #define BOSS_TOUCH_BRIAR 1
+// The Kiln King too (the coordinator, Dec 27, #1823): average players won 10
+// fights of 80, and he walks and charges into a hero more than any other body.
+#define BOSS_TOUCH_KILN 1
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { 2, BOSS_TOUCH_BRIAR, 2,  2, 2, 2,  2, 2, 2,  2 }
+#define BOSS_TOUCH_NORMAL { 2, BOSS_TOUCH_BRIAR, BOSS_TOUCH_KILN,  2, 2, 2,  2, 2, 2,  2 }
 #endif
 #ifndef BOSS_TOUCH_EASY
 #define BOSS_TOUCH_EASY   { 1, 1, 1,  1, 1, 1,  1, 1, 1,  1 }
@@ -169,6 +173,11 @@ void boss_touch_pack(u8 count) BANKED {
         u8 x = cinder_pack_x[i], y = cinder_pack_y[i];
         if (px < (u8)(x + 1) || px >= (u8)(x + 15)
             || py < (u8)(y + 4) || py >= (u8)(y + 18)) continue;
+        // Off a drill's marked charge nothing warns of them, and they walk over
+        // whoever stands there (91 of 125 touches traced): only a hero who
+        // walks into one pays.
+        if (!(cinder_pattern >= KP_WALL && (u8)(cinder_timer - 36) < 84)
+            && !boss_touch_walks_into(x + 8, y + 11)) continue;
         // Half a heart, not the King's own full one: at a heart each the pack
         // left the skilled pilot no win on stage 3 (#1828).
         // #1753: one still walking to its place (no tell yet), or standing by
