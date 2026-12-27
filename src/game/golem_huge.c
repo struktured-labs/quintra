@@ -326,6 +326,15 @@ static u8 attackers(void) {
     return n;
 }
 
+// One sweep at a time (#1874): two fists on the hero's row take the sprites
+// the bullets there need, and leave no side to dodge to.
+static u8 sweeping(void) {
+    u8 i;
+    for (i = 0; i < fists(); ++i)
+        if ((fist_at(i)[GH_FS] & 0x7F) == GH_SWEEP) return 1;
+    return 0;
+}
+
 static u8 rest_ticks(void) {
     if (fists() == 3) return SG_FIST_REST_3;
     if (fists() == 4) return boss_act >= 3 ? SG_FIST_REST_4IV : SG_FIST_REST_4;
@@ -344,6 +353,7 @@ static void fist_tick(u8 i, u8 busy) {
         if (busy || attackers() >= SG_FIST_ATTACKERS) return;
         // #1583: sweeps from Act II (the four acts' boss_act).
         if (boss_act >= 1 && next_sweep) {
+            if (sweeping()) return;
             // Sweep: drop at the screen's edge on the hero's row, tremble
             // there (the tell, #1874), then slide.
             f[GH_FS] = (u8)(GH_SWEEP | next_sweep);

@@ -14,6 +14,8 @@ the open and at the far wall:
   * a hero who takes 21 ticks to react and walks at the slowest hero's pace
     is off its row in time, from right beside it too;
   * a slam costs nothing above the spot it lands on, and hurts on the spot;
+  * one fist sweeps at a time, though two come due together: a pair on the
+    hero's row hid the bullets around the hero for the whole hold;
   * never more than 10 sprites on a line.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
@@ -134,6 +136,25 @@ def slam(pb, x, y, above):
     return lost
 
 
+def pair(pb):
+    """Both first fists due to sweep at once: (most sweeping together, fists
+    that swept)."""
+    def ready(pb):
+        only_fists(pb)
+        put16(pb, PL + 9, 104)
+        put16(pb, PL + 11, 96)
+    assert until(pb, lambda: all(fist(pb, i)[3] & 0x7F == REST for i in (0, 1)), 700, ready)
+    arm(pb, 0, True)
+    pb.memory[SCRATCH + 5 + 4] = 1
+    most, swept = 0, set()
+    for _ in range(400):
+        now = {i for i in (0, 1) if fist(pb, i)[3] & 0x7F == SWEEP}
+        most, swept = max(most, len(now)), swept | now
+        ready(pb)
+        pb.tick()
+    return most, len(swept)
+
+
 def main():
     bad = 0
 
@@ -161,6 +182,8 @@ def main():
                 check(not early and late, f"{name}: costs {early} while it holds, {late} once it slides")
                 _, _, _, _, early, late = sweep(pb, k, x, y, True)
                 check(not early and not late, f"{name}: a slow walker loses {early + late}")
+        most, swept = pair(pb)
+        check(most == 1 and swept == 2, f"{tag}: {most} sweep at a time, {swept} of 2 fists swept")
         costs = {up: slam(pb, 60, 100, up) for up in (18, 14, 12, 0)}
         check(costs[0] > 0 and not any(costs[up] for up in (18, 14, 12)),
               f"{tag}, slam: HP lost by px above where it lands {costs}")

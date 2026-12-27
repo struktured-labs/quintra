@@ -74,7 +74,7 @@ def acts(easy):
         seen, starts, stuck, walks = set(), [], [], 0
         peak = line = shown = drawn = due = frames = 0
         first, held, beat, pic = m[LFC] | m[LFC + 1] << 8, set(K.kit(m)), m[boss + 22], 0
-        deals, blows, fists = set(), 0, states(m)
+        deals, hurts, blows, fists = set(), {}, 0, states(m)
         for spot in SPOTS:
             track = []
             for _ in range(1100 if spot[1] > 60 else 500):
@@ -93,7 +93,10 @@ def acts(easy):
                 fists, was = states(m), fists
                 blows += sum(s in (2, 5) and s != p for s, p in zip(fists, was))
                 seen |= {v[2] for i, v in now.items() if i in held}
-                deals |= {m[EN + i * 28 + 26] for i in now if i in held}
+                # Read twice alike: a slot freed and filled in one pass can be
+                # seen before the new bullet's damage is written.
+                was_hurts, hurts = hurts, {i: m[EN + i * 28 + 26] for i in now}
+                deals |= {d for i, d in hurts.items() if was_hurts.get(i) == d}
                 held = set(now)
                 hostile = sum(m[EN + i * 28] == 1 and m[EN + i * 28 + 1] & 0x11 == 1 for i in range(32))
                 peak = max(peak, hostile)

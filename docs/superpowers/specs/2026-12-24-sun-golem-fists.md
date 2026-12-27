@@ -16,6 +16,10 @@ ones `boss_phase.c` already runs, at 75, 50 and 25% HP.
 - At most **two fists attack at once** (`SG_FIST_ATTACKERS`), whatever their
   number. More fists means more hands to watch and shorter gaps, never a third
   blow on top of two.
+- At most **one of them sweeps** (#1874); another whose sweep is due waits. Two
+  fists on the hero's row left no side to dodge to, and took the sprites the
+  bullets there need. A sweep holds still 40 ticks first (Easy 60), and fists
+  fly home at 4 px a tick, so the volleys keep their pace.
 - A fist rests longer the more there are: 200 ticks with three, 250 with four,
   230 in Act IV (two fists: 170, 130, 100, unchanged). Tell, speed and damage
   of a fist are unchanged.
