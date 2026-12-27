@@ -231,7 +231,8 @@ static void inventory_aim_refresh(void) {
     attr_cells(1, 8, 18, 1, 1);
     gotoxy(1, 9); write_field(item_tip(id), 18);
     attr_cells(1, 9, 18, 1, 3);
-    gotoxy(1, 12); text_write(player_penta_aim ? "MODE  HOLD AIM" : "MODE  CLASSIC");
+    // CLASSIC is a letter short of HOLD AIM: the space clears its M.
+    gotoxy(1, 12); text_write(player_penta_aim ? "MODE  HOLD AIM" : "MODE  CLASSIC ");
     attr_cells(1, 12, 18, 1, 2);
     place_icons(0);
 }
