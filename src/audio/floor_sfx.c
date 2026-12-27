@@ -75,10 +75,11 @@ void sfx_floor_tick(void) BANKED {
             // How far the warning has run, in eighths.
             step = (u8)(((u16)(u8)(floor_len - sfx_floor_left) << 3) / floor_len);
             if (step >= STEPS) step = STEPS - 1;
-            pulse(step, step < 3 ? 0x82 : 0xA2);
             floor_next = (u8)(sfx_floor_left >> 3);
             if (floor_next > 18) floor_next = 18;
-            if (floor_next < 7) floor_next = 7;
+            if (floor_next < 8) floor_next = 8;
+            // The quick ones ring shorter, or they run into one drone.
+            pulse(step, step < 3 ? 0x82 : floor_next > 12 ? 0xA2 : 0xA1);
         }
     } else if (!floor_next && !floor_big && floor_n < 3) {
         return;                          // a pulse is owed: the end waits too
