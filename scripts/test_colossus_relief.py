@@ -26,7 +26,8 @@ keeps 85% of the share (#1030; #1505 had 60). On stage 5
 Wolfkin and Vespine keep 60%; Picsean takes it plain (the Mire Heart's
 Picsean cut, #1049, went with it): 24, 56, 34, 40, 18. On stage 6 Vespine keeps 80%
 of her 3/4 share (#1079): 42, 42, 31, 42, 24. On stage 7 Corvin keeps 85% of
-his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. #1095: Corvin
+his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51, on Easy and in Boss
+Rush; Normal has 120 (#1369) and its own rows (#1823): 72, 180, 76, 120, 90. #1095: Corvin
 keeps 80% of his stage-1 3/4 share and #1445 Sauran pays 130% of the
 stage-1 share, Wolfkin 70% (13, 24, 11, 19, 14); on stage 4 Corvin
 keeps 62% (70 in #1505) and Vespine 85% of theirs (32, 32, 14, 27, 20). #1260: at the Void Lord (stage 9) Sauran
@@ -68,7 +69,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              3: (32, 32, 14, 27, 20),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%, Vespine 85% of 24
              4: (24, 56, 34, 40, 18),            # #1575: Bogheart 40; per-hero swaps
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
-             6: (120, 120, 76, 84, 90),           # #1080: Corvin 85% of 3/4, Picsean 70%; #1369: 120
+             6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
              8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
 EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
@@ -85,7 +86,7 @@ RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
-HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 24, 5: 42, 6: 120, 7: 100, 8: 100}
+HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 24, 5: 42, 6: 72, 7: 100, 8: 100}
 
 
 def put_fix8(pb, address, pixels):

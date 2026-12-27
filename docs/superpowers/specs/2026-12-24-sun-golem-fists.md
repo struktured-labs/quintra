@@ -16,9 +16,19 @@ ones `boss_phase.c` already runs, at 75, 50 and 25% HP.
 - At most **two fists attack at once** (`SG_FIST_ATTACKERS`), whatever their
   number. More fists means more hands to watch and shorter gaps, never a third
   blow on top of two.
+- At most **one of them sweeps** (#1874); another whose sweep is due waits. Two
+  fists on the hero's row left no side to dodge to, and took the sprites the
+  bullets there need. A sweep holds still 40 ticks first (Easy 60), and fists
+  fly home at 4 px a tick, so the volleys keep their pace.
+- **Beside his upper body** (#1879) a slam follows the hero up to the ceiling.
+  Slams used to stop at his feet's row, and a hero above it fought him in
+  peace. The fist lands beside the body, never on it, and hangs lower under
+  the ceiling so the tell stays on screen, and trembles in front of the gold
+  wall. A sweep would cross his own chest,
+  so a fist whose sweep is due slams there instead.
 - A fist rests longer the more there are: 200 ticks with three, 250 with four,
-  230 in Act IV (two fists: 170, 130, 100, unchanged). Tell, speed and damage
-  of a fist are unchanged.
+  230 in Act IV (two fists: 170, 130, 100, unchanged). A slam holds still for
+  40 ticks (#1823; it was 24).
 - With three or more, the resting fists stack in two rows beside the torso,
   above the hero's lane and the idols' rows. That keeps every line at 10 OBJ.
 

@@ -457,6 +457,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_sun_tiles.py --check
 	$(PYBOY_RUN) scripts/test_sun_golem.py
 	$(PYBOY_RUN) scripts/test_golem_fists.py
+	$(PYBOY_RUN) scripts/test_golem_sweep_warning.py
 	$(PYBOY_RUN) scripts/test_golem_volley.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	$(PYBOY_RUN) scripts/test_briar_rose_reach.py

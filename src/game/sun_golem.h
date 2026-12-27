@@ -32,7 +32,14 @@
 #define SG_FIST_REST 170      // a fist's rest between slams, Act I
 #define SG_FIST_REST_MID 130  // Acts II-III
 #define SG_FIST_REST_IV 100
-#define SG_FIST_TELL 24       // a fist holds still over its mark this long
+// A fist holds still over its mark this long: a player's time to react (21
+// ticks for an average one) and to walk 11 px. At 24 (12 before that) nobody
+// could dodge it on sight, and slams took 70% of the health lost in his fight.
+#define SG_FIST_TELL 40
+// #1874: a sweep holds still this long before it slides. The slowest hero
+// (0.8 px a tick) needs 14 to step off its row, an average player 21 to react.
+#define SG_SWEEP_TELL      40
+#define SG_SWEEP_TELL_EASY 60
 // Solar Judgment.
 #define SG_OMEN          180     // boss_doom_begin_len (Easy x1.4 there)
 #define SG_JUDGE_GAP    1200     // ticks between two Judgments

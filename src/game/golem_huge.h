@@ -40,16 +40,22 @@
 #define gh_cracked      (SCRATCH_GOLEM[11])
 #define gh_fists_loaded (SCRATCH_GOLEM[20])   // OBJ tiles up (Golem and Hydra)
 
+// How high a tracking fist hangs over its mark (px).
+#define GH_RISE   24
+// #1879: the hero is up beside the statue's body, above any row a fist can
+// cross: a sweep would slide over his own chest, so the fists slam there.
+#define GH_HERO_BESIDE() ((u8)player.y < 54)
+
 // Fist states.
 #define GH_REST   0
 #define GH_TRACK  1
 #define GH_DROP   2
 #define GH_LANDED 3
 #define GH_RETURN 4
-#define GH_SWEEP  5
+#define GH_SWEEP  5     // GH_FT > 0: holding still, harmless (#1874)
 
-// A fist hurts while it drops, for its first frames on the ground, and while
-// it sweeps (GH_HURT_LANDED frames of GH_LANDED_TICKS).
+// A fist hurts for its first frames on the ground (GH_HURT_LANDED of
+// GH_LANDED_TICKS) and while it slides.
 #define GH_LANDED_TICKS 36
 #define GH_HURT_LANDED  6
 

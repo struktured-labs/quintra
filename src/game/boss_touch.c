@@ -71,6 +71,10 @@ u8 boss_touch_cost(u8 touch) BANKED {
 u8 boss_touch_taken(u8 taken, u8 touch) BANKED {
     u8 cost = boss_touch_cost(touch);
     if (RUN_IS_EASY()) return cost;
+    // Only the Sun Golem's shut body asks this way (large_boss.c). Wolfkin
+    // fights him from 32 px, and at three half-hearts a slip of the pad was
+    // most of what killed them. The descent keeps the full price.
+    if (touch == TOUCH_GRAZE && run_state.bosses_beaten < BOSSES_TO_WIN) return 1;
     // Half a hit, as before, where that is more.
     taken = (u8)((taken + 1) >> 1);
     return taken > cost ? taken : cost;

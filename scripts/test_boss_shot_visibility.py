@@ -16,6 +16,10 @@ screen position. The mean undrawn share must stay within the bound.
 One seed is not enough: over twelve, the Hydra leaves either about 2.5% or
 about 4.2% undrawn, by the seed, and a few frames' delay moves each by up to a
 point. With one seed the old bound of 3.0 was a coin flip.
+
+Nor are six menu clocks six Golem fights: he does not move and his first act
+does not read the seed, so all six gave the same 2.9%. Each run now also starts
+its count at another point of the fight.
 """
 from test_boss_identity import PL, addr, enter_boss
 
@@ -28,13 +32,15 @@ CLOCKS = (171, 174, 177, 179, 182, 185)     # menu clocks: six run seeds
 BOUNDS = {5: ("Duskharrow", 3.0), 6: ("Golem", 3.0), 7: ("Hydra", 5.0)}
 
 
-def undrawn_share(stage, clock):
+def undrawn_share(stage, clock, skip):
     pb, _ = enter_boss(stage, keep_open=True, clock=clock)
     shots = undrawn = 0
-    for _ in range(FRAMES):
+    for f in range(skip + FRAMES):
         pb.memory[PL + 15] = 255                   # i-frames: the probe lives
         pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.tick()
+        if f < skip:
+            continue
         cx = pb.memory[CX] | pb.memory[CX + 1] << 8
         cy = pb.memory[CY]
         oam = [(pb.memory[0xFE01 + i * 4], pb.memory[0xFE00 + i * 4])
@@ -58,7 +64,7 @@ def undrawn_share(stage, clock):
 def main():
     notes, fails = [], []
     for stage, (name, bound) in BOUNDS.items():
-        runs = [undrawn_share(stage, clock) for clock in CLOCKS]
+        runs = [undrawn_share(stage, clock, 150 * k) for k, clock in enumerate(CLOCKS)]
         each = [100 * undrawn / max(1, shots) for shots, undrawn in runs]
         share = sum(each) / len(each)
         notes.append(f"{name} {share:.1f}% ({min(each):.1f} to {max(each):.1f})")

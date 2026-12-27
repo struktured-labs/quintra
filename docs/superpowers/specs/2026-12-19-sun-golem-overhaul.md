@@ -20,7 +20,9 @@ Since #1742 the fists grow in number by act and fuse in Act IV:
   lives (`GOLEM_STATUE_STANDS`), and its wreck after (#1443).
 - **The fists:** rest, track over the hero (the last 12 ticks hold still: the
   tell), drop, land, return; the sweep along the hero's row from phase 2.
-  Contact hurts while dropping, just landed or sweeping.
+  Contact hurts when just landed or sliding. #1874: not on the way down, and a
+  sweep first holds still, trembling, at the screen's edge on the hero's row
+  for 40 ticks (Easy 60).
 - **Sunfall:** the signature's 36 px blast at an announced ground point.
 - **The glow:** the sun-heart and eyes pulse (palette 6).
 
@@ -143,8 +145,8 @@ Sunfall (the signature), the meteors, the Solar Grid and the fists' sweep.
 
 | Attack | Tell | Ticks |
 |---|---|---|
-| Fist slam | hovers over the hero, holds still | 12 |
-| Sweep | drops at the arena edge on the hero's row, roar | 6 shake |
+| Fist slam | hovers over the hero, holds still | 40 |
+| Sweep | drops at the screen's edge on the hero's row, roar, trembles in place | 40 (Easy 60) |
 | Meteor | growing shadow | 48 |
 | Solar Grid | cracked sunlit blocks | 60 (Easy 90) |
 | Sun Idol | socket glows | 40 |
@@ -255,13 +257,22 @@ about 1 minute). The length came from windows, not hero damage (#1444):
   1-damage kit lands every third shot; open, it takes double. Normal only.
 - **Phase HP 120** an act (was 40 in the plan).
 
+**#1823, December 27.** With the safe place beside his body gone (#1879) and a
+pilot that reacts like a person, nobody won. What killed was the slam: 70% of
+the health lost, and no time to dodge it. So his slam warns for 40 ticks, his
+shut body costs half a heart, and Normal has its own share per hero: Sauran
+150%, Wolfkin 60%, Corvin 85% of 3/4, Picsean and Vespine no extra cut
+(`fight_relief.c`, `SUN_NORMAL`). Easy and Boss Rush keep their shares. 200
+arena fights: average tier 18 of 100, skilled 55 of 100, every hero winning
+skilled, median win 4.3 minutes.
+
 The pressure on the hero came down so a fight can last that long:
 
 - each volley pause stretched twice by `SG_VOLLEY_SLACK` (240; Act IV 150);
 - fist rests 170 / 130 / 100 (Act I / II-III / IV; were 90 / 70 / 50);
-- **the fist tell is 24 frames, was 12** (`SG_FIST_TELL`): a hero at 1 px a
-  frame needs about 12 frames to leave the fist's box, so 12 frames of
-  stillness was no tell at all (unavoidable damage);
+- **the fist tell is 40 frames, was 24, and 12 first** (`SG_FIST_TELL`): a hero
+  at 1 px a frame needs about 12 frames to leave the fist's box, and an average
+  player 21 to react. At 24 nobody could dodge it on sight (#1823);
 - meteors 420 / 300 ticks and **only in Acts II and IV** (the grid has the
   floor in Act III); grid 480 / 360; idol beams every 210.
 
