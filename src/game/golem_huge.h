@@ -46,10 +46,10 @@
 #define GH_DROP   2
 #define GH_LANDED 3
 #define GH_RETURN 4
-#define GH_SWEEP  5
+#define GH_SWEEP  5     // GH_FT > 0: holding still, harmless (#1874)
 
-// A fist hurts while it drops, for its first frames on the ground, and while
-// it sweeps (GH_HURT_LANDED frames of GH_LANDED_TICKS).
+// A fist hurts for its first frames on the ground (GH_HURT_LANDED of
+// GH_LANDED_TICKS) and while it slides.
 #define GH_LANDED_TICKS 36
 #define GH_HURT_LANDED  6
 

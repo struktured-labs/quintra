@@ -60,8 +60,9 @@ build a dungeon room. It is rebuilt when the boss spawns.
     is the opening to punish (hits on a fist clank and do nothing);
   - **sweep** (from phase 2): drop to the hero's row at the arena edge and
     slide across the floor.
-- Contact damage: a fist that is dropping, landed or sweeping. A resting
-  fist is harmless.
+- Contact damage: a fist that has just landed or is sliding (#1874: not one
+  on its way down, or holding still before a sweep). A resting fist is
+  harmless.
 - Endless descent (`bosses_beaten % 9 == 6`) gets the same fight.
 
 ## After the kill (#1443)

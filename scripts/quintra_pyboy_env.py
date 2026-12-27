@@ -954,7 +954,7 @@ class QuintraPyBoyEnv:
     # player sees the fist hold still over its mark (the last 24 tracking
     # frames), the drop, the dust of the landing and the sweep along a row.
     # golem_huge_contact in hero-centre space (x+8, y+12) is the half-open box
-    # fx-2..fx+19, fy-h+2..fy-h+19.
+    # fx-2..fx+19, fy+2..fy+19: a fist only hurts on the ground (#1874).
     GH_TRACK, GH_DROP, GH_LANDED, GH_SWEEP = 1, 2, 3, 5
     GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 24   # SG_FIST_TELL
     # golem_fuse.h: SS_FIST2, SS_FISTS, SS_FUSE_T / X / Y / DIR, and FU_AIM,
@@ -1002,10 +1002,11 @@ class QuintraPyBoyEnv:
                 delay = 0
             elif state == self.GH_SWEEP:
                 # The rest of its slide along the row, to the far edge.
+                # #1874: a player sees it hold still first (ft ticks left).
                 end = 8 if i & 1 else (mem[self.addrs["_room_world_width"]] or 160) - 24
                 x0, x1 = (min(fx, end), max(fx, end) + 16)
-                out.append({"kind": "fist", "x0": x0 - 2, "y0": fy - fh + 2,
-                            "x1": x1 + 3, "y1": fy - fh + 19, "delay": 0})
+                out.append({"kind": "fist", "x0": x0 - 2, "y0": fy + 2,
+                            "x1": x1 + 3, "y1": fy + 19, "delay": ft})
                 continue
             else:
                 continue

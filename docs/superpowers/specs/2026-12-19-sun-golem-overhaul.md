@@ -20,7 +20,9 @@ Since #1742 the fists grow in number by act and fuse in Act IV:
   lives (`GOLEM_STATUE_STANDS`), and its wreck after (#1443).
 - **The fists:** rest, track over the hero (the last 12 ticks hold still: the
   tell), drop, land, return; the sweep along the hero's row from phase 2.
-  Contact hurts while dropping, just landed or sweeping.
+  Contact hurts when just landed or sliding. #1874: not on the way down, and a
+  sweep first holds still, trembling, at the screen's edge on the hero's row
+  for 40 ticks (Easy 60).
 - **Sunfall:** the signature's 36 px blast at an announced ground point.
 - **The glow:** the sun-heart and eyes pulse (palette 6).
 
@@ -143,8 +145,8 @@ Sunfall (the signature), the meteors, the Solar Grid and the fists' sweep.
 
 | Attack | Tell | Ticks |
 |---|---|---|
-| Fist slam | hovers over the hero, holds still | 12 |
-| Sweep | drops at the arena edge on the hero's row, roar | 6 shake |
+| Fist slam | hovers over the hero, holds still | 24 |
+| Sweep | drops at the screen's edge on the hero's row, roar, trembles in place | 40 (Easy 60) |
 | Meteor | growing shadow | 48 |
 | Solar Grid | cracked sunlit blocks | 60 (Easy 90) |
 | Sun Idol | socket glows | 40 |

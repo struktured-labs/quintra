@@ -303,6 +303,12 @@ static u8 clamp_x(i16 v) {
     return (u8)v;
 }
 
+// Where a sweep starts: its side of the screen, not of the arena, which is
+// wider: a fist holding still off screen would warn nobody.
+static u8 sweep_edge(u8 i) {
+    return clamp_x((i16)room_camera_x + ((i & 1) ? 140 : 4));
+}
+
 static u8 clamp_y(i16 v) {
     i16 top = GH_PX_Y + GH_PX_H - 8;
     if (v < top) return (u8)top;
@@ -338,12 +344,12 @@ static void fist_tick(u8 i, u8 busy) {
         if (busy || attackers() >= SG_FIST_ATTACKERS) return;
         // #1583: sweeps from Act II (the four acts' boss_act).
         if (boss_act >= 1 && next_sweep) {
-            // Sweep: drop at the arena edge on the hero's row, then slide.
+            // Sweep: drop at the screen's edge on the hero's row, tremble
+            // there (the tell, #1874), then slide.
             f[GH_FS] = (u8)(GH_SWEEP | next_sweep);
-            f[GH_FX] = (i & 1) ? (u8)(room_world_width - 24) : 8;
+            f[GH_FX] = sweep_edge(i);
             f[GH_FY] = clamp_y(player.y);
-            f[GH_FH] = 0;
-            f[GH_FT] = 0;
+            f[GH_FT] = RUN_IS_EASY() ? SG_SWEEP_TELL_EASY : SG_SWEEP_TELL;
             room_shake(1, 6);
             sfx_play(SFX_ROAR);
         } else {
@@ -379,8 +385,10 @@ static void fist_tick(u8 i, u8 busy) {
         return;
     case GH_RETURN: {
         u8 rx = rest_x(i), ry = rest_y(i);
-        f[GH_FX] = toward(f[GH_FX], rx, 2);
-        f[GH_FY] = toward(f[GH_FY], ry, 2);
+        // 4 px, was 2 (#1874): a volley waits for the fists, and the sweep's
+        // tell would thin the bullets out.
+        f[GH_FX] = toward(f[GH_FX], rx, 4);
+        f[GH_FY] = toward(f[GH_FY], ry, 4);
         if (f[GH_FX] != rx || f[GH_FY] != ry) return;
         f[GH_FS] = (u8)(GH_REST | (next_sweep ^ 0x80));
         f[GH_FH] = 0;
@@ -389,6 +397,11 @@ static void fist_tick(u8 i, u8 busy) {
     }
     case GH_SWEEP: {
         u8 end = (i & 1) ? 8 : (u8)(room_world_width - 24);
+        if (f[GH_FT]) {
+            f[GH_FH] = (u8)((--f[GH_FT] >> 1) & 1);      // ends on 0
+            f[GH_FX] = sweep_edge(i);        // in sight if the camera moves
+            return;
+        }
         f[GH_FX] = toward(f[GH_FX], end, 3);
         if (f[GH_FX] == end) { f[GH_FS] = (u8)(GH_RETURN | next_sweep); f[GH_FH] = 6; }
         return;
@@ -420,13 +433,13 @@ void golem_huge_tick(entity_t *core, u8 busy) BANKED {
     if (!(++gh_glow & 7) && !boss_flash_t) load_palettes((u8)((gh_glow >> 3) & 1));
 }
 
-// #1306: a huge Golem fist that hurts on touch: dropping onto its mark,
-// just landed, or sweeping the floor. A resting or tracking fist is safe.
+// #1306: a huge Golem fist that hurts on touch: just landed, or sweeping the
+// floor. #1874: not on its way down (it hurt heroes standing above the spot it
+// lands on), nor while a sweep holds still.
 static u8 golem_fist_hurts(const u8 *f) {
     u8 s=f[GH_FS]&0x7F;
-    if (s==GH_DROP) return f[GH_FH]<=12;
     if (s==GH_LANDED) return f[GH_FT]>GH_LANDED_TICKS-GH_HURT_LANDED;
-    return s==GH_SWEEP;
+    return s==GH_SWEEP && !f[GH_FT];
 }
 
 u8 golem_huge_contact(void) BANKED {

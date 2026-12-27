@@ -33,6 +33,10 @@
 #define SG_FIST_REST_MID 130  // Acts II-III
 #define SG_FIST_REST_IV 100
 #define SG_FIST_TELL 24       // a fist holds still over its mark this long
+// #1874: a sweep holds still this long before it slides. The slowest hero
+// (0.8 px a tick) needs 14 to step off its row, an average player 21 to react.
+#define SG_SWEEP_TELL      40
+#define SG_SWEEP_TELL_EASY 60
 // Solar Judgment.
 #define SG_OMEN          180     // boss_doom_begin_len (Easy x1.4 there)
 #define SG_JUDGE_GAP    1200     // ticks between two Judgments
