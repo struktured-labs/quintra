@@ -59,9 +59,10 @@ static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
 // the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
 #define EASY_BRIAR_HP_PCT 36
 // #1872: The Unnamer keeps 72% (158 HP, and unnamer_bar.c gives some back at
-// each act): at 25% he fell in half a minute. Easy 40% (was 20); Boss Rush
+// each act): at 25% he fell in half a minute. Easy 30% (was 20; at 40 a
+// Picsean who had fought through the stage lost to him 17 times in 48); Boss Rush
 // keeps the 20 its own share was tuned on.
-#define EASY_VOID_LORD_HP_PCT 40
+#define EASY_VOID_LORD_HP_PCT 30
 #define RUSH_VOID_LORD_HP_PCT 20
 
 u8 procgen_current_room_is_boss;

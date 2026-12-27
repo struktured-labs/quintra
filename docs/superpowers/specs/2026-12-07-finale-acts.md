@@ -60,5 +60,5 @@ campaign:
 The shares run Wolfkin, Sauran, Corvin, Picsean, Vespine. Touches and the Doom
 Strike ignore them.
 
-Easy has 88 HP (it was 44) and nothing else new. Boss Rush and the descent keep
-their health, hits and slow healing.
+Easy has 66 HP (it was 44; 88 beat worn-down heroes too often) and nothing else
+new. Boss Rush and the descent keep their health, hits and slow healing.
