@@ -92,6 +92,7 @@ scripts/test_claw_forms.py
 scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
+scripts/test_golem_bears.py
 scripts/test_huge_hydra.py
 scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py

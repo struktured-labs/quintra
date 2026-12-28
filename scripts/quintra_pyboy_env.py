@@ -968,6 +968,23 @@ class QuintraPyBoyEnv:
     # FU_CHARGE. test_golem_fists.py holds them to the header.
     SUN_FIST2, SUN_FISTS, SUN_FUSE_T, SUN_FUSE_X, SUN_FUSE_Y, SUN_FUSE_DIR = 45, 55, 63, 64, 65, 66
     FU_AIM, FU_CHARGE = 2, 3
+    # golem_bears.h: the third fist as a bear, a 24x16 body. Its lunge is 32 px.
+    GH_BEAR, BEAR_WALK, BEAR_REAR, BEAR_LUNGE, BEAR_LUNGE_PX = 8, 10, 11, 12, 4
+
+    def _golem_bear(self, bx: int, by: int, fs: int, ft: int) -> list[dict[str, int]]:
+        """What a player reads: its body while it walks, and once it rears up the
+        lane it will cross, due when it comes down (golem_bears.c touches, in
+        hero-centre space). Dropping, curled or winded it harms nobody."""
+        state, delay, x0, x1 = fs & 0x7F, 0, bx, bx
+        if state == self.BEAR_REAR:
+            delay = ft
+        if state in (self.BEAR_REAR, self.BEAR_LUNGE):
+            far = self.BEAR_LUNGE_PX * (8 if state == self.BEAR_REAR else ft)
+            x0, x1 = (bx, bx + far) if fs & 0x80 else (bx - far, bx)
+        elif state != self.BEAR_WALK:
+            return []
+        return [{"kind": "fist", "x0": x0 - 1, "y0": by + 2, "x1": x1 + 26, "y1": by + 19,
+                 "delay": delay}]
 
     def _fist_drop_reach(self) -> int:
         """How high (px) a dropping fist already hurts: golem_huge.c's
@@ -1010,6 +1027,9 @@ class QuintraPyBoyEnv:
             at = base + i * 5 if i < 2 else sun + self.SUN_FIST2 + (i - 2) * 5
             fx, fy, fh, fs, ft = (mem[at + k] for k in range(5))
             state = fs & 0x7F
+            if state >= self.GH_BEAR:                    # #1908
+                out += self._golem_bear(fx, fy, fs, ft)
+                continue
             if state == self.GH_TRACK and ft <= self.GH_TELL:
                 delay = ft + 3
             elif state == self.GH_DROP:

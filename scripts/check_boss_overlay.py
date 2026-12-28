@@ -82,7 +82,7 @@ OWNERS = {
     # fusion, reached from the Golem's own draw, tick and contact.
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
-            "game/golem_volley"),
+            "game/golem_volley", "game/golem_bears"),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
