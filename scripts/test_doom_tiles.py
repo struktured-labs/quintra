@@ -10,6 +10,9 @@ Each of the nine Colossi runs its own omen, and what is on the glass is read:
     half second of the omen; the safe cells swing as far, slower;
   * after it the floor's tile is flat and the cells are clear of the ward and
     its blue.
+  * from the omen's first frame to the end of the recovery, the strike's white
+    included, the picture flares at most three times in any second, for
+    players sensitive to flashing; Hexa's sanctum is held to that too.
 Then, at Duskharrow and the two bosses with no picture of their own to redraw
 (the Blood Hydra, The Unnamer), the Pack opened in the omen; an act change in
 Duskharrow's; and the Hydra killed in one (a win over The Unnamer leaves for
@@ -20,7 +23,10 @@ usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
 """
 import sys
 
+import numpy as np
+
 import test_briar_bar as briar
+import test_hexa_breath as hexa
 from test_boss_identity import EN, PL, RS, addr, enter_boss
 from test_boss_menu_white import DOOM, DOOM_STATE, OMEN, menu, tick
 from test_huge_hydra import head
@@ -94,6 +100,43 @@ def omen(stage, shares=(3 / 4, 1 / 2, 1 / 4)):
     raise AssertionError(f"boss {stage + 1}: no omen")
 
 
+def glow(pb):
+    """The picture's relative luminance, a pixel each, 0..1 (WCAG's formula)."""
+    c = np.asarray(pb.screen.image.convert("RGB"), dtype=np.float32) / 255
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return c @ np.array((0.2126, 0.7152, 0.0722), dtype=np.float32)
+
+
+def flares(glows, step=0.1, area=0.25, span=4):
+    """The frames a flare begins: a quarter of the picture brightens together,
+    within `span` frames, by a tenth of full white (WCAG 2.3.1's step and its
+    area). Bars that slide light an eighth of the floor a step, and a boss's
+    own hit blink is a tenth of the picture: neither is a flare."""
+    up = [n >= span and (glows[n] - glows[n - span] >= step).mean() >= area
+          for n in range(len(glows))]
+    return [n for n in range(1, len(up)) if up[n] and not up[n - 1]]
+
+
+def counter():
+    """The counter itself: a square wave of the whole picture, and of a tenth."""
+    def wave(period, part=1.0):
+        out = []
+        for n in range(240):
+            g = np.full((144, 160), 0.1)
+            g[:int(144 * part)] = 0.3 if n % period < period // 2 else 0.1
+            out.append(g)
+        at = flares(out)
+        return max((sum(a <= b < a + 60 for b in at) for a in at), default=0)
+    check((wave(32), wave(10), wave(10, 0.1)) == (2, 6, 0), "the counter sees fast flashing, not a small blink")
+
+
+def gentle(name, glows):
+    at = flares(glows)
+    worst = max((sum(a <= b < a + 60 for b in at) for a in at), default=0)
+    check(2 <= len(at) and worst <= 3,
+          f"{name}: {len(at)} flares in {len(glows)} frames, at most {worst} in a second")
+
+
 def swing(values, span):
     """The least of max / min over every `span` ticks."""
     return min(max(values[i:i + span]) / max(1, min(values[i:i + span]))
@@ -115,7 +158,10 @@ def fight(stage):
     pb, _boss = omen(stage)
     name = f"boss {stage + 1}"
     cells = safe_cells(pb)
-    alive(pb, 24)                             # the cells are laid, 12 a tick
+    glows = []
+    for _ in range(24):                       # the cells are laid, 12 a tick
+        alive(pb)
+        glows.append(glow(pb))
     bare = [c for c in cells if cell(pb, *c)[0] in FLOORS and not cell(pb, *c)[1] & 8]
     wards = [c for c in cells if cell(pb, *c)[0] in (WARD, WARD + 1) and cell(pb, *c)[1] == 10]
     check(not bare, f"{name}: no floor tile in a safe cell {bare[:4]}")
@@ -127,14 +173,17 @@ def fight(stage):
         cool.append(light(pb, art(pb, 1, WARD), 2))
         hot.append(light(pb, art(pb, 0, FLOOR), 0))
         alive(pb)
+        glows.append(glow(pb))
     check(len(ward) >= 4, f"{name}: the ward has {len(ward)} frames")
     check(len(floor) >= 8, f"{name}: the danger floor has {len(floor)} frames")
     a, b = swing(hot, 40), swing(cool, 80)
     check(a >= 1.5 and b >= 1.5, f"{name}: it pulses, danger x{a:.2f}, safe x{b:.2f}")
     for _ in range(300):
         alive(pb)
+        glows.append(glow(pb))
         if not pb.memory[DOOM_STATE]:
             break
+    gentle(name, glows)
     alive(pb, 4)
     clean(pb, name, cells)
     pb.stop(save=False)
@@ -204,15 +253,36 @@ def killed():
     pb.stop(save=False)
 
 
+def sanctum():
+    pb = hexa.h.qualified_sanctum()
+    hexa.run(pb, 1000, hexa.OUTSIDE)
+    pb.memory[hexa.FORCE] = 0xFF
+    hexa.h.clear_to_phase(pb, 1)
+    hexa.run(pb, 260, hexa.OUTSIDE)
+    hexa.begin(pb, hexa.OUTSIDE)
+    pb.memory[hexa.FORCE] = 0xFF
+    glows = []
+    for _ in range(500):
+        hexa.run(pb, 1, hexa.IN_LOOP)
+        glows.append(glow(pb))
+        if not pb.memory[hexa.DOOM]:
+            break
+    check(not pb.memory[hexa.DOOM], "Hexa: the omen ran its course")
+    gentle("Hexa", glows)
+    pb.stop(save=False)
+
+
 def main():
+    counter()
     for stage in range(9):
         fight(stage)
+    sanctum()
     for stage in (5, 7, 8):
         pack(stage)
     act_change()
     killed()
     print(f"[doom-tiles] FAIL {len(FAILS)}" if FAILS else
-          "[doom-tiles] PASS nine omens: a ward that ripples, a floor that burns, and the room's floor after")
+          "[doom-tiles] PASS nine omens: a ward that ripples, a floor that burns, and the room's floor after; never over three flares a second")
     return bool(FAILS)
 
 
