@@ -37,6 +37,14 @@ comes sooner. Easy: 6 seconds, and 72 ticks of ring.
 Not while the hero is held (Stop), and the clock stands still in the Pack.
 Fighting up close never starts it, which is how Wolfkin fights.
 
+## Art
+
+Four OBJ tiles of its own, 108 to 111 in bank 1, loaded at the start of each cue,
+in OBJ palette 5 (the coins': amber, brown, pale yellow, the same in every
+room). The warp's marks are pale yellow, the lob's amber, both with a dark edge:
+on pale ice the edge carries them, elsewhere the fill. The ball is a full 8x8 with
+a shadow under it on the ground. Both rings stand from the cue's first tick.
+
 ## Tests
 
 `scripts/test_miniboss_net.py`: all nine stages, live cart. The walk reaches a

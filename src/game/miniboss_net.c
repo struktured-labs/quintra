@@ -104,12 +104,37 @@ u8 miniboss_lob_x, miniboss_lob_y;   // the middle of its ring
 
 static u8 apart(u8 a, u8 b) { return a > b ? (u8)(a - b) : (u8)(b - a); }
 
-// A ring that stands still: four sparks, `r` from the middle.
-static void ring(u8 x, u8 y, u8 r, u8 pal) {
-    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4 - r, (i16)y - 4, 9);
-    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4 + r, (i16)y - 4, 9);
-    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4, (i16)y - 4 - r, 9);
-    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4, (i16)y - 4 + r, 9);
+// Own pixel work in OBJ palette 5, the coins', the same in every room: 1 amber,
+// 2 brown, 3 pale yellow. The dark edge holds on every floor.
+static const u8 net_art[64] = {
+    // NET_TILE_MARK: the warp's mark
+    0x00, 0x18, 0x18, 0x3C, 0x3C, 0x7E, 0x7E, 0xFF, 0x7E, 0xFF, 0x3C, 0x7E, 0x18, 0x3C, 0x00, 0x18,
+    // NET_TILE_BALL
+    0x00, 0x3C, 0x3C, 0x42, 0x7E, 0xB1, 0x7E, 0xA1, 0x7E, 0x81, 0x7E, 0x81, 0x3C, 0x42, 0x00, 0x3C,
+    // NET_TILE_SHADOW
+    0x00, 0x00, 0x3C, 0x3C, 0x42, 0x7E, 0x81, 0xFF, 0x81, 0xFF, 0x42, 0x7E, 0x3C, 0x3C, 0x00, 0x00,
+    // NET_TILE_AIM: the lob's mark
+    0x00, 0x18, 0x18, 0x24, 0x3C, 0x42, 0x7E, 0x99, 0x7E, 0x99, 0x3C, 0x42, 0x18, 0x24, 0x00, 0x18,
+};
+
+// At the start of every cue, a tile at a time: nothing keeps these four for us.
+static void art(void) {
+    u8 i;
+    for (i = 0; i < 4; ++i) {
+        CRITICAL {
+            VBK_REG = 1;
+            set_sprite_data((u8)(NET_TILE_MARK + i), 1, net_art + (u8)(i << 4));
+            VBK_REG = 0;
+        }
+    }
+}
+
+// A ring that stands still: four marks, `r` from the middle.
+static void ring(u8 x, u8 y, u8 r, u8 tile) {
+    fx_spawn(tile, NET_PAL, (i16)x - 4 - r, (i16)y - 4, 9);
+    fx_spawn(tile, NET_PAL, (i16)x - 4 + r, (i16)y - 4, 9);
+    fx_spawn(tile, NET_PAL, (i16)x - 4, (i16)y - 4 - r, 9);
+    fx_spawn(tile, NET_PAL, (i16)x - 4, (i16)y - 4 + r, 9);
 }
 
 // The body's 16 px box at (x, y): floor under all of it, no pit or magma, away
@@ -166,7 +191,8 @@ static void nowhere(const entity_t *e) {        // it got somewhere: start again
 static u8 warp_tick(entity_t *e) {
     --miniboss_warp_t;
     e->ai_data[7] = (miniboss_warp_t & 4) ? 2 : 0;       // it blinks where it stands
-    if ((miniboss_warp_t & 7) == 0) ring(miniboss_warp_x + 8, miniboss_warp_y + 8, 12, 6);
+    if (miniboss_warp_t && (miniboss_warp_t & 7) == ((NET_WARN - 1) & 7))
+        ring(miniboss_warp_x + 8, miniboss_warp_y + 8, 12, NET_TILE_MARK);
     if (miniboss_warp_t) return 1;
     net_rest = NET_REST;
     nowhere(e);
@@ -208,15 +234,16 @@ static void lob_tick(entity_t *e) {
         camp_t = LOB_AGAIN;              // stay, and the next one is sooner
         return;
     }
-    if ((miniboss_lob_t & 7) == 0) ring(miniboss_lob_x, miniboss_lob_y, LOB_R + 2, 4);
+    if ((miniboss_lob_t & 7) == 7) ring(miniboss_lob_x, miniboss_lob_y, LOB_R + 2, NET_TILE_AIM);
     // The ball, over every wall: up from the body and down on the ring.
     if (miniboss_lob_t <= fly && !(miniboss_lob_t & 1)) {
         u8 t = (u8)(fly - miniboss_lob_t);           // 0..fly
         i16 x0 = FIX8_TO_INT(e->x) + 4, y0 = FIX8_TO_INT(e->y) + 4;
         i16 x = x0 + (i16)(((i16)miniboss_lob_x - 4 - x0) * (i16)t) / LOB_FLY;
         i16 y = y0 + (i16)(((i16)miniboss_lob_y - 4 - y0) * (i16)t) / LOB_FLY;
+        fx_spawn(NET_TILE_SHADOW, NET_PAL, x, y, 2);
         y -= (i16)((u16)t * (u8)(fly - t)) >> 3;
-        if (y > (i16)room_camera_y) fx_spawn(SPR_BULLET_B, 4, x, y, 2);
+        if (y > (i16)room_camera_y) fx_spawn(NET_TILE_BALL, NET_PAL, x, y, 2);
     }
 }
 
@@ -256,6 +283,7 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
         } else if (net_t < 255) ++net_t;
         if (net_t >= NET_STUCK && net_hurt && net_hurt < NET_HURT && !net_rest && !miniboss_lob_t && pick(e)) {
             miniboss_warp_t = NET_WARN;
+            art();
             sfx_play(SFX_PORTAL);
             return 1;
         }
@@ -273,6 +301,7 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
         miniboss_lob_y = (u8)(player.y + 10);
         miniboss_lob_t = EASY ? LOB_WARN + LOB_WARN / 2 : LOB_WARN;
         camp_t = 0;
+        art();
         sfx_play(SFX_TICK);
     }
     return 0;

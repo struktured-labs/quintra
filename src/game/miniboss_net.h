@@ -33,6 +33,14 @@
 #define LOB_R     7u       // half its 14 px strike
 #define LOB_AGAIN 70u      // of CAMP_T is behind you when the last one lands
 
+// OBJ tiles 108..111, bank 1: no mini-boss room has anything there (the Wardens'
+// art ends at 103, the stone guardians have 104..107, Rex's room loads its own).
+#define NET_TILE_MARK   108u
+#define NET_TILE_BALL   109u
+#define NET_TILE_SHADOW 110u
+#define NET_TILE_AIM    111u
+#define NET_PAL (5u | 0x08u)   // OBJ palette 5, tile bank 1
+
 extern u8 miniboss_warp_t, miniboss_warp_x, miniboss_warp_y;
 extern u8 miniboss_lob_t, miniboss_lob_x, miniboss_lob_y;
 

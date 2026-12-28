@@ -134,6 +134,44 @@ def tiles(f, on):
             m[a] = v
 
 
+ART = [int(x, 16) for x in re.findall(r"0x(\w\w)", re.search(
+    r"net_art\[64\] = \{(.*?)\};", (ROOT / "src/game/miniboss_net.c").read_text(), re.S)[1])]
+MARK, BALL, SHADOW, AIM = (num(f"NET_TILE_{k}") for k in ("MARK", "BALL", "SHADOW", "AIM"))
+
+
+def shown(f, tile):
+    """How many objects on screen wear one of the net's tiles, as drawn in C."""
+    m = f.m
+    at = [m[0xFE00 + i * 4:0xFE04 + i * 4] for i in range(40)]
+    n = sum(t == tile and p & 15 == 13 and 8 < y < 160 and 0 < x < 168 for y, x, t, p in at)
+    k = (tile - MARK) * 16
+    f.check(not n or m[1, 0x8000 + tile * 16:0x8010 + tile * 16] == ART[k:k + 16],
+            f"tile {tile} is not the net's art")
+    return n
+
+
+def light(rgb):
+    v = [(c / 255) ** 2.2 for c in rgb]
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] + 0.05
+
+
+def stands_out(f, x, y):
+    """The mark's fill and its edge, off the glass, against the floor round it."""
+    im = f.pb.screen.image.convert("RGB")
+    sx, sy = x - f.m[CAM_X], y - f.m[CAM_Y]
+    if not (8 <= sx < 152 and 8 <= sy < 120):
+        return False
+    px = lambda a, b: light(im.getpixel((int(a), int(b))))
+    fill, edge = px(sx, sy), px(sx - 4, sy)
+    floor = sorted(px(sx + a, sy + b) for a in range(-8, 8) for b in (-7, -6, 5, 6))[32]
+    f.check(fill / edge > 2.5 or edge / fill > 2.5, "the mark has no dark edge")
+    # On pale ice the edge carries it, elsewhere the fill.
+    best = max(max(v, floor) / min(v, floor) for v in (fill, edge))
+    f.contrast = min(best, getattr(f, "contrast", 99))
+    f.check(best > 2, f"the mark hardly shows: {best:.1f}")
+    return True
+
+
 def walk(f):
     f.again()
     late = 0
@@ -175,11 +213,18 @@ def warp(f):
             continue
         hero = g16(f.m, PL + 9), g16(f.m, PL + 11)
         mark, was, n = (f.m[WARP_X], f.m[WARP_Y]), f.boss(), 0
+        seen = 0
         while f.m[WARP_T] and n < 200:
             f.tick(hero)
+            seen += shown(f, MARK) >= 3
+            if n == 12:
+                cx, cy = mark[0] + 8, mark[1] + 8
+                got = [stands_out(f, cx + a, cy + b) for a, b in ((0, -12), (12, 0), (0, 12), (-12, 0))]
+                f.check(any(got), "no mark was far enough in view to measure")
             f.check((f.m[WARP_X], f.m[WARP_Y]) == mark, "the mark moved")
             f.check(not f.m[WARP_T] or f.boss() == was, "it left before its time")
             n += 1
+        f.check(seen >= WARN - 6, f"its mark was up for {seen} of {n} ticks")
         f.check(n >= WARN - 1, f"warned for {n} frames, want {WARN}")
         x, y = f.boss()
         f.check((x, y) == mark, f"landed at {(x, y)}, not on its mark {mark}")
@@ -222,7 +267,7 @@ def warp(f):
             f.check(abs(x - was[0]) < 12 and abs(y - was[1]) < 12 or f.m[WARP_T],
                     "it landed on a hero who stood on the mark")
             break
-    return f"warps {said} px off"
+    return f"warps {said} px off, mark {getattr(f, 'contrast', 0):.1f}:1 on the floor"
 
 
 def lob(f):
@@ -246,11 +291,14 @@ def lob(f):
         f.again()
         tiles(f, True)
         hit, ringed, at, n = 0, None, list(map(float, spot)), 0
+        aim, flew = 0, 0
         for n in range(CAMP + LOB + 80):
             m = f.m
             f.tick(at, safe=False)
             f.check(not m[WARP_T], "unhurt, it warped")
             if m[LOB_T]:
+                aim += shown(f, AIM) >= 3
+                flew += shown(f, BALL) == 1 and shown(f, SHADOW) == 1
                 if ringed is None:
                     ringed = (n, m[LOB_X], m[LOB_Y])
                     m[PL + 15] = 0
@@ -269,6 +317,8 @@ def lob(f):
         if walker is None:
             f.check(ringed is not None, "a hero who camped was left alone")
             f.check(ringed is None or hit >= LOB - 2, f"a camper was hit after {hit} ticks, want {LOB}")
+            f.check(aim >= LOB - 6, f"its ring was up for {aim} ticks")
+            f.check(flew >= 18, f"the ball and its shadow showed for {flew} ticks")
             f.check(ringed is None or hit <= LOB + 8, f"the lob came {hit} ticks after its ring")
             out.append(f"ring at {ringed and ringed[0]}, hit {hit} later")
         elif abs(at[0] - spot[0]) + abs(at[1] - spot[1]) > 14:
