@@ -54,7 +54,8 @@ void wyrm_claws_tick(void) BANKED {
     if (!wy_claws) {
         // Torn off where the limbs ended.
         wy_claws = 1;
-        orbit = beats = 0;
+        beats = 0;
+        orbit = 14;                      // apart in height while he cracks
         set_sprite_data(CLAW_TILE, 4, claw_tiles);
         wy_claw_x[0] = (u8)(cx + 48);
         wy_claw_x[1] = cx > 72 ? (u8)(cx - 64) : 8;
@@ -65,7 +66,7 @@ void wyrm_claws_tick(void) BANKED {
         if (held & (u8)(1u << k)) continue;
         if (bow) {
             x = k ? (u8)(cx - 28) : (u8)(cx + 12);
-            y = (u8)(cy + 14);
+            y = k ? (u8)(cy + 14) : (u8)(cy - 6);    // one higher: both show
         } else {
             i16 v;
             a = (u8)(orbit + (k << 6)) & 127u;
@@ -79,14 +80,19 @@ void wyrm_claws_tick(void) BANKED {
     }
 }
 
+// Side by side the claws take turns on screen (wyrm_claws_draw).
+static u8 level(void) {
+    return (u8)(wy_claw_y[0] - wy_claw_y[1] + 15) < 31;
+}
+
 u8 wyrm_claws_draw(u8 oam, u8 palette) BANKED {
-    u8 k, c, p, level;
+    u8 k, c, p, turns_on;
     i16 x, y;
     if (!wy_claws) return oam;
     // Side by side they would take four sprites of a line: one a frame then.
-    level = (u8)(wy_claw_y[0] - wy_claw_y[1] + 15) < 31;
+    turns_on = level();
     for (k = 0; k < 2; ++k) {
-        if (level && (entity_anim_counter & 1) == k) continue;
+        if (turns_on && (entity_anim_counter & 1) == k) continue;
         p = palette;
         if ((bow || (held & (u8)(1u << k))) && (entity_anim_counter & 4)) p = CLAW_FLASH;
         if (k) p |= S_FLIPX;
@@ -126,11 +132,18 @@ static u8 from_y(void) { return from == MOUTH ? mouth_y() : (u8)(wy_claw_y[from]
 
 static u8 begun;                 // the tick its tell began, less one
 
-// `from`, or the other claw if that one is near the hero; 0 if both are.
+// A claw may throw if the hero is not beside it and can see it flash: the
+// arena is wider than the screen.
+static u8 may_throw(void) {
+    return is_far(from_x(), from_y())
+        && (from == MOUTH || (u8)(wy_claw_x[from] - (u8)room_camera_x) <= 144u);
+}
+
+// `from`, or the other claw if that one may not; 0 if neither may.
 static u8 pick_claw(void) {
-    if (is_far(from_x(), from_y())) return 1;
+    if (may_throw()) return 1;
     from ^= 1u;
-    return is_far(from_x(), from_y());
+    return may_throw();
 }
 
 static void lances(void) {
@@ -152,6 +165,8 @@ static void begin_beat(void) {
         from = beats & 1u;
         if (!pick_claw()) k = BEAT_NONE;
     }
+    // Both claws flash for the spiral, so they must both be there to see.
+    if (k == BEAT_SPIRAL && from == MOUTH && level()) k = BEAT_NONE;
     if (!kit_ready()) k = BEAT_NONE;
     wy_beat_kind = k;
     held = k == BEAT_NONE ? 0 : from != MOUTH ? (u8)(1u << from) : k == BEAT_SPIRAL ? 3u : 0;
@@ -162,7 +177,7 @@ static void begin_beat(void) {
 
 static void fire(void) {
     u8 x = from_x(), y = from_y(), a, i;
-    if (!is_far(x, y)) return;                  // the hero closed in: not thrown
+    if (!may_throw()) return;                   // the hero closed in, or left it behind
     kit_damage = 1;
     a = kit_aim(x, y);
     switch (wy_beat_kind) {
@@ -234,7 +249,7 @@ void wyrm_guard_tick(u8 t) BANKED {
     }
     t -= guard;
     if (t > WY_BEAT_TELL + 24u) return;
-    if (t == WY_BEAT_TELL && is_far(from_x(), from_y())) lances();
+    if (t == WY_BEAT_TELL && may_throw()) lances();
     if (t < WY_BEAT_TELL) return;
     kit_damage = 1;
     kit_stream_tick(from_x(), from_y());
