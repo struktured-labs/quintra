@@ -89,7 +89,7 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
-//   bytes 627..640  Glare Sentries' state (trap_sentry.h, #1377): written
+//   bytes 627..640  the stone guardians' state (trap_sentry.h, #1377): written
 //                   only when trap_prepare_room places a sentry and read
 //                   only while trap_sentry_count (its own WRAM byte, zeroed
 //                   on every room build) is set. A sentry room is never a

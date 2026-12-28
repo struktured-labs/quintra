@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Live-ROM contract for the laser guardian's body and gaze (#1377, #1923).
+"""Live-ROM contract for Glarestone's body and gaze (#1377, #1923).
 
 A seeded Golden Temple room carries one: a 2x2 stone dome whose eye sweeps a
-cone round the room. Its attack, and the lobber, are test_trap_guardians.py's.
+cone round the room. Its attack, and Cragmortar, are test_trap_guardians.py's.
 
 Checks, in order:
   placement   the dome sits on four BGT_SENTRY cells away from every door,
