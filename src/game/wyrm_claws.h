@@ -7,6 +7,8 @@
 //   shard   frost gathers at his mouth, a slow orb that bursts
 //   core    both claws bow beneath his mouth, a pearl any hero can bat back:
 //           it opens his head, shut or not (bullet_home.c)
+// With the hero close under his mouth, the claw farther from them stops, flashes
+// and throws the beat instead: what flashes is what shoots.
 // Spec: docs/superpowers/specs/2026-12-27-rimeweaver-limbs-phase-two.md
 #include "core/types.h"
 

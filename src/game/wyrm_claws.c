@@ -115,32 +115,39 @@ static const u8 turns[2][4] = {
     { BEAT_SPIRAL, BEAT_LANCES, BEAT_CORE, BEAT_SHARD },
 };
 // Ticks after the first shot until he goes on.
-static const u8 rests[5] = { 66, 44, 56, 64, 8 };
-static u8 from;                  // the lances' claw
+static const u8 rests[4] = { 66, 44, 56, 64 };
+#define BEAT_WAIT 32u            // ticks he looks for one to throw
+static u8 from;                  // what throws it: a claw, or his mouth
+#define MOUTH 2u
+
+static u8 from_x(void) { return from == MOUTH ? mouth_x() : (u8)(wy_claw_x[from] + 8); }
+static u8 from_y(void) { return from == MOUTH ? mouth_y() : (u8)(wy_claw_y[from] + 8); }
+
+static u8 begun;                 // the tick its tell began, less one
 
 static void begin_beat(void) {
     u8 k = turns[wy_act - 2][beats & 3u];
-    ++beats;
     if (EASY && k == BEAT_LANCES) k = BEAT_SHARD;
-    if (!kit_ready()) k = BEAT_NONE;
-    // Under the ice the eyes will have drawn back by the first shot.
-    else if (k != BEAT_LANCES && !is_far(mouth_x(), wy_sunk ? 44 : mouth_y())) k = EASY ? BEAT_NONE : BEAT_LANCES;
-    if (k == BEAT_LANCES) {
+    // From his mouth, or with the hero close under it from a claw out of their
+    // reach: standing at his chin is no shelter. Under the ice the eyes will
+    // have drawn back by the first shot.
+    from = MOUTH;
+    if (k == BEAT_LANCES || !is_far(mouth_x(), wy_sunk ? 44 : mouth_y())) {
         from = beats & 1u;
-        if (!is_far((u8)(wy_claw_x[from] + 8), (u8)(wy_claw_y[from] + 8))) from ^= 1u;
-        if (!is_far((u8)(wy_claw_x[from] + 8), (u8)(wy_claw_y[from] + 8))) k = BEAT_NONE;
+        if (!is_far(from_x(), from_y())) from ^= 1u;
+        if (!is_far(from_x(), from_y())) k = BEAT_NONE;
     }
+    if (!kit_ready()) k = BEAT_NONE;
     wy_beat_kind = k;
-    held = k == BEAT_SPIRAL ? 3u : k == BEAT_LANCES ? (u8)(1u << from) : 0;
-    bow = k == BEAT_CORE;
+    held = k == BEAT_NONE ? 0 : from != MOUTH ? (u8)(1u << from) : k == BEAT_SPIRAL ? 3u : 0;
+    bow = k == BEAT_CORE && from == MOUTH;
     kit_stream.left = 0;
     if (k != BEAT_NONE) sfx_play(SFX_TICK);
 }
 
 static void fire(void) {
-    u8 x = mouth_x(), y = mouth_y(), a, i;
-    // He may have closed in during the tell: it is not thrown.
-    if (wy_beat_kind != BEAT_LANCES && !is_far(x, y)) return;
+    u8 x = from_x(), y = from_y(), a, i;
+    if (!is_far(x, y)) return;                  // the hero closed in: not thrown
     kit_damage = 1;
     a = kit_aim(x, y);
     switch (wy_beat_kind) {
@@ -150,7 +157,6 @@ static void fire(void) {
         if (beats & 4u) kit_stream.turn = (u8)-kit_stream.turn;
         break;
     case BEAT_LANCES:
-        if (!is_far((u8)(wy_claw_x[from] + 8), (u8)(wy_claw_y[from] + 8))) break;
         kit_stream.left = 3;
         kit_stream.period = 10;
         kit_stream.t = kit_stream.arms = 1;
@@ -172,19 +178,25 @@ static void fire(void) {
 
 u8 wyrm_beat_tick(u8 t) BANKED {
     u8 tell = LONG(WY_BEAT_TELL);
-    if (t == 1) begin_beat();
+    if (t == 1) {
+        ++beats;
+        wy_beat_kind = BEAT_NONE;
+    }
+    // With both claws near the hero he waits for one to swing clear.
+    if (wy_beat_kind == BEAT_NONE && t <= BEAT_WAIT) {
+        begun = (u8)(t - 1);
+        begin_beat();
+    }
+    t -= begun;
     if (t < tell) {
-        if (wy_beat_kind == BEAT_SHARD && !(t & 7))
+        if (wy_beat_kind == BEAT_SHARD && from == MOUTH && !(t & 7))
             fx_spawn(SPR_SHIELD_AURA, 5, (i16)mouth_x() - 12 + (i16)(rng_next_u8() & 15),
                      (i16)mouth_y() + (i16)(rng_next_u8() & 7), 8);
-        return wy_beat_kind == BEAT_NONE && t >= rests[BEAT_NONE];
+        return wy_beat_kind == BEAT_NONE && begun + 1 >= BEAT_WAIT;
     }
     if (t == tell) fire();
     kit_damage = 1;
-    if (wy_beat_kind == BEAT_LANCES)
-        kit_stream_tick((u8)(wy_claw_x[from] + 8), (u8)(wy_claw_y[from] + 8));
-    else
-        kit_stream_tick(mouth_x(), mouth_y());
+    kit_stream_tick(from_x(), from_y());
     if (!kit_stream.left) held = bow = 0;
     if ((u8)(t - tell) < rests[wy_beat_kind]) return 0;
     held = bow = 0;

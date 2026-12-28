@@ -57,6 +57,10 @@ One beat at a time, in turn, with the bite, icicles and Absolute Zero between:
 | Splitting shard | he inhales short, 24 | one slow orb that bursts into shards | leave its place; it never starts within 56 px |
 | Frost core | claws bow toward him, 28 | one pearl at the hero, stars closing the sides | bat it (A in reach), or step out |
 
+A hero standing right under his mouth is too near for three of them. Then the
+farther claw stops, flashes and throws the beat: what flashes is what shoots.
+(In the first 50 traced fights the pilot camped there and never saw a core.)
+
 **The frost core's reward:** batted back, it deals its 10 and **opens his head
 for 60 ticks**, shut or not. Any hero can do it. It comes every fourth beat.
 

@@ -172,7 +172,36 @@ def core_comes_home():
     pb.stop(save=False)
 
 
+def under_the_chin():
+    """A hero who camps at his mouth still gets every beat, from a far claw."""
+    pb, core = enter_boss(3, keep_open=True, clock=777)
+    m = pb.memory
+    hp = to_act(pb, core, 3)
+    seen, near, prev = set(), [], set(kit(m))
+    for _ in range(3600):
+        m[core + 14] = hp
+        hold(m)
+        if m[A["mode"]] == IDLE:
+            tbk.put(m, PL + 9, m[A["tx"]] * 8 + 32)
+            tbk.put(m, PL + 11, m[A["ty"]] * 8 + 60)
+        pb.tick()
+        now = kit(m)
+        for i in set(now) - prev:
+            x, y, style = now[i][:3]
+            seen.add(STYLES[style])
+            # Spirals and stars may drift; what opens a beat may not be near.
+            if STYLES[style] in ("orb", "pearl"):
+                d = max(abs(x + 8 - m[PL + 9] - 8), abs(y + 8 - m[PL + 11] - 12))
+                if d < 50:
+                    near.append((STYLES[style], round(d)))
+        prev = set(now)
+    check({"needle", "orb", "pearl", "blade"} <= seen and not near,
+          f"a hero under his chin still meets every beat {sorted(seen)}, none on top of them {near}")
+    pb.stop(save=False)
+
+
 def main():
+    under_the_chin()
     core_comes_home()
     fight(False)
     fight(True)

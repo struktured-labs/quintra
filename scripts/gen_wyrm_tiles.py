@@ -45,7 +45,7 @@ LIMB_IDS = list(range(28, 64))
 LIMBS_OUT = ROOT / "src/game/wyrm_limbs_gen.h"
 LIMB_W, LIMB_H = 3, 5            # tiles
 CLAWS_OUT = ROOT / "src/game/wyrm_claws_gen.h"
-CLAW_RX, CLAW_RY = 56, 30        # px, the oval round him
+CLAW_RX, CLAW_RY = 64, 30        # px, the oval round him
 # The jaw (x0, y0, x1, y1 px, inclusive): ice here turns white on the inhale.
 THROAT = {"wyrm": (31, 40, 50, 44), "wcrack": (31, 40, 50, 44)}
 # The head's cells (tile x, y): palette 6, the open window's glow.
