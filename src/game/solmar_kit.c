@@ -18,6 +18,7 @@
 #include "game/inventory_frame.h"
 #include "game/player.h"
 #include "game/solmar.h"
+#include "render/lcd_veil.h"
 #include "render/obj_band.h"
 #include "render/palette.h"
 #include "render/text.h"
@@ -67,8 +68,8 @@ void solmar_kit_enter(void) BANKED {
     u8 i;
     solmar_kit_open = 1;
     solmar_kit_row = 0;
-    DISPLAY_OFF;
     OBJ_HIDE();
+    lcd_veil_up();
     cls();
     inventory_draw_pack_frames();
     for (i = 0; i < sizeof(copy) / sizeof(copy[0]); ++i) {
@@ -79,5 +80,5 @@ void solmar_kit_enter(void) BANKED {
     inventory_attr_row(0, 1);
     solmar_kit_draw();
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
 }

@@ -17,11 +17,21 @@ def addr(name):
     return int(match.group(1), 16)
 
 
+VEIL = addr("_palette_veil")
+
+
 def press(pb, button, held=5, released=5):
     pb.button_press(button)
     pb.tick(held)
     pb.button_release(button)
     pb.tick(released)
+    # A page builds behind the black veil (#1919): look once it is up, and let
+    # the loop see the button released, or the next press reads as a hold.
+    for _ in range(60):
+        if not pb.memory[VEIL]:
+            break
+        pb.tick()
+    pb.tick(3)
 
 
 def boot(class_moves):

@@ -42,10 +42,10 @@ static const i8 roulette_pop_bob[3] = { -2, -3, -1 };
 static const u8 face_tile[POWERUP_COUNT] = {
     0, SPR_ITEM_WARD_CHARM, SPR_ITEM_MANA_GEM, SPR_HEART,
     SPR_ROULETTE_FACE_FORM, SPR_ROULETTE_FACE_HALO, SPR_ROULETTE_FACE_REACH,
-    SPR_ITEM_BLAST_SEED, SPR_ROULETTE_FACE_WING, SPR_COMPANION_WALK_A
+    SPR_ITEM_BLAST_SEED, SPR_ROULETTE_FACE_WING, SPR_HERO_CLONES_ICON
 };
 static const u8 face_pal[POWERUP_COUNT] = {
-    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01, 0x03
+    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01, 0x01
 };
 
 void powerup_roulette_apply_face(entity_t *e, u8 id, u8 lock) BANKED {

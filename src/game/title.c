@@ -325,11 +325,13 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
 
     // B: Boss Rush (test build: always offered on the title), or with UP the
     // way into the Rift Index (#1817). The spiral code's own B passes through.
-    if (title_hold || (pressed & J_B)) {
+    // An A waits its turn there too: with UP and B it is Solmar's (#1930).
+    if (title_hold || (pressed & (J_A | J_B))) {
         u8 held = title_rift_hold(keys, pressed);
         if (held == TITLE_HOLD_RUSH) return rush_start_from_title();
         if (held == TITLE_HOLD_OPEN) goto rift_index;
-        if (held) return SCREEN_SELF;
+        if (held == TITLE_HOLD_CONTINUE) pressed = J_A;
+        else if (held) return SCREEN_SELF;
     }
     // Ask the cold recognizer only when a code-relevant edge arrives. Consume
     // the terminal A here before it can trigger CONTINUE below.
@@ -423,6 +425,11 @@ void title_draw(void) {
             c2,
             title_palette_steady[3],
         };
+        // Solmar wakes (#1930): the dark warms to amber and settles back.
+        if (title_flash) {
+            u8 w = (u8)(--title_flash >> 1);
+            pal[0] = BGR555(w, (u8)(w >> 1), 0);
+        }
         palette_bg_load(0, pal);
         palette_bg_load(7, pal);
     }
