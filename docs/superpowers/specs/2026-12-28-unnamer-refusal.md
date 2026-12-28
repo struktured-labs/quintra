@@ -25,3 +25,7 @@ He throws an orb; any hero bats it home with a timed A.
   Boss Rush rally that is due goes first. Act IV's Halos come after it.
 - **Not in the post-win descent.**
 - He never applies Mute, which would stop the hero batting.
+
+Campaign Normal pays for the openings with 200 health (was 176) and 80 back at
+an act (was 56). Against Sauran, whose hits take twice as long to undo that, he
+takes 45 back and his hits cost 160% of their share (was 133%).
