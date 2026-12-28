@@ -99,11 +99,13 @@ attack is, two at most between two of his attacks; the heart shows each one.
 **Targets (coordinator, Dec 28):** average 20 to 35% wins, skilled 60 to 80%, no
 hero below 1 in 10 at average, 2.5 to 4 minutes.
 
-Measured by the balance pilot, 10 fights a hero on this version (Normal): average
-18 of 50, skilled 45 of 50, median win 3.9 and 4.1 minutes. **Two targets are not
-met:** skilled is too high, and average Wolfkin, Corvin and Picsean win 1 in 10
-where Sauran and Vespine win 7 or 8. Easy, on the version before: 40 of 40, about
-1.5 minutes.
+Measured by the balance pilot on the final version, Normal, 16 fights a hero and
+tier, starts never used for tuning: **average 22 of 80 (28%), skilled 69 of 80
+(86%)**, median win 4.0 minutes both. By hero, average / skilled: Wolfkin 3 / 8,
+Sauran 9 / 16, Corvin 8 / 16, Picsean 0 / 13, Vespine 2 / 16. The coordinator
+accepted about 90% for skilled (Dec 28). **Open:** Picsean at the average tier won
+1 of 32 over the last two runs, below the 1-in-10 floor; left to Carmelo's
+playtest, as agreed, with no further balance round.
 
 ## Who you face
 
