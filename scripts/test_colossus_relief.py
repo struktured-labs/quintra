@@ -86,6 +86,7 @@ EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Eas
 # and The Unnamer's whole hit, with #1260's 3/4 for Sauran.
 OLD_CLASS_PCT = {4: (24, 56, 34, 40, 18), 6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75),
                  8: (100, 75, 75, 100, 75)}
+RUSH_CLASS_PCT = {8: (70, 52, 52, 70, 52)}       # #1910: The Unnamer's own in the rush
 EASY_HP = {6: 92, 8: 66}                        # 230 x 0.40 (#202), 220 x 0.30 (#1872)
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
@@ -228,6 +229,7 @@ def main():
             # Boss Rush on Normal keeps the old share too (#1369): its own
             # HP shares were tuned on the old fight.
             if stage in OLD_CLASS_PCT:
+                want = RUSH_CLASS_PCT.get(stage, OLD_CLASS_PCT[stage])[pb.memory[PL]]
                 pb.memory[RUSH_STATE] = RUSH_LIVE
                 raw, lost, carry = measure(pb)
                 pb.memory[RUSH_STATE] = 0

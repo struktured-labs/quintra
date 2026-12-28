@@ -5,7 +5,8 @@ He had 55 HP and fell in half a minute, so most of his acts went unseen.
 
  - Normal campaign: he takes UB_PHASE_HP back as each act begins, never past
    his full health, and no longer heals a point at a time in between.
- - Easy, Boss Rush and the post-win descent: no health at an act, and the old
+ - Boss Rush (#1910): the same, with UB_PHASE_HP_RUSH at an act.
+ - Easy and the post-win descent: no health at an act, and the old
    slow healing.
  - A hero he comes down on is thrown clear for nothing; one who stays under
    his next landing spot does not pay when the grace runs out.
@@ -29,6 +30,8 @@ from test_boss_identity import EN, PL, ROM, addr, enter_boss, put16
 SRC = Path(__file__).resolve().parent.parent / "src/game"
 PHASE_HP = int(re.search(r"#define UB_PHASE_HP +(\d+)",
                          (SRC / "unnamer_bar.h").read_text()).group(1))
+PHASE_HP_RUSH = int(re.search(r"#define UB_PHASE_HP_RUSH +(\d+)",
+                              (SRC / "unnamer_bar.h").read_text()).group(1))
 LANDED = int(re.search(r"#define UNNAMER_LANDED +(\d+)",
                        (SRC / "boss_touch.c").read_text()).group(1))
 assert LANDED >= 22, "an average player sees his landing after 21 ticks"
@@ -311,12 +314,13 @@ def main():
     marks()
     got = {kind: bullets(kind) for kind in ("normal", "rush", "descent")}
     print("  a bullet deals", got)
-    assert got == {"normal": {1}, "rush": {3}, "descent": {3}}, got
+    assert got == {"normal": {1}, "rush": {1}, "descent": {3}}, got
     for kind in ("normal", "easy", "rush", "descent"):
         full, healed, gains = acts(kind)
         print(f"  {kind}: full {full}, healed {healed} in 8 s, at the acts {gains}")
-        if kind == "normal":
-            assert gains == [min(PHASE_HP, full - (full * k // 4 - 1)) for k in (3, 2, 1)], gains
+        if kind in ("normal", "rush"):
+            back = PHASE_HP if kind == "normal" else PHASE_HP_RUSH
+            assert gains == [min(back, full - (full * k // 4 - 1)) for k in (3, 2, 1)], gains
             assert healed == 0, f"he still heals {healed} between acts"
         else:
             assert max(gains) <= 1, f"{kind}: an act gave health {gains}"
