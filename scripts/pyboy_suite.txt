@@ -464,6 +464,7 @@ scripts/test_pack_slots.py
 scripts/test_will_max.py
 scripts/test_vortex_cels.py
 scripts/test_vortex_leaves_enemies.py
+scripts/test_unnamer_leaves_enemies.py
 scripts/test_will_bar.py
 scripts/test_will_bar_linear.py
 scripts/test_will_mastery_hud.py
