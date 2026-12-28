@@ -51,15 +51,18 @@ pair is tried.
 of dungeons, stage 2 included. That count left out rooms that puzzle chambers,
 the hidden merchant, the portals and the Reaper's hunt already use. With those
 out, stage 2 has almost no free room, so the first rift moved to stages 3 and 4,
-and there are nine kinds of hint, not five. Counted again on 4,000 seeds:
+and there are nine kinds of hint, not five. The Rust reference
+(`tools/crates/quintra-procgen/src/warp.rs`) places them now, with the Dungeon
+Law's altar rooms ruled out too. Its test, on 6,000 seeds:
 
-| Pair | A rift that can be worked out | And room there for the way back |
-|---|---|---|
-| Stages 3 and 4 | 95.2% of runs | 65.2% |
-| Stages 5 and 6 | 99.8% of runs | 99.8% |
+| | Runs that have it |
+|---|---|
+| A way ahead in stage 3 or 4 | 95.3% |
+| A way ahead in stage 5 or 6 | 99.5% |
+| A way back | 97.7% (one in five of those in the first pair) |
+| No rift at all | 5 runs of 6,000 |
 
-So nearly every run has both ways ahead, and the way back goes to the first pair
-only when it has room, else to the second. Picture of one real map:
+Picture of one real map:
 `~/projects/quintra-artifacts/lane5/1926/example.png`.
 
 **The room itself.** One floor ornament turns slowly while its neighbours stand
