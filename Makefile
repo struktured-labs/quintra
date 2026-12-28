@@ -454,6 +454,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
 	uv run --quiet python scripts/gen_bog_tiles.py --check
+	python3 scripts/gen_briar_wreath.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
 	$(PYBOY_RUN) scripts/test_rime_limbs.py
 	$(PYBOY_RUN) scripts/test_rime_phase_two.py

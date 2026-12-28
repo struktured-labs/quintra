@@ -192,7 +192,7 @@ def harmless():
     pb, core = enter_boss(1, keep_open=True, clock=777)[:2]
     m, early, hits, stay, near = pb.memory, 0, 0, 0, 0
     m[FORCE] = 0xFF
-    for frame in range(3000):
+    for frame in range(4400):
         m[core + 14] = m[core + 23]
         if frame % 200 == 0:
             m[BLOOM] = 190
@@ -211,12 +211,24 @@ def harmless():
         else:
             put(m, PL + 9, 200)
             put(m, PL + 11, 100)
+        # Flown clear of her, a thorn hurts: stand in its way.
+        away = [t for t in hers(m, core).values() if t[0] == 1
+                and abs(t[1] - m[core + 3] - 16) + abs(t[2] - m[core + 7] - 13) > 36 and 24 < t[1] < 150 and 24 < t[2] < 120]
+        if away and not stay:
+            put(m, PL + 9, int(away[0][1] + away[0][4] * 4) - 8)
+            put(m, PL + 11, int(away[0][2] + away[0][5] * 4) - 12)
         m[PL + 15], m[PL + 2] = 0, m[PL + 1]
         flying = any(t[0] == 1 for t in hers(m, core).values())
         if abs(m[PL + 9] + 8 - m[core + 3] - 16) < 18 and abs(m[PL + 11] + 12 - m[core + 7] - 13) < 18:
             near = 4                               # her own body: it hurts, and throws
+        lx, ly = (m[PL + 9] + 8) >> 3, (m[PL + 11] + 12) >> 3
+        if m[LIVE + ly * 4 + (lx >> 3)] >> (lx & 7) & 1:
+            near = 4                               # so does her live hedge
         near -= near > 0
         pb.tick()
+        lx, ly = (m[PL + 9] + 8) >> 3, (m[PL + 11] + 12) >> 3
+        if m[LIVE + ly * 4 + (lx >> 3)] >> (lx & 7) & 1:
+            near = max(near, 1)                    # it grew under the hero this tick
         if m[PL + 2] < m[PL + 1] and not near:
             if flying or any(t[0] == 1 for t in hers(m, core).values()):
                 hits += 1
