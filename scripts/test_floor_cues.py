@@ -27,6 +27,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_hexa_dragmar as hexa  # noqa: E402
 import test_kiln_king as kiln  # noqa: E402
+import test_sun_golem as golem  # noqa: E402
 from test_boss_identity import EN, PL, addr, enter_boss, put16  # noqa: E402
 from test_enemy_shot_shapes import Caller  # noqa: E402
 
@@ -60,8 +61,9 @@ def state(m, stage, core):
         return {"doom": m[DOOM], "area": m[addr("_hexa_coil_phase")]}
     s = {"doom": m[DOOM], "clock": m[addr("_boss_phase_clock")], "act": m[addr("_boss_act")]}
     for i in range(4):
-        s[f"patch{i}"] = (m[addr("_bf_painted") + i]
-                          if m[addr("_boss_floor_live")] and m[addr("_bf_kind") + i] else 0)
+        live = m[addr("_boss_floor_live")] and m[addr("_bf_kind") + i]
+        # Its last ticks blink the live look: a warning while bf_warn runs.
+        s[f"patch{i}"] = 0 if not live else 1 if m[addr("_bf_warn") + i] else m[addr("_bf_painted") + i]
     s["signature"] = m[core + 20] >> 6 & 1
     s["circle"] = m[addr("_boss_area_armed")]
     if stage == 0:
@@ -182,6 +184,10 @@ def fight(stage):
             continue
         if name == "pool" and not called(f, call):
             continue                      # a relit pool, a tongue: checked below
+        if name in ("doom", "grid"):
+            twice = sum(abs(g - f) <= 20 and c == call for g, c, _ in calls)
+            if twice > 1:
+                fails.append(f"{NAMES[stage]}: frame {f}, {name} plays its {call} {twice} times")
         if called(f, call, late.get((name, call), 2)):
             seen[name] += call.startswith("strike")
             # A pulse still owed holds the wind-up at its full length: struck
@@ -207,6 +213,48 @@ def fight(stage):
         if not seen[name]:
             fails.append(f"{NAMES[stage]}: the fight never showed a {name} strike")
     return NAMES[stage], dict(seen), len(calls), fails
+
+
+def broken_off(how):
+    """The Sun Golem's Doom Strike lands, and a moment later he changes act or
+    dies (#1902 ends the strike's flash there): one strike, no wind-up left."""
+    pb, core = enter_boss(6, keep_open=True)
+    m, calls = pb.memory, []
+    for n in CALLS:
+        a = addr(f"_sfx_floor_{n}")
+        pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, n=n: calls.append(n), None)
+    top, hit, was, gone, over = m[core + 23], None, 0, None, 0
+    for f in range(4000):
+        if hit is None:                   # Act II, where his first omen comes
+            m[core + 14] = max(m[core + 14], top * 5 // 8) if f % 900 else top * 5 // 8
+        m[PL + 15] = 60
+        m[PL + 2] = m[PL + 1] = 20
+        pb.tick()
+        now = m[DOOM]
+        if gone is None and (m[core] != 2 or not m[core + 1] & 1):
+            gone = f
+        if gone is not None and f > gone + 2:
+            over += m[addr("_sfx_floor_left")] > 0
+        if hit is None and was == 1 and now == 2:
+            hit = f
+        elif hit is not None and f == hit + 3:
+            at = len(calls)
+            if how != "dies":
+                m[core + 14] = top * 3 // 8
+        elif hit is not None and f == hit + 90:
+            break
+        if hit is not None and f > hit + 2 and how == "dies" and m[core] == 2:
+            m[core + 14] = 1              # one shot into the open heart
+            golem.plant(pb, m[core + 3] | m[core + 4] << 8, m[core + 7] | m[core + 8] << 8, 200)
+        was = now
+    pb.stop(save=False)
+    assert hit is not None, "the Sun Golem never struck"
+    assert how != "dies" or gone is not None, "the Sun Golem did not die"
+    last = calls[:at][-1], calls[at:].count("strike_big")
+    ok = last == ("strike_big", 0) and calls[:at].count("strike_big") == calls[:at].count("wind_big")
+    ok = ok and not over                  # nothing winds up over his fall
+    print("ok  " if ok else "FAIL", f"the Sun Golem {how} in his strike: it sounds once {calls}, fell at {gone and gone - hit}, wind-up after it {over}", flush=True)
+    return [] if ok else [f"the Sun Golem {how} in mid-strike: {calls}"]
 
 
 # ------------------------------------------------------------ the sounds
@@ -332,7 +380,7 @@ def main():
     stages = [int(a) for a in sys.argv[1:]] or list(range(10))
     fails = []
     if len(stages) == 10:
-        fails += sounds()
+        fails += sounds() + broken_off("changes act") + broken_off("dies")
     with ProcessPoolExecutor(3) as pool:
         for name, seen, n, bad in pool.map(fight, stages):
             print("ok  " if not bad else "FAIL", f"{name}: {n} calls, strikes seen {seen}", flush=True)
