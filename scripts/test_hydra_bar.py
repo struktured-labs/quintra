@@ -10,7 +10,7 @@ Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md
     omen at the slowest hero's pace;
   - tearing a tenth of its health away during the omen breaks the tide;
   - Blood Rain pools (boss_floor BF_LAVA) from Act II, wall vents (BF_WALL)
-    from Act III;
+    in Act IV;
   - Hydralings (Bog Toads) sprout from the stump of the head Act II
     withers, two at most.
 
@@ -180,22 +180,22 @@ def main():
         assert pb.memory[HP] == 10, f"the broken tide still struck: hp {pb.memory[HP]}"
         run(pb, boss, 100, cut)
 
-        # 5. Wall vents in Act III.
-        hp = top // 2 - 2
+        # 5. Wall vents in Act IV (#1909: they were in Act III too).
+        hp = top // 4 - 2
         vents = False
         for _ in range(700):
             run(pb, boss, 1, hp, (3, 9))
-            if pb.memory[ACT] == 2 and BF_WALL in [pb.memory[BF_KIND + k] for k in range(4)]:
+            if pb.memory[ACT] == 3 and BF_WALL in [pb.memory[BF_KIND + k] for k in range(4)]:
                 vents = True
                 break
-        assert pb.memory[ACT] == 2, f"no Act III (act {pb.memory[ACT]})"
-        assert vents, "no wall vent in Act III"
+        assert pb.memory[ACT] == 3, f"no Act IV (act {pb.memory[ACT]})"
+        assert vents, "no wall vent in Act IV"
         pb.screen.image.save(SHOTS / "hydra-wall-vent.png")
     finally:
         pb.stop(save=False)
     print(f"[hydra-bar] PASS Act II refill {r_set} -> {r_got} of {r_top} (none on Easy or the "
           f"authored fight); Bloodtide (islands safe, open -> one heart, a torn Hydra breaks it), "
-          f"Blood Rain in Act II, wall vent in Act III, Hydralings at Act II; worst island walk "
+          f"Blood Rain in Act II, wall vent in Act IV, Hydralings at Act II; worst island walk "
           f"{worst} px of a {OMEN}-tick omen")
 
 

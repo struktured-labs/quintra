@@ -11,9 +11,11 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
+#include "game/bullet_kit.h"
 #include "game/boss_phase.h"
 #include "game/entity.h"
 #include "game/hydra_bar.h"
+#include "game/hydra_heads.h"
 #include "game/hydra_huge.h"
 #include "game/spawn_reach.h"
 #include "game/player.h"
@@ -27,8 +29,6 @@
 #include "render/tiles.h"
 #include "generated/stages.h"
 
-#define HH_OBJ_TILE  40          // bank-1 OBJ: the retired 48x32 Hydra's cells
-#define HH_NECK_TILE (HH_OBJ_TILE + 8)
 #define HH_ROOT_Y    ((u8)(HH_PX_Y + HH_PX_H - 8))
 // The lowest a head reaches (its top, px): the hero's lowest y (112, the
 // floor above the arena's south wall) less aim_y's 2. At 104 the strip
@@ -47,9 +47,10 @@
 // #1659: the punish window. A head that has bitten stays in the ground,
 // open and harmless (only the lunge and bite hurt), before it draws back.
 #ifndef HH_STUCK
-#define HH_STUCK      48
+#define HH_STUCK      36
 #endif
-#define HH_STUCK_RAGE 32
+#define HH_STUCK_RAGE 24
+#define HH_STUCK_FURY 14
 u8 hh_depth[3];                  // the strike's depth, locked as the tell starts (pilot reads it)
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
@@ -91,6 +92,7 @@ void hydra_huge_spawn(entity_t *core) BANKED {
     }
     gh_glow = 0;
     gh_fists_loaded = 0;
+    hydra_heads_spawn();
 }
 
 // The coil's palette (BG 5 and 6): colour 0 is the live floor's main
@@ -101,6 +103,7 @@ static void load_palette(void) {
     u8 i;
     body[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     for (i = 1; i < 4; ++i) body[i] = pal[i];
+    if (hy_fury) body[1] = 0x14DE;       // furious: his hide glows
     palette_bg_load(5, body);
     palette_bg_load(6, body);
 }
@@ -141,7 +144,7 @@ static u8 busy_head(void) {
     u8 i, s;
     for (i = 0; i < 3; ++i) {
         s = hh_head(i)[HH_HS];
-        if (s != HH_IDLE && s != HH_DEAD) return 1;
+        if (s != HH_IDLE && s != HH_DEAD && s != HH_GAPE) return 1;
     }
     return 0;
 }
@@ -207,8 +210,11 @@ static void head_tick(u8 i, u8 busy) {
         u8 tri = (c & 32) ? (u8)(7 - ((c >> 2) & 7)) : (u8)((c >> 2) & 7);
         h[HH_HX] = (u8)(root_x[i] - 7 + tri);
         h[HH_HY] = toward(h[HH_HY], rest_y[i], 1);
+        if (hy_fury && h[HH_HT] > 40) h[HH_HT] = 40;
         if (h[HH_HT] > 1) { --h[HH_HT]; return; }
-        if (busy || busy_head()) return;
+        // #1909: a volley that waited for the last bite goes first, and no
+        // head bites while another (or a stump) warns of its attack.
+        if (busy || busy_head() || (hy_fury ? hy_next == (u8)(i + 1) : hy_wants || hy_att)) return;
         h[HH_HS] = HH_AIM;
         // A side head rests 16 px further in than before #1330: 8 more
         // frames of aim (at the same 2 px a frame) carry it as far out as
@@ -234,6 +240,7 @@ static void head_tick(u8 i, u8 busy) {
         if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1))
             hh_depth[i] = aim_y();
         if (--h[HH_HT]) return;
+        hy_rest[i] = 0;                    // a bite earns the whole rest
         h[HH_HS] = HH_LUNGE;
         h[HH_HT] = hh_depth[i];            // the strike's depth
         return;
@@ -247,7 +254,14 @@ static void head_tick(u8 i, u8 busy) {
     case HH_BITE:
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_BACK;
-        h[HH_HT] = rage ? HH_STUCK_RAGE : HH_STUCK;
+        h[HH_HT] = hy_fury ? HH_STUCK_FURY : rage ? HH_STUCK_RAGE : HH_STUCK;
+        return;
+    case HH_SPIT:                        // hydra_heads.c has it: rear up
+        h[HH_HY] = toward(h[HH_HY], HY_REAR_Y, 2);
+        return;
+    case HH_GAPE:
+        if (--h[HH_HT]) return;
+        h[HH_HS] = HH_BACK;
         return;
     case HH_BACK:
         if (h[HH_HT]) { --h[HH_HT]; return; }      // stuck: the punish window
@@ -258,18 +272,25 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HX] = toward(h[HH_HX], (u8)(root_x[i] - 4), (u8)(i == 1 ? 2 : 3));
         if (h[HH_HY] != rest_y[i] || h[HH_HX] != (u8)(root_x[i] - 4)) return;
         h[HH_HS] = HH_IDLE;
-        h[HH_HT] = rage ? 36 : 100;     // #1823: was 24 and 70; the length knob
+        // #1823: was 24 and 70, then 36 and 100; the length knob. #1909: two
+        // thirds of his health went while a head bit, now his heads shoot more.
+        // In a fury he hardly rests: bites catch whoever will not step back.
+        h[HH_HT] = hy_fury ? 40 : hy_rest[i] ? hy_rest[i] : rage ? 130 : 250;
+        hy_rest[i] = 0;
         return;
     }
 }
 
 void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     pin_core(core);
+    hydra_fury_tick(core->hp);
     // A stage identity reload puts other art in these OBJ cells: the head
     // tiles go up on the first tick and every 64 ticks after (as the Golem).
-    if (!gh_fists_loaded || !(gh_glow & 63)) {
+    // #1909: 28 tiles, a quarter a tick.
+    if (!gh_fists_loaded || !(gh_glow & 60)) {
+        hydra_heads_art(gh_fists_loaded ? (u8)(gh_glow & 3) : 4);
         VBK_REG = 1;
-        set_sprite_data(HH_OBJ_TILE, 9, hh_obj_tiles);
+        set_sprite_data(HY_TILE_NECK, 1, hh_obj_tiles + 128);
         VBK_REG = 0;
         gh_fists_loaded = 1;
     }
@@ -285,6 +306,7 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     head_tick(0, busy);
     head_tick(1, busy);
     head_tick(2, busy);
+    if (!busy) hydra_heads_tick();
 }
 
 // 1 when the world box [x0, x1) x [y0, y1) covers a coil cell (#1352):
@@ -306,17 +328,22 @@ static u8 coil_box(i16 x0, i16 y0, i16 x1, i16 y1) {
 }
 
 // #1659: the head window. An idle head's scales are closed: a shot on it is
-// refused like a coil catch (spark, no damage). A head opens as it rises to
-// aim and stays open through the strike, the stuck window and the draw
+// refused like a coil catch (spark, no damage). A head opens as it stops over
+// its mark and stays open through the strike, the stuck window and the draw
 // back; every living head rears open through a Bloodtide, so tearing a
 // tenth away still breaks the tide (hydra_bar.c).
 #ifndef HY_NO_ARMOUR
 static u8 head_open(const u8 *h) {
+    if (hy_guard) return SCRATCH_DOOM[0];
+    // #1909: not while it drifts over the hero, only once it holds still.
+    if (h[HH_HS] == HH_AIM && h[HH_HT] > (boss_act >= 3 ? HH_TELL_RAGE : HH_TELL))
+        return SCRATCH_DOOM[0];
     return h[HH_HS] != HH_IDLE || SCRATCH_DOOM[0];
 }
 #else
 #define head_open(h) 1
 #endif
+
 
 static u8 head_hit(const entity_t *shot) {
     u8 i, shut = 0;
@@ -341,13 +368,13 @@ static u8 head_hit(const entity_t *shot) {
 // Harkstone, the Wyrm and Bogheart: shut while every living head idles and
 // no Bloodtide runs.
 u8 hydra_shut(u8 j) BANKED {
-    u8 i, s;
+    u8 i;
     entity_t *e = &entities[j];
     if (j != large_boss_index || e->ai_data[2] != HYDRA_SKIN
         || !(e->flags & EF_ACTIVE)) return 0;
     for (i = 0; i < 3; ++i) {
-        s = hh_head(i)[HH_HS];
-        if (s != HH_IDLE && s != HH_DEAD) return 0;
+        const u8 *h = hh_head(i);
+        if (h[HH_HS] != HH_DEAD && head_open(h)) return 0;
     }
 #ifdef HY_NO_ARMOUR
     return 0;
@@ -361,39 +388,12 @@ u8 hydra_shut(u8 j) BANKED {
 // through the body unseen.
 u8 hydra_huge_shot(const entity_t *shot) BANKED {
     u8 r = head_hit(shot);
+    // #1909: a batted pearl gets home through scales and coil alike.
+    if (r && shot->ai_data[6] == KIT_BATTED) return 1;
     if (r) return r;
     return coil_box(shot->x, shot->y, shot->x + (shot->hitbox >> 4),
-                    shot->y + (shot->hitbox & 15)) ? HH_SHOT_COIL : 0;
-}
-
-u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
-    u8 aux = shot->ai_data[6];
-    if (aux == PROJ_AUX_HOOKSHOT || aux == PROJ_AUX_FUSE_BOMB
-        || aux == PROJ_AUX_BOOMERANG) return 0;           // as before
-    // The blade, fang and spell lockouts hold: a cut that lingers on the
-    // coil sparks once.
-    if (PROJ_IS_WOLFKIN_BLADE(shot) || aux == PROJ_AUX_SWORD_BEAM) {
-        if (aux != PROJ_AUX_SWORD_BEAM && !wolfkin_sword_live(shot)) return 0;
-        if (wolfkin_sword_already_hit(j)) return 0;
-        wolfkin_sword_mark_hit(j);
-    } else if (aux == PROJ_AUX_WOLFKIN_FANG || (!aux && MAGIC_IS_SHOT(shot))) {
-        if (shot->ai_data[5] == j) return 0;
-        shot->ai_data[5] = j;
-    }
-    // #1657: the armour's answer is a ricochet, never a hit's: a metallic
-    // ting, a spark at the stone and a second flung back the way the shot
-    // came. No flash, no hit-stop, the bar stays still.
-    sfx_play_armour();
-    fx_spawn(SPR_FX_IMPACT, 2, (i16)FIX8_TO_INT(shot->x),
-             (i16)FIX8_TO_INT(shot->y), 4);
-    fx_spawn(SPR_FX_IMPACT, 5, (i16)FIX8_TO_INT(shot->x) - (i16)(shot->vx * 4),
-             (i16)FIX8_TO_INT(shot->y) - (i16)(shot->vy * 4), 6);
-    if (shot->hp <= 1) {
-        entity_kill(i);
-        return 1;
-    }
-    shot->hp--;
-    return 0;
+                    shot->y + (shot->hitbox & 15))
+        ? (shot->ai_data[6] == KIT_BATTED ? 1 : HH_SHOT_COIL) : 0;
 }
 
 u8 hydra_huge_contact(void) BANKED {
@@ -415,6 +415,8 @@ u8 hydra_huge_contact(void) BANKED {
                     (i16)player.x + 13, (i16)player.y + 16);
 }
 
+static const u8 hy_pal[3] = HY_PALS;
+
 static u8 put_obj(u8 oam, u8 tile, u8 prop, i16 x, i16 y) {
     if (x <= -8 || x >= 168 || y <= 0 || y >= 160) {
         hide_sprite(oam);
@@ -431,7 +433,7 @@ static u8 put_obj(u8 oam, u8 tile, u8 prop, i16 x, i16 y) {
 // hostile shot-frames went undrawn under the OBJ cap (#1306).
 u8 hydra_huge_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
-    u8 i, k, tile, prop = (u8)(e->palette | 8);
+    u8 i, k, tile, hp, prop = (u8)(e->palette | 8);
     const u8 *h;
     i16 ox = 8 - (i16)room_camera_x, oy = 16 - (i16)room_camera_y;
     i16 rx, ry, dx, dy, hx, hy;
@@ -454,14 +456,18 @@ u8 hydra_huge_draw(u8 oam) BANKED {
             i16 sx = rx, sy = ry;
             if (k == 1) { sx += (dx >> 2) + (dx >> 3); sy += (dy >> 2) + (dy >> 3); }
             else if (k == 2) { sx += dx - (dx >> 2); sy += dy - (dy >> 2); }
-            oam = put_obj(oam, HH_NECK_TILE, prop, sx + ox, sy + oy);
+            oam = put_obj(oam, HY_TILE_NECK, prop, sx + ox, sy + oy);
         }
-        tile = (h[HH_HS] == HH_LUNGE || h[HH_HS] == HH_BITE)
-            ? HH_OBJ_TILE + 4 : HH_OBJ_TILE;
-        oam = put_obj(oam, tile, prop, hx + ox, hy + oy);
-        oam = put_obj(oam, (u8)(tile + 1), prop, hx + 8 + ox, hy + oy);
-        oam = put_obj(oam, (u8)(tile + 2), prop, hx + ox, hy + 8 + oy);
-        oam = put_obj(oam, (u8)(tile + 3), prop, hx + 8 + ox, hy + 8 + oy);
+        // Its own look, in its bullets' colours; the jaw is open in a strike,
+        // in its attack and while it hangs.
+        tile = (u8)(HY_TILE + i * 8u);
+        if (h[HH_HS] == HH_LUNGE || h[HH_HS] == HH_BITE || h[HH_HS] == HH_SPIT
+            || (h[HH_HS] == HH_GAPE && !hy_guard)) tile += 4;
+        hp = prop == 8 ? 8 : hy_pal[i];
+        oam = put_obj(oam, tile, hp, hx + ox, hy + oy);
+        oam = put_obj(oam, (u8)(tile + 1), hp, hx + 8 + ox, hy + oy);
+        oam = put_obj(oam, (u8)(tile + 2), hp, hx + ox, hy + 8 + oy);
+        oam = put_obj(oam, (u8)(tile + 3), hp, hx + 8 + ox, hy + 8 + oy);
     }
-    return oam;
+    return hydra_stumps_draw(oam);
 }
