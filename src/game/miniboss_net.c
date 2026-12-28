@@ -90,19 +90,26 @@ void miniboss_chase(entity_t *e) BANKED {
 // ------------------------------------------------------------- the two nets
 
 static u8 net_room;              // magic_room_serial they are for
-static u8 net_x, net_y;          // where it last got anywhere
-static u8 net_t;                 // ticks it has got nowhere since
+static u8 net_x, net_y;          // where it last came nearer
+u8 miniboss_net_t;                 // ticks since
 static u8 net_hp, net_hurt;      // its health, and ticks since that fell
 u8 miniboss_warp_t;              // the warp's warning (tests read these)
 u8 miniboss_warp_x, miniboss_warp_y;
-static u8 net_rest;              // fours of a tick until another warp may come
-static u8 camp_x, camp_y, camp_t; // the hero's spot, and twos of a tick on it
+static u8 net_clock;             // entity_anim_counter at its last update
+static u16 net_rest;             // ticks until another warp may come
+static u8 camp_x, camp_y;        // the hero's spot
+static u16 camp_t;               // and their time on it, of CAMP_T
 u8 miniboss_lob_t;               // the lob's warning
 u8 miniboss_lob_x, miniboss_lob_y;   // the middle of its ring
 
 #define EASY RUN_IS_EASY()
 
 static u8 apart(u8 a, u8 b) { return a > b ? (u8)(a - b) : (u8)(b - a); }
+
+// Half the way from (x, y) to the hero.
+static u8 way(u8 x, u8 y) {
+    return (u8)((apart(x, (u8)player.x) >> 1) + (apart(y, (u8)player.y) >> 1));
+}
 
 // Own pixel work in OBJ palette 5, the coins', the same in every room: 1 amber,
 // 2 brown, 3 pale yellow. The dark edge holds on every floor.
@@ -185,7 +192,7 @@ static u8 pick(const entity_t *e) {
 static void nowhere(const entity_t *e) {        // it got somewhere: start again
     net_x = (u8)FIX8_TO_INT(e->x);
     net_y = (u8)FIX8_TO_INT(e->y);
-    net_t = 0;
+    miniboss_net_t = 0;
 }
 
 static u8 warp_tick(entity_t *e) {
@@ -247,15 +254,32 @@ static void lob_tick(entity_t *e) {
     }
 }
 
+// 1: they have been on one spot out of its reach for too long.
+static u8 camp(u8 close, u8 dt) {
+    if (close || player_status_kind == QSTATUS_STOP || apart(camp_x, (u8)player.x) > CAMP_BOX
+        || apart(camp_y, (u8)player.y) > CAMP_BOX) {
+        camp_x = (u8)player.x;
+        camp_y = (u8)player.y;
+        camp_t = 0;
+    } else while (dt--) camp_t += player.fire_cooldown ? 5 : 2;
+    return camp_t >= (EASY ? CAMP_T + CAMP_T / 2 : CAMP_T);
+}
+
 u8 miniboss_net_tick(entity_t *e) BANKED {
     u8 late = e->ai_data[2] & LATE_MB_TAG;
     u8 x = (u8)FIX8_TO_INT(e->x), y = (u8)FIX8_TO_INT(e->y);
     u8 dx = apart(x, (u8)player.x), dy = apart(y, (u8)player.y);
-    u8 close = dx < NET_CLOSE && dy < NET_CLOSE;
+    // Items 2 and 3, the Featherbarb and the Bubble Bolt, fly; the rest strike.
+    u8 near = (u8)(player.starter_weapon - 2u) < 2u ? NET_NEAR : NET_CLOSE;
+    u8 close = dx < near && dy < near;
+    // Ice slows it to every other tick, and the hits of a hero who stands and
+    // fires must not slow the answer: two ticks then. A stun still counts none.
+    u8 dt = (u8)(entity_anim_counter - net_clock) > 1 ? 2 : 1;
+    net_clock = entity_anim_counter;
     if (net_room != magic_room_serial) {
         net_room = magic_room_serial;
         miniboss_warp_t = miniboss_lob_t = camp_t = 0;
-        net_rest = NET_FIRST;
+        net_rest = 0;
         net_hp = e->hp;
         net_hurt = 255;
         nowhere(e);
@@ -264,24 +288,30 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
         // A hit may start its enraged phase, warp or not.
         u8 hit = late && e->hp < net_hp;
         net_hp = e->hp;
+        camp(close, dt);
+        if (dt > 1 && miniboss_warp_t > 1) warp_tick(e);
         return warp_tick(e) && !hit;
     }
-    if (net_rest && !(entity_anim_counter & 3)) --net_rest;
+    net_rest = net_rest > dt ? net_rest - dt : 0;
     if (e->hp < net_hp) net_hurt = 0;
-    else if (net_hurt < 255) ++net_hurt;
+    else if (net_hurt < 250) net_hurt += dt;
     net_hp = e->hp;
 
     // ---- it cannot get to them, and it is being shot for it
     if (!late || (e->ai_data[4] & 3) == LATE_MB_PHASE_REST) {
-        if (close || apart(x, net_x) > NET_BOX || apart(y, net_y) > NET_BOX) {
+        // Nearer than it was, wherever the hero has gone since: a push back is
+        // not, so it has that way to make good.
+        if (close || (u8)(way(x, y) + 3u) <= way(net_x, net_y)) nowhere(e);
+        else if ((e->state & W_ROUND)
+                 && (apart(x, net_x) > NET_BOX || apart(y, net_y) > NET_BOX)) {
             // Along a wall it earns half its time back: a way round is no
             // reason to warp, going round for ever is.
-            u8 t = (!close && (e->state & W_ROUND) && net_t > NET_BOX * 3u / 2u)
-                ? (u8)(net_t - NET_BOX * 3u / 2u) : 0;
+            u8 t = miniboss_net_t >> 1;
             nowhere(e);
-            net_t = t;
-        } else if (net_t < 255) ++net_t;
-        if (net_t >= NET_STUCK && net_hurt && net_hurt < NET_HURT && !net_rest && !miniboss_lob_t && pick(e)) {
+            miniboss_net_t = t;
+        } else if (miniboss_net_t < 250) miniboss_net_t += dt;
+        if (miniboss_net_t >= (EASY ? NET_STUCK + NET_STUCK / 3 : NET_STUCK) && net_hurt
+                && net_hurt < NET_HURT && !net_rest && !miniboss_lob_t && pick(e)) {
             miniboss_warp_t = NET_WARN;
             art();
             sfx_play(SFX_PORTAL);
@@ -290,13 +320,12 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
     }
 
     // ---- the hero stands in one place, out of its reach
-    if (miniboss_lob_t) { lob_tick(e); return 0; }
-    if (close || player_status_kind == QSTATUS_STOP || apart(camp_x, (u8)player.x) > CAMP_BOX
-        || apart(camp_y, (u8)player.y) > CAMP_BOX) {
-        camp_x = (u8)player.x;
-        camp_y = (u8)player.y;
-        camp_t = 0;
-    } else if ((entity_anim_counter & 1) && ++camp_t >= (EASY ? CAMP_T + CAMP_T / 2 : CAMP_T)) {
+    if (miniboss_lob_t) {
+        if (dt > 1 && miniboss_lob_t > 1) lob_tick(e);
+        lob_tick(e);
+        return 0;
+    }
+    if (camp(close, dt)) {
         miniboss_lob_x = (u8)(player.x + 8);
         miniboss_lob_y = (u8)(player.y + 10);
         miniboss_lob_t = EASY ? LOB_WARN + LOB_WARN / 2 : LOB_WARN;

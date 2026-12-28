@@ -11,6 +11,9 @@ In a real mini-boss room of every stage:
          does not attack for NET_GRACE ticks and does not warp again for NET_REST;
          walled in and unhurt it stays, and so it does when the hero stands
          close or has walked onto the mark;
+  fire   a hero who stands and really fires, at the body's own full health: a ring
+         by FIRE ticks, and again while they stay; and a body that their hits
+         hold off, wall or no wall, warps (#1974);
   lob    a hero who keeps to one spot out of its reach is answered there, over
          the wall: LOB_WARN ticks of a ring that never moves, then a hit; one who
          takes 21 ticks to react and walks at the slowest hero's pace is not hit;
@@ -48,8 +51,10 @@ def num(name):
     return int(re.search(rf"#define {name} +(\d+)", HDR)[1])
 
 
-STUCK, WARN, REST, NEAR = num("NET_STUCK"), num("NET_WARN"), num("NET_REST") * 4, num("NET_CLEAR")
-FIRST, GRACE, CAMP, LOB = num("NET_FIRST") * 4, num("NET_GRACE"), num("CAMP_T") * 2, num("LOB_WARN")
+STUCK, WARN, REST, NEAR = num("NET_STUCK"), num("NET_WARN"), num("NET_REST"), num("NET_CLEAR")
+# A hero who only stands is given CAMP ticks, one who fires FIRE.
+GRACE, CAMP, FIRE, LOB = num("NET_GRACE"), num("CAMP_T") // 2, num("CAMP_T") // 5, num("LOB_WARN")
+SHOT = num("NET_NEAR")
 
 
 def g16(m, a):
@@ -201,7 +206,7 @@ def warp(f):
         f.again()
         tiles(f, True)
         # Unhurt it stays where it is.
-        for n in range(FIRST + STUCK + 60):
+        for n in range(STUCK * 3 + 60):
             f.tick((spot[0] + (n // 60 & 1) * 20, spot[1]))
             f.check(not f.m[WARP_T], "an unhurt body warped")
         began = None
@@ -264,7 +269,7 @@ def warp(f):
                 continue
             f.check(not f.call.call(GRID, (mark[0], 1), (mark[1], 1), (14, 1), (14, 1)) & 0xFF,
                     f"the ground table lets a mini-boss stand in tile {pit}")
-            for n in range(FIRST + STUCK + 200):
+            for n in range(STUCK + 200):
                 f.tick((spot[0] + (n // 60 & 1) * 20, spot[1]), hurt=n % 40 == 0)
                 if f.m[WARP_T]:
                     x, y = f.m[WARP_X], f.m[WARP_Y]
@@ -277,13 +282,13 @@ def warp(f):
     f.again()
     tiles(f, True)
     bx, by = f.boss()
-    for n in range(FIRST + STUCK + 120):
+    for n in range(STUCK + 120):
         f.tick((bx + 20, by + 4), hurt=n % 40 == 0)
         f.check(not f.m[WARP_T], "a close fight made it warp")
     f.again()
     tiles(f, True)
     spot = spots[0]
-    for n in range(FIRST + STUCK + 200):
+    for n in range(STUCK + 200):
         f.tick((spot[0] + (n // 60 & 1) * 20, spot[1]), hurt=n % 40 == 0)
         if f.m[WARP_T]:
             mark, was = (f.m[WARP_X], f.m[WARP_Y]), f.boss()
@@ -383,12 +388,79 @@ def lob(f):
     return ", ".join(out)
 
 
+KEYS = ("up", "right", "down", "left")
+
+
+def fire(f):
+    """Corvin's shot from one spot. The body's health is kept up, so that it lives
+    to answer; on the cart of #1974 it died first."""
+    f.again()
+    m, out, warps, held = f.m, [], 0, 0
+    spots = f.spots(52, 64)
+    for spot in spots[:: max(1, len(spots) // 4)][:4]:
+        f.again()
+        m[PL], m[PL + 21] = 2, 2             # his class and his Featherbarb
+        rings, first, was, down, at, best, still = 0, None, 0, (), -99, None, 0
+        face = ()
+        quiet, longest = 0, 0
+        for n in range(540):
+            bx, by = f.boss()
+            dx, dy = bx - spot[0], by - spot[1]
+            want = tuple(k for k, on in zip(KEYS, (dy * 2 < -abs(dx), dx * 2 > abs(dy),
+                                                   dy * 2 > abs(dx), dx * 2 < -abs(dy))) if on)
+            # Face it with a one-frame tap, at most every 16 frames (a quicker
+            # change is a dash); a held pad would walk the hero off the spot.
+            for k in down:
+                f.pb.button_release(k)
+            down = ()
+            if want != face and n - at > 16:
+                for k in want:
+                    f.pb.button_press(k)
+                down, face, at = want, want, n
+            f.pb.button_press("a")
+            f.tick(spot)
+            if m[f.b + 14] < f.hp * 3 // 4:
+                m[f.b + 14] = f.hp
+            rings += m[LOB_T] > 0 and not was
+            if m[LOB_T] and first is None:
+                first = n
+            was = m[LOB_T]
+            warps += m[WARP_T] == WARN - 1
+            bx, by = f.boss()
+            # Out of its reach, and nothing coming: the time a camper had for free.
+            if m[LOB_T] or m[WARP_T] or (abs(bx - spot[0]) < SHOT and abs(by - spot[1]) < SHOT):
+                quiet = 0
+            else:
+                quiet += 1
+                longest = max(longest, quiet)
+            # The longest it was hit without coming nearer or warping.
+            d = abs(bx - spot[0]) + abs(by - spot[1])
+            if best is None or d < best - 6 or m[WARP_T] or d < 48:
+                best, still = d, 0
+            else:
+                still += 1
+            held = max(held, still)
+        for k in down + ("a",):
+            f.pb.button_release(k)
+        out.append((first, rings, longest))
+    rung = [a for a, _, _ in out if a is not None]
+    f.check(rung, f"no hero who stood and fired got a ring: {out}")
+    # Hit-stop holds the clock for a few frames a hit.
+    f.check(rung and sorted(rung)[len(rung) // 2] <= FIRE * 2, f"the first ring came at {rung}")
+    # Again while they stay: never long out of its reach with nothing coming.
+    free = max(q for _, _, q in out)
+    f.check(free <= FIRE * 2, f"out of its reach with nothing coming for {free} frames: {out}")
+    f.check(held < REST + 180, f"their hits held it off for {held} frames")
+    f.warps = warps
+    return f"firing: rings from {rung}, {sum(n for _, n, _ in out)} in all, {warps} warps, free {free}, held {held}"
+
+
 def run(stage):
     out, fails = [], []
 
     def probe(pb, _tiles):
         f = Fight(pb, stage)
-        for part in (walk, warp, lob):
+        for part in (walk, warp, fire, lob):
             t = time.time()
             out.append(f"{part(f)} ({time.time() - t:.0f} s)")
             print(stage + 1, out[-1], file=sys.stderr, flush=True)
