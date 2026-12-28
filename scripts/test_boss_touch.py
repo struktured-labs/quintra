@@ -174,7 +174,8 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    assert set(EASY) == {1} and NORMAL == [2, 1, 1] + [2] * 7, (NORMAL, EASY)   # Briar, the Kiln King
+    assert set(EASY) == {1} and NORMAL == [2, 1, 1, 2, 2, 2, 2, 1, 2, 2], \
+        (NORMAL, EASY)                          # Briar, the Kiln King, the Hydra
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)

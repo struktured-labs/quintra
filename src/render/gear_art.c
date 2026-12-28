@@ -10,8 +10,9 @@
 #include "render/class_palettes.h"
 #include "render/tiles.h"
 
-// Indexed by hero, then base / marked / crested. The lower tiles retain
-// the original footwork. Hurt, claim and Convergence own their own poses.
+// Indexed by hero, then base / marked / crested; after them each hero's lower
+// tiles, for the Compass. In a room the lower tiles retain the original
+// footwork. Hurt, claim and Convergence own their own poses.
 static const u8 tops[] = {
 #include "gear_tiles.inc"
 };
@@ -33,6 +34,19 @@ void gear_art_load(u8 tier, u8 portrait) BANKED {
         set_sprite_data((u8)(SPR_CLASS_WALK_B_BASE + off), 2, tiles + 64);
         tiles += 96;
     }
+}
+
+// The hero for the Compass's 16x16 node (#1975), straight from the cartridge:
+// the page is built with the LCD on, behind lcd_veil, and must not take the
+// hero from VRAM, where a claim pose or a plain read can spoil it.
+#define TOPS_BYTES (6u * 3u * 288u)
+void map_hero_load(void) BANKED {
+    u8 hero = PLAYER_IS_SOLMAR ? SOLMAR_LOOK
+        : player.class_id < 5 ? player.class_id : 0;
+    u8 style = room_appearance_tier >= 2 ? room_appearance_tier - 1 : 0;
+    VBK_REG = 0;
+    set_bkg_data(BGT_MAP_BIG_HERE, 2, tops + ((u16)hero * 3 + style) * 288u);
+    set_bkg_data(BGT_MAP_BIG_HERE + 2, 2, tops + TOPS_BYTES + ((u16)hero << 5));
 }
 
 // Two rising glints use the existing moving FX path, with no new tiles

@@ -153,8 +153,7 @@ void title_cheat_begin(void) BANKED {
     cursor = 0;
     pulse = 0;
     palette_obj_pending_commit = 0;      // the title's, if still running
-    lcd_veil_up();
-    cls();
+    title_page_leave();                  // black, cleared, its own letters
     page_frame(PAL_GOLD);                // parks every sprite
     for (i = 0; i < 18u; ++i) page_paint(0, i, 20, PAL_LINE);
     // Down the margins: a page that should not be read.

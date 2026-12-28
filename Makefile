@@ -823,6 +823,9 @@ mgba-state-smoke:
 	@python3 scripts/make_mgba_states.py \
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
+	@python3 scripts/test_compass_mgba.py \
+		--rom "$(BINDIR)/$(PROJECT).gbc" --states "$(MGBA_STATE_SMOKE_OUT)" \
+		--mgba "$(MGBA_BIN)"
 
 # Controller-driven periodic capture. The default begins from the plausible
 # stage-four Wolfkin Easy curriculum and emits a fresh PyBoy checkpoint every

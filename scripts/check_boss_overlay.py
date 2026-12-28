@@ -78,6 +78,32 @@ MEMBERS = {
     "bog_sp_y":             ("BOV_ROOTS_SPY", 3, "ROOTS"),
     "bog_sp_t":             ("BOV_ROOTS_SPT", 3, "ROOTS"),
     "bog_hurts":            ("BOV_ROOTS_HURTS", 6, "ROOTS"),
+    "hy_fury_t":            ("BOV_HY_FURY_T", 2, "HYDRA"),
+    "hy_att":               ("BOV_HY_ATT", 1, "HYDRA"),
+    "hy_t":                 ("BOV_HY_T", 1, "HYDRA"),
+    "hy_wants":             ("BOV_HY_WANTS", 1, "HYDRA"),
+    "hy_reel":              ("BOV_HY_REEL", 1, "HYDRA"),
+    "hy_fury":              ("BOV_HY_FURY", 1, "HYDRA"),
+    "hy_answer":            ("BOV_HY_ANSWER", 1, "HYDRA"),
+    "hy_guard":             ("BOV_HY_GUARD", 1, "HYDRA"),
+    "hy_took":              ("BOV_HY_TOOK", 1, "HYDRA"),
+    "hy_streak":            ("BOV_HY_STREAK", 1, "HYDRA"),
+    "hy_hp":                ("BOV_HY_HP", 1, "HYDRA"),
+    "hy_hero":              ("BOV_HY_HERO", 1, "HYDRA"),
+    "hy_orb_i":             ("BOV_HY_ORB_I", 1, "HYDRA"),
+    "hy_orb_x":             ("BOV_HY_ORB_X", 1, "HYDRA"),
+    "hy_orb_y":             ("BOV_HY_ORB_Y", 1, "HYDRA"),
+    "hy_orb_a":             ("BOV_HY_ORB_A", 1, "HYDRA"),
+    "hy_orb_t":             ("BOV_HY_ORB_T", 1, "HYDRA"),
+    "hy_ring_t":            ("BOV_HY_RING_T", 1, "HYDRA"),
+    "hy_left":              ("BOV_HY_LEFT", 1, "HYDRA"),
+    "hy_more":              ("BOV_HY_MORE", 1, "HYDRA"),
+    "hy_ang":               ("BOV_HY_ANG", 1, "HYDRA"),
+    "hy_again":             ("BOV_HY_AGAIN", 1, "HYDRA"),
+    "hy_wave":              ("BOV_HY_WAVE", 1, "HYDRA"),
+    "hy_wave_a":            ("BOV_HY_WAVE_A", 1, "HYDRA"),
+    "hy_next":              ("BOV_HY_NEXT", 1, "HYDRA"),
+    "hy_rest":              ("BOV_HY_REST", 3, "HYDRA"),
     "prism_class":          ("BOV_PRISM_CLASS", 132, "PRISM"),
     "sl_beam_h":            ("BOV_LATTICE_H", 43, "LATTICE"),
     "sl_beam_v":            ("BOV_LATTICE_V", 43, "LATTICE"),
@@ -91,6 +117,8 @@ SHARES = {
     frozenset(("ROOTS", "PRISM")): "Bogheart's arena is no puzzle room; a dead heart's redraw reads none of it",
     frozenset(("ROOTS", "LATTICE")): "the same",
     frozenset(("ROOTS", "BROOD")): "Bogheart and Hexa Dragmar have an arena each",
+    frozenset(("ROOTS", "HYDRA")): "Bogheart and the Blood Hydra have an arena each",
+    frozenset(("PRISM", "HYDRA")): "the Hydra's arena is no puzzle room, and his spawn sets every byte",
 }
 
 # The modules each owner's names may be referenced from. Every one runs its
@@ -114,6 +142,9 @@ OWNERS = {
     # #1905: Bogheart's root web, only while br_stage is set, and the bytes his
     # own fight keeps beside it.
     "ROOTS": ("game/bog_roots", "game/bogheart"),
+    # #1909: the Hydra's heads, reached only from his own tick, draw, volley and
+    # shot tests (skin 7).
+    "HYDRA": ("game/hydra_heads", "game/hydra_huge", "game/hydra_volley", "game/hydra_bar"),
     # Puzzle rooms, never an arena. check_puzzle_overlay.py proves that each of
     # these reads prism_class behind room_puzzle_kind.
     "PRISM": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor", "game/prism_spawner",

@@ -16,8 +16,8 @@
 
 // Writes Solmar's poses over the native slot of the hero whose attack he
 // carries (player.class_id), in the idle, stride, hurt, Convergence and
-// Convergence-step bands, and his side and back walk views over that hero's
-// two extra-view slots in the idle and stride bands (call it after
+// Convergence-step bands, and his side and back views over that hero's two
+// extra-view slots in the same bands but hurt (call it after
 // tiles_load_hero_dir_atlas). No-op unless the player is Solmar.
 void solmar_art_load(void) BANKED;
 // His idle pose at OBJ tiles tile..tile+3 (class select's preview).

@@ -16,11 +16,14 @@
 // effect bus. The whole gesture is about 0.45s, with none of the coin's B5-E6 pair.
 #define WILL_NOTES 2
 #define WILL_CLAIM 34
-static const u8 will_gap[WILL_NOTES] = { 20, 0 };
-static const u8 will_sweep[WILL_NOTES] = { 0x56, 0x00 };
-static const u8 will_duty[WILL_NOTES] = { 0x80, 0x80 };
-static const u8 will_env[WILL_NOTES] = { 0x4C, 0xA3 };
-static const u16 will_freq[WILL_NOTES] = { 1547, 1798 };
+// Rows 2 and 3 are the magic pickup's (sfx_play_magic): A4, then E5 ringing.
+#define MAGIC_STEP 2
+#define MAGIC_CLAIM 21
+static const u8 will_gap[WILL_NOTES + 2] = { 20, 0, 5, 0 };
+static const u8 will_sweep[WILL_NOTES + 2] = { 0x56, 0x00, 0x00, 0x00 };
+static const u8 will_duty[WILL_NOTES + 2] = { 0x80, 0x80, 0x80, 0x80 };
+static const u8 will_env[WILL_NOTES + 2] = { 0x4C, 0xA3, 0xB2, 0xD3 };
+static const u16 will_freq[WILL_NOTES + 2] = { 1547, 1798, 1750, 1849 };
 
 static u8 will_step;
 static u8 will_timer;
@@ -141,6 +144,20 @@ void sfx_play_will(void) BANKED {
     will_timer = will_gap[0];
     sfx_claim_channels(WILL_CLAIM, 0);
     will_emit(0);
+}
+
+// Magic picked up, a well, a cure. Plain notes: this was one slide up from
+// 898 Hz whose first step passed the chip's top, which switches the channel
+// off, so it never made a sound. A slide that starts lower runs away upwards
+// past 3 kHz instead, too shrill (#1901).
+void sfx_play_magic(void) BANKED {
+    if (pend_kind != SFX_PEND_DEATH_BUMP) pend_kind = 0;
+    bank_on = 0;
+    sfx_will_active = 1;
+    will_step = MAGIC_STEP;
+    will_timer = will_gap[MAGIC_STEP];
+    sfx_claim_channels(MAGIC_CLAIM, 0);
+    will_emit(MAGIC_STEP);
 }
 
 void sfx_tick_will(void) BANKED {
