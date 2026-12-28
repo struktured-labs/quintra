@@ -60,6 +60,8 @@ def main():
             for frame in range(480):
                 pb.memory[PL+2] = pb.memory[PL+1]
                 pb.tick()
+                if stage == 8:      # his Refusal's ring holds him still (#1910)
+                    pb.memory[addr('_rf_state')] = 0
                 oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
                 # Large bodies alternate two authored poses, OBJ 40.. and
                 # 64.. (render/large_boss.c: Hydra every 16 anim

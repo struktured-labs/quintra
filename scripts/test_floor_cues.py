@@ -103,6 +103,8 @@ def edges(f, stage, was, now):
             continue                      # the furnace door shuts
         if name == "circle" and old == 1 and now["clock"] != 96:
             continue                      # called off
+        if name == "lance" and stage == 8 and now["act"] != was["act"]:
+            continue                      # called off by his Refusal (#1910)
         if v == 1:
             out.append((f, name, "wind_big" if big else "wind"))
         elif old == 1 and (v == 2 or one_shot):
