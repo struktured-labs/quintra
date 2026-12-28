@@ -34,5 +34,8 @@ extern u8 warp_zones_on;         // 0 until the feature ships (tests set it)
 // Fills warp_zone for the dungeon the hero is in. Cheap once it is known; the
 // first time it may solve another dungeon's map, so call it behind the veil.
 void warp_plan_ensure(void) BANKED;
+// At the prompt of a gate into the next dungeon, while the player reads it:
+// its plan, and its Law Lock (riftwild_gate_prepare_law_lock's work, #1147).
+void warp_plan_gate(void) BANKED;
 
 #endif

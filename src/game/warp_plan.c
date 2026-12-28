@@ -26,7 +26,9 @@ static const u8 pairs[2][2] = { { 2, 3 }, { 4, 5 } };
 warp_zone_t warp_zone;
 u8 warp_zones_on;
 static u32 known_seed;
-static u8 known_tag;             // bosses_beaten + 1; 0: nothing known
+static u8 solved;                // bit p: pair p of this seed is known
+static warp_zone_t zones[2];     // each pair's rift, in dungeon zone_bb
+static u8 zone_bb[2];
 
 // One word a room, in memory of its own (the queue's scratch bytes are also the
 // trap floor's map, scripts/check_queue_leases.py): its nine facts in bits
@@ -185,19 +187,52 @@ static u8 pick(u8 room_at, u8 set_at, u8 back) {
 }
 
 // The dungeon of a pair that holds its rift: the seed's own, else the other.
+// With `back`, a room for the way back is wanted too; without one anywhere, the
+// first rift that stands alone. Each dungeon is surveyed once.
 static u8 host_of(u8 pair, u8 back) {
-    u8 k, first = (u8)(b[pair] & 1);
+    u8 k, bb, first = (u8)(b[pair] & 1), plain = 0;
+    u8 plain_cell = 0, h0 = 0, h1 = 0, h2 = 0, room_at, set_at;
     for (k = 0; k < 2; ++k) {
-        found_bb = pairs[pair][k ? (u8)(first ^ 1) : first];
-        survey(found_bb);
-        if (pick((u8)(b[(u8)(2 + pair)] % ll_size), (u8)(b[(u8)(4 + pair)] % SETS), back)) return 1;
+        bb = pairs[pair][k ? (u8)(first ^ 1) : first];
+        survey(bb);
+        room_at = (u8)(b[(u8)(2 + pair)] % ll_size);
+        set_at = (u8)(b[(u8)(4 + pair)] % SETS);
+        found_bb = bb;
+        if (pick(room_at, set_at, back)) return 1;
+        if (!back || plain || !pick(room_at, set_at, 0)) continue;
+        plain = bb;
+        plain_cell = found_cell;
+        h0 = found_hint[0]; h1 = found_hint[1]; h2 = found_hint[2];
     }
-    return 0;
+    if (!plain) return 0;
+    found_bb = plain;
+    found_cell = plain_cell;
+    found_back = WARP_NONE;
+    found_hint[0] = h0; found_hint[1] = h1; found_hint[2] = h2;
+    return 1;
 }
 
-static void solve(u8 bb) {
-    u8 i, pair = bb >= 4, ok, early;
-    u32 r = run_state.run_seed ^ SALT;
+static void store(u8 pair) {
+    warp_zone_t *z = &zones[pair];
+    u8 i;
+    zone_bb[pair] = found_bb;
+    z->ahead = found_cell;
+    z->back = found_back;
+    for (i = 0; i < 3; ++i) z->hint[i] = found_hint[i];
+    i = (u8)(found_bb + 2 + ((b[(u8)(6 + pair)] & 15) < LEAP_IN_16));
+    z->target = i > LAST_TARGET ? LAST_TARGET : i;
+    i = b[10] & 15;
+    z->back_target = i < BACK_ONE_IN_16 ? (u8)(found_bb - 1)
+        : i < BACK_ONE_IN_16 + BACK_HALF_IN_16 ? (u8)(found_bb >> 1) : 0;
+    z->clockwise_ahead = b[(u8)(8 + pair)] & 1;
+}
+
+// Pair 0's dungeon also says whether the way back is there: pair 1 asks.
+static void solve(u8 pair) {
+    u8 i;
+    u32 r;
+    if (solved & (u8)(1u << pair)) return;
+    r = run_state.run_seed ^ SALT;
     if (!r) r = 0xDEADBEEFUL;
     for (i = 0; i < 12; ++i) {
         r ^= r << 13;
@@ -205,36 +240,50 @@ static void solve(u8 bb) {
         r ^= r << 5;
         b[i] = (u8)(r >> 8);
     }
-    early = (b[11] & 15) < BACK_FIRST_IN_16 && host_of(0, 1);
-    if (!pair) ok = early || host_of(0, 0);
-    else if (early) ok = host_of(1, 0);
-    else ok = host_of(1, 1) || host_of(1, 0);
-    if (!ok || found_bb != bb) return;
-    warp_zone.ahead = found_cell;
-    warp_zone.back = found_back;
-    for (i = 0; i < 3; ++i) warp_zone.hint[i] = found_hint[i];
-    i = (u8)(bb + 2 + ((b[(u8)(6 + pair)] & 15) < LEAP_IN_16));
-    warp_zone.target = i > LAST_TARGET ? LAST_TARGET : i;
-    i = b[10] & 15;
-    warp_zone.back_target = i < BACK_ONE_IN_16 ? (u8)(bb - 1)
-        : i < BACK_ONE_IN_16 + BACK_HALF_IN_16 ? (u8)(bb >> 1) : 0;
-    warp_zone.clockwise_ahead = b[(u8)(8 + pair)] & 1;
+    zone_bb[pair] = WARP_NONE;
+    i = (b[11] & 15) < BACK_FIRST_IN_16;
+    if (pair && i) {
+        solve(0);
+        i = zone_bb[0] != WARP_NONE && zones[0].back != WARP_NONE;
+    }
+    if (host_of(pair, pair ? !i : i)) store(pair);
+    solved |= (u8)(1u << pair);
 }
 
+static u8 mission[9];                    // mission_ready .. mission_deep_gate_cell
+
 void warp_plan_ensure(void) BANKED {
-    static u8 mission[9];                // mission_ready .. mission_deep_gate_cell
-    u8 bb = run_state.bosses_beaten;
-    if (known_tag == (u8)(bb + 1) && known_seed == run_state.run_seed) return;
-    known_tag = (u8)(bb + 1);
-    known_seed = run_state.run_seed;
+    u8 bb = run_state.bosses_beaten, pair, world;
+    if (known_seed != run_state.run_seed) {
+        known_seed = run_state.run_seed;
+        solved = 0;
+    }
     warp_zone.ahead = warp_zone.back = WARP_NONE;
-    if (run_state.world_mode || bb < 2 || bb > 5) return;
-    memcpy(mission, &run_state.mission_ready, sizeof(mission));
-    solve(bb);
-    // Another dungeon may have been surveyed: put this one's graph back, and
-    // let Law Lock solve its maze again if it was the last one asked.
-    run_state.bosses_beaten = bb;
-    memcpy(&run_state.mission_ready, mission, sizeof(mission));
-    mission_graph_ensure();
+    if (bb < 2 || bb > 5) return;
+    pair = bb >= 4;
+    if (!(solved & (u8)(1u << pair))) {
+        memcpy(mission, &run_state.mission_ready, sizeof(mission));
+        world = run_state.world_mode;    // the gate asks from the Riftwild
+        run_state.world_mode = 0;
+        solve(pair);
+        run_state.world_mode = world;
+        // Another dungeon was surveyed: put this one's graph back, and let Law
+        // Lock solve its maze again unless it was the last one asked.
+        run_state.bosses_beaten = bb;
+        memcpy(&run_state.mission_ready, mission, sizeof(mission));
+        mission_graph_ensure();
+        law_lock_ensure();
+    }
+    if (zone_bb[pair] == bb) warp_zone = zones[pair];
+}
+
+// run_state's roles still describe the dungeon just cleared: put them back, as
+// a hero who turns away keeps them.
+void warp_plan_gate(void) BANKED {
+    u8 roles[9];
+    memcpy(roles, &run_state.mission_ready, sizeof(roles));
+    run_state.mission_ready = 0;
+    warp_plan_ensure();
     law_lock_ensure();
+    memcpy(&run_state.mission_ready, roles, sizeof(roles));
 }
