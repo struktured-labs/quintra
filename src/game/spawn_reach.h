@@ -160,7 +160,8 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes 282..581   (law_lock_gen.c, #1499): written before it is read
 //                   inside one call of ll_generate or ll_route_first, which
 //                   reach no function outside law_lock_gen.c. They run only
-//                   on SCREEN_ROOM and SCREEN_MAP, never inside the flood,
+//                   on SCREEN_ROOM and SCREEN_MAP, and on SCREEN_RUN_INIT
+//                   behind the Rift Index's gear page, never inside the flood,
 //                   a reward snap, the fit maps, a shot sweep, the Mire
 //                   escape search or a boss volley, and so they skip the
 //                   bytes those two screens keep between frames: the Compass
@@ -169,6 +170,13 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   at link time. ll_alt shares LL_SCRATCH_PATH and
 //                   ll_depth the first 30 bytes of LL_SCRATCH_DIST, each
 //                   with a user it never overlaps in time (law_lock_gen.c).
+//   bytes 522..581  also the rift plan's rooms (warp_plan.c, #1926): 30 words,
+//                   inside one call of warp_plan_ensure or warp_plan_gate. They
+//                   lie on the Law Lock search's CAND and COMP, which has
+//                   returned by then; the plan calls Law Lock again only after
+//                   the last read, or before it writes them anew. It runs where
+//                   the search itself may, so whoever is clear of that is clear
+//                   of this.
 //
 // The same, for scripts/check_wram_owners.py, which holds every reference in the
 // build against it: bytes, when they are live, the owner, its modules. Rows of
