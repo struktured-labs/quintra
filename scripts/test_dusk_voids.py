@@ -6,8 +6,9 @@ Spec: docs/superpowers/specs/2026-12-27-duskharrow-black-holes.md
     for DV_WARN ticks at least, and hurt nobody until the hole is drawn;
   - an open hole costs one heart, then one a second; only its round shape
     bites; a hero one step outside never pays;
-  - at most 4 / 5 / 6 at once (Easy 3), the oldest closes first; no spot of
-    the four beside Nightfall's lanterns in Act IV;
+  - at most 2 / 3 / 3 at once (Easy 2), the oldest closes first, and a hole
+    stays for more than one link; no spot of the four beside Nightfall's
+    lanterns in Act IV;
   - every floor cell can be reached with all twelve spots taken, on lanes two
     tiles wide;
   - none left in the Harvest's omen, after an act change or after the kill,
@@ -236,20 +237,26 @@ def main():
     pb.stop(save=False)
 
     # 4. The caps, the lanterns' corners, and the act change.
-    most = {}
+    most, stays = {}, {}
     for act in (1, 2, 3):
         pb, boss = enter_boss(5, keep_open=True)
         m = pb.memory
         hp = into_act(pb, boss, act)
         assert not holes(pb) and not painted(pb), f"act {act + 1} began with holes"
-        peak, spots = 0, set()
+        peak, spots, since, stay = 0, set(), {}, []
         for _ in range(2100):
             away(pb, (boss + HP, hp))
             pb.tick()
             peak = max(peak, len(holes(pb)))
             spots |= set(holes(pb))
+            now = {s for s, v in holes(pb).items() if v == 2}
+            for s in now:
+                since[s] = since.get(s, 0) + 1
+            stay += [since.pop(s) for s in list(since) if s not in now]
         most[act] = peak
         assert peak == CAP[act], f"act {act + 1}: {peak} at once, not {CAP[act]}"
+        stays[act] = sorted(stay)[len(stay) // 2]
+        assert stays[act] >= 400, f"act {act + 1}: the holes stayed {stay} frames"
         if act == 3:
             shot(pb, "voids_night")
             assert not spots & {0, 3, 8, 11}, f"a hole beside a lantern: {sorted(spots)}"
@@ -299,7 +306,8 @@ def main():
     pb.stop(save=False)
 
     print(f"[dusk-voids] PASS none in Act I, a pair a link, {frames} frames of warning, a heart a "
-          f"second inside the round shape only, at most {most[1]}/{most[2]}/{most[3]} (Easy {peak}), "
+          f"second inside the round shape only, at most {most[1]}/{most[2]}/{most[3]} (Easy {peak}) for "
+          f"{stays[1]}/{stays[2]}/{stays[3]} frames, "
           "lanes two wide with all twelve taken, none by a lantern at Nightfall, none in the "
           "omen, after an act change or the kill; the Pack keeps them")
 

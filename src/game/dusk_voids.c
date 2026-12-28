@@ -25,7 +25,10 @@
 
 static const u8 col_x[4] = { 4, 10, 15, 21 };
 static const u8 row_y[3] = { 2, 7, 12 };
-static const u8 cap[4] = { 0, 4, 5, 6 };       // open at once, by act
+// Open at once, by act. 4 / 5 / 6 took the average pilot from 37 wins of 80 to
+// 15, and 3 / 3 / 4 left it there: the holes hardly ever bite, but the room they
+// take is the room his bullets need (#1907).
+static const u8 cap[4] = { 0, 2, 3, 3 };
 
 // Colour 0 is the live floor's own shade, so the rim sits on the floor at
 // Nightfall and under a Will wash too.
@@ -37,6 +40,7 @@ u8 dv_spot[DV_SLOTS], dv_look[DV_SLOTS], dv_rows[DV_SLOTS], dv_warn[DV_SLOTS];
 static u16 dv_left[DV_SLOTS];    // ticks an open hole still has
 static u8 dv_armed;              // this link has not dropped its pair yet
 static u8 dv_clock;              // the vortex's turning
+static u8 dv_aimed;              // the next single drop is the one near the hero
 static u8 dv_violet;             // the door slot wears the vortex's colours
 static u16 dv_doors[4];          // and these are the doors' own
 
@@ -161,9 +165,9 @@ static void mark(u8 s) {
     look_set(i, DV_MARK);
 }
 
-// Room for two more: the holes with the least time left close first.
-static void make_room(void) {
-    u8 most = (u8)((EASY ? DV_CAP_EASY : cap[boss_act & 3]) - 2);
+// Room for one more: the hole with the least time left closes first. Returns
+// how many are left (warning or open).
+static u8 make_room(u8 most) {
     for (;;) {
         u8 i, n = 0, old = DV_NONE;
         for (i = 0; i < DV_SLOTS; ++i) {
@@ -171,7 +175,7 @@ static void make_room(void) {
             n++;
             if (old == DV_NONE || dv_left[i] < dv_left[old]) old = i;
         }
-        if (n <= most) return;
+        if (n <= most) return n;
         look_set(old, DV_CLOSING);
     }
 }
@@ -209,6 +213,7 @@ void voids_reset(void) BANKED {
         dv_warn[i] = 0;
     }
     dv_armed = 0;
+    dv_aimed = 1;
     dv_clock = 0;
     dv_violet = 0;
     boss_floor_throb = 0;
@@ -249,9 +254,18 @@ void voids_tick(u8 hunting) BANKED {
     if (boss_phase_clock < LINK_WARNING) dv_armed = 1;
     else if (dv_armed && hunting && boss_act) {
         dv_armed = 0;
-        make_room();
-        mark(spot_nearest());
-        mark(spot_random());
+        // Two while there is room for two. Then one, in place of the oldest,
+        // near the hero and anywhere by turns: so each stays for two or three
+        // links, and the floor is not a new one every time.
+        i = EASY ? DV_CAP_EASY : cap[boss_act & 3];
+        if (make_room((u8)(i - 1u)) + 2u <= i) {
+            mark(spot_nearest());
+            mark(spot_random());
+            dv_aimed = 1;
+        } else {
+            mark(dv_aimed ? spot_nearest() : spot_random());
+            dv_aimed ^= 1;
+        }
         sfx_floor_wind();
     }
     for (i = 0; i < DV_SLOTS; ++i) {
