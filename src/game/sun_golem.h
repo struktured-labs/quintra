@@ -29,6 +29,10 @@
 // Normal-campaign numbers (Easy and the rush keep the stage table's HP).
 #define SG_HP            230
 #define SG_PHASE_HP 140     // added at each act change (Normal)
+// The shut heart's share of a hit, in 24ths (sun_dealt): Wolfkin, Sauran,
+// Corvin, Picsean, Vespine.
+#define SG_SHARE { 8, 6, 6, 6, 6 }
+#define SG_SHARE_EASY     8
 #define SG_FIST_REST 170      // a fist's rest between slams, Act I
 #define SG_FIST_REST_MID 130  // Acts II-III
 #define SG_FIST_REST_IV 100
@@ -40,6 +44,12 @@
 // (0.8 px a tick) needs 14 to step off its row, an average player 21 to react.
 #define SG_SWEEP_TELL      40
 #define SG_SWEEP_TELL_EASY 60
+// Sunfall (colossus_signature.c), at half and at a quarter of his health: a
+// square of SG_SUNFALL_R px either way of where the hero stood. The slowest
+// hero (0.8 px a tick) walks out of it in 45, and an average player needs 21 to
+// react. At 48 and 36 ticks it was the last blow of a third of the lost fights.
+#define SG_SUNFALL_TELL   72
+#define SG_SUNFALL_R      24
 // Solar Judgment.
 #define SG_OMEN          180     // boss_doom_begin_len (Easy x1.4 there)
 #define SG_JUDGE_GAP    1200     // ticks between two Judgments

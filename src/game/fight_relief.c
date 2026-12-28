@@ -116,8 +116,11 @@ void fight_stop_thaw(void) BANKED {
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
-// #1872: The Unnamer on Normal, in his full fight. Easy and Boss Rush keep
-// his 100.
+// #1872: The Unnamer on Normal, in his full fight. Easy keeps his
+// 100; Boss Rush has its own (#1910).
+#ifndef UNNAMER_RUSH_PCT
+#define UNNAMER_RUSH_PCT 70          // #1910
+#endif
 #ifndef UNNAMER_NORMAL_PCT
 #define UNNAMER_NORMAL_PCT 53
 #endif
@@ -231,7 +234,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
-    if (stage == 8 && !RUN_IS_EASY() && !rush_active) v = UNNAMER_NORMAL_PCT;
+    if (stage == 8 && !RUN_IS_EASY())
+        v = rush_active ? UNNAMER_RUSH_PCT : UNNAMER_NORMAL_PCT;   // #1872, #1910
     if (stage == 0 && rush_active)                       // #1642
         v = RUSH_HARKSTONE_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;

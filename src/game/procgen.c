@@ -61,9 +61,13 @@ static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
 // #1872: The Unnamer keeps 80% (176 HP, and unnamer_bar.c gives some back at
 // each act): at 25% he fell in half a minute. Easy 30% (was 20; at 40 a
 // Picsean who had fought through the stage lost to him 17 times in 48); Boss Rush
-// keeps the 20 its own share was tuned on.
+// has its own, below.
 #define EASY_VOID_LORD_HP_PCT 30
-#define RUSH_VOID_LORD_HP_PCT 20
+// #1910: 20 left him 24 to 30 HP after the rush's own shares. Easy's rush
+// takes Easy's share.
+#ifndef RUSH_VOID_LORD_HP_PCT
+#define RUSH_VOID_LORD_HP_PCT 44
+#endif
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
@@ -1477,7 +1481,8 @@ void procgen_generate_room_body(void) BANKED {
                         if (RUN_IS_EASY() || rush_active) {
                             if (stage == 1) pct = EASY_BRIAR_HP_PCT;
                             else if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
-                            else if (stage == 8) pct = rush_active ? RUSH_VOID_LORD_HP_PCT : EASY_VOID_LORD_HP_PCT;
+                            else if (stage == 8) pct = RUN_IS_EASY()
+                                ? EASY_VOID_LORD_HP_PCT : RUSH_VOID_LORD_HP_PCT;
                         }
                         entities[idx].hp = (u8)((u16)entities[idx].hp
                             * pct / 100);
