@@ -562,6 +562,7 @@ scripts/test_harkstone_feedback.py
 scripts/test_harkstone_crack_warning.py
 scripts/test_boss_hit_flash.py
 scripts/test_rush_practice.py
+scripts/test_rush_results_names.py
 scripts/test_rush_volleys.py
 scripts/test_wyrm_counter.py
 scripts/test_wyrm_lunge.py
