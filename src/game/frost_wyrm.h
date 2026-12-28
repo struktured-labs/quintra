@@ -99,8 +99,8 @@
 #define WY_ICICLE_TICKS  40
 // Normal's ticks from one volley to the next in phase 2 (#1904; Easy and Acts I
 // and II keep 120 and 60, and 90). Their 40 ticks of warning never change.
-#define WY_ICE_EVERY_SUNK 120
-#define WY_ICE_EVERY_4    60
+#define WY_ICE_EVERY_SUNK 100
+#define WY_ICE_EVERY_4    52
 #define WY_EYE_HITS      3
 
 extern u8 wy_mode;           // WM_* above
