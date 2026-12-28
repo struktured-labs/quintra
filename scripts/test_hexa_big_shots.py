@@ -25,7 +25,7 @@ HIDDEN = 12
 KIT, ORB = 0xD1, 6
 PATH = [(60, 60), (180, 60), (190, 120), (180, 190), (60, 190), (50, 120)]
 AREA, COIL = h.addr("_hexa_area_kind"), h.addr("_hexa_coil_phase")
-MIN_ORBS = {False: (5, 5, 2), True: (4, 4, 1)}     # a minute, by phase
+MIN_ORBS = {False: (5, 3, 2), True: (4, 3, 1)}     # a minute, by phase
 MIN_BANDS = {False: (1, 2, 1), True: (1, 2, 1)}
 
 

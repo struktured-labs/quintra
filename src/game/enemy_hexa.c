@@ -401,11 +401,11 @@ static void place_head(u8 i) {
                  : (st == HEXA_LIMB_ACTIVE) ? HEXA_POSE_ATTACK : HEXA_POSE_IDLE);
 }
 
-// #1914: in place of an ordinary volley a head in or by the view throws a big orb (16x16)
-// between a fan of diamonds. The orb is slow and bursts into shards,
-// with a gap on its own line. Kit bullets, far cheaper than her own shots, and
-// none under a curtain, whose lanes are proven without them.
-// The spotlit head's strong attack ends in an orb of its own.
+// #1914: in place of an ordinary volley, a head in or by the view throws a big
+// orb (16x16) between two diamonds, and rests a little longer for it. The orb is
+// slow and bursts into shards, with a gap on its own line. Kit bullets, far
+// cheaper than her own shots, and none under a curtain, whose lanes are proven
+// without them. The spotlit head's strong attack ends in an orb of its own.
 // In view, or so near it that an orb flies in (55 px before it bursts).
 static u8 near_view(u8 x, u8 y) {
     return (u16)(x + 24u - room_camera_x) < ROOM_VIEW_W_PX + 48u
@@ -417,8 +417,8 @@ static u8 big_orb(u8 i, u8 most) {
     if (hexa_curtain_on || kit_live > most || !near_view(x, y) || !kit_ready()) return 0;
     kit_damage = 1;
     big_a = kit_aim(x, y);
-    // Two in the last phase, either side of the hero.
-    if (hexa_phase >= 2 && !RUN_IS_EASY()) {
+    // Two in the last phase's volleys, either side of the hero.
+    if (most == HEXA_BIG_LIVE && hexa_phase >= 2 && !RUN_IS_EASY()) {
         kit_shot(x, y, (u8)(big_a + 29u), KIT_ORB);
         kit_shot(x, y, (u8)(big_a + 3u), KIT_ORB);
     } else kit_shot(x, y, big_a, KIT_ORB);
@@ -431,10 +431,6 @@ static u8 big_volley(u8 i) {
     if ((!hexa_phase || RUN_IS_EASY()) && (big_n ^= 1)) return 0;
     if (!big_orb(i, HEXA_BIG_LIVE)) return 0;
     a = big_a;
-    if (hexa_phase == 1 && !RUN_IS_EASY()) {
-        kit_shot(x, y, (u8)(a + 29u), KIT_DIAMOND);
-        kit_shot(x, y, (u8)(a + 3u), KIT_DIAMOND);
-    }
     kit_shot(x, y, (u8)(a + 26u), KIT_DIAMOND);
     kit_shot(x, y, (u8)(a + 6u), KIT_DIAMOND);
     return 1;
@@ -460,6 +456,7 @@ static void fire_open(u8 i) {
     }
     if (!limb_attack[i] && big_volley(i)) {
         limb_burst[i] = 0xFF;             // no second half (fire_sustain)
+        hexa_limb_timer[i] += HEXA_BIG_REST;
     } else if (!limb_attack[i]) {
         if (i == 0) {
             spawn_at(x, y, d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
@@ -721,13 +718,13 @@ static void converge_tick(void) {
 
 // Area attacks (#1300 steps 4-5), one at a time: each warns (flashing
 // body/hot on palette 4), burns, then rests. The kinds rotate per phase:
-// the tail sweeps in every phase, half the time from the second (#1914), the
+// the tail sweeps in every phase, two in five from the second (#1914), the
 // shockwave in the last. More coil segments light in later phases, and the
 // rests shorten.
 static const u8 coil_rest[3] = { HEXA_AREA_REST_0, HEXA_AREA_REST_1, HEXA_AREA_REST_2 };
 static const u8 area_rot[3][5] = {
     { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_COIL, HEXA_AREA_SLAM },
-    { HEXA_AREA_COIL, HEXA_AREA_TAIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, 0xFF },
+    { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL },
     { HEXA_AREA_SHOCK, HEXA_AREA_TAIL, HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL },
 };
 static u8 coil_rng;
@@ -845,7 +842,7 @@ static void coil_tick(void) {
 
 // The tail (limb 5): it coils back (telegraph, with the off-screen cue and
 // a low chirp), then sweeps, throwing a fan of slow waves at the hero.
-static const u8 tail_rest[3] = { 150, 115, 85 };   // #1914: was 220, 170, 120
+static const u8 tail_rest[3] = { 187, 145, 102 };  // #1914: was 220, 170, 120
 
 static void tail_tick(void) {
     i16 x = limb_cx[5], y = limb_cy[5];

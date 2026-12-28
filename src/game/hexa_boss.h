@@ -59,6 +59,7 @@
 // finds the field full and stalls (#1914).
 #define HEXA_BIG_LIVE 5
 #define HEXA_ORB_LIVE 8
+#define HEXA_BIG_REST 30          // and a head that threw one waits so much longer
 #define HEXA_LIMB_IDLE 0
 #define HEXA_LIMB_TELEGRAPH 1
 #define HEXA_LIMB_ACTIVE 2
