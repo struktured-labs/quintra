@@ -187,6 +187,7 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //@   0..63  CLASS     class select's colours  game/class_select game/class_select_dress render/palette_vblank
 //@   0..59  CALL.law  the Law Lock search     game/law_lock_gen
 //@ 282..581 CALL.law  the Law Lock search     game/law_lock_gen
+//@ 522..581 CALL.warp the rift plan's rooms   game/warp_plan
 //@ 184..194 COMPASS   view and scroll         game/map_view game/map_frame
 //@ 278..280 COMPASS   shift and frame row     game/map_view game/map_frame game/map_marks
 //@ 196..261 GAMEOVER  colours, shards         game/gameover
@@ -220,7 +221,7 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //@ 667..667 DUNGEON   the swell count         game/trap_magma game/trap_drift game/trap_hazards game/trap_sink game/trap_thorn game/trap_wheel game/room game/enemy_ai
 //
 // More room: boss_overlay (boss_overlay.h) is 574 bytes for one Colossus fight at
-// a time. Its bytes 554..573 are free for anything that is never live in Briar
+// a time. Its bytes 569..573 are free for anything that is never live in Briar
 // Crown's; check_boss_overlay.py prints who has the rest.
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only

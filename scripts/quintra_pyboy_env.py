@@ -1025,9 +1025,20 @@ class QuintraPyBoyEnv:
             return []
         st, t, face, x, y, kit = (mem[a["_duel_" + n]] for n in ("state", "t", "face", "x", "y", "kit"))
         out = []
+        # Each warning is a new one, also where the last one stood: `id` keeps a
+        # person's reaction from carrying over (HumanFilter.sight).
+        told_now = st in (self.DU_RAISE, self.DU_CAST, self.DU_GLOW)
+        was = getattr(self, "_duel_seen", (0, 0, 0, 0))
+        n, bubbles = was[2], was[3]
+        if told_now and (st != was[0] or t > was[1]):
+            n += 1
+            if st == self.DU_RAISE and kit == self.DK_BUBBLE:
+                bubbles = n
+        self._duel_seen = (st, t, n, bubbles)
 
-        def box(x0, y0, x1, y1, delay):
-            out.append({"kind": "duel", "x0": x0, "y0": y0, "x1": x1 + 1, "y1": y1 + 1, "delay": max(0, delay)})
+        def box(x0, y0, x1, y1, delay, which=0):
+            out.append({"kind": "duel", "x0": x0, "y0": y0, "x1": x1 + 1, "y1": y1 + 1,
+                        "delay": max(0, delay), "id": which or n})
         cx, cy = x + 8, y + 12
         told = st == self.DU_RAISE
         if kit == self.DK_SWORD and st in (self.DU_RAISE, self.DU_SWING):
@@ -1056,7 +1067,7 @@ class QuintraPyBoyEnv:
             left = mem[a["_duel_bub_t"] + k]
             if 0 < left < 102:
                 bx, by = mem[a["_duel_bub_x"] + k], mem[a["_duel_bub_y"] + k]
-                box(bx - 10, by - 10, bx + 10, by + 10, 0)
+                box(bx - 10, by - 10, bx + 10, by + 10, 0, bubbles)
         if st in (self.DU_GLOW, self.DU_BURN):
             d = t if st == self.DU_GLOW else 0
             for lane, (dx, dy) in enumerate(((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))):

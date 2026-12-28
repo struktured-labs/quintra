@@ -190,10 +190,12 @@ class HumanFilter:
                 hazards.append(h)
                 continue
             x0, y0, x1, y1 = box = (h["x0"], h["y0"], h["x1"], h["y1"])
+            # An attack with an `id` is itself only: the next one is news again.
+            name = (h["kind"], h["id"]) if "id" in h else h["kind"]
             born = min((b for kind, (a0, b0, a1, b1), b, _last in self.marks
-                        if kind == h["kind"] and a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1),
+                        if kind == name and a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1),
                        default=frame)
-            marks.append((h["kind"], box, born, frame))
+            marks.append((name, box, born, frame))
             if frame - born >= wait:
                 hazards.append(h)
         fresh = {(kind, box) for kind, box, _born, _last in marks}
