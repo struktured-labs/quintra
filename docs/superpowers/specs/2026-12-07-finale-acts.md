@@ -43,3 +43,31 @@ appear. Tests that poke the phase byte for stages 7 and 8 use the four-act
 numbering.
 
 HP caps are unchanged here; durability is #323.
+
+## The Unnamer's length (#1872)
+
+His health was cut to 20% on Dec 11 and 25% on Dec 15, for a test pilot whose
+faults were found later. At 55 HP he fell in half a minute. On Normal, in the
+campaign:
+
+| What | Was | Now |
+|---|---|---|
+| health (`normal_colossus_hp_pct`) | 55 | 176 |
+| health back at each act (`UB_PHASE_HP`) | none | 56, up to his full |
+| a point of health every 3 s | yes | no, the acts give it |
+| his bullets (`UB_BULLET_FULL`) | 3 | 1 |
+| all his hits (`UNNAMER_NORMAL_PCT`) | 100% | 53% |
+| Sauran's and Vespine's own share of that | 75%, 75% | 100%, 64% (Corvin keeps 75%) |
+
+Touches and the Doom Strike ignore the shares. The marked attacks are what a
+player is meant to read, so they keep their price against the bullets, and all
+of them give time to be read (a player needs about 21 ticks to see a mark):
+
+- the ring on the hero's old spot stands 48 ticks (it was 32), on every mode;
+- World Collapse charges 132 ticks below half health too (it was 114), on
+  Normal's campaign;
+- no Rift Lance comes out of a rift beside the hero, nor out of one that was not
+  marked first, on every mode.
+
+Easy has 66 HP (it was 44; 88 beat worn-down heroes too often) and, beyond the
+ring, the lances and the landing grace, nothing else new. Boss Rush and the descent keep their health, hits and slow healing.

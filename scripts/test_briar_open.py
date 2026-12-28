@@ -202,10 +202,11 @@ def body(easy):
         old = [bc.vram_cell(pb, c) for c in spots]
         for cx, cy in spots:
             paint(pb, cx, cy, 9, 6 | 8)          # BR_T_DEAD on ATTR_LIVE
-        for _ in range(4):           # the odd touch ends before the hedge's turn
+        for n in range(6):           # the odd touch ends before the hedge's turn,
             got = touch(pb, boss, seg, side=(0, way * 3))
-            if got[2] >= 8:
-                break
+            if got[2] >= 8:          # or is read between two throws: main reads it
+                break                # so from 1 start in 24. Try from another one.
+            bc.run(pb, boss, n + 1)
         cell = ((g16(pb, PL + 9) + 8) >> 3, (g16(pb, PL + 11) + 12) >> 3)
         for c, (t, a) in zip(spots, old):
             paint(pb, *c, t, a)

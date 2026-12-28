@@ -9,18 +9,18 @@
 #include "game/player.h"
 #include "game/will.h"
 
-// The mastery cap-up is a power-up, not a pickup. CH1 only. A sweep climbs from C4
-// while the volume swells from 4 toward 10, then a short 25% duty G6 ring
-// shimmers at the top. Peak volume stays under a shot (12). Nothing here
-// writes the music lead or the noise channel, and nothing locks the effect
-// bus. The whole gesture is about 0.45s, with none of the coin's B5-E6 pair.
+// The mastery cap-up is a power-up, not a pickup. CH1 only. A sweep climbs from
+// C4 to A4 while the volume swells from 4 toward 10, then a C5 rings. It used to
+// sweep past 1.8 kHz to a thin G6 (#1901). Peak volume stays under a shot (12).
+// Nothing here writes the music lead or the noise channel, and nothing locks the
+// effect bus. The whole gesture is about 0.45s, with none of the coin's B5-E6 pair.
 #define WILL_NOTES 2
 #define WILL_CLAIM 34
 static const u8 will_gap[WILL_NOTES] = { 20, 0 };
-static const u8 will_sweep[WILL_NOTES] = { 0x55, 0x00 };
-static const u8 will_duty[WILL_NOTES] = { 0x80, 0x40 };
-static const u8 will_env[WILL_NOTES] = { 0x4C, 0xA1 };
-static const u16 will_freq[WILL_NOTES] = { 1547, 1964 };
+static const u8 will_sweep[WILL_NOTES] = { 0x56, 0x00 };
+static const u8 will_duty[WILL_NOTES] = { 0x80, 0x80 };
+static const u8 will_env[WILL_NOTES] = { 0x4C, 0xA3 };
+static const u16 will_freq[WILL_NOTES] = { 1547, 1798 };
 
 static u8 will_step;
 static u8 will_timer;
@@ -33,30 +33,82 @@ static void will_emit(u8 step) {
     NR14_REG = (u8)(0x80 | (will_freq[step] >> 8));
 }
 
-// A banked Will tier (#1740): four quick rising notes of A major and a ring on
-// the last. Each tier starts a chord tone higher, and the bank that fills the
-// gauge adds a fifth note. CH1 only, no sweep, never above a shot's volume
-// (12); the claim ends with the ring, so the music takes CH1 back on its next
-// note with nothing left set.
-#define BANK_GAP   4
-#define BANK_CLAIM 40
-static const u16 bank_freq[8] = {     // A5 C#6 E6 A6 C#7 E7 A7 C#8
-    1899, 1930, 1949, 1974, 1989, 1998, 2011, 2018
+// A banked Will tier (#1740). It was four quick notes from A5 up to C#8,
+// 4.4 kHz at close to a shot's volume; players called it shrill (#1901). Now it
+// is low and soft: 50% duty, no note above E5 (659 Hz), and each note swells
+// in instead of striking. The last one rings. A tier starts higher than the one
+// before, and the tier that fills the gauge says more. CH1 only, no sweep, never
+// above a shot's volume (12); the claim ends with the ring, so the music takes
+// CH1 back on its next note with nothing left set.
+//
+// WILL_CUE picks the figure:
+//   1 Swell  two warm notes a fifth or so apart; the full gauge climbs four
+//   2 Glow   one long low note; the full gauge answers it a fifth up
+//   3 Climb  the old figure's quick rise, two octaves and more lower
+#ifndef WILL_CUE
+#define WILL_CUE 1
+#endif
+#define BANK_ROW 6                    // notes of a tier, 0 ends it
+#if WILL_CUE == 1
+#define BANK_GAP   5                  // frames a note swells
+#define BANK_SWELL 0x79               // volume 7 up one a 1/64 s
+#define BANK_RING  0xB3
+#define BANK_CLAIM 30                 // frames of the ring
+static const u16 bank_freq[4 * BANK_ROW] = {
+    1452, 1650, 0, 0, 0, 0,   // A3 E4
+    1575, 1750, 0, 0, 0, 0,   // C#4 A4
+    1650, 1783, 0, 0, 0, 0,   // E4 B4
+    1452, 1650, 1750, 1849, 0, 0,   // A3 E4 A4 E5
 };
-static u8 bank_note;     // next bank_freq row
-static u8 bank_left;     // notes to come; 0: the figure is the cap-up's
-static u8 bank_owed;     // a fanfare held the bank's chime back
+#elif WILL_CUE == 2
+#define BANK_GAP   9
+#define BANK_SWELL 0x39
+#define BANK_RING  0xB4
+#define BANK_CLAIM 36
+static const u16 bank_freq[4 * BANK_ROW] = {
+    1379, 0, 0, 0, 0, 0,   // G3
+    1517, 0, 0, 0, 0, 0,   // B3
+    1602, 0, 0, 0, 0, 0,   // D4
+    1714, 1825, 0, 0, 0, 0,   // G4 D5
+};
+#else
+#define BANK_GAP   3
+#define BANK_SWELL 0x89
+#define BANK_RING  0xB3
+#define BANK_CLAIM 30
+static const u16 bank_freq[4 * BANK_ROW] = {
+    1452, 1575, 1650, 0, 0, 0,   // A3 C#4 E4
+    1575, 1650, 1750, 0, 0, 0,   // C#4 E4 A4
+    1650, 1750, 1783, 0, 0, 0,   // E4 A4 B4
+    1650, 1750, 1783, 1812, 1849, 0,   // E4 A4 B4 C#5 E5
+};
+#endif
+static u8 bank_at;           // the note playing, in bank_freq
+static u8 bank_on;           // 0: the figure is the cap-up's
+static u8 bank_owed;         // a fanfare held the bank's chime back
 
-static void bank_emit(void) {
-    u16 f = bank_freq[bank_note++];
-    --bank_left;
+static void bank_emit(u8 env) {
+    u16 f = bank_freq[bank_at];
     NR10_REG = 0;
     NR11_REG = 0x80;
-    NR12_REG = bank_left ? 0xB2 : 0xC4;
+    NR12_REG = env;
     NR13_REG = (u8)(f & 0xFF);
     NR14_REG = (u8)(0x80 | (f >> 8));
     will_timer = BANK_GAP;
-    if (!bank_left) sfx_will_active = 0;
+    sfx_claim_channels(BANK_GAP + 4, 0);
+}
+
+// The note has swelled: the next one, or the last again to ring.
+static void bank_next(void) {
+    if (bank_freq[(u8)(bank_at + 1)]) {
+        ++bank_at;
+        bank_emit(BANK_SWELL);
+        return;
+    }
+    bank_emit(BANK_RING);
+    sfx_claim_channels(BANK_CLAIM, 0);
+    bank_on = 0;
+    sfx_will_active = 0;
 }
 
 void sfx_play_will_bank(void) BANKED {
@@ -69,13 +121,13 @@ void sfx_play_will_bank(void) BANKED {
     bank_owed = 0;
     // Spent while the fanfare held it back.
     if (!tier) return;
-    if (tier > 4) tier = 4;
     if (pend_kind != SFX_PEND_DEATH_BUMP) pend_kind = 0;
     sfx_will_active = 1;
-    bank_note = (u8)(tier - 1);
-    bank_left = tier >= WILL_LEVEL_CAP ? 5 : 4;
-    sfx_claim_channels(BANK_CLAIM, 0);
-    bank_emit();
+    bank_on = 1;
+    // The tier that fills the gauge plays the full figure, whatever the cap.
+    if (tier >= WILL_LEVEL_CAP) tier = 4;
+    bank_at = (u8)((u8)(tier - 1) * BANK_ROW);
+    bank_emit(BANK_SWELL);
 }
 
 void sfx_play_will(void) BANKED {
@@ -83,7 +135,7 @@ void sfx_play_will(void) BANKED {
         sfx_play_will_bank();
         return;
     }
-    bank_left = 0;
+    bank_on = 0;
     sfx_will_active = 1;
     will_step = 0;
     will_timer = will_gap[0];
@@ -98,8 +150,8 @@ void sfx_tick_will(void) BANKED {
         return;
     }
     if (--will_timer) return;
-    if (bank_left) {
-        bank_emit();
+    if (bank_on) {
+        bank_next();
         return;
     }
     next = (u8)(will_step + 1);

@@ -49,9 +49,9 @@ def hit_boss(*, convergence, stage=0, easy=False):
     # change (a stagger that clears the shots) lands in the window: start it
     # at its own latched max instead (still Act I after the chord).
     pb.memory[boss + 14] = pb.memory[boss + 23] if stage == 0 else 100
-    if stage == 3:
-        # The Frost Wyrm (#1505) regains WY_PHASE_HP when its act advances,
-        # and 100 of 255 is two acts on: let that refill land, then set the
+    if stage in (3, 8):
+        # The Frost Wyrm (#1505) regains WY_PHASE_HP when its act advances
+        # (and The Unnamer UB_PHASE_HP, #1872), and 100 of 255 is two acts on: let that refill land, then set the
         # HP again, so the window below measures the shots alone.
         pb.tick(4)
         pb.memory[boss + 14] = 100
