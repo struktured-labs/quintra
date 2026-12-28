@@ -94,6 +94,7 @@ extern u8 bog_sp_x[BOG_SPORES], bog_sp_y[BOG_SPORES], bog_sp_t[BOG_SPORES];
 extern u8 bog_doom;              // 1 omen, 2 after it (recover / cancel), 0 none
 extern u8 bog_doom_burst;        // veins burst in this omen
 extern u8 bog_water_t;           // ticks until the flooded vein is drawn again (0 none)
+extern u8 bog_roots_due;         // a root web (bog_roots.h) waits for a dry floor
 extern const u8 bog_isle_x[BOG_ISLES], bog_isle_y[BOG_ISLES];
 
 void bog_spawn(entity_t *core) BANKED;

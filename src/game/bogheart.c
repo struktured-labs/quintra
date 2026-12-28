@@ -92,7 +92,7 @@ static u8 bog_loaded;
 static u8 bog_lit;
 static u8 bog_clock;
 static u8 bog_clink;
-static u8 bog_beats;         // beats this act: spores by count
+u8 bog_beats;                // beats this act: spores by count
 static u8 bog_tri;           // 0..2 each beat: a third-beat cadence with no %
 static u8 bog_drunk;         // HP the drains gave back this act
 static u8 bog_pulse[BOG_BLADDERS];   // the pulse's cell + 1 down each vein (0 none)
@@ -106,7 +106,7 @@ static u8 bog_doomed;        // Swallows this act
 static u16 bog_doom_wait;    // ticks before another may start
 u8 bog_water_t;
 static u8 bog_water_k;       // the next vein to flood
-static u8 bog_roots_due;     // a root web waits for the floor to clear
+u8 bog_roots_due;            // a root web waits for the floor to clear
 static u8 bog_flood_left;    // ticks the pools still lie
 
 // Swallow's safe islands (tiles): west, east and south, round bladders

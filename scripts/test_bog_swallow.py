@@ -55,6 +55,7 @@ BF_KIND, BF_PAINTED = addr("_bf_kind"), addr("_bf_painted")
 BF_TX, BF_TY, BF_W, BF_H = (addr(f"_bf_{k}") for k in ("tx", "ty", "w", "h"))
 BF_WATER, BF_LIVE = 2, 2
 WATER_T = addr("_bog_water_t")
+ROOTS, ROOTS_DUE = addr("_br_stage"), addr("_bog_roots_due")
 STATUS_KIND = addr("_player_status_kind")
         # SPD 4: 4 of 5 sub-steps (test_boss_doom.py)
 SHOTS = ROOT / "tmp"
@@ -291,6 +292,12 @@ def scenario_water():
             safe_hold(pb)
             pb.tick()
             if not pb.memory[WATER_T] and not any(pb.memory[BF_KIND + i] for i in range(4)):
+                break
+        # The root web (#1905) waited for the water: let it come and go.
+        for _ in range(700):
+            safe_hold(pb)
+            pb.tick()
+            if not pb.memory[ROOTS] and not pb.memory[ROOTS_DUE]:
                 break
         for _ in range(4):
             safe_hold(pb)
