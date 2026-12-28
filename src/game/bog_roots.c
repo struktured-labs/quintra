@@ -25,8 +25,10 @@
 u8 br_stage;
 u8 web_t;
 u8 br_n;
-static u8 br_drawn;              // cells that show this stage's picture
+u8 br_drawn;                     // cells that show this stage's picture
 static u8 br_rate;               // cells a tick
+static u8 br_stay;               // how long this act's hero strand stays
+#define MINE 0x80                // web_x: a cell of the hero's own strand
 static u16 br_pal[4];            // the room's own BGPAL_CRACK
 
 // ------------------------------------------------------------ the web
@@ -191,7 +193,7 @@ static void lay(u8 act) {
                 } else if (*m & b) {
                     // A ring over a strand: the plus.
                     for (k = 0; k < br_n; ++k)
-                        if (web_x[k] == px && (web_yk[k] & 15) == y) {
+                        if ((web_x[k] & 31) == px && (web_yk[k] & 15) == y) {
                             u8 old = (u8)(web_yk[k] >> 4);
                             if ((old == 0 && sh == 2) || (old == 2 && sh == 0))
                                 web_yk[k] = (u8)(12 << 4 | y);
@@ -199,7 +201,7 @@ static void lay(u8 act) {
                         }
                 } else if (br_n < BR_CELLS) {
                     *m |= b;
-                    web_x[br_n] = px;
+                    web_x[br_n] = i ? px : (u8)(px | MINE);
                     web_yk[br_n] = (u8)(sh << 4 | y);
                     ++br_n;
                 }
@@ -233,13 +235,13 @@ static void put(u8 x, u8 y, u8 t, u8 a) {
 // Cell i as the crack (0), or as the web over it (1): sap, root or limp.
 static void draw(u8 i, u8 web) {
     u8 k = (u8)(web_yk[i] >> 4);
-    put(web_x[i], (u8)(web_yk[i] & 15),
+    put(web_x[i] & 31, (u8)(web_yk[i] & 15),
         (u8)(BR_TILE + shape_art[k] + (web ? BR_SHAPES : 0)),
         (u8)(0x08 | shape_flip[k] | (web ? 5 : BGPAL_CRACK)));
 }
 
 static void floor(u8 i) {
-    u8 t, a, x = web_x[i], y = (u8)(web_yk[i] & 15);
+    u8 t, a, x = web_x[i] & 31, y = (u8)(web_yk[i] & 15);
     room_floor_cell(x, y, &t, &a);
     put(x, y, t, a);
 }
@@ -268,7 +270,10 @@ void bog_roots_reset(void) BANKED {
 }
 
 void bog_roots_cast(u8 act) BANKED {
+    static const u8 stay[4] = { BR_STAY_1, BR_STAY_2, BR_STAY_3, BR_STAY_4 };
     u8 k;
+    br_stay = stay[act & 3];
+    if (RUN_IS_EASY()) br_stay >>= 1;
     lay(act);
     br_rate = (u8)((br_n >> 5) + 1);
     for (k = 0; k < 4; ++k) br_pal[k] = palette_bg_shadow[BGPAL_CRACK][k];
@@ -277,33 +282,41 @@ void bog_roots_cast(u8 act) BANKED {
     begin(BR_CRACKS, warn(BR_CRACK));
 }
 
-static void done(void) {
+// The rest has withered: the slot is the room's again. `mine` keeps the
+// hero's strand.
+static void withered(u8 mine) {
+    if (br_stage != BR_STAYS) palette_bg_load(BGPAL_CRACK, br_pal);
     br_stage = BR_NONE;
-    palette_bg_load(BGPAL_CRACK, br_pal);
+    if (mine) begin(BR_STAYS, br_stay);
+}
+
+// Cell i is floor again.
+static u8 gone(u8 i) {
+    if (web_x[i] & MINE) return 0;
+    return br_stage == BR_STAYS || (br_stage == BR_LIMPS && i < br_drawn);
 }
 
 void bog_roots_clear(void) BANKED {
     u8 i;
     if (!br_stage) return;
-    i = br_stage == BR_LIMPS ? br_drawn : 0;
-    for (; i < br_n; ++i) floor(i);
-    done();
+    for (i = 0; i < br_n; ++i)
+        if (!gone(i)) floor(i);
+    withered(0);
 }
 
 void bog_roots_repaint(u8 x, u8 y, u8 w, u8 h) BANKED {
     u8 i;
     if (!br_stage) return;
     if (!w) {
-        ember();
+        if (br_stage != BR_STAYS) ember();
         art(0, ART_CRACK);
-        art(BR_SHAPES, br_stage == BR_ROOTS ? ART_ROOT
-                       : br_stage == BR_LIMPS ? ART_SAP : ART_SAP + 1);
+        art(BR_SHAPES, br_stage >= BR_ROOTS ? ART_ROOT : ART_SAP + 1);
     }
     for (i = 0; i < br_n; ++i) {
         u8 web = br_stage > BR_FILLS || (br_stage == BR_FILLS && i < br_drawn);
-        if (w && ((u8)(web_x[i] - x) >= w || (u8)((web_yk[i] & 15) - y) >= h)) continue;
+        if (w && ((u8)((web_x[i] & 31) - x) >= w || (u8)((web_yk[i] & 15) - y) >= h)) continue;
         if (br_stage == BR_CRACKS && i >= br_drawn) break;
-        if (br_stage == BR_LIMPS && i < br_drawn) continue;
+        if (gone(i)) continue;
         draw(i, web);
     }
 }
@@ -316,11 +329,17 @@ static u8 touch(void) {
     u8 i;
     for (i = 0; i < br_n; ++i) {
         u8 x = web_x[i], y;
+        if (br_stage > BR_ROOTS && !(x & MINE)) continue;
+        x &= 31;
         if (x != x0 && x != x1) continue;
         y = (u8)(web_yk[i] & 15);
         if (y == y0 || y == y1) return 1;
     }
     return 0;
+}
+
+static void lash(void) {
+    if (!(web_t & 7)) art(BR_SHAPES, (web_t & 8) ? ART_ROOT : ART_ROOT + 1);
 }
 
 u8 bog_roots_tick(void) BANKED {
@@ -344,20 +363,30 @@ u8 bog_roots_tick(void) BANKED {
         begin(BR_ROOTS, BR_LIVE);
         return 0;
     case BR_ROOTS:
-        if (web_t == 12 || web_t == 6 || web_t == 18)
-            art(BR_SHAPES, web_t == 12 ? ART_ROOT : ART_ROOT + 1);
+        lash();
         k = touch();
-        if (--web_t == 0) {
-            art(BR_SHAPES, ART_SAP);
-            begin(BR_LIMPS, BR_LIMP);
-        }
+        if (--web_t == 0) begin(BR_LIMPS, BR_LIMP);
         return k ? BR_TICK_HURT : 0;
-    default:
-        for (k = 0; k < (u8)((br_n >> 4) + 1) && br_drawn < br_n; ++k, ++br_drawn)
-            floor(br_drawn);
+    case BR_STAYS:
+        if (web_t > BR_WILT) {
+            lash();
+            --web_t;
+            return touch() ? BR_TICK_HURT : 0;
+        }
+        if (web_t == BR_WILT) art(BR_SHAPES, ART_SAP);
         if (--web_t) return 0;
-        for (; br_drawn < br_n; ++br_drawn) floor(br_drawn);
-        done();
+        for (k = 0; k < br_n; ++k)
+            if (!gone(k)) floor(k);
+        withered(0);
         return BR_TICK_DONE;
+    default:
+        // BR_LIMPS: the web goes back into the ground, all but his strand.
+        lash();
+        for (k = 0; k < (u8)((br_n >> 4) + 1) && br_drawn < br_n; ++k, ++br_drawn)
+            if (!(web_x[br_drawn] & MINE)) floor(br_drawn);
+        k = touch() ? BR_TICK_HURT : 0;
+        if (--web_t) return k;
+        withered(1);
+        return (u8)(k | BR_TICK_DONE);
     }
 }

@@ -395,10 +395,10 @@ static const u8 water_y[BOG_BLADDERS] = { 8, 8, 9, 9 };
 static const u8 water_w[BOG_BLADDERS] = { 4, 4, 2, 3 };
 static const u8 water_h[BOG_BLADDERS] = { 2, 2, 3, 3 };
 
-// Every fourth beat of Acts I-II: the next of the act's veins runs with bog.
+// Every fourth beat of Acts I-II, a beat before the roots': the next of the act's veins runs with bog.
 static void water_beat(void) {
     u8 k, b, warn;
-    if (bog_water_t || bog_act >= 2) return;
+    if (bog_water_t || bog_act >= 2 || br_stage) return;
     for (k = 0; k < BOG_BLADDERS; ++k) {
         b = (u8)((bog_water_k + k) & 3);
         if (act_mask[bog_act] >> b & 1) break;
@@ -570,7 +570,7 @@ static void beat_start(void) {
     // Act II on: the miasma's bombs land on the beat (every third; every
     // second in Act IV, three wide).
     if (bog_act == 1 && bog_tri == 0) spores_drop(1);
-    if ((bog_beats & 3) == 2) water_beat();
+    if ((bog_beats & 3) == 3) water_beat();
     if (!(bog_beats & (EASY ? 7 : 3))) bog_roots_due = 1;
     else if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
 }
@@ -586,7 +586,8 @@ static void curtain(void) {
         if (!(k & 1)) return;
         k >>= 1;
     }
-    if (br_stage || bog_roots_due) return;   // the web is this beat's attack
+    // The web is this beat's attack; the strand it leaves behind is not.
+    if ((br_stage && br_stage < BR_STAYS) || bog_roots_due) return;
     if (!kit_ready()) return;
     ct_x = (BOG_TX + BOG_W / 2) * 8;
     ct_y = FOOT_TY * 8 - 8;
@@ -686,6 +687,7 @@ static void act_begin(u8 act) {
 // hold, and two bladders (west, east) ripen for the vein answer.
 static void doom_begin(void) {
     u8 b;
+    roots_clear();
     spores_clear();
     water_clear();
     bog_leeches_clear();
@@ -920,7 +922,8 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
         return;
     }
     if (!bog_doom && bog_act && bog_doomed == 0 && !bog_doom_wait && !busy
-        && bog_mode == BM_REST && bog_beats >= BOG_DOOM_BEAT && !br_stage) {
+        && bog_mode == BM_REST && bog_beats >= BOG_DOOM_BEAT
+        && (!br_stage || br_stage == BR_STAYS)) {
         doom_begin();
         pin(core);
         return;

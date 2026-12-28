@@ -20,19 +20,29 @@
 #define BR_SAP   32
 #define BR_LIVE  24
 #define BR_LIMP  16
+// Then the hero's own strand stays up, live, and the rest is gone: going back
+// to the spot costs more than moving on. Shorter than an act's four beats.
+#define BR_STAY_1 200
+#define BR_STAY_2 130            // both end before the next bog water
+#define BR_STAY_3 120            // the flood waits for it
+#define BR_STAY_4 90
+#define BR_WILT  12              // its last ticks: limp, harmless
 
 // br_stage
 #define BR_NONE   0
 #define BR_CRACKS 1              // the cracks run out: harmless
 #define BR_FILLS  2              // sap fills them: harmless
 #define BR_ROOTS  3              // roots: they hurt
-#define BR_LIMPS  4              // limp, then floor again: harmless
+#define BR_LIMPS  4              // limp, then floor again; the hero's strand hurts
+#define BR_STAYS  5              // that strand alone, until it wilts too
 
 extern u8 br_stage;
 extern u8 web_t;                  // ticks left in this stage
 extern u8 br_n;                  // tiles in the web
+extern u8 br_drawn;              // of them, drawn in this stage
 extern u8 web_x[BR_CELLS];        // boss_overlay's ROOTS guest: read only while
-extern u8 web_yk[BR_CELLS];       // br_stage is set. y in the low nibble.
+extern u8 web_yk[BR_CELLS];       // br_stage is set. Bit 7 of x: the hero's
+                                 // own strand. y in the low nibble.
 
 void bog_roots_reset(void) BANKED;       // a fight's spawn: no VRAM
 void bog_roots_cast(u8 act) BANKED;

@@ -2397,6 +2397,66 @@ def bog_action(b: dict, px: int, py: int, elapsed: int, way=None) -> int | None:
     return 0
 
 
+BOG_WEB_BERTH = 4         # px a person keeps off a strand: a slip is not a hit
+
+
+def bog_web_step(obs: dict, action: int | None) -> int | None:
+    """Bogheart's root web (#1905): off a strand by the shortest way, and then
+    no step back onto one until the roots are gone. `action` is the move the
+    fight wants; between the strands it stands."""
+    web = [h for h in obs.get("hazards", ()) if h["kind"] == "root"]
+    if not web:
+        return action
+
+    def on(px: int, py: int, m: int = BOG_WEB_BERTH) -> bool:
+        cx, cy = px + 8, py + 12
+        return any(h["x0"] - m <= cx < h["x1"] + m and h["y0"] - m <= cy < h["y1"] + m
+                   for h in web)
+
+    px, py = obs["x"], obs["y"]
+    if not on(px, py, HAZARD_MARGIN["root"]):
+        pad = (action or 0) & 0x0F
+        dx = bool(pad & ACTION_RIGHT) - bool(pad & ACTION_LEFT)
+        dy = bool(pad & ACTION_DOWN) - bool(pad & ACTION_UP)
+        x, y = px + 3 * dx, py + 3 * dy
+        tight = HAZARD_MARGIN["root"]
+        if not pad or not (on(x, y, tight) or on(x, y) and not on(px, py)):
+            return action
+        bog = next((g["bog_target"] for g in obs["hostiles"] if g.get("bog_target")), None)
+
+        def bad(x: int, y: int) -> int:
+            """Spores there, and the ring the swelling heart is about to thump."""
+            ring = (bog is not None and bog["mode"] == BOG_SWELL and not bog["open"]
+                    and y < bog["foot"] + 20 and abs(x + 8 - bog["vx"]) <= 56)
+            return hazard_score(obs, x, y) + ring
+
+        if not bad(px, py):
+            return action & ~0x0F
+        # A spore or the ring under them: any other way off it that
+        # keeps to the gap, and the tight way if there is none.
+        for berth in (BOG_WEB_BERTH, tight):
+            ways = [(bad(px + 14 * ux, py + 14 * uy), act)
+                    for act, ux, uy in _BOG_STEPS
+                    if all(pose_open(obs, px + k * ux, py + k * uy)
+                           and not on(px + k * ux, py + k * uy, berth) for k in (4, 9, 14))]
+            if ways and min(ways)[0] == 0:
+                return min(ways)[1]
+        return action & ~0x0F if on(x, y, tight) else action
+    best = None
+    for act, ux, uy in _BOG_STEPS:
+        for far in range(2, 41, 2):
+            x, y = px + far * ux, py + far * uy
+            if not pose_open(obs, x, y):
+                break
+            if not on(x, y):
+                # Spores and the heart's thump ring count as well.
+                cost = far + 40 * (hazard_score(obs, x, y) > 0)
+                if best is None or cost < best[0]:
+                    best = cost, act
+                break
+    return best[1] if best else action
+
+
 BOG_BACK = 16             # px south of the ring's safe row they shoot from
 BOG_BACK_DEPTH = 10       # and the depth of that firing band
 BOG_SOUTH = 112           # the lowest hero y used: spare floor below it
@@ -2841,6 +2901,8 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  "icicle": 2,
                  # #1766: Bogheart's spore marks, likewise.
                  "spore": 2,
+                 # #1905: a strand of his web, the box exact.
+                 "root": 1,
                  # #1495: a fault lane and a thorn ring come exact from the
                  # env (the cart's own hit boxes in hero-centre space), so
                  # they need no margin.
@@ -4558,6 +4620,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if (coil and not action & 0x0F and not onto_hydra_coil(obs, ACTION_DOWN)
                 and not onto_floor_patch(obs, ACTION_DOWN)):
             action |= ACTION_DOWN
+    if in_room and doom is None:
+        action = bog_web_step(obs, action)    # #1905: no layer walks onto a root
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
