@@ -1,6 +1,7 @@
 #pragma bank 8
 
 #include "game/bark.h"
+#include "game/magic.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -315,6 +316,7 @@ void hud_clear_loot_timer(void) BANKED {
 
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     u8 lane;
+    if (hud_lent && hud_lent_room != magic_room_serial) hud_lent_back();
     // A boss's body took a slot of ours (hud_lent.c)? Briar Crown's room has
     // no time to spare: with 6 gone there, look for 5 now and then.
     if ((hud_lent & HUD_LENT_BOTH) != HUD_LENT_BOTH

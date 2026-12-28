@@ -8,7 +8,8 @@
 // and each magic change or notice painted the body in the HUD's for up to
 // eight ticks (Briar Crown's hedge, on 6 alone, for up to 32).
 //
-// So once a slot is lent the HUD leaves it alone for the rest of the room and
+// So once a slot is lent the HUD leaves it alone until the next room
+// (hud_lent_back) and
 // draws those cells on its own palette 7, always on black, with the tiles
 // inked in the colour that says it: steel for magic, gold for Will, a full
 // meter and the notices that had a palette of their own.
@@ -17,6 +18,7 @@
 #include <gb/cgb.h>
 
 #include "core/types.h"
+#include "game/magic.h"
 #include "game/player.h"
 #include "game/powerup.h"
 #include "render/hud.h"
@@ -27,6 +29,7 @@
 #define INK_GOLD  2
 
 u8 hud_lent;
+u8 hud_lent_room;                        // magic_room_serial they are lent in
 u8 hud_live;
 
 // MP variant of the HUD palette: colour 3 is magic blue. A full meter is also
@@ -65,6 +68,7 @@ static u8 note(void) {
     if (palette_bg_lock) lent |= HUD_LENT_BOTH | HUD_LENT_LOCK;
     if (lent == hud_lent) return 0;
     hud_lent = lent;
+    hud_lent_room = magic_room_serial;
     hud_lane_palette = 0xFF;             // the lane's cells are drawn again
     hud_will_stale = 1;
     hud_notice_redraw();
@@ -119,6 +123,20 @@ void hud_lent_reset(void) BANKED {
     hud_lent = 0;
     hud_live = 1;                        // hud_init, its tiles just loaded
     palette_bg_load(6, mp_palette[0]);
+}
+
+// #1972: the hero left the arena. A walk or a gate into the next room does not
+// pass hud_init, and the magic stayed steel, the notices and the Will lane in
+// their boss-room look, through the Riftwild and into the next dungeon. Not
+// sooner: a fallen boss's body wears both slots in its own arena.
+void hud_lent_back(void) BANKED {
+    if (!hud_live) return;
+    hud_lent_reset();
+    hud_will_palette_reset();
+    hud_lane_palette = 0xFF;             // every cell of theirs again
+    hud_will_stale = 1;
+    hud_notice_redraw();
+    hud_redraw_mp();
 }
 
 // The floor changed shade (the light coming up on the way in, a darkness, an
