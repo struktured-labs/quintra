@@ -16,6 +16,7 @@
 #include <gbdk/console.h>
 
 #include "core/types.h"
+#include "game/duel.h"
 #include "game/class_select.h"
 #include "render/crown_tiles.h"
 #include "render/page_panel.h"
@@ -66,6 +67,7 @@ void class_select_page_dress(void) BANKED {
     gotoxy(1, 0); text_plus();
     page_paint(0, 0, 20, CS_PAL_GOLD);
     word(1, 0, "CHOOSE YOUR VESSEL");
+    duel_page_line();
 
     page_panel(0, 1, CS_LIST_X1, 9, CS_PAL_BODY);
     word(2, 1, "HEROES");

@@ -421,8 +421,7 @@ def enter_hexa(env) -> dict:
 
 def enter_duel(env, task: dict) -> dict:
     """The Solmar duel (#1915) by its own door: the title's DOWN and B, class
-    select, his arena. The checkpoint only says who plays; the gear is the one the
-    duel hands out, dealt by when the hero is chosen, so the seed waits there."""
+    select, his arena. The gear is the one the duel hands out, dealt by when the hero is chosen, so the seed waits there."""
     import duel_harness as dh
     env.pb.stop(save=False)
     env.pb = dh.enter(task["cls"], easy=bool(task.get("easy")), wait=1 + task["seed"] * 7 % 240)
@@ -465,7 +464,8 @@ def run_slice(task: dict) -> dict:
     status_addr, ticks_addr = syms["_player_status_kind"], syms["_player_status_ticks"]
     env = QuintraPyBoyEnv(rom)
     try:
-        obs = env.load_state(task["state"])
+        # The duel has a door of its own, on the title: no checkpoint.
+        obs = None if task["kind"] == "duel" else env.load_state(task["state"])
         mem = env.pb.memory
         if task["kind"] in MINIBOSS_KINDS:
             obs = enter_miniboss(env, task["stage"], task["kind"])

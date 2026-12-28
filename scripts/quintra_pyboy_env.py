@@ -145,7 +145,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1583: a floor patch's warning left (_golem_fists).
                  "_duel_on", "_duel_state", "_duel_t", "_duel_face", "_duel_x", "_duel_y", "_duel_kit",
                  "_duel_marks", "_duel_mark_x", "_duel_mark_y", "_duel_gap", "_duel_bub_x", "_duel_bub_y",
-                 "_duel_bub_t",
+                 "_duel_bub_t", "_duel_fan", "_duel_act", "_duel_step",
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
@@ -1015,14 +1015,14 @@ class QuintraPyBoyEnv:
 
     # duel.h: what Solmar is doing, and whom he borrows from.
     DU_RAISE, DU_SWING, DU_CAST, DU_GLOW, DU_BURN = 3, 4, 9, 11, 12
-    DK_SWORD, DK_CHARGE, DK_BUBBLE, DK_STING = 0, 1, 3, 4
+    DK_SWORD, DK_CHARGE, DK_FAN, DK_BUBBLE, DK_STING = 0, 1, 2, 3, 4
 
     def _duel(self, mem) -> list[dict[str, int]]:
         """#1915: what a player reads in the Solmar duel, in hero-centre space
         (x+8, y+12): the dotted reach of his sword, his charge's lane, the marked
         spots of his magic, darts and bubbles, hanging bubbles, and the lanes of
         his Convergence. `delay` is what is left of the warning. His feathers and
-        bolts are shots, seen as any others."""
+        bolts are shots, seen as any others; the dots show the feathers' ways before."""
         a = self.addrs
         if "_duel_on" not in a or not mem[a["_duel_on"]]:
             return []
@@ -1060,6 +1060,17 @@ class QuintraPyBoyEnv:
                 box(cx if face == 1 else 0, cy - 12, 160 if face == 1 else cx, cy + 12, d)
             else:
                 box(cx - 12, cy if face == 2 else 0, cx + 12, 136 if face == 2 else cy, d)
+        # The last act's sword throws feathers, too; never on Easy.
+        throws = kit == self.DK_SWORD and mem[a["_duel_act"]] == 2 and not mem[a["_run_state"] + 26]
+        if (kit == self.DK_FAN or throws) and told:
+            # The dots: each feather's way, reached at its 1.5 px a tick.
+            n = 3 if throws else 2
+            for f in range(-n, n + 1):
+                turn = (mem[a["_duel_fan"]] + mem[a["_duel_step"]] * f) % 32 * math.pi / 16
+                for k in range(1, 9):
+                    px, py = x + 8 + math.sin(turn) * k * 12, y + 8 - math.cos(turn) * k * 12
+                    if 8 < px < 152 and 8 < py < 128:
+                        box(round(px) - 7, round(py) - 7, round(px) + 7, round(py) + 7, t + k * 8)
         for k in range(min(mem[a["_duel_marks"]], 3)):
             mx, my = mem[a["_duel_mark_x"] + k], mem[a["_duel_mark_y"] + k] + 2
             d = t if st in (self.DU_RAISE, self.DU_CAST) else 0

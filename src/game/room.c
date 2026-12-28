@@ -1042,6 +1042,8 @@ void room_enter(void) {
     lcd_veil_up();
     VBK_REG = 0;
     room_paused = 0;
+    // Solmar's arena wears the last stage's walls each time it is loaded.
+    if (duel_on) run_state.bosses_beaten = BOSSES_TO_WIN - 1;
     if (!room_resume_flag) {
         room_bg_origin_x = room_bg_origin_y = 0;
         room_major_reward_pending = 0;
@@ -1404,7 +1406,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     if ((pressed & J_START) && !hexa_fall_t) {
         return SCREEN_INVENTORY;
     }
-    if ((pressed & J_SELECT) && !hexa_fall_t) {
+    if ((pressed & J_SELECT) && !hexa_fall_t && !duel_on) {     // his arena has no map
         if (!rush_active) return SCREEN_MAP;
         rush_swap();   // one arena, no map: swap the B tool instead (#1758)
     }
@@ -1479,8 +1481,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Death beat: the world keeps animating (bullets fly, bursts
     // pop, screen shakes) but the hero is done — then GAMEOVER.
     if (death_timer) {
-        if (--death_timer == 0)
-            return rush_active ? rush_on_death() : duel_on ? SCREEN_TITLE : SCREEN_GAMEOVER;
+        if (--death_timer == 0) {
+            if (duel_on) { duel_hearts_back(); return SCREEN_TITLE; }
+            return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
+        }
         if (player.iframes) player.iframes--;   // drives the flicker
         entity_update_all();
         // #1145: a VBlank can show this build, so it is guarded and capped
@@ -2093,7 +2097,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 
     // ---- Combat
     if (combat_resolve() || player.hp == 0) {
-        if (pickup_try_phoenix_revive()) {
+        // Solmar's duel is between equals: no gear gives a second life in it.
+        if (!duel_on && pickup_try_phoenix_revive()) {
             death_timer = 0;
             return SCREEN_SELF;
         }
@@ -2367,7 +2372,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 hud_redraw_hp();
             } else {
                 player.hp = 0;
-                if (pickup_try_phoenix_revive()) {
+                if (!duel_on && pickup_try_phoenix_revive()) {
                     death_timer = 0;
                     room_stumble_off_hazard();
                 } else {

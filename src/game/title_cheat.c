@@ -123,6 +123,7 @@ static void unlock(void) {
 u8 title_rift_hold(u8 keys, u8 pressed) BANKED {
     u8 k = keys & (title_duel ? (J_UP | J_DOWN | J_A | J_B) : (J_UP | J_A | J_B));
     u8 t = (u8)(g_vbl_epoch - since);
+    if (!(k & J_B)) k &= (u8)~J_DOWN;     // a thumb on DOWN takes nothing from A
     if (!title_hold) {
         // The spiral code's own B and A, unless UP says otherwise.
         if (!(pressed & (J_A | J_B))
@@ -168,6 +169,11 @@ u8 title_rift_hold(u8 keys, u8 pressed) BANKED {
         return TITLE_HOLD_BUSY;
     if (k != (title_hold == H_RIFT ? (J_UP | J_B) : (J_DOWN | J_B))
         || (title_hold != H_RIFT && title_hold != H_DUEL)) {
+        // B let go before KEEP HOLDING was a tap, DOWN or not.
+        if (title_hold == H_DUEL && !(k & J_B) && next_tick == HOLD_TICK) {
+            title_cheat_reset();
+            return TITLE_HOLD_RUSH;
+        }
         // Dropped: the plain title, with nothing of the code entered.
         if ((title_hold == H_RIFT || title_hold == H_DUEL) && next_tick != HOLD_TICK) words("            ");
         title_cheat_reset();

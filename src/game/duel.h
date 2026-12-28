@@ -12,7 +12,8 @@
 #include "game/entity.h"
 
 #define DUEL_SKIN     10
-#define DUEL_HITS     24         // an act of the secret duel; Easy half
+#define DUEL_HEARTS    5         // the hero's in the duel, and his in each act
+#define DUEL_HITS     30         // an act of the secret duel, six a heart; Easy half
 #define DUEL_HP_UNIT   8
 #define DUEL_HIT_CAP   2         // between two of his attacks
 
@@ -44,17 +45,23 @@
 #define DUEL_SWING_TICKS 12
 #define DUEL_REST        60
 #define DUEL_REACH       28      // px from his middle to the hero's
+#define DUEL_CLASH_NEAR  44      // px: from farther off a shot is a shot
 #define DUEL_CLASH_LATE   8      // a hero's blade this late in the raise meets his
 #define DUEL_DASH_CD     30      // STAGE_PERK_DASH_CD's own
 #define DUEL_HURT         2      // half-hearts a sword costs (Easy 1)
 #define DUEL_ACTS         3
 #define DUEL_SWAP_TICKS  60
-#define DUEL_REST_LAST   33      // Act III
+#define DUEL_REST_HARD   24      // Normal, Acts I and II
+#define DUEL_REST_LAST   10      // Normal, Act III
+#define DUEL_FOLLOW_II    2      // more attacks before he rests, once he answers
+#define DUEL_FOLLOW_III   4
 #define DUEL_SWAP_II      3      // attacks from one swap to the next: Act II, III
 #define DUEL_SWAP_III     2
 #define DUEL_FAN         36      // wings spread before the feathers (Easy 54)
 #define DUEL_FAN_EASY    54
 #define DUEL_FEATHERS     5
+#define DUEL_FEATHERS_III 7      // from his sword, last act
+#define DUEL_FAN_NEAR    44      // px; past it, from Act II, they fly one of 32 closer
 #define DUEL_FAN_STEP     3      // of 32 a turn between two feathers
 #define DUEL_CHARGE      44      // Easy 66
 #define DUEL_CHARGE_EASY 66
@@ -101,6 +108,10 @@ extern u16 duel_glow_cd;
 // His bubbles: middle (px) and ticks left, 0 none.
 extern u8 duel_near, duel_far, duel_still, duel_sides, duel_answers;
 extern i8 duel_lead;
+// The hero's own hearts again: won or lost.
+void duel_hearts_back(void) BANKED;
+extern u8 duel_step;
+extern u8 duel_fan;                   // the middle feather's way, of 32 (0 up, clockwise)
 extern u8 duel_bub_x[3], duel_bub_y[3], duel_bub_t[3];
 extern i8 duel_bub_dx[3], duel_bub_dy[3];     // eighths of a px a tick
 
@@ -119,5 +130,7 @@ u8 duel_draw(u8 oam) BANKED;
 u8 duel_shot(entity_t *shot, u8 i) BANKED;
 // title_records.c: the time of the best duel won, by the twin spark.
 void duel_record_line(void) BANKED;
+// class_select_dress.c: on the way to the duel the page's title is its one rule.
+void duel_page_line(void) BANKED;
 
 #endif

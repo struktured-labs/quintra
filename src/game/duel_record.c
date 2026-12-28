@@ -32,3 +32,12 @@ void duel_record_line(void) BANKED {
     page_paint(LINE_X + 1u, LINE_Y, n, PAGE_PAL_PURPLE_GOLD);
     twin_spark_put(LINE_X, LINE_Y, PAGE_PAL_PURPLE_GOLD);
 }
+
+void duel_page_line(void) BANKED {
+    static const char line[] = "   EQUAL HEARTS   ";
+    char buf[sizeof line];
+    u8 i;
+    if (!duel_pending) return;
+    for (i = 0; i < sizeof line; ++i) buf[i] = line[i];      // page_panel.c is in another bank
+    page_label(1, 0, buf);
+}

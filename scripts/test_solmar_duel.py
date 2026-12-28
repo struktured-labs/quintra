@@ -27,7 +27,12 @@
     it hangs;
   * a whole duel goes on to its end, with never two warnings at once and at most
     ten sprites on a line;
-  * his hearts on the top wall show his hits, to the half;
+  * equal hearts: the hero's go down to DUEL_HEARTS as he greets them and come back,
+    won or lost; his row has as many an act and shows every hit;
+  * the arena keeps its colours and walls after any hero's MAX and after the Pack;
+    SELECT opens no map;
+  * from farther than DUEL_CLASH_NEAR a shot is a shot: blades meet only near;
+  * in the last act his sword throws its feathers from afar, dotted outside its reach;
   * six blue motes are his ward, and nothing but a mark is a yellow square;
   * a win leaves the twin spark and the time, by tier, in a save block of its own;
     a cart without it reads as never beaten;
@@ -102,8 +107,8 @@ def sword(easy):
     m = pb.memory
     ok(st(pb) == BOW, f"{name}: no greeting")
     ok(m[D["hits"]] == num("DUEL_HITS") // (2 if easy else 1), f"{name}: {m[D['hits']]} hits")
-    hp = m[HP]
     until(pb, WALK, 200)
+    hp = m[PL + 1]
     ok(m[HP] == hp, f"{name}: hurt during the greeting")
     dashes, last = [], None
     for case in ("stays", "backs off", "behind"):
@@ -188,6 +193,17 @@ def hits():
     ok(st(pb) == CLASH, f"no clash: state {st(pb)}")
     ok(m[D["hits"]] == had and m[HP] == hp, "blades met and somebody was hurt")
     ok(abs(m[PL + 9] - m[D["x"]]) >= gap + 8, f"blades met: {gap} px apart, then {abs(m[PL + 9] - m[D['x']])}")
+    until(pb, RAISE, 3000, lambda p: p.memory.__setitem__(IFRAMES, 200))
+    while st(pb) == RAISE and m[D["t"]] > 5:       # the same shot, the hero far away
+        m[IFRAMES] = 200
+        d.hero(pb, 20 if m[D["x"]] > 72 else 124, m[D["y"]])
+        pb.tick()
+    had = m[D["hits"]]
+    shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
+    for _ in range(4):
+        m[IFRAMES] = 200
+        pb.tick()
+    ok(m[D["hits"]] == had - 1 and st(pb) != CLASH, f"a shot from afar: {had - m[D['hits']]} hits, state {st(pb)}")
     pb.stop(save=False)
 
 
@@ -242,7 +258,7 @@ def acts(easy):
         if len(kits) >= 10:
             break
     ok(kits[:3] == [2] * 3 and kits[3:6] == [0] * 3 and kits[6:9] == [2] * 3, f"{name}: Act II's attacks {kits}")
-    ok(seen == [1, 0], f"{name}: his feathers cost {seen}")
+    ok(seen == [1 if easy else num("DUEL_HURT"), 0], f"{name}: his feathers cost {seen}")
     finish_act(pb)
     ok(m[D["act"]] == 2, f"{name}: act III did not come: {m[D['act']]}")
     report.append(f"{name}: Act II's attacks {kits}, feathers cost {seen}, swap {long} ticks")
@@ -262,7 +278,7 @@ def to_act_iii(easy):
 # ("side") or straight away from the mark ("off")
 def one(pb, easy, name, what, begin, state, tell, price, step, keep=False):
     """One attack, stood out and walked out of: what each cost, ticks told."""
-    m, hp, costs, told = pb.memory, 12, [], 0
+    m, hp, costs, told = pb.memory, 10, [], 0
     for walks in (False, True):
         for _ in range(600):                       # nothing of another attack
             if st(pb) == WALK and not busy(pb):
@@ -324,7 +340,7 @@ def act_iii(easy):
             pb.memory[D["mp"]] = 0
             put16(pb, GLOW_CD, 900)
             if st(pb) == WALK:
-                pb.memory[D["hits"]] = 24
+                pb.memory[D["hits"]] = num("DUEL_HITS") // (2 if easy else 1)
         return begin
 
     def side(pb, at, first):                       # off his row or column
@@ -342,10 +358,10 @@ def act_iii(easy):
     e = "_EASY" if easy else ""
     t = one(pb, easy, name, "charge", kit(1), RAISE, num("DUEL_CHARGE" + e), num("DUEL_HURT"), side)
     ok(abs(t - num("DUEL_CHARGE" + e)) <= 2, f"{name}: he crouched for {t}")
-    t = one(pb, easy, name, "stings", kit(4), RAISE, num("DUEL_STING" + e), 1, away)
+    t = one(pb, easy, name, "stings", kit(4), RAISE, num("DUEL_STING" + e), num("DUEL_HURT"), away)
     ok(abs(t - 3 * num("DUEL_STING" + e)) <= 6, f"{name}: three stings warned {t} in all")
 
-    t = one(pb, easy, name, "bubbles", kit(3), RAISE, num("DUEL_BUBBLE" + e), 1, away, keep=True)
+    t = one(pb, easy, name, "bubbles", kit(3), RAISE, num("DUEL_BUBBLE" + e), num("DUEL_HURT"), away, keep=True)
     ok(MARKS["bubbles"] == num("DUEL_BUBBLES"), f"{name}: {MARKS['bubbles']} bubbles marked")
     ok(abs(t - num("DUEL_BUBBLE" + e)) <= 2, f"{name}: his cheeks were full for {t}")
 
@@ -362,7 +378,7 @@ def act_iii(easy):
         pb.tick()
         if any(m[BUB_T + i] for i in range(3)):
             break
-    m[HP] = 12
+    m[HP] = 10
     bx, by, way = addr("_duel_bub_x"), addr("_duel_bub_y"), 0
     while m[BUB_T] > 104 and way < 90:
         ok(m[D["marks"]] == 3, f"{name}: the bubbles' marks went out on the way")
@@ -370,14 +386,14 @@ def act_iii(easy):
         m[IFRAMES] = 0
         pb.tick()
         way += 1
-    ok(m[HP] == 12 and way > 30, f"{name}: a bubble hurt on its way ({12 - m[HP]}, {way})")
+    ok(m[HP] == 10 and way > 30, f"{name}: a bubble hurt on its way ({10 - m[HP]}, {way})")
 
     def cast(pb):
         kit(0)(pb)
         pb.memory[D["mp"]] = 6
         pb.memory[SPELLS] = 9
         pb.memory[WARDED] = 1
-    t = one(pb, easy, name, "magic", cast, CAST, num("DUEL_CAST" + e), 1, away)
+    t = one(pb, easy, name, "magic", cast, CAST, num("DUEL_CAST" + e), num("DUEL_HURT"), away)
     ok(abs(t - num("DUEL_CAST" + e)) <= 2, f"{name}: his magic warned {t}")
 
     def glow(pb):
@@ -390,7 +406,7 @@ def act_iii(easy):
     for on_lane in (True, False):
         for _ in range(900):
             m[IFRAMES] = 200
-            m[HP] = 12
+            m[HP] = 10
             glow(pb)
             pb.tick()
             if st(pb) == GLOW:
@@ -402,10 +418,10 @@ def act_iii(easy):
         told = lost = 0
         for _ in range(400):
             told += st(pb) == GLOW and m[D["t"]] > 0
-            m[HP], m[IFRAMES] = 12, 0
+            m[HP], m[IFRAMES] = 10, 0
             d.hero(pb, 72 + x * r, 60 - 4 + y * r)
             pb.tick()
-            lost = max(lost, 12 - m[HP])
+            lost = max(lost, 10 - m[HP])
             if st(pb) == REST and not m[addr("_kit_live")]:
                 break
         # Frames: a pass that runs long shows a tick for two of them.
@@ -427,17 +443,19 @@ def never_stops():
             m[IFRAMES] = 200
             x = 30 + (n // 5) % 90 if (n // 450) & 1 else 120 - (n // 5) % 90
             d.hero(pb, x, 100 if (n // 900) & 1 else 24)
-            if s == REST and m[D["t"]] in (40, 18):
+            if s == REST and m[D["t"]] in (17, 3):
                 shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
             pb.tick()
             n += 1
             s = st(pb)
             quiet = quiet + 1 if s == WALK else 0
             ok(s != SWAP or not any(m[BUB_T + i] for i in range(3)), "he swaps while his bubbles hang")
-            if s in (RAISE, CAST, GLOW):
+            if s in (RAISE, CAST, GLOW) and m[D["t"]]:      # at 0 it is over: they fly
                 seen.add((m[D["act"]] + 1, "magic" if s == CAST else "convergence" if s == GLOW else m[D["kit"]]))
                 alive = any(m[EN + i * 28] == 1 and m[EN + i * 28 + 1] & 1 and m[EN + i * 28 + 23] == 0xD1 for i in range(32))
                 doubled += alive or any(m[BUB_T + i] for i in range(3))
+                # Marks on the floor are this attack's own, not left from the last.
+                doubled += s != CAST and m[D["marks"]] and not (s == RAISE and m[D["kit"]] in (3, 4))
             rows = [0] * 160
             for i in range(40):
                 y = m[0xFE00 + i * 4]
@@ -586,20 +604,147 @@ def habits():
 
 
 def hearts():
+    """Equal hearts: the hero's go to DUEL_HEARTS as he greets them and come back
+    when it is over; his row has as many an act, and shows every hit."""
+    five = num("DUEL_HEARTS")
     for easy in (False, True):
-        pb = d.enter(0, easy=easy)
+        name = "Easy" if easy else "Normal"
+        pb = d.enter(1, easy=easy)
         m, full = pb.memory, num("DUEL_HITS") // (2 if easy else 1)
-        until(pb, WALK, 200)
-        n = full // 2
+        own = (m[PL + 1], m[HP])
+        ok(own[0] > 2 * five, f"{name}: he came with {own}, nothing to lend out")
+        steps = []
+        while st(pb) == BOW:
+            if m[PL + 1] not in steps:
+                steps.append(m[PL + 1])
+            pb.tick()
+        ok(steps == list(range(own[0], 2 * five - 1, -2)), f"{name}: his hearts went {steps}")
+        ok((m[PL + 1], m[HP]) == (2 * five, 2 * five), f"{name}: he fights with {m[HP]} of {m[PL + 1]}")
+        each = full // five
         for hits in (full, full - 1, full - 2, 5, 1):
             m[D["hits"]] = hits
             for _ in range(3):
                 m[IFRAMES] = 200
                 pb.tick()
-            row = [m[0, 0x9800 + 18 - n + k] - 22 for k in range(n + 1)]
-            want = [0] + [1 if hits >= 2 * k else 2 if hits + 1 == 2 * k else 3 for k in range(1, n + 1)]
-            ok(row == want, f"{'Easy' if easy else 'Normal'}: {hits} hits show as {row}")
+            row = [m[0, 0x9800 + 18 - five + k] - 22 for k in range(five + 1)]
+            want = [0] + [1 + min(max(hits - k * each, 0), each) * 6 // each for k in range(five)]
+            ok(row == want, f"{name}: {hits} hits show as {row}, want {want}")
+        for _ in range(3):
+            finish_act(pb)
+            until(pb, WALK, 200) if st(pb) == SWAP else None
+        ok(st(pb) == FALL, f"{name}: no end, state {st(pb)}")
+        for _ in range(60):
+            pb.tick()
+        ok((m[PL + 1], m[HP]) == own, f"{name}: his own hearts {own}, after the win {(m[PL + 1], m[HP])}")
         pb.stop(save=False)
+    pb = d.enter(1)
+    m = pb.memory
+    own = m[PL + 1]
+    until(pb, WALK, 300)
+    m[HP] = 0
+    for _ in range(600):
+        pb.tick()
+        if m[SCREEN] == TITLE:
+            break
+    ok(m[SCREEN] == TITLE and m[PL + 1] == own, f"lost: screen {m[SCREEN]}, hearts {m[PL + 1]}, not {own}")
+    pb.stop(save=False)
+
+
+def looks():
+    """The arena keeps its own colours and walls: after each hero's MAX, after the
+    Pack; and SELECT opens no map."""
+    shadow = addr("_palette_bg_shadow")
+    for hero in range(5):
+        pb = d.enter(hero)
+        m = pb.memory
+        until(pb, WALK, 300)
+
+        def look():
+            cells = {m[0, 0x9800 + y * 32] for y in range(17)}      # the wall's
+            art = [m[0, (0x9000 + t * 16 if t < 128 else 0x8000 + t * 16) + i] for t in sorted(cells) for i in range(16)]
+            return list(m[shadow:shadow + 40]), sorted(cells), art
+
+        def calm(n):
+            for _ in range(n):
+                m[IFRAMES], m[HP] = 200, 10
+                pb.tick()
+        calm(10)
+        was = look()
+        m[PL + 42], m[PL + 49] = 90, 4             # a full Will at its top level
+        pb.button_press("right")
+        pb.button_press("a")
+        used = False
+        for _ in range(60):
+            calm(1)
+            used = used or m[PL + 42] == 0
+        pb.button_release("a")
+        pb.button_release("right")
+        calm(500)
+        now = look()
+        ok(used, f"hero {hero}: no MAX came")
+        ok(now[0] == was[0], f"hero {hero}: colours changed after the MAX: slots {[i // 8 for i in range(40) if was[0][i] != now[0][i]]}")
+        if not hero:
+            pb.button("select")
+            calm(30)
+            ok(m[SCREEN] == d.ROOM, f"SELECT opened screen {m[SCREEN]}")
+            pb.button("start")
+            for _ in range(60):
+                pb.tick()
+            ok(m[SCREEN] != d.ROOM, "START opened no Pack")
+            pb.button("start")
+            for _ in range(90):
+                pb.tick()
+            ok(m[SCREEN] == d.ROOM, f"the Pack did not close: {m[SCREEN]}")
+            calm(5)
+            ok(look() == was, "the arena looks different after the Pack")
+        pb.stop(save=False)
+
+
+def thrown():
+    """Act III: his sword throws its feathers from afar. Their dots stand outside its reach;
+    who stays pays a heart, who walks at 0.8 px a tick after 21 ticks, out of the
+    reach and into the nearest gap, nothing."""
+    costs = []
+    for walks in (False, True):
+        pb = to_act_iii(False)
+        m, to, told, lost = pb.memory, None, 0, 0
+        for _ in range(3000):
+            m[IFRAMES] = 200
+            m[D["kit"]], m[D["mp"]] = 0, 0
+            put16(pb, GLOW_CD, 900)
+            if st(pb) == WALK:
+                d.hero(pb, 72, 60)
+            pb.tick()
+            if st(pb) == RAISE:
+                break
+        at = [float(m[PL + 9]), float(m[PL + 11])]
+        cx, cy = m[D["x"]] + 8, m[D["y"]] + 8
+        for _ in range(200):
+            told += st(pb) == RAISE
+            if told == 8:
+                far = [(m[0xFE01 + i * 4] - 4 - cx, m[0xFE00 + i * 4] - 12 - cy) for i in range(40)
+                       if m[0xFE02 + i * 4] == 88 and 0 < m[0xFE00 + i * 4] < 160]
+                ways = sorted(math.atan2(y, x) for x, y in far if math.hypot(x, y) > 33)
+                # One or two may be off the floor, past the wall.
+                ok(num("DUEL_FEATHERS_III") - 2 <= len(ways) <= num("DUEL_FEATHERS_III"), f"his sword's feathers: {len(ways)} dots of {len(far)}")
+                if ways and ways[-1] - ways[0] > math.pi:
+                    ways = sorted(w + (2 * math.pi if w < 0 else 0) for w in ways)
+                me = math.atan2(at[1] + 12 - cy, at[0] + 8 - cx)
+                turn = min((((a + b) / 2 - me + math.pi) % (2 * math.pi) - math.pi for a, b in zip(ways, ways[1:])), key=abs)
+                to = (cx - 8 + 42 * math.cos(me + turn), cy - 12 + 42 * math.sin(me + turn))
+            if walks and told > 21 and to:
+                for k in (0, 1):
+                    at[k] += max(-0.8, min(0.8, to[k] - at[k]))
+            m[HP], m[IFRAMES] = 10, 0
+            d.hero(pb, int(at[0]), int(at[1]))
+            pb.tick()
+            lost = max(lost, 10 - m[HP])
+            if told and st(pb) not in (RAISE, SWING) and not m[addr("_kit_live")]:
+                break
+        costs.append(lost)
+        pb.stop(save=False)
+    ok(costs == [num("DUEL_HURT"), 0], f"his sword's feathers cost {costs}")
+    report.append(f"Act III: the sword's feathers cost {costs}")
 
 
 def twin():
@@ -699,6 +844,8 @@ def main():
     ward()
     habits()
     hearts()
+    looks()
+    thrown()
     twin()
     pages()
     never_stops()

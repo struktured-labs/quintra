@@ -9,6 +9,7 @@ On the cartridge, in either order and a few frames apart, as a thumb does it:
     and no hint is up;
   * the hint, a spark and an arrow left of "B  BOSS RUSH", is up once he is
     unlocked and blinks;
+  * with DOWN held a tap of B is still Boss Rush, and A does what it does alone;
   * backing out of class select drops the duel.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
@@ -82,6 +83,27 @@ def main():
         seen = hold(pb, keys, 2, 60)
         ok(BOSS in seen, f"{what}: no Boss Rush, {seen}")
         pb.stop(save=False)
+    # A thumb resting on DOWN: a tap of B is still Boss Rush, a tap of A still A's.
+    pb = title()
+    pb.button_press("down")
+    ticks(pb, 20)
+    pb.button_press("b")
+    ticks(pb, 6)
+    pb.button_release("b")
+    ok(BOSS in watch(pb, 60), "DOWN held, B tapped: no Boss Rush")
+    pb.stop(save=False)
+    seen = []
+    for down in (False, True):
+        pb = title()
+        if down:
+            pb.button_press("down")
+            ticks(pb, 20)
+        pb.button_press("a")
+        ticks(pb, 6)
+        pb.button_release("a")
+        seen.append(watch(pb, 60))
+        pb.stop(save=False)
+    ok(seen[0] == seen[1], f"A alone shows {seen[0]}, with DOWN held {seen[1]}")
     pb = title()
     hold(pb, ("up", "b"), 2, 126)
     ticks(pb, 40)                              # it opens behind the veil

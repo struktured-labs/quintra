@@ -60,7 +60,7 @@ static u8 note(void) {
     u8 lent = hud_lent;
     if (palette_bg_shadow[5][0]) lent |= HUD_LENT_WILL;
     if (palette_bg_shadow[6][1] != HUD_MP_PAL_1) lent |= HUD_LENT_MP;
-    if (palette_bg_lock) lent |= HUD_LENT_BOTH | HUD_LENT_LOCK;
+    if (palette_bg_lock & 0x60) lent |= HUD_LENT_BOTH | HUD_LENT_LOCK;
     if (lent == hud_lent) return 0;
     hud_lent = lent;
     hud_lane_palette = 0xFF;             // the lane's cells are drawn again

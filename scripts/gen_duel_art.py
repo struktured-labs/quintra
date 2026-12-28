@@ -53,9 +53,11 @@ def blades():
 
 def hearts():
     art = read(ROOT / "assets/duel/hearts.txt")
-    assert list(art) == ["face", "full", "half", "empty", "spark"]
+    assert list(art) == ["face", "full", "empty", "spark"]
     # A dark plate behind the row: the ground is colour 0.
-    return [b for n in ("face", "full", "half", "empty") for b in tiles(art[n])], list(tiles(art["spark"]))
+    # A heart empties from the right in sixths, a hit each.
+    steps = [[f[:n] + e[n:] for f, e in zip(art["full"], art["empty"])] for n in (0, 2, 3, 4, 5, 6, 8)]
+    return [b for rows in (art["face"], *steps) for b in tiles(rows)], list(tiles(art["spark"]))
 
 
 def seal():
