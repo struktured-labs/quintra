@@ -68,6 +68,8 @@ def main():
                         # (gh_statue, reach_queue + 646 + 12) the stage-1
                         # core is a plain, pinnable Colossus.
                         if stage==0: pb.memory[addr('_reach_queue')+646+12]=0
+                        # Nor is The Unnamer's Refusal (#1910), which holds him.
+                        if stage==8: pb.memory[addr('_rf_state')]=0
                         pb.tick()
                         clock=pb.memory[addr('_boss_phase_clock')]
                         marks=[(pb.memory[EN+i*28+3],pb.memory[EN+i*28+7]) for i in range(32)

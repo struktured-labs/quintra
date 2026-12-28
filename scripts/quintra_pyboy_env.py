@@ -124,7 +124,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1157: the Hue Mimic's live slot and the colour it wears.
                  "_hue_slot", "_hue_colour",
                  # #1467: Briar Crown's buds and bloom (_mark_briar_target).
-                 "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither", "_br_stretch",
+                 "_br_bloom", "_rf_state", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither", "_br_stretch",
                  # #1505: the Frost Wyrm's state (_mark_wyrm_target).
                  "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
                  "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
@@ -1390,7 +1390,7 @@ class QuintraPyBoyEnv:
 
     def _body_shut(self, mem, core: dict) -> bool:
         """The shut bodies that turn a MAX away (will_maxfx.c body_shut):
-        wyrm_shut, bog_shut, hydra_shut, briar_shut. The level stays banked, so
+        wyrm_shut, bog_shut, hydra_shut, briar_shut, unnamer_shut. The level stays banked, so
         trying again only holds the hero in place. A player sees each body
         open: the head lies in the ice, the valve and the crown open, a head
         rises. Harkstone turns it away too and is left out on purpose: waiting
@@ -1407,6 +1407,8 @@ class QuintraPyBoyEnv:
             return not (tide or any(h["open"] for h in core["hydra_heads"]))
         if skin == 1 and "_br_bloom" in a:
             return not mem[a["_br_bloom"]]
+        if skin == 8 and "_rf_state" in a:
+            return 2 <= mem[a["_rf_state"]] <= 4      # his Refusal's ring (#1910)
         return False
 
     def _bog_live(self, mem) -> bool:

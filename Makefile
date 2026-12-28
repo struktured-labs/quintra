@@ -372,6 +372,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
+	uv run --quiet --with lupa python scripts/test_bot_pearl.py
 	uv run --quiet --with lupa python scripts/test_bot_seam_goal.py
 	uv run --quiet --with lupa python scripts/test_bot_body_dash_lane.py
 	uv run --quiet --with lupa python scripts/test_bot_route_field.py

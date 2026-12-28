@@ -16,6 +16,7 @@
 #include "game/boss_doom.h"
 #include "game/briar_bar.h"
 #include "game/briar_crown.h"
+#include "game/unnamer_refuse.h"
 #include "game/bullet_kit.h"
 #include "game/briar_snake.h"
 #include "game/boss_rush.h"
@@ -1001,7 +1002,8 @@ u8 briar_shut(u8 j) BANKED {
 
 u8 briar_reject(u8 i, u8 j) BANKED {
     entity_t *s;
-    if (!briar_shut(j)) return 0;
+    if (!briar_shut(j))                      // #1910: his ring, the same way
+        return entities[j].ai_data[2] == 8 ? unnamer_reject(i, j) : 0;
     s = &entities[i];
     if (!br_clank_cool) {
         br_clank_cool = 6;

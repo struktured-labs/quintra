@@ -125,6 +125,7 @@ def omen():
     frames = most = lately = burst = 0
     for _ in range(1200):
         hold(m)
+        m[addr("_rf_state")] = 0                  # not the Refusal's test (#1910)
         pb.tick()
         if m[DOOM] == 1:
             frames += 1

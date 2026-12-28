@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The pilot keeps a banked Will level while the boss's body is shut (#1823).
 
-Five bosses turn a MAX away while they are shut (will_maxfx.c body_shut), and
+Six bosses turn a MAX away while they are shut (will_maxfx.c body_shut), and
 the level stays banked. The pilot repeated the beat every other frame, over its
 own dodge: at Rimeweaver it walked Vespine up under the jaws and held her there
 until he bit, and she won 2 of 32 fights. Only Bogheart had a guard (#1575).
@@ -17,7 +17,7 @@ frames, with a level banked and the health held:
     the beat aims at the core in the coil, where no lane leads, so his level
     goes with an ordinary press;
   * control: the Kiln King turns no MAX away, and never reads as shut;
-  * body_shut in the cart still asks these five bosses, and each of the four
+  * body_shut in the cart still asks these six bosses, and each of the five
     rules still reads the byte the pilot reads.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
@@ -41,12 +41,13 @@ SYM = {m[1]: int(m[2], 16) for m in re.finditer(
 PL = SYM["_player"]
 HP, WILL_LEVEL = PL + 2, PL + 48
 FRAMES = 3600
-BOSSES = {2: "Briar Crown", 4: "Rimeweaver", 5: "Bogheart", 8: "Blood Hydra"}
+BOSSES = {2: "Briar Crown", 4: "Rimeweaver", 5: "Bogheart", 8: "Blood Hydra", 9: "The Unnamer"}
 RULES = {  # each *_shut, and the byte its answer hangs on
     "wyrm": ("frost_wyrm.c", r"return !wy_open;"),
     "bog": ("bogheart.c", r"return !bog_open;"),
     "hydra": ("hydra_huge.c", r"return SCRATCH_DOOM\[0\] \? 0 : 1;"),
-    "briar": ("briar_crown.c", r"return is_crown\(j\) && !br_bloom;")}
+    "briar": ("briar_crown.c", r"return is_crown\(j\) && !br_bloom;"),
+    "unnamer": ("unnamer_refuse.c", r"return rf_state >= RF_GATHER && rf_state != RF_DONE")}
 
 
 def play(stage):
@@ -61,6 +62,10 @@ def play(stage):
         for frame in range(FRAMES):
             asked.clear()
             giant = next((h for h in obs["hostiles"] if h["giant"]), None)
+            if stage == 9 and frame == 300:     # #1910: Act III, and its ring
+                base = next(e for e in range(SYM["_entities"], SYM["_entities"] + 896, 28)
+                            if mem[e] == 2 and mem[e + 1] & 1 and mem[e + 20] & 1)
+                mem[base + 14] = mem[base + 23] // 2 - 2
             action = rpc.controller_action(obs, frame)
             if giant is not None:
                 shut = giant["shut"]

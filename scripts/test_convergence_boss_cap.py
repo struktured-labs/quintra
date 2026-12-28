@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live-ROM regression: Spirit Convergence and Rift Armor damage contracts."""
-from test_boss_identity import EN, PL, RS, enter_boss
+from test_boss_identity import EN, PL, RS, addr, enter_boss
 from quintra_harkstone import keep_open as keep_core_open
 
 
@@ -44,20 +44,30 @@ def hit_boss(*, convergence, stage=0, easy=False):
     # progression-matched; switching only this public mode byte isolates the
     # late-Rift-Armor tester assist from checkpoint/player-stat differences.
     pb.memory[RS + 26] = 1 if easy else 0
-    boss_x, boss_y = pb.memory[boss + 3], pb.memory[boss + 7]
     # #1657: Harkstone's campaign HP is 255, so 100 is past half and its act
     # change (a stagger that clears the shots) lands in the window: start it
     # at its own latched max instead (still Act I after the chord).
     pb.memory[boss + 14] = pb.memory[boss + 23] if stage == 0 else 100
     if stage in (3, 8):
-        # The Frost Wyrm (#1505) regains WY_PHASE_HP when its act advances
-        # (and The Unnamer UB_PHASE_HP, #1872), and 100 of 255 is two acts on: let that refill land, then set the
-        # HP again, so the window below measures the shots alone.
-        for _ in range(30):
+        # The Frost Wyrm (#1505) regains WY_PHASE_HP when its act advances, and
+        # The Unnamer UB_PHASE_HP (#1872). 100 is up to two acts on, and each
+        # act gives its own; the second also starts his Refusal (#1910), whose
+        # ring holds his health and turns every shot. End that, and set the HP
+        # again until it stays, so the window below measures the shots alone.
+        still = 0
+        for _ in range(240):
             pb.tick()
-            if pb.memory[boss + 14] > 100:
+            if stage == 8:
+                pb.memory[addr("_rf_state")] = 0
+            still = still + 1 if pb.memory[boss + 14] <= 100 else 0
+            if still >= 30:
                 break
+            if not still:
+                pb.memory[boss + 14] = 100
+        assert still >= 30, "the acts' health never settled"
         pb.memory[boss + 14] = 100
+    # Where he is now: he may have moved on while his health settled.
+    boss_x, boss_y = pb.memory[boss + 3], pb.memory[boss + 7]
     # Keep the hero out of the constructed collision and above Last Stand's
     # bonus-damage threshold. Eight shots model the single A+B chord exactly.
     pb.memory[PL + 9] = 144
