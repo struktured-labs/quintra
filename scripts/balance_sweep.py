@@ -69,6 +69,7 @@ ADDR_ENV = {
     "QUINTRA_BB_PHASE_ADDR": "_bb_phase",
     "QUINTRA_BB_SIDE_ADDR": "_bb_side",
     "QUINTRA_SERPENT_TAIL_ADDR": "_serpent_tail_active",
+    "QUINTRA_SENTRY_COUNT_ADDR": "_trap_sentry_count",
 }
 STATUS_HEADER = "skill,run,class,stage,frame,status,in_boss,low_hp,hp,hp_max"
 

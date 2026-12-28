@@ -280,6 +280,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_corvin_max_will_pickup.py
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_will_sfx.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_floor_cues.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
 	$(PYBOY_RUN) scripts/test_will_ready_cue.py
 	$(PYBOY_RUN) scripts/test_pack_slots.py
@@ -440,6 +441,7 @@ verify: all check-balance-bot
 	python3 scripts/gen_solmar_art.py --check
 	python3 scripts/gen_gear_art.py --check
 	python3 scripts/gen_sentry_art.py --check
+	python3 scripts/gen_bear_art.py --check
 	$(PYBOY_RUN) scripts/test_trap_sentry.py
 	python3 scripts/gen_hole_art.py --check
 	uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check

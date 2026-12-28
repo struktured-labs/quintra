@@ -7,6 +7,7 @@
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
 #include "game/entity.h"
@@ -33,6 +34,7 @@
 #include "game/run_state.h"
 #include "game/procgen.h"
 #include "game/trap_hazards.h"
+#include "game/trap_sentry.h"
 #include "game/trap_magma.h"
 #include "game/status.h"
 #include "render/hud.h"
@@ -435,24 +437,30 @@ static void shooter_tick(entity_t *e, const enemy_def_t *def) {
 
 // ---------------- Turret: stationary rotating-spread bullet-hell zoner ----
 // Doesn't move. Fires a 4-way cross that rotates each volley by ai_p0, on
-// an ai_p1-frame cadence, with the standard white-blink + click telegraph.
-// ai_data[1] = fire cooldown, ai_data[5] = rotation counter.
+// an ai_p1-frame cadence. It blinks for TURRET_TELL ticks first (#1923: 21 to
+// react and 19 to step off a line; it was 8, and a fresh one had none). Its hits
+// are priced like the Glare Sentry's (sentry_damage).
+// ai_data[1] = fire cooldown, [4] = this volley is told, [5] = rotation counter.
+#define TURRET_TELL 40
 static void turret_tick(entity_t *e, const enemy_def_t *def) {
     i16 cx = FIX8_TO_INT(e->x) + 4;
     i16 cy = FIX8_TO_INT(e->y) + 4;
+    u8 k;
+    if (e->ai_data[1] < TURRET_TELL && !e->ai_data[4])
+        e->ai_data[1] = TURRET_TELL;            // no volley without its tell
     if (e->ai_data[1] != 0) {
-        e->ai_data[1]--;
-        if (e->ai_data[1] == 8 && e->ai_data[7] == 0) {
-            e->ai_data[7] = 8;
+        if (e->ai_data[1] == TURRET_TELL) {
+            e->ai_data[4] = 1;
+            e->ai_data[7] = TURRET_TELL;
+            e->damage = sentry_damage();        // its touch, and the volley
             sfx_play(SFX_TICK);
         }
+        e->ai_data[1]--;
         return;
     }
-    {
-        u8 k;
-        for (k = 0; k < 4; ++k)
-            boss_shot(cx, cy, (u8)((e->ai_data[5] + k * 2) & 7), 2, def->stats.damage);
-    }
+    for (k = 0; k < 4; ++k)
+        boss_shot(cx, cy, (u8)((e->ai_data[5] + k * 2) & 7), 2, e->damage);
+    e->ai_data[4] = 0;
     e->ai_data[5] = (u8)(e->ai_data[5] + (def->ai_p0 ? def->ai_p0 : 1));
     e->ai_data[1] = def->ai_p1 ? def->ai_p1 : 55;   // fire_rate
 }
@@ -557,6 +565,9 @@ static void boss_tick(entity_t *e) {
     if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
     // The giant bit is set at spawn and never cleared here; read it once.
     giant = e->ai_data[3] & 1;
+    // The floor attacks' wind-up goes by the boss's own clock (#1903), and no
+    // other room pays for it.
+    if (giant && (sfx_floor_left | sfx_floor_hold)) sfx_floor_tick();
     if (e->ai_data[6] == 0) e->ai_data[6] = e->hp;
     if (!giant) miniboss_anim_tick(e);
     // Hexa Dragmar owns its limbs. The shared phase driver would freeze
@@ -631,7 +642,7 @@ static void boss_tick(entity_t *e) {
             static const u8 safe_y[4] = { 20, 20, 100, 100 };
             fx_spawn(SPR_FX_IMPACT, 1, safe_x[e->ai_data[5] & 3],
                 safe_y[e->ai_data[5] & 3], 10);
-            sfx_play(SFX_TICK);
+            sfx_floor_left = e->ai_data[1];      // the wind-up's own clock
         }
         // Telegraph: blink white + a quiet click ~8 frames before every
         // volley (reuses the hit-flash pathway) so patterns read as

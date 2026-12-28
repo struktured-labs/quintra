@@ -32,7 +32,7 @@
 
 u8 pend_kind;
 static u8 pend_timer;
-static u8 ch1_busy_frames;
+u8 sfx_ch1_busy;
 static u8 ch4_busy_frames;
 static u8 melody_lock_frames;
 u8 melody_lock_priority;
@@ -67,7 +67,7 @@ static void melody_lock(u8 priority, u8 frames) {
 }
 
 void sfx_claim_channels(u8 ch1_frames, u8 ch4_frames) {
-    if (ch1_frames > ch1_busy_frames) ch1_busy_frames = ch1_frames;
+    if (ch1_frames > sfx_ch1_busy) sfx_ch1_busy = ch1_frames;
     if (ch4_frames > ch4_busy_frames) ch4_busy_frames = ch4_frames;
 }
 
@@ -75,7 +75,7 @@ void sfx_lock_secret(u8 frames) {
     melody_lock(MELODY_PRIORITY_SECRET, frames);
 }
 
-u8 sfx_music_ch1_clear(void) { return ch1_busy_frames == 0; }
+u8 sfx_music_ch1_clear(void) { return sfx_ch1_busy == 0; }
 u8 sfx_music_ch4_clear(void) { return ch4_busy_frames == 0; }
 u8 sfx_melody_locked(void) { return melody_lock_frames != 0; }
 
@@ -113,7 +113,7 @@ void sfx_play(u8 id) {
     // harmony pulse or a scheduled figure. Defer rather than replace: combat
     // voices and the discovery/clear/victory-length fanfares keep the channel.
     if (id == SFX_WILL && (melody_lock_frames || pend_kind != PEND_NONE
-            || ch1_busy_frames > 2)) {
+            || sfx_ch1_busy > 2)) {
         will_chime_pending = 1;
         return;
     }
@@ -329,7 +329,7 @@ void sfx_play_rune(u8 step) {
 
 
 void sfx_tick(void) {
-    if (ch1_busy_frames) ch1_busy_frames--;
+    if (sfx_ch1_busy) sfx_ch1_busy--;
     if (ch4_busy_frames) ch4_busy_frames--;
     if (melody_lock_frames) {
         melody_lock_frames--;
@@ -346,7 +346,7 @@ void sfx_tick(void) {
     if (sfx_will_active) return;
     // A deferred full-Will power-up starts only once the pulse and the
     // scheduled-note slot are both free.
-    if (will_chime_pending && !melody_lock_frames && ch1_busy_frames <= 2)
+    if (will_chime_pending && !melody_lock_frames && sfx_ch1_busy <= 2)
         sfx_play(SFX_WILL);
 }
 
