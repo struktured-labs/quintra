@@ -86,7 +86,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
     for name in (# #1659: the Hydra's tell shortens in Act IV's rage, and
                  # each head's strike depth is locked at its tell.
-                 "_boss_act", "_boss_phase_clock", "_hh_depth",
+                 "_boss_act", "_boss_phase_clock", "_hh_depth", "_hy_guard",
                  # #1872: the ring on the hero's old spot (boss_phase.c).
                  "_boss_area_x", "_boss_area_y", "_boss_area_armed",
                  # #1659: boss bar v2 floor patches (boss_floor.h).
@@ -890,6 +890,7 @@ class QuintraPyBoyEnv:
     HYDRA_IDLE = 0
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+    HYDRA_GAPE = 7                 # HH_GAPE
     HYDRA_BACK = 4                 # stuck in the ground, then drawing back
 
     def _hydra_tell(self, mem) -> int:
@@ -936,10 +937,15 @@ class QuintraPyBoyEnv:
                           "striking": state in self.HYDRA_STRIKING,
                           # #1659: an idle head's scales are shut (all open
                           # in a Bloodtide, which the pilot does not read).
-                          "open": state != self.HYDRA_IDLE,
+                          # #1909: and so are those of one still drifting.
+                          "open": state != self.HYDRA_IDLE
+                          and not (state == self.HYDRA_AIM and timer > tell)
+                          and not ("_hy_guard" in self.addrs
+                                   and mem[self.addrs["_hy_guard"]]),
                           # #1659: stuck after its bite or drawing back:
                           # harmless, the head a person punishes.
-                          "spent": state == self.HYDRA_BACK})
+                          # #1909: or hanging open after its own attack.
+                          "spent": state in (self.HYDRA_BACK, self.HYDRA_GAPE)})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
             # last HH_TELL aim frames, the head still over the hero) marks
@@ -1728,8 +1734,8 @@ class QuintraPyBoyEnv:
     GUARD_TELL, GUARD_TELL_EASY, GUARD_FLY, GUARD_RADIUS, GUARD_HALF = 40, 56, 32, 12, 8
 
     def _guardian_cells(self, mem) -> list[dict[str, int]]:
-        """What a player sees coming: the laser's flashing line and its beam, the
-        lobber's ring. In hero-centre space, delay = frames until it hurts."""
+        """What a player sees coming: Glarestone's flashing line and its beam,
+        Cragmortar's ring. In hero-centre space, delay = frames until it hurts."""
         a = self.addrs
         if "_trap_sentry_count" not in a:
             return []

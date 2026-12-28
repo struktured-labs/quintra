@@ -58,7 +58,7 @@ Only these places read the byte:
 | Stats | `player_init_solmar` (solmar.c), after `player_init_from_class(atk)` |
 | Immunity | `status_resist.c`: STOP, and no identity resist |
 | Art | `solmar_art_load` / `solmar_claim_load` (render/solmar_art.c, bank 43) |
-| Pose | `hero_pose` (hero_dir.c): front-first like Wolfkin; side view east (mirrored west), back view north; Convergence, hurt and claim keep his front view, unflipped |
+| Pose | `hero_pose` (hero_dir.c): front-first like Wolfkin; side view east (mirrored west), back view north, in his Convergence form too (#1966); hurt and claim keep his front view, unflipped |
 | Colours | `class_palette_load_hero` / `_load_obj`; `_cache_obj(slot, SOLMAR_LOOK)` on class select; gear tiers 1-3 from `SOLMAR_OBJ_TIER_PALETTES` |
 | Trophies | `victory.c`: his win is his own crown (`SOLMAR_TROPHY`), not his attack hero's |
 | Names | Pack header (`inventory.c`), Waygear page, Boss Rush reveal, results and best-rush record (`boss_rush.c`, hero 5) |
@@ -125,9 +125,8 @@ idle and stride bands, written by `solmar_art_load` after
 
 ## Not covered yet (follow-ups after the playtest)
 
-- His Convergence form has only its front view: no powered-up side or back
-  art passed the sprite-eval dragon gate (`docs/art-drafts/solmar/views/` on
-  `art/solmar-drafts`), so it is a re-roll for later.
+- His Convergence form had only its front view until #1966: its side and back
+  are own pixel work, the flames of that front on his walk views' bodies.
 - The ending's five champions, the Compass map icon (his attack hero's shape in
   his colours) and the attract demos are unchanged.
 

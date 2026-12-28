@@ -93,7 +93,9 @@ def main():
             if st[i] != DEAD and abs(x - prev_x[i]) > jump[0]:
                 jump = (abs(x - prev_x[i]), i, f)
             prev_x[i] = x
-        active = [s for s in st if s not in (IDLE, DEAD)]
+        # #1909: one that hangs open after its own attack, or goes home from
+        # it, strikes nobody.
+        active = [s for s in st if s in (AIM, LUNGE, BITE)]
         assert len(active) <= 1, f"two heads striking at once: {st}"
         line_max = max(line_max, oam_line_max(pb))
         if f == 250:

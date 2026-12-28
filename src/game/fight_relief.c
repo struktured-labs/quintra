@@ -104,10 +104,11 @@ void fight_stop_thaw(void) BANKED {
 // 83%, 4 of 24; Picsean 70%, Vespine 64% and Corvin 61%, 2 of 72 together.
 // These bring the three up to about Sauran's. Bites are not cut (boss_touch.c).
 #define HYDRA_NORMAL 10
-#define WOLFKIN_HYDRA_PCT 115
-#define CORVIN_HYDRA_PCT 70
-#define PICSEAN_HYDRA_PCT 80
-#define VESPINE_HYDRA_PCT 75
+#define WOLFKIN_HYDRA_PCT 40
+#define SAURAN_HYDRA_PCT 50
+#define CORVIN_HYDRA_PCT 32
+#define PICSEAN_HYDRA_PCT 34
+#define VESPINE_HYDRA_PCT 35
 // #1872: and so does The Unnamer. Sauran's 3/4 (#1260, below) is from a fight of
 // half a minute and a weaker pilot: with it they won 13 of 16, Vespine 3.
 #define UNNAMER_NORMAL 12
@@ -194,6 +195,7 @@ static const u8 hero_stage_cut[][3] = {
     { SUN_NORMAL, 1, SAURAN_SUN_NORMAL_PCT },
     { SUN_NORMAL, 2, CORVIN_SUN_PCT },
     { HYDRA_NORMAL, 0, WOLFKIN_HYDRA_PCT },      // #1823
+    { HYDRA_NORMAL, 1, SAURAN_HYDRA_PCT },
     { HYDRA_NORMAL, 2, CORVIN_HYDRA_PCT },
     { HYDRA_NORMAL, 3, PICSEAN_HYDRA_PCT },
     { HYDRA_NORMAL, 4, VESPINE_HYDRA_PCT },

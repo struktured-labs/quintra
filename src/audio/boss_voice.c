@@ -6,7 +6,10 @@
 
 void boss_voice(u8 stage, u8 cue) BANKED {
     static const u8 noise[9] = { 0x64,0x27,0x53,0x19,0x75,0x4B,0x36,0x45,0x6D };
-    static const u8 sweep[9] = { 0x2B,0x37,0x2E,0x13,0x6D,0x67,0x22,0x4B,0x7E };
+    // Rimeweaver (3) and the Sun Golem (6) fall in pitch. They used to rise, and
+    // their first step passed the chip's top, which switches the channel off:
+    // only the noise half of their shouts was ever heard.
+    static const u8 sweep[9] = { 0x2B,0x37,0x2E,0x2D,0x6D,0x67,0x3C,0x4B,0x7E };
     static const u8 duty[9] = { 0x80,0x40,0xC0,0x00,0x80,0x40,0x80,0xC0,0x40 };
     static const u16 pitch[9] = { 910,1680,740,1840,1080,1520,1760,1220,610 };
     static u8 last_frame, last_stage, has_voice;

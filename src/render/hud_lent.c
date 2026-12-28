@@ -27,6 +27,7 @@
 #define INK_GOLD  2
 
 u8 hud_lent;
+u8 hud_live;
 
 // MP variant of the HUD palette: colour 3 is magic blue. A full meter is also
 // the readiness condition for the shared A/B Spirit Convergence chord, so it
@@ -58,6 +59,7 @@ static void ink_tile(u8 src, u8 dst, u8 bank, u8 ink) {
 // magic's second colour. Hexa's sanctum locks its slots.
 static u8 note(void) {
     u8 lent = hud_lent;
+    if (!hud_live) return 0;
     if (palette_bg_shadow[5][0]) lent |= HUD_LENT_WILL;
     if (palette_bg_shadow[6][1] != HUD_MP_PAL_1) lent |= HUD_LENT_MP;
     if (palette_bg_lock) lent |= HUD_LENT_BOTH | HUD_LENT_LOCK;
@@ -75,6 +77,7 @@ void hud_redraw_mp(void) BANKED {
     // HUD read "8FREEMP").
     u8 row[2], attr[2];
     u8 m = player.mp, full = player.mp_max && player.mp >= player.mp_max;
+    if (!hud_live) return;
     // room_enter redraws the HUD once the room is painted: look first, or the
     // magic's colours go back on the body.
     note();
@@ -114,6 +117,7 @@ void hud_lent_check(void) BANKED {
 // A new room: both slots are the HUD's until a body is painted.
 void hud_lent_reset(void) BANKED {
     hud_lent = 0;
+    hud_live = 1;                        // hud_init, its tiles just loaded
     palette_bg_load(6, mp_palette[0]);
 }
 
@@ -152,6 +156,7 @@ void hud_notice_put(u8 *row, u8 *attrs) BANKED {
         HUD_WILL_TIER, HUD_WILL_BAR_L, HUD_WILL_BAR_M, HUD_WILL_BAR_R
     };
     u8 i, ink, bank;
+    if (!hud_live) return;
     for (i = 0; i < 6; ++i) {
         ink = 0;
         if (attrs[i] == 5 && (hud_lent & HUD_LENT_WILL)) ink = INK_GOLD;

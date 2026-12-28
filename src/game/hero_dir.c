@@ -19,12 +19,12 @@ static u8 hero_dir_rank(u8 profile, u8 view) {
 
 // Solmar's pose: his side view (rank 1, mirrored west) and back view (rank 2)
 // sit in his attack hero's extra-view slots (solmar_art_load); the front is
-// rank 0. Only the walk bands turn: his Convergence form, hurt and claim keep
-// the front view, unflipped.
+// rank 0. The walk bands and his Convergence form turn (#1966); hurt and claim
+// keep the front view, unflipped.
 static u16 solmar_pose(u8 band, u8 class_id, u8 directional, u8 west) {
     u8 rank = 0;
     u8 side = 0;
-    if (directional && band != SPR_CLASS_ASCENDED_BASE) {
+    if (directional) {
         if (player.facing == FACE_N) rank = 2;
         else if (player.facing != FACE_S) rank = 1, side = 1;
     }

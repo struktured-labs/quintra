@@ -41,8 +41,11 @@
 // The Kiln King too (the coordinator, Dec 27, #1823): average players won 10
 // fights of 80, and he walks and charges into a hero more than any other body.
 #define BOSS_TOUCH_KILN 1
+// And the Blood Hydra (#1909): his bites and coil, under no hero's share, cost an
+// average player 1.2 HP a minute and a skilled one 0.3.
+#define BOSS_TOUCH_HYDRA 1
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { 2, BOSS_TOUCH_BRIAR, BOSS_TOUCH_KILN,  2, 2, 2,  2, 2, 2,  2 }
+#define BOSS_TOUCH_NORMAL { 2, BOSS_TOUCH_BRIAR, BOSS_TOUCH_KILN,  2, 2, 2,  2, BOSS_TOUCH_HYDRA, 2,  2 }
 #endif
 #ifndef BOSS_TOUCH_EASY
 #define BOSS_TOUCH_EASY   { 1, 1, 1,  1, 1, 1,  1, 1, 1,  1 }
@@ -79,6 +82,7 @@ u8 boss_touch_taken(u8 taken, u8 touch) BANKED {
     // fights him from 32 px, and at three half-hearts a slip of the pad was
     // most of what killed them. The descent keeps the full price.
     if (touch == TOUCH_GRAZE && run_state.bosses_beaten < BOSSES_TO_WIN) return 1;
+    if (run_state.bosses_beaten == HYDRA_SKIN) return cost;   // a bite is no more
     // Half a hit, as before, where that is more.
     taken = (u8)((taken + 1) >> 1);
     return taken > cost ? taken : cost;

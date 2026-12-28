@@ -124,8 +124,11 @@ static void rc_make_y(void) {
     VBK_REG = 0;
     for (i = 0; i < 16; ++i) {
         u8 c;
-        while (STAT_REG & STATF_BUSY) {}
-        c = (i < 6) ? px[i] : pt[i];
+        // No interrupt between the wait and the read: it could end in mode 3.
+        __critical {
+            while (STAT_REG & STATF_BUSY) {}
+            c = (i < 6) ? px[i] : pt[i];
+        }
         v[i] = c;
     }
     VBK_REG = 1;
