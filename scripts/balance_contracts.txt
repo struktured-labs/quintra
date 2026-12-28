@@ -41,6 +41,7 @@ scripts/test_sauran_miniboss_guard.sh
 scripts/test_sauran_rope_policy.sh
 scripts/test_sigil_sanctuary_return.sh
 scripts/test_town_continuation.sh
+scripts/test_unnamer_door_holds.sh
 scripts/test_vespine_boss_policy.sh
 scripts/test_vespine_flutterbat_pathing.sh
 scripts/test_court_floor_judge.py

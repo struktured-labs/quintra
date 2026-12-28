@@ -426,7 +426,7 @@ def hatch_case():
             fresh_hero(pb, hero)
             place_hero(pb, cx, cy)
             wait_phase(pb, idx, OPEN)
-            pb.tick(8)
+            pb.tick(8 if hero else 60)       # past the teeter (#1929)
             clear_entities(pb)
             rec = dict(case=f"hatch-{label}", hp=pb.memory[PL + 2],
                        feet=world_tile(pb, *hero_tile(pb)))

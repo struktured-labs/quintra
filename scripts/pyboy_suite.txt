@@ -106,6 +106,8 @@ scripts/test_colossal_mire.py
 scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
+scripts/test_rime_limbs.py
+scripts/test_rime_phase_two.py
 scripts/test_boss_menu_white.py
 scripts/test_white_screen.py
 scripts/test_menu_no_white.py
@@ -412,6 +414,7 @@ scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
+scripts/test_pit_look.py
 scripts/test_room_entry_veil.py
 scripts/test_hazard_overlap.py
 scripts/test_unlock_feedback.py
@@ -581,3 +584,4 @@ scripts/test_wyrm_volley.py
 scripts/test_continue_same_room.py
 scripts/test_enemy_grid.py
 scripts/test_boss_touch.py
+scripts/test_bot_void_collapse.py
