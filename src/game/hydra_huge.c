@@ -11,9 +11,11 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
+#include "game/bullet_kit.h"
 #include "game/boss_phase.h"
 #include "game/entity.h"
 #include "game/hydra_bar.h"
+#include "game/hydra_heads.h"
 #include "game/hydra_huge.h"
 #include "game/spawn_reach.h"
 #include "game/player.h"
@@ -27,8 +29,6 @@
 #include "render/tiles.h"
 #include "generated/stages.h"
 
-#define HH_OBJ_TILE  40          // bank-1 OBJ: the retired 48x32 Hydra's cells
-#define HH_NECK_TILE (HH_OBJ_TILE + 8)
 #define HH_ROOT_Y    ((u8)(HH_PX_Y + HH_PX_H - 8))
 // The lowest a head reaches (its top, px): the hero's lowest y (112, the
 // floor above the arena's south wall) less aim_y's 2. At 104 the strip
@@ -91,6 +91,7 @@ void hydra_huge_spawn(entity_t *core) BANKED {
     }
     gh_glow = 0;
     gh_fists_loaded = 0;
+    hydra_heads_reset();
 }
 
 // The coil's palette (BG 5 and 6): colour 0 is the live floor's main
@@ -141,7 +142,7 @@ static u8 busy_head(void) {
     u8 i, s;
     for (i = 0; i < 3; ++i) {
         s = hh_head(i)[HH_HS];
-        if (s != HH_IDLE && s != HH_DEAD) return 1;
+        if (s != HH_IDLE && s != HH_DEAD && s != HH_GAPE) return 1;
     }
     return 0;
 }
@@ -208,7 +209,9 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HX] = (u8)(root_x[i] - 7 + tri);
         h[HH_HY] = toward(h[HH_HY], rest_y[i], 1);
         if (h[HH_HT] > 1) { --h[HH_HT]; return; }
-        if (busy || busy_head()) return;
+        // #1909: a volley that waited for the last bite goes first, and no
+        // head bites while another (or a stump) warns of its attack.
+        if (busy || hy_wants || hy_att || busy_head()) return;
         h[HH_HS] = HH_AIM;
         // A side head rests 16 px further in than before #1330: 8 more
         // frames of aim (at the same 2 px a frame) carry it as far out as
@@ -249,6 +252,13 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HS] = HH_BACK;
         h[HH_HT] = rage ? HH_STUCK_RAGE : HH_STUCK;
         return;
+    case HH_SPIT:                        // hydra_heads.c has it: rear up
+        h[HH_HY] = toward(h[HH_HY], HY_REAR_Y, 1);
+        return;
+    case HH_GAPE:
+        if (--h[HH_HT]) return;
+        h[HH_HS] = HH_BACK;
+        return;
     case HH_BACK:
         if (h[HH_HT]) { --h[HH_HT]; return; }      // stuck: the punish window
         // Home on both axes before idling: idle sets x outright, so a head
@@ -267,9 +277,11 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     pin_core(core);
     // A stage identity reload puts other art in these OBJ cells: the head
     // tiles go up on the first tick and every 64 ticks after (as the Golem).
-    if (!gh_fists_loaded || !(gh_glow & 63)) {
+    // #1909: 28 tiles, a quarter a tick.
+    if (!gh_fists_loaded || !(gh_glow & 60)) {
+        hydra_heads_art(gh_fists_loaded ? (u8)(gh_glow & 3) : 4);
         VBK_REG = 1;
-        set_sprite_data(HH_OBJ_TILE, 9, hh_obj_tiles);
+        set_sprite_data(HY_TILE_NECK, 1, hh_obj_tiles + 128);
         VBK_REG = 0;
         gh_fists_loaded = 1;
     }
@@ -285,6 +297,7 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     head_tick(0, busy);
     head_tick(1, busy);
     head_tick(2, busy);
+    if (!busy) hydra_heads_tick();
 }
 
 // 1 when the world box [x0, x1) x [y0, y1) covers a coil cell (#1352):
@@ -361,9 +374,12 @@ u8 hydra_shut(u8 j) BANKED {
 // through the body unseen.
 u8 hydra_huge_shot(const entity_t *shot) BANKED {
     u8 r = head_hit(shot);
+    // #1909: a batted pearl gets home through scales and coil alike.
+    if (r && shot->ai_data[6] == KIT_BATTED) return 1;
     if (r) return r;
     return coil_box(shot->x, shot->y, shot->x + (shot->hitbox >> 4),
-                    shot->y + (shot->hitbox & 15)) ? HH_SHOT_COIL : 0;
+                    shot->y + (shot->hitbox & 15))
+        ? (shot->ai_data[6] == KIT_BATTED ? 1 : HH_SHOT_COIL) : 0;
 }
 
 u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
@@ -415,6 +431,8 @@ u8 hydra_huge_contact(void) BANKED {
                     (i16)player.x + 13, (i16)player.y + 16);
 }
 
+static const u8 hy_pal[3] = HY_PALS;
+
 static u8 put_obj(u8 oam, u8 tile, u8 prop, i16 x, i16 y) {
     if (x <= -8 || x >= 168 || y <= 0 || y >= 160) {
         hide_sprite(oam);
@@ -431,7 +449,7 @@ static u8 put_obj(u8 oam, u8 tile, u8 prop, i16 x, i16 y) {
 // hostile shot-frames went undrawn under the OBJ cap (#1306).
 u8 hydra_huge_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
-    u8 i, k, tile, prop = (u8)(e->palette | 8);
+    u8 i, k, tile, hp, prop = (u8)(e->palette | 8);
     const u8 *h;
     i16 ox = 8 - (i16)room_camera_x, oy = 16 - (i16)room_camera_y;
     i16 rx, ry, dx, dy, hx, hy;
@@ -454,14 +472,17 @@ u8 hydra_huge_draw(u8 oam) BANKED {
             i16 sx = rx, sy = ry;
             if (k == 1) { sx += (dx >> 2) + (dx >> 3); sy += (dy >> 2) + (dy >> 3); }
             else if (k == 2) { sx += dx - (dx >> 2); sy += dy - (dy >> 2); }
-            oam = put_obj(oam, HH_NECK_TILE, prop, sx + ox, sy + oy);
+            oam = put_obj(oam, HY_TILE_NECK, prop, sx + ox, sy + oy);
         }
-        tile = (h[HH_HS] == HH_LUNGE || h[HH_HS] == HH_BITE)
-            ? HH_OBJ_TILE + 4 : HH_OBJ_TILE;
-        oam = put_obj(oam, tile, prop, hx + ox, hy + oy);
-        oam = put_obj(oam, (u8)(tile + 1), prop, hx + 8 + ox, hy + oy);
-        oam = put_obj(oam, (u8)(tile + 2), prop, hx + ox, hy + 8 + oy);
-        oam = put_obj(oam, (u8)(tile + 3), prop, hx + 8 + ox, hy + 8 + oy);
+        // Its own look, in its bullets' colours; the jaw is open in a strike,
+        // in its attack and while it hangs.
+        tile = (u8)(HY_TILE + i * 8u);
+        if (h[HH_HS] == HH_LUNGE || h[HH_HS] == HH_BITE || h[HH_HS] >= HH_SPIT) tile += 4;
+        hp = prop == 8 ? 8 : hy_pal[i];
+        oam = put_obj(oam, tile, hp, hx + ox, hy + oy);
+        oam = put_obj(oam, (u8)(tile + 1), hp, hx + 8 + ox, hy + oy);
+        oam = put_obj(oam, (u8)(tile + 2), hp, hx + ox, hy + 8 + oy);
+        oam = put_obj(oam, (u8)(tile + 3), hp, hx + 8 + ox, hy + 8 + oy);
     }
-    return oam;
+    return hydra_stumps_draw(oam);
 }

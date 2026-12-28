@@ -874,6 +874,7 @@ class QuintraPyBoyEnv:
     HYDRA_IDLE = 0
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+    HYDRA_GAPE = 7                 # HH_GAPE
     HYDRA_BACK = 4                 # stuck in the ground, then drawing back
 
     def _hydra_tell(self, mem) -> int:
@@ -923,7 +924,8 @@ class QuintraPyBoyEnv:
                           "open": state != self.HYDRA_IDLE,
                           # #1659: stuck after its bite or drawing back:
                           # harmless, the head a person punishes.
-                          "spent": state == self.HYDRA_BACK})
+                          # #1909: or hanging open after its own attack.
+                          "spent": state in (self.HYDRA_BACK, self.HYDRA_GAPE)})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
             # last HH_TELL aim frames, the head still over the hero) marks

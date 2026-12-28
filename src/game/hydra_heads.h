@@ -1,0 +1,55 @@
+#ifndef QUINTRA_HYDRA_HEADS_H
+#define QUINTRA_HYDRA_HEADS_H
+// The Blood Hydra's three heads, each with its own look and attack (#1909).
+// Spec: docs/superpowers/specs/2026-12-28-hydra-heads.md
+//
+//   0 Lance (left, amber): three fast needles along one line, fixed as its
+//     jaw opens
+//   1 Bloom (middle, magenta): a slow orb that bursts into a ring
+//   2 Tusk (right, white): a pearl the hero can bat back; home, it throws
+//     every head open (bullet_home.c)
+//
+// One attack at a time: a warning with the jaw open, the shots, then the head
+// hangs open. A withered head's stump makes the same attack with a glow for a
+// warning, so all three last to the end.
+#include <gb/gb.h>
+#include "core/types.h"
+
+#define HY_LANCE 0
+#define HY_BLOOM 1
+#define HY_TUSK  2
+#define HY_WARN  32              // Easy: half as long again
+// A head rears up to here while it warns (its top, px): off the hero, so the
+// lowest head can attack a hero right below it.
+#define HY_REAR_Y ((u8)(HH_PX_Y + HH_PX_H + 6))
+#define HY_GAPE  40              // a head hangs open after its attack
+#define HY_REEL  90              // and every head after a batted pearl
+#define HY_LANCE_GAP 8
+#define HY_PEARL_GAP 40
+
+// Each head's OBJ palette | bank 1: a needle's, an orb's and a pearl's
+// (bullet_kit.c). Both files that draw keep the table in their own bank.
+#define HY_PALS { 0x0D, 0x0B, 0x0A }
+
+// Sprite tiles, VRAM bank 1: 8 a head (shut, open), then these.
+#define HY_TILE       40
+#define HY_TILE_NECK  (HY_TILE + 24)
+#define HY_TILE_CAP   (HY_TILE + 25)
+#define HY_TILE_GLOW  (HY_TILE + 26)   // the Lance stump's, then the Tusk's
+#define HY_TILES      28
+
+extern u8 hy_att;                // the head attacking + 1, 0 none
+extern u8 hy_t;                  // ticks to its next shot
+extern u8 hy_wants;              // a volley waits for a bite to end
+extern u8 hy_reel;               // ticks since a pearl came home, counting down
+
+void hydra_heads_reset(void) BANKED;     // spawn, an act change, Bloodtide
+// Head (or stump) k attacks; `more` is the act's stronger form. 0 when the
+// hero is within 40 px of its mouth: nothing is spat point-blank.
+u8 hydra_attack(u8 k, u8 more) BANKED;
+void hydra_heads_tick(void) BANKED;
+void hydra_heads_reel(void) BANKED;      // a batted pearl came home
+void hydra_heads_art(u8 part) BANKED;    // a quarter of the tiles, 4 all
+u8 hydra_stumps_draw(u8 oam) BANKED;
+
+#endif

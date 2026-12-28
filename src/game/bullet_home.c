@@ -4,12 +4,17 @@
 #include <gb/gb.h>
 
 #include "game/bullet_kit.h"
+#include "game/golem_huge.h"
+#include "game/hydra_heads.h"
 #include "generated/enemies.h"
 
 // The boss's own answer, by skin: a boss adds its case here.
 u8 kit_bat_answer(const entity_t *e) {
     if (e->ai_data[0] != ENEMY_STONE_SENTINEL || !(e->ai_data[3] & 1)) return 0;
     switch (e->ai_data[2]) {
+    case HYDRA_SKIN:                     // #1909: every head reels open, and it lands
+        hydra_heads_reel();
+        return 0;
     default:
         return 0;
     }

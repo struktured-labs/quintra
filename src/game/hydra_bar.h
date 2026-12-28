@@ -15,7 +15,7 @@
 #define HB_DOOM_AT 400           // frames into the act before the first
 #define HB_DOOM_AT2 1400         // Act IV's second
 #define HB_RAIN_EVERY 220        // Blood Rain, Acts II-IV
-#define HB_VENT_EVERY 250        // a wall vent, Acts III-IV
+#define HB_VENT_EVERY 250        // a wall vent, Act IV (#1909: was III too)
 #define HB_ADDS 2
 // #1659: the campaign Hydra's HP (it took 67 from colossus_spawn_hp and fell
 // in a median 18 s, 36/40 average-tier wins). Easy keeps HY_EASY_HP_PCT of
