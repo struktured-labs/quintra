@@ -37,6 +37,8 @@ STAND = int(re.search(r"#define WR_STAND\s+(\d+)", HEAD)[1])
 TAG, KIT = 0xB2, 0xD1
 SEEN, STEP = 21, 9                      # ticks an average player needs, and has
 FAILS = []
+# Frames a pass her volleys may cost, by act (test_briar_volley.py's pace).
+PACE = (1.20, 1.27, 1.37, 1.44)
 
 
 def check(ok, what):
@@ -180,7 +182,8 @@ def fight(easy, act):
     check(most == (5 if easy else 6) and set(styles) == want and max(blades, default=0) ==
           (0 if 3 not in want else 3 if act == 3 else 2), f"{name}: {most} thorns, blades {sorted(blades)}, styles {dict(styles)}")
     pace = [passes[o][0] / max(1, passes[o][1]) for o in (True, False)]
-    check(pace[0] <= max(pace[1] * 1.05, 1.15), f"{name}: {pace[0]:.2f} frames a pass open, {pace[1]:.2f} shut")
+    check(pace[0] <= max(pace[1] * 1.05, PACE[act]), f"{name}: {pace[0]:.2f} frames a pass open, {pace[1]:.2f} shut "
+          f"(her volleys' budget {PACE[act]})")
 
 
 def harmless():
