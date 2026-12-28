@@ -135,7 +135,8 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 #define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 62
-#define VESPINE_FROST_PCT 85
+#define WOLFKIN_FROST_PCT 80   // #1904: 4 of 16 at average against 7 or 8; he deals a quarter less than the bows
+#define VESPINE_FROST_PCT 60   // #1823: was 85. She deals the least here, so the longer fight cost her most
 // #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a
 // hero and tier, with the drain cap and the pilots' pool/spore dodges).
 // Before any cut Wolfkin and Sauran won 7 and 8 of 8 while the ranged three
@@ -169,13 +170,14 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     || UNNAMER_NORMAL == SUN_NORMAL || UNNAMER_NORMAL == HYDRA_NORMAL || UNNAMER_NORMAL == BOG_NORMAL
 #error "two fights share a row number for Normal"
 #endif
-#define HERO_STAGE_CUTS 29
-static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
+#define HERO_STAGE_CUTS (sizeof(hero_stage_cut) / 3u)
+static const u8 hero_stage_cut[][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
     { 0, 2, CORVIN_CRYSTAL_PCT },   // #1095
     { 0, 1, SAURAN_HARK_PCT },      // #1445
     { 0, 0, WOLFKIN_HARK_PCT },
+    { 3, 0, WOLFKIN_FROST_PCT },    // #1904
     { 3, 3, PICSEAN_FROST_PCT },    // #1030
     { 3, 2, CORVIN_FROST_PCT },     // #1095
     { 3, 4, VESPINE_FROST_PCT },    // #1095

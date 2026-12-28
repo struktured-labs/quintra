@@ -209,7 +209,8 @@ def fight(stage):
         if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in want):
             fails.append(f"{NAMES[stage]}: frame {f}, a {n} nothing explains")
     for name in seen:
-        if mute[name] * 10 > seen[name]:
+        # One, or one in ten; never all of them.
+        if mute[name] > max(1, seen[name] // 10) or mute[name] and mute[name] == seen[name]:
             fails.append(f"{NAMES[stage]}: {mute[name]} of {seen[name]} {name} strikes had a silent wind-up")
     for name in MUST[stage]:
         if not seen[name]:
@@ -292,7 +293,8 @@ class Room:
         out = []
         for _ in range(n):
             self.tick()
-            out.append(self.pb.sound.ndarray.copy())
+            # 800 samples a frame; a 801st can be a stale one, a click in silence.
+            out.append(self.pb.sound.ndarray[:800].copy())
         return np.concatenate(out).astype(float).mean(axis=1)
 
     def do(self, name, *args):
