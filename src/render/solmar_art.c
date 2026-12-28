@@ -134,3 +134,18 @@ void solmar_preview_load(u8 tile) BANKED {
     VBK_REG = 0;
     set_sprite_data(tile, 4, solmar_idle);
 }
+
+void solmar_rival_load(u8 tile) BANKED {
+    VBK_REG = 1;
+    set_sprite_data(tile, 4, solmar_idle);
+    set_sprite_data((u8)(tile + 4), 4, solmar_walk_a);
+    set_sprite_data((u8)(tile + 8), 4, solmar_walk_b);
+    set_sprite_data((u8)(tile + 12), 4, solmar_side_idle);
+    set_sprite_data((u8)(tile + 16), 4, solmar_side_walk_a);
+    set_sprite_data((u8)(tile + 20), 4, solmar_side_walk_b);
+    set_sprite_data((u8)(tile + 24), 4, solmar_up_idle);
+    set_sprite_data((u8)(tile + 28), 4, solmar_up_walk_a);
+    set_sprite_data((u8)(tile + 32), 4, solmar_up_walk_b);
+    set_sprite_data((u8)(tile + 36), 4, solmar_hurt);
+    VBK_REG = 0;
+}

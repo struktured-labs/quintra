@@ -16,6 +16,7 @@
 #include "game/bogheart.h"
 #include "game/boss_wreck.h"
 #include "game/boss_flash.h"
+#include "game/duel.h"
 
 u8 large_boss_index = 255;
 u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
@@ -59,7 +60,9 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
 // (HH_SHOT_COIL == HK_SHOT_ARMOUR) are armour: the shot is spent here
 // (hydra_huge_coil_hit), 2 if that took it, else 0.
 u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED {
-    u8 o = large_boss_shot_overlap(shot, &entities[j]);
+    u8 o;
+    if (entities[j].ai_data[2] == DUEL_SKIN) return duel_shot(shot, i);      // #1915
+    o = large_boss_shot_overlap(shot, &entities[j]);
     if (o != HH_SHOT_COIL) return o;
     return hydra_huge_coil_hit(shot, i, j) ? 2 : 0;
 }
@@ -74,6 +77,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED {
     // A part body (#1301): its own world boxes. Dispatched here, not in
     // the contact walk, so that walk keeps main's code.
     if (ARENA_BODY) return boss_arena_touches_player();
+    if (boss->ai_data[2] == DUEL_SKIN) return TOUCH_NONE;      // only his blade hurts
     if(boss->ai_data[2]==GOLEM_SKIN) {
         if(golem_huge_contact()) return TOUCH_BODY;
         // His shut body costs half a heart, his fists the full price (#1823).
@@ -127,6 +131,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     // Off screen nothing is drawn, so no grid is left for oam_cap to keep:
     // FX fill these cells, and a grid kept for them held 11 on a line
     // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
+    if (e->ai_data[2]==DUEL_SKIN) return duel_draw(oam);
     if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(oam);
     if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
     if (e->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_draw(oam);

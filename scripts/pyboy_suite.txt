@@ -203,6 +203,8 @@ scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
 scripts/test_solmar.py
 scripts/test_solmar_title.py
+scripts/test_duel_entry.py
+scripts/test_solmar_duel.py
 scripts/test_solmar_swap.py
 scripts/test_solmar_views.py
 scripts/test_solmar_crown.py

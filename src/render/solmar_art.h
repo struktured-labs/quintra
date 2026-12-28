@@ -22,5 +22,8 @@
 void solmar_art_load(void) BANKED;
 // His idle pose at OBJ tiles tile..tile+3 (class select's preview).
 void solmar_preview_load(u8 tile) BANKED;
+// The duel's Solmar (#1915), 40 tiles of OBJ bank 1 from `tile`: idle and two
+// strides from the front, the side (facing right) and the back, then hurt.
+void solmar_rival_load(u8 tile) BANKED;
 
 #endif

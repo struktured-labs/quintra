@@ -17,6 +17,7 @@
 #include "core/rng.h"
 #include "game/stage_pal.h"
 #include "game/boss_rush.h"
+#include "game/duel.h"
 #include "game/rush_swap.h"
 #include "game/stage_perk.h"
 #include "render/lcd_veil.h"
@@ -1127,6 +1128,7 @@ void room_enter(void) {
         // the environment palettes over Hexa Dragmar's carapace (its art is
         // in bank 1): stamp the sanctum's look back, as its entry does.
         if (hexa_boss_active) hexa_refresh_attrs();
+        if (duel_on) duel_stamp();
         // #1175: a VBlank can show this build before room_draw's first one,
         // so it is guarded and capped as room_draw's is.
         oam_cap_begin();
@@ -1159,7 +1161,7 @@ void room_enter(void) {
     // Select audio before the banked generator. The destination counter is
     // already authoritative, while post-bcall audio calls are unreliable on
     // this SDCC build (and previously collapsed later stages to track 0).
-    if (run_state_is_boss_room()
+    if (run_state_is_boss_room() || duel_on
         || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
             && run_state.bosses_beaten == BOSSES_TO_WIN)) {
         play_boss_music();
@@ -1170,13 +1172,16 @@ void room_enter(void) {
     // A previous room's root overlay is not part of the new tilemap.
     mire_roots_clear();
     // Hidden sanctum: one locked screen, no procgen, no stage advance.
-    if ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
-        && run_state.bosses_beaten == BOSSES_TO_WIN) {
+    if (duel_on || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+        && run_state.bosses_beaten == BOSSES_TO_WIN)) {
         tiles_load_colossus_bg(8);
+        if (duel_on) room_load_stage_obj_identity();
         room_load_dynamic_fx_identity();
-        hexa_sanctum_enter();
+        if (duel_on) { hexa_boss_clear(); duel_room_enter(); }
+        else hexa_sanctum_enter();
         room_draw_tilemap();
-        hexa_refresh_attrs();
+        if (duel_on) duel_stamp();
+        else hexa_refresh_attrs();
         place_player_sprite();
         arrival_sprite_grace = 60;
         hostiles_prev = 0;
@@ -1475,7 +1480,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // pop, screen shakes) but the hero is done — then GAMEOVER.
     if (death_timer) {
         if (--death_timer == 0)
-            return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
+            return rush_active ? rush_on_death() : duel_on ? SCREEN_TITLE : SCREEN_GAMEOVER;
         if (player.iframes) player.iframes--;   // drives the flicker
         entity_update_all();
         // #1145: a VBlank can show this build, so it is guarded and capped

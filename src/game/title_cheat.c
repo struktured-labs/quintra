@@ -15,6 +15,7 @@
 #include "game/sram.h"
 #include "game/title.h"
 #include "game/will.h"
+#include "render/palette.h"
 #include "render/text.h"
 
 static u8 code_pos;
@@ -75,6 +76,10 @@ static void words(const char *text) { gotoxy(4, 14); text_write(text); }
 #define HINT_X    1u
 #define HINT_Y    15u
 #define T_HINT    120u          // BG bank 1: free on the title
+#define HINT_PAL  6u            // the page's own palettes are all alike: this one is gold
+static const u16 hint_gold[4] = {
+    BGR555(1, 0, 5), BGR555(16, 9, 2), BGR555(26, 17, 4), BGR555(31, 26, 8)
+};
 static const u8 hint_art[48] = {
     0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x00, 0x00,
     0x00, 0x00, 0x08, 0x08, 0x08, 0x08, 0x3E, 0x3E, 0x08, 0x08, 0x08, 0x08, 0x00, 0x00, 0x00, 0x00,
@@ -82,7 +87,7 @@ static const u8 hint_art[48] = {
 };
 
 void title_duel_hint(u8 beat) BANKED {
-    u8 t[2], a[2] = { 0x08, 0x08 };
+    u8 t[2], a[2] = { 0x08 | HINT_PAL, 0x08 | HINT_PAL };
     if (!title_duel) return;
     t[0] = (u8)(T_HINT + (beat ? 2u : 1u));
     t[1] = T_HINT;
@@ -99,6 +104,7 @@ void title_duel_enter(void) BANKED {
     VBK_REG = 1;
     set_bkg_data(T_HINT, 3, hint_art);
     VBK_REG = 0;
+    if (title_duel) palette_bg_load(HINT_PAL, hint_gold);
     title_duel_hint(0);
 }
 

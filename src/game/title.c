@@ -18,6 +18,7 @@
 #include "game/spawn_reach.h"
 #include "game/title.h"
 #include "game/duel.h"
+#include "game/run_state.h"
 #include "game/version.h"
 #include "render/palette.h"
 #include "render/text.h"
@@ -205,7 +206,7 @@ static void title_load_bg_palettes(const u16 *pal) {
 void title_enter(void) {
     DISPLAY_OFF;
     rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
-    duel_pending = 0;        // and backing out of class select, his duel
+    duel_pending = duel_on = 0;   // and backing out of class select, his duel
     VBK_REG = 0;
 
     title_load_bg_palettes(title_palette_steady);
@@ -259,6 +260,7 @@ static screen_id_t title_back(void) {
     showing_records = showing_stage_warp = 0;
     render_title();
     title_draw_spirits();
+    title_duel_enter();          // the hint's gold, too
     lcd_veil_down_sprites();
     return SCREEN_SELF;
 }
@@ -335,6 +337,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         if (held == TITLE_HOLD_OPEN) goto rift_index;
         if (held == TITLE_HOLD_DUEL) {
             duel_pending = 1;            // class select, then his arena
+            title_stage_warp = BOSSES_TO_WIN - 1u;   // with a last stage's gear
             sfx_play_cue(SFX_CUE_CONFIRM);
             music_stop();
             return SCREEN_CLASS_SELECT;
