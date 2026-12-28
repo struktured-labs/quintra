@@ -125,7 +125,11 @@ def options(e, tag):
 
 def frames(e, tag):
     note = {"STARTING KIT": "SELECT  REROLL", "OPTIONS": f"SEED {e.live_seed():08X}"}
-    for x0, y0, x1, y1, pals, label in PANELS:
+    # #1925: one seed in eight brings the Road Echo, and the panel says so.
+    echo = (e.live_seed() >> 13) & 63 < int(re.search(r"RUSH_ECHO_IN_64 (\d+)u", SRC).group(1))
+    check(e.m[RS + 51] == (0x80 if echo else 0), f"{tag}: the seed's Echo is {'here' if echo else 'not'}")
+    for x0, y0, x1, y1, pals, name in PANELS:
+        label = "KIT AND ECHO" if echo and name == "STARTING KIT" else name
         top = e.row(y0, x0, x1 - x0 + 1)
         # The label breaks the top edge; its spaces are blanks.
         a, b = 2, 2 + len(label)
@@ -134,9 +138,9 @@ def frames(e, tag):
               # The kit's bottom edge carries the reroll hint, the options'
               # the seed.
               and e.row(y1, x0, x1 - x0 + 1) == [BL] + ([HB] * (x1 - x0 - 1)
-                  if label not in NOTES else
-                  [HB] * 2 + font_tiles(note[label])
-                  + [HB] * (16 - len(note[label]))) + [BR]
+                  if name not in NOTES else
+                  [HB] * 2 + font_tiles(note[name])
+                  + [HB] * (16 - len(note[name]))) + [BR]
               and all(e.row(y, x0, 1) == [VL] and e.row(y, x1, 1) == [VR]
                       for y in range(y0 + 1, y1)))
         check(ok, f"{tag}: {label} frame is whole")
