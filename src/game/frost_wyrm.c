@@ -123,27 +123,23 @@ static void load_palettes(u8 lit) {
     wy_lit = lit;
 }
 
-static u16 frost(u16 c) {
-    u16 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-    r = (u16)((r + 31u) >> 1);
-    g = (u16)((g + 31u) >> 1);
-    b = (u16)((b + 31u) >> 1);
-    return (u16)(r | (g << 5) | (b << 10));
+// Half way to a colour: the floor to the blue of deep ice, the walls and
+// doors to a paler rim, so the room's edges read at a glance.
+static u16 half_to(u16 c, u8 r, u8 g, u8 b) {
+    r = (u8)((u8)(r + ((u8)c & 31)) >> 1);
+    g = (u8)((u8)(g + ((u8)(c >> 5) & 31)) >> 1);
+    b = (u8)((u8)(b + ((u8)(c >> 10) & 31)) >> 1);
+    return (u16)(r | ((u16)g << 5) | ((u16)b << 10));
 }
-
-static u16 whiten(u16 c) {
-    u16 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-    r = (u16)((r + 93u) >> 2);
-    g = (u16)((g + 93u) >> 2);
-    b = (u16)((b + 93u) >> 2);
-    return (u16)(r | (g << 5) | (b << 10));
-}
+#define ICE(c) half_to((c), 6, 14, 25)
+#define RIM(c) half_to((c), 16, 24, 31)
 
 static const u8 white_slots[3] = { BGPAL_FLOOR, BGPAL_WALL, BGPAL_DOOR };
 
-// Act III's whiteout: the floor, wall and door palettes go to a blizzard.
-// The walls and doors keep half their colour: bleached as far as the floor,
-// the room read as one blank white screen (#1720).
+// Act III: the floor, wall and door go to the blue of deep ice while the wyrm
+// is under it. It was a blizzard, bleached near white: with the body gone too,
+// players took it for a broken, blank screen (#1720, #1902), and his white
+// bullets were lost on it.
 static void whiteout(u8 on) {
     u8 i, k;
     u16 c[4];
@@ -152,7 +148,7 @@ static void whiteout(u8 on) {
         for (i = 0; i < 3; ++i) {
             for (k = 0; k < 4; ++k) {
                 if (!wy_white) wy_bright[i][k] = palette_bg_shadow[white_slots[i]][k];
-                c[k] = i ? frost(wy_bright[i][k]) : whiten(wy_bright[i][k]);
+                c[k] = i ? RIM(wy_bright[i][k]) : ICE(wy_bright[i][k]);
             }
             palette_bg_load(white_slots[i], c);
         }
@@ -866,7 +862,7 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     if (lit != wy_lit || (!(++wy_clock & 7) && !boss_flash_t)) {
         load_palettes(lit);
         // A Will wash or a Pack close reloads the room's palettes.
-        if (wy_white && palette_bg_shadow[BGPAL_FLOOR][3] != whiten(wy_bright[0][3])) {
+        if (wy_white && palette_bg_shadow[BGPAL_FLOOR][3] != ICE(wy_bright[0][3])) {
             wy_white = 0;
             whiteout(1);
         }

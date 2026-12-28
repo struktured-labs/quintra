@@ -48,10 +48,10 @@ void oath_arts_draw_pack(void) BANKED {
     text_write("                ");
     gotoxy(3, 16);
     if (!unlocked_count()) {
-        text_write("^vOATH LOCKED    ");
+        text_write("OATH LOCKED");
         return;
     }
-    text_write("^v");
+    // No "^v" before the name: the font has no arrows, and it read as a V.
     text_write(oath_names[player.active_oath]);
 }
 

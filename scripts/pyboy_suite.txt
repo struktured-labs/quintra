@@ -109,6 +109,7 @@ scripts/test_frost_wyrm.py
 scripts/test_rime_limbs.py
 scripts/test_rime_phase_two.py
 scripts/test_boss_menu_white.py
+scripts/test_white_screen.py
 scripts/test_doom_safe_pulse.py
 scripts/test_late_pass_blink.py
 scripts/test_golem_fists.py
@@ -124,6 +125,7 @@ scripts/test_briar_volley.py
 scripts/test_briar_fair.py
 scripts/test_bot_trace_fraction.py
 scripts/test_unnamer_volley.py
+scripts/test_unnamer_fight.py
 scripts/test_harkstone_curtain.py
 scripts/test_bullet_rooms.py
 scripts/test_bogheart_curtain.py
@@ -391,6 +393,7 @@ scripts/test_rift_index.py
 scripts/test_records_page.py
 scripts/test_boss_hud_colours.py
 scripts/test_menu_family.py
+scripts/test_menu_letters.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
@@ -563,6 +566,7 @@ scripts/test_harkstone_feedback.py
 scripts/test_harkstone_crack_warning.py
 scripts/test_boss_hit_flash.py
 scripts/test_rush_practice.py
+scripts/test_rush_results_names.py
 scripts/test_rush_volleys.py
 scripts/test_wyrm_counter.py
 scripts/test_wyrm_lunge.py

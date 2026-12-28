@@ -99,7 +99,11 @@ def main():
     for hero in ("corvin", "picsean", "vespine", "sauran", "wolfkin"):
         late, fired, hits, seen = fight(hero, word)
         if hero in ("corvin", "picsean"):
-            hits = statistics.median([hits] + [fight(hero, word, s)[2] for s in STARTS[1:]])
+            # Both by the median: from 2 starts in 12, on main too, the late gap
+            # of one fight is under LINK_GAP.
+            more = [fight(hero, word, s) for s in STARTS[1:]]
+            hits = statistics.median([hits] + [m[2] for m in more])
+            late = statistics.median([late] + [m[0] for m in more])
         tests = [(seen >= 80, f"the HUD says NO ATK on {seen:.0f}% of the link"),
                  (late >= LINK_GAP, f"late in the link the gap to the robe is {late:.0f} px")]
         if hero in ("corvin", "picsean"):

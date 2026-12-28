@@ -4,7 +4,8 @@
 bosses_beaten rises on the Colossus's killing blow, so a Pack that reads it
 raw jumps to the next stage while the hero is still inside the cleared arena.
 The Pack must lag exactly like room_stage(): the cleared arena still reads
-STAGE k, the Riftwild reads RIFTWILD, and the next dungeon reads STAGE k+1.
+Sk, the Riftwild reads RIFTWILD, and the next dungeon reads Sk+1. The dungeon
+law follows from column 8; outdoors the row holds nothing else (#1900).
 """
 import os
 import sys
@@ -63,12 +64,10 @@ def pack_label(pb, where, label, name, shot=None):
             break
     assert pb.memory[SCREEN] == SCREEN_INVENTORY, f"{where}: Pack did not open"
     keep_alive(pb, 10)
-    # The location is written at (4, 2), but the dungeon law / OPEN SKY label
-    # is drawn over it from column 7, so only its first three cells survive
-    # on screen ("STA", "RIF"). The readable stage identity is the 17-cell
-    # name field at (1, 3); compare it whole so a longer name cannot leak.
-    got = bg(pb, 2, 4, 3)
-    want = font_tiles(label[:3])
+    # Outdoors the name has the whole row; in a dungeon the law has the rest.
+    width = 4 if label[1].isdigit() else 15
+    got = bg(pb, 2, 4, width)
+    want = font_tiles(label.ljust(width))
     assert got == want, f"{where}: location expected {label!r}, got {got}"
     got = bg(pb, 3, 1, 17)
     want = font_tiles(name.ljust(17))
@@ -180,7 +179,7 @@ def cleared_arena(stage):
     keep_alive(pb, 30)
     assert pb.memory[RS + BOSSES] == stage
     pack_label(pb, f"stage {stage + 1} live arena",
-               f"STAGE {stage + 1}", NAMES[stage])
+               f"S{stage + 1}", NAMES[stage])
     kill_boss(pb, boss)
     assert pb.memory[RS + BOSSES] == stage + 1, (
         f"stage {stage + 1} Colossus did not die: "
@@ -196,7 +195,7 @@ def main():
         try:
             keep_alive(pb, 90)            # death burst and reward drops
             pack_label(pb, f"stage {stage + 1} cleared arena",
-                       f"STAGE {stage + 1}", NAMES[stage],
+                       f"S{stage + 1}", NAMES[stage],
                        shot=f"pack-cleared-stage-{stage + 1}.png")
             assert pb.memory[RS + BOSSES] == stage + 1, "Pack changed progress"
             leave_arena(pb, stage)
@@ -205,7 +204,7 @@ def main():
                        "RIFTWILD", NAMES[stage + 1])
             enter_next_dungeon(pb, stage + 1)
             pack_label(pb, f"stage {stage + 2} dungeon",
-                       f"STAGE {stage + 2}", NAMES[stage + 1],
+                       f"S{stage + 2}", NAMES[stage + 1],
                        shot=f"pack-next-stage-{stage + 2}.png")
         finally:
             pb.stop(save=False)
@@ -222,8 +221,12 @@ def main():
         pb.memory[RS + BOSSES] = 9
         assert pb.memory[RS + ROOM_COUNTER] == STAGE_BOSS_ROOM[8]
         assert not pb.memory[RS + VICTORY]
-        pack_label(pb, "stage 9 cleared arena", "STAGE 9", NAMES[8],
+        pack_label(pb, "stage 9 cleared arena", "S9", NAMES[8],
                    shot="pack-cleared-stage-9.png")
+        # The descent after a win counts on: two digits, still a gap before
+        # the law.
+        pb.memory[RS + ROOM_COUNTER] = STAGE_START[0]
+        pack_label(pb, "the descent", "S10", NAMES[0])
     finally:
         pb.stop(save=False)
     print("[pack-stage-label] PASS cleared arena keeps its stage; "

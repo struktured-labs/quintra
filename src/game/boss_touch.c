@@ -207,10 +207,14 @@ u8 boss_touch_armed(u8 open) BANKED {
     return (u16)(sys_time - boss_open_at) >= BOSS_TOUCH_ARM;
 }
 
+// Ticks after a jump of The Unnamer's (it makes one every 36) before it hurts:
+// an average player takes 21 to see where it came down.
+#define UNNAMER_LANDED 24
+
 // How far the hero walks between two contact tests, and a pixel over.
 #define WALKED_IN 3
 
-u8 boss_touch_sprite(const entity_t *e) BANKED {
+static u8 sprite_hit(const entity_t *e) {
     const u8 *b = sprite_box[0];
     i16 x = player.x - e->x, y = player.y - e->y;
     u8 k;
@@ -242,8 +246,20 @@ u8 boss_touch_sprite(const entity_t *e) BANKED {
     return TOUCH_NONE;
 }
 
+u8 boss_touch_sprite(const entity_t *e) BANKED {
+    // The Unnamer comes down anywhere, unannounced, also right before a hero
+    // on the run: time to see it and stop (its timer starts at each jump).
+    if (e->ai_data[2] == 8 && e->state_timer < UNNAMER_LANDED) return TOUCH_NONE;
+    return sprite_hit(e);
+}
+
 void boss_touch_landed(const entity_t *e) BANKED {
-    if (boss_touch_sprite(e) && player.iframes < 30) player.iframes = 30;
+    if (!sprite_hit(e)) return;
+    // #1872: 30 ticks of safety alone only put the bill off. A hero who stood
+    // there paid the full heart when they ran out, six ticks before the next
+    // jump (57 of 99 touches, traced). They keep them, to walk on.
+    if (player.iframes < 30) player.iframes = 30;
+    boss_touch_throw(e->x + 17, e->y + 15);
 }
 
 // ------------------------------------------------------------ solid bodies

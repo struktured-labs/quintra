@@ -262,3 +262,20 @@ review fix).
 6. Wreck.
 7. Pilots, tests (`test_frost_wyrm.py`), retired spider tests re-pinned.
 8. Balance (PyBoy, rbm-train-2), contracts, review, PR.
+
+## Act III is deep ice, not a blizzard (#1902)
+
+The whiteout above bleached the floor to 23..31 of 31 for the whole act (66 to
+85 seconds measured), with the body gone under the ice. Two playtests took it
+for a broken screen: "the whole background turns white except a few sprites".
+The floor now goes half way to a deep-ice blue (6, 14, 25), the walls and doors
+half way to a paler rim (16, 24, 31). The act still changes the whole room and
+the wyrm is still only his eyes; his white bullets now stand out.
+
+White flashes also run on frames, not on ticks of the boss or of combat: a
+hit-stop, a kill, a death or a reward's ceremony stops those and held the white
+as long. The Doom Strike's floor lasts `DOOM_FLASH_FRAMES` (6, `boss_doom.c`),
+the two near-white Will MAX washes at most `WILL_FLASH_FRAMES` (24), the
+coloured ones `WILL_WASH_FRAMES` (90, `will_maxfx.h`).
+`scripts/test_white_screen.py` pins all of it; `scripts/white_watch.py` is the
+detector, and reads the picture as a CGB draws it.

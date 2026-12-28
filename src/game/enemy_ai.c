@@ -584,7 +584,8 @@ static void boss_tick(entity_t *e) {
         return;
     }
 
-    // The Void Lord slowly knits itself back together. One HP every six
+    // The Void Lord slowly knits itself back together (not in Normal's
+    // campaign: unnamer_bar.c holds `vy` at 0, #1872). One HP every three
     // seconds is visible in a stalled fight without erasing decisive damage;
     // its locomotion leaves `vy` free, so save states retain the partial beat.
     if (giant && e->ai_data[2] == 8) {
