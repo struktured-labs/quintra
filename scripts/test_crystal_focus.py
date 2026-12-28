@@ -14,7 +14,8 @@ def mural_cells(pb):
     if pb.memory[addr('_mire_root_active')]:
         return []
     cells = [(x,y) for y in range(17) for x in range(28)
-             if 55 <= vram(pb, 0, 0x9800+y*32+x) <= 63]
+             if 55 <= vram(pb, 0, 0x9800+y*32+x) <= 63
+             and not vram(pb, 1, 0x9800+y*32+x) & 8]    # bank 1: his sky (#1910)
     return cells
 
 

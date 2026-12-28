@@ -114,7 +114,11 @@ def main() -> int:
         return 1
     fails = []
     total = 0
-    for phase in PHASES:
+    # The pilot kills it sooner at some phases: replay on, to at most 8, until
+    # there is enough to judge.
+    for phase in range(2 * len(PHASES)):
+        if phase >= len(PHASES) and total >= 300 * len(PHASES):
+            break
         r = run(phase)
         total += r["seen"]
         print(f"  phase +{phase}: {r['seen']} Basilisk frames; longest run on a "
@@ -129,7 +133,7 @@ def main() -> int:
             fails.append(f"phase +{phase}: a Basilisk held a wall tile under its "
                          f"body for {r['worst']} frames")
     if total < 300 * len(PHASES):
-        fails.append(f"only {total} Basilisk frames over {len(PHASES)} phases "
+        fails.append(f"only {total} Basilisk frames over {2 * len(PHASES)} phases "
                      f"(floor {300 * len(PHASES)}): too little coverage")
     for f in fails:
         print(f"  FAIL {f}")

@@ -21,6 +21,7 @@
 #include "game/spawn_reach.h"
 #include "game/unnamer_bar.h"
 #include "game/unnamer_refuse.h"
+#include "game/unnamer_sky.h"
 #include "render/tiles.h"
 #include "generated/enemies.h"
 
@@ -139,6 +140,7 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     u8 d;
     if (!procgen_current_room_is_boss) return;
     if (ub_room != run_state.room_counter) fresh();
+    if (sky_room == SKY_OFF) unnamer_sky_begin();
     if (boss_act != ub_act) act_change(e);
     // The acts give his health back here, not enemy_ai.c's drip (its clock is
     // vy): a point every 3 s was half of what Sauran deals, who never won.

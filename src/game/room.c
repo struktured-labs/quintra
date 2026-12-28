@@ -95,6 +95,7 @@ void secondary_cooldown_tick(void) BANKED;
 void tiles_load_switch_pressed(void) BANKED;
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/unnamer_sky.h"
 
 BANKREF(room_enter)
 
@@ -322,7 +323,9 @@ static void room_clock_consume(void) {
     room_run_clock_fraction = (u8)(room_run_clock_fraction + elapsed);
     while (room_run_clock_fraction >= 60) {
         room_run_clock_fraction = (u8)(room_run_clock_fraction - 60);
-        if (run_state.run_timer < 65535) run_state.run_timer++;
+        // #1910: the win's clock stops at the kill, not when his floor is back.
+        if (run_state.run_timer < 65535 && !(run_state.victory && sky_room != SKY_OFF))
+            run_state.run_timer++;
     }
 }
 
@@ -2230,7 +2233,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     } else
     // ---- Final victory: all bosses down
     if (run_state.victory && !hexa_fall_t) {
-        return SCREEN_VICTORY;
+        // #1910: his floor comes back first. The doors are open by now: no
+        // walking out of the ending.
+        return unnamer_sky_returning() ? SCREEN_SELF : SCREEN_VICTORY;
     }
 
     // Puzzle rooms replace the ordinary extermination seal. Ordered runes
