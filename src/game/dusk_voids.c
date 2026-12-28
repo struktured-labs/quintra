@@ -25,10 +25,10 @@
 
 static const u8 col_x[4] = { 4, 10, 15, 21 };
 static const u8 row_y[3] = { 2, 7, 12 };
-// Open at once, by act. 4 / 5 / 6 took the average pilot from 37 wins of 80 to
-// 15, and 3 / 3 / 4 left it there: the holes hardly ever bite, but the room they
-// take is the room his bullets need (#1907).
-static const u8 cap[4] = { 0, 2, 3, 3 };
+// Open at once, by act (#1907). Average pilot, wins of 160: none 71, 2 / 3 / 3
+// 38, 2 / 2 / 2 46, 1 / 2 / 2 52; the goal is one in three. The holes hardly ever
+// bite: the room they take is the room his bullets need.
+static const u8 cap[4] = { 0, 1, 2, 2 };
 
 // Colour 0 is the live floor's own shade, so the rim sits on the floor at
 // Nightfall and under a Will wash too.
@@ -165,6 +165,13 @@ static void mark(u8 s) {
     look_set(i, DV_MARK);
 }
 
+static u8 holes_now(void) {
+    u8 i, n = 0;
+    for (i = 0; i < DV_SLOTS; ++i)
+        if (dv_spot[i] != DV_NONE && dv_look[i] != DV_CLOSING) ++n;
+    return n;
+}
+
 // Room for one more: the hole with the least time left closes first. Returns
 // how many are left (warning or open).
 static u8 make_room(u8 most) {
@@ -255,18 +262,20 @@ void voids_tick(u8 hunting) BANKED {
     else if (dv_armed && hunting && boss_act) {
         dv_armed = 0;
         // Two while there is room for two. Then one, in place of the oldest,
-        // near the hero and anywhere by turns: so each stays for two or three
-        // links, and the floor is not a new one every time.
+        // near the hero and anywhere by turns, so each stays for two links. A
+        // hole that is alone (Act II) stays until its time is up.
         i = EASY ? DV_CAP_EASY : cap[boss_act & 3];
-        if (make_room((u8)(i - 1u)) + 2u <= i) {
-            mark(spot_nearest());
-            mark(spot_random());
-            dv_aimed = 1;
-        } else {
-            mark(dv_aimed ? spot_nearest() : spot_random());
-            dv_aimed ^= 1;
+        if (i > 1u || !holes_now()) {
+            if (make_room((u8)(i - 1u)) + 2u <= i) {
+                mark(spot_nearest());
+                mark(spot_random());
+                dv_aimed = 1;
+            } else {
+                mark(dv_aimed ? spot_nearest() : spot_random());
+                dv_aimed ^= 1;
+            }
+            sfx_floor_wind();
         }
-        sfx_floor_wind();
     }
     for (i = 0; i < DV_SLOTS; ++i) {
         if (dv_spot[i] == DV_NONE) continue;

@@ -13,7 +13,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-#define DV_SLOTS     5       // three holes, two more while old ones close
+#define DV_SLOTS     4       // two holes, two more while old ones close
 #define DV_SPOTS     12
 #define DV_NONE      0xFF
 #define DV_CLOSING   0       // dv_look: the floor is going back
@@ -24,7 +24,7 @@
 #define DV_LIVE      840     // ticks a hole stays, unless a newer one needs room
 #define DV_IFRAMES   60      // so a hero who stays pays once a second
 #define DV_DAMAGE    2       // one heart (Easy 1)
-#define DV_CAP_EASY  2
+#define DV_CAP_EASY  1
 #define DV_TILE      100     // nine BG tiles, VRAM bank 1
 
 // For the tests and the pilot.

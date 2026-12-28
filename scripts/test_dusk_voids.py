@@ -2,11 +2,12 @@
 """Live-ROM contract for Duskharrow's black holes (#1907, dusk_voids.c).
 
 Spec: docs/superpowers/specs/2026-12-27-duskharrow-black-holes.md
-  - none in Act I; from Act II two spots crack as the Soul Link is announced,
+  - none in Act I; from Act II spots crack as the Soul Link is announced (one in
+    Act II, two after),
     for DV_WARN ticks at least, and hurt nobody until the hole is drawn;
   - an open hole costs one heart, then one a second; only its round shape
     bites; a hero one step outside never pays;
-  - at most 2 / 3 / 3 at once (Easy 2), the oldest closes first, and a hole
+  - at most 1 / 2 / 2 at once (Easy 1), the oldest closes first, and a hole
     stays for more than one link; no spot of the four beside Nightfall's
     lanterns in Act IV;
   - every floor cell can be reached with all twelve spots taken, on lanes two
@@ -140,7 +141,7 @@ def main():
     subprocess.run([sys.executable, str(ROOT / "scripts/gen_dusk_voids.py"), "--check"], check=True)
     check_lanes()
 
-    # 1. Act I: a full clock with no hole. Act II: the pair, its warning, the bite.
+    # 1. Act I: a full clock with no hole. Act II: the crack, its warning, the bite.
     pb, boss = enter_boss(5, keep_open=True)
     m = pb.memory
     run(pb, 90, no_harvest)
@@ -152,7 +153,7 @@ def main():
     assert until(pb, lambda: holes(pb), 400, lambda pb: away(pb, keep)), "no hole in Act II's link"
     assert m[CLOCK] >= 96 and not m[LINK], "the cracks came before or after the link's warning"
     first = holes(pb)
-    assert len(first) == 2 and set(first.values()) == {1}, f"not a cracked pair: {first}"
+    assert len(first) == CAP[1] and set(first.values()) == {1}, f"not {CAP[1]} cracked: {first}"
     near = min(range(12), key=lambda s: abs(9 * 8 - COL[s & 3] * 8 - 12) + abs(11 * 8 - ROW[s >> 2] * 8 - 12))
     assert near in first, f"no crack nearest the hero: {first}, nearest {near}"
     shot(pb, "voids_marks")
@@ -226,7 +227,7 @@ def main():
     assert after and all(before[c] == v for c, v in after.items()), "the Pack lost a hole"
 
     # 3. The Harvest's omen: every hole gone, floor and doors as they were.
-    until(pb, lambda: len(holes(pb)) >= 2 and 2 in holes(pb).values(), 400, lambda pb: away(pb, keep))
+    until(pb, lambda: 2 in holes(pb).values(), 1200, lambda pb: away(pb, keep))
     force_harvest(pb)
     assert until(pb, lambda: m[DK["mode"]] == 2, 200, hold), "no omen"
     assert not holes(pb), f"holes in the omen: {holes(pb)}"
@@ -305,7 +306,7 @@ def main():
     assert cracked >= const("DV_WARN_EASY") - 2, f"Easy warned {cracked}"
     pb.stop(save=False)
 
-    print(f"[dusk-voids] PASS none in Act I, a pair a link, {frames} frames of warning, a heart a "
+    print(f"[dusk-voids] PASS none in Act I, {frames} frames of warning, a heart a "
           f"second inside the round shape only, at most {most[1]}/{most[2]}/{most[3]} (Easy {peak}) for "
           f"{stays[1]}/{stays[2]}/{stays[3]} frames, "
           "lanes two wide with all twelve taken, none by a lantern at Nightfall, none in the "

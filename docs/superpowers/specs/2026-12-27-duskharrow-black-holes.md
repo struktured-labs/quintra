@@ -12,16 +12,17 @@ nothing on it then, so the player only waits.
 
 ## What happens
 
-1. The link's warning starts. **Two spots crack and pulse** for 60 ticks.
-2. They open as **black holes**, 3x3 tiles, dark and turning.
-3. They stay for about 8 seconds in Act II and 12 to 13 in Acts III and IV,
-   long after he can be attacked again. Once the limit is reached, each link
-   opens one new hole and the oldest closes.
+1. The link's warning starts. **A spot cracks and pulses** for 60 ticks (two, from
+   Act III on, while there is room for two).
+2. It opens as a **black hole**, 3x3 tiles, dark and turning.
+3. It stays for 14 seconds in Act II, where it is alone, and about 8 in Acts III
+   and IV, long after he can be attacked again. There, each link opens one new
+   hole and the oldest closes.
 
 | | Act I | Act II | Act III | Act IV | Easy |
 |---|---|---|---|---|---|
-| New holes a link | 0 | 2, then 1 | 2, then 1 | 2, then 1 | as Normal |
-| Open at once, at most | 0 | 2 | 3 | 3 | 2 |
+| New holes a link | 0 | 1, when none is open | 2, then 1 | 2, then 1 | as Act II |
+| Open at once, at most | 0 | 1 | 2 | 2 | 1 |
 
 Act I has none, because he can always be attacked there.
 
@@ -67,17 +68,17 @@ open.
 
 ## Difficulty
 
-Average pilot, 80 fights on the same seeds (8101 to 8116), by the most holes
-open at once in Acts II, III and IV:
+Average pilot, two sets of 80 fights on the same seeds (8101 to 8116 and 8201 to
+8216), by the most holes open at once in Acts II, III and IV:
 
-| None | 4, 5, 6 (first drawing) | 3, 3, 4 | 2, 3, 3 (two new a link) |
+| None | 2, 3, 3 | 2, 2, 2 | 1, 2, 2 |
 |---|---|---|---|
-| 37 wins | 15 | 15 | 25 |
+| 71 wins of 160 | 38 | 46 | 52 |
 
-The goal is about 27. The holes themselves hardly ever hit: 6 times in 40
-fights, against 368 other hits. What they take is the room his bullets need.
-With 2, 3, 3 and two new holes a link, each closed after one link, so now only
-one is replaced at a time and they stay.
+The first drawing (4, 5, 6) won 15 of 80 on the first set, against 37 without
+holes. The goal is about one in three, so 1, 2, 2 it is. The holes themselves
+hardly ever hit: 6 times in 40 fights, against 368 other hits. What they take is
+the room his bullets need.
 
 ## Tests
 
