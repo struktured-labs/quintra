@@ -3,8 +3,8 @@ from test_duel_entry import hold, title
 from test_title_stage_warp import CLASS_SELECT, ROOM, SCREEN, symbol, ticks
 from test_boss_identity import PL, put16
 
-D = {n: symbol(f"duel_{n}") for n in ("on", "state", "t", "face", "x", "y", "hits")}
-BOW, WALK, DASH, RAISE, SWING, REST, CLASH, FALL = range(8)
+D = {n: symbol(f"duel_{n}") for n in ("on", "state", "t", "face", "x", "y", "hits", "act", "kit")}
+BOW, WALK, DASH, RAISE, SWING, REST, CLASH, FALL, SWAP = range(9)
 HP, IFRAMES = PL + 2, PL + 15
 
 

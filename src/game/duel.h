@@ -25,6 +25,11 @@
 #define DU_REST   5              // winded: the hero's turn
 #define DU_CLASH  6              // the blades met: both step back
 #define DU_FALL   7
+#define DU_SWAP   8              // the next hero shows over him: nobody can be hurt
+
+// Whom he borrows from: the hero's class_id.
+#define DK_SWORD  0              // Wolfkin: the Claw Sword
+#define DK_FAN    2              // Corvin: five feathers
 
 #define DUEL_BOW_TICKS   90
 #define DUEL_RAISE       48      // 21 to react, 17 px at the slowest 0.8 px a tick
@@ -35,12 +40,25 @@
 #define DUEL_CLASH_LATE   8      // a hero's blade this late in the raise meets his
 #define DUEL_DASH_CD     30      // STAGE_PERK_DASH_CD's own
 #define DUEL_HURT         2      // half-hearts a sword costs (Easy 1)
+#define DUEL_ACTS         3
+#define DUEL_SWAP_TICKS  60
+#define DUEL_REST_LAST   45      // Act III
+#define DUEL_SWAP_II      3      // attacks from one swap to the next: Act II, III
+#define DUEL_SWAP_III     2
+#define DUEL_FAN         36      // wings spread before the feathers (Easy 54)
+#define DUEL_FAN_EASY    54
+#define DUEL_FEATHERS     5
+#define DUEL_FAN_STEP     3      // of 32 a turn between two feathers
+#define DUEL_FREEZE       4      // frames, when blades meet
+#define DUEL_STAR_TICKS  20
+#define DUEL_STAR_BIG     9      // of them at 32x32
 
 extern u8 duel_pending;          // the title's DOWN and B: class select's run is his
 extern u8 duel_on;               // this run is the duel: no save, no other room
 // Bytes for tests and the pilot: duel_state, its ticks, his facing (dir4: 0 N,
 // 1 E, 2 S, 3 W), where he stands (px), hits left.
 extern u8 duel_state, duel_t, duel_face, duel_x, duel_y, duel_hits;
+extern u8 duel_act, duel_kit;    // 0..2; DK_*, whom he borrows from now
 
 // run_init: the pending duel begins, or an ordinary run.
 void duel_run_init(void) BANKED;

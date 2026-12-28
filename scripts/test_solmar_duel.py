@@ -9,7 +9,16 @@
     and backs off at the slowest hero's 0.8 px a tick is not, nor is one behind him;
   * a clean hit takes one of his DUEL_HITS, whatever the hero's ATK; past
     DUEL_HIT_CAP between two attacks it clinks;
-  * blades that meet push both back and hurt neither;
+  * blades that meet push both back and hurt neither; the world stands still for
+    DUEL_FREEZE frames with a bright star between them;
+  * an act ends with his last hit: the next hero shows over him for
+    DUEL_SWAP_TICKS, nobody can be hurt, and he has a full row of hits again;
+  * in Act II he swaps between the sword and Corvin's feathers after every
+    DUEL_SWAP_II attacks. The wings are spread for DUEL_FAN ticks (Easy
+    DUEL_FAN_EASY); a dot shows each feather's way; a hero who stays is hit
+    for half a heart, one who takes 21 ticks to react and then walks 14 px aside is
+    not;
+  * never two warnings at once: no new one while a feather is in the air;
   * a paused adventure is untouched by it: started, lost and won;
   * lost or won, the title comes back.
 
@@ -21,7 +30,7 @@ import sys
 from pathlib import Path
 
 import duel_harness as d
-from duel_harness import BOW, CLASH, D, DASH, FALL, HP, IFRAMES, PL, RAISE, REST, SWING, WALK
+from duel_harness import BOW, CLASH, D, DASH, FALL, HP, IFRAMES, PL, RAISE, REST, SWAP, SWING, WALK
 from test_boss_identity import addr, put16
 from test_title_stage_warp import SCREEN, TITLE
 
@@ -148,12 +157,100 @@ def hits():
     had, hp = m[D["hits"]], m[HP]
     gap = abs(m[PL + 9] - m[D["x"]])
     shoot(pb, x + 5, y + 6)
-    for _ in range(4):
+    frozen = star = 0
+    for _ in range(12):
         pb.tick()
+        frozen += st(pb) == CLASH and bool(m[addr("_g_hitstop")])
+        star = max(star, sum(m[0xFE02 + i * 4] in (92, 93, 94, 95) and bool(m[0xFE03 + i * 4] & 8) for i in range(40)))
+    ok(3 <= frozen <= num("DUEL_FREEZE"), f"blades met: {frozen} frames of freeze")
+    ok(star == 16, f"blades met: {star} sprites of the star")
     ok(st(pb) == CLASH, f"no clash: state {st(pb)}")
     ok(m[D["hits"]] == had and m[HP] == hp, "blades met and somebody was hurt")
     ok(abs(m[PL + 9] - m[D["x"]]) >= gap + 8, f"blades met: {gap} px apart, then {abs(m[PL + 9] - m[D['x']])}")
     pb.stop(save=False)
+
+
+def finish_act(pb):
+    m = pb.memory
+    for _ in range(400):
+        if st(pb) in (SWAP, FALL):
+            return
+        m[D["hits"]] = 1
+        m[IFRAMES] = 200
+        shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
+        for _ in range(4):
+            pb.tick()
+            if st(pb) in (SWAP, FALL):
+                return
+
+
+def acts(easy):
+    name = "Easy" if easy else "Normal"
+    pb = d.enter(0, easy=easy)
+    m, live = pb.memory, addr("_kit_live")
+    until(pb, WALK, 200)
+    ok(m[D["act"]] == 0 and m[D["kit"]] == 0, f"{name}: act {m[D['act']]}, kit {m[D['kit']]}")
+    finish_act(pb)
+    ok(st(pb) == SWAP and m[D["act"]] == 1, f"{name}: act I ends in state {st(pb)}, act {m[D['act']]}")
+    full = num("DUEL_HITS") // (2 if easy else 1)
+    hp, long, ghost = m[HP], 0, 0
+    while st(pb) == SWAP and long < 300:
+        m[IFRAMES] = 0
+        if long < num("DUEL_SWAP_TICKS") - 6:
+            shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
+        pb.tick()
+        long += 1
+        ghost += sum(8 <= m[0xFE02 + i * 4] < 12 and m[0xFE03 + i * 4] & 15 == 5 for i in range(4, 40)) == 4
+    ok(abs(long - num("DUEL_SWAP_TICKS")) <= 2, f"{name}: the swap lasts {long}")
+    ok(m[HP] == hp and m[D["hits"]] == full, f"{name}: hurt during the swap: hero {hp - m[HP]}, he has {m[D['hits']]}")
+    ok(ghost >= 20, f"{name}: Corvin showed for {ghost} frames")
+    ok(m[D["kit"]] == 2, f"{name}: he borrows from {m[D['kit']]}")
+    seen, kits, before = [], [], None
+    for n in range(9000):
+        m[HP], m[IFRAMES] = hp, 200
+        d.hero(pb, 40 if n % 700 < 350 else 100, 60)
+        pb.tick()
+        s = st(pb)
+        if s != before and s == RAISE:
+            kits.append(m[D["kit"]])
+            ok(not m[live], f"{name}: a warning with {m[live]} feathers in the air")
+            if kits[-1] == 2 and len(seen) < 2:
+                seen.append(feathers(pb, easy, name, walks=bool(seen), hp=hp))
+                s = st(pb)
+        before = s
+        if len(kits) >= 10:
+            break
+    ok(kits[:3] == [2] * 3 and kits[3:6] == [0] * 3 and kits[6:9] == [2] * 3, f"{name}: Act II's attacks {kits}")
+    ok(seen == [1, 0], f"{name}: his feathers cost {seen}")
+    finish_act(pb)
+    ok(m[D["act"]] == 2, f"{name}: act III did not come: {m[D['act']]}")
+    report.append(f"{name}: Act II's attacks {kits}, feathers cost {seen}, swap {long} ticks")
+    pb.stop(save=False)
+
+
+def feathers(pb, easy, name, walks, hp):
+    m = pb.memory
+    at = [float(m[PL + 9]), float(m[PL + 11])]
+    side = 1 if at[1] < 60 else -1
+    told, lost, first = 0, 0, at[1]
+    for _ in range(260):
+        if st(pb) == RAISE:
+            told += 1
+            wings = sum(m[0xFE02 + i * 4] == 91 for i in range(40))
+            dots = sum(m[0xFE02 + i * 4] == 88 for i in range(40))
+            if told == 8:
+                ok(wings == 2 and dots == 5, f"{name}: {wings} wings, {dots} dots")
+        if walks and told > 21 and abs(at[1] - first) < 14:
+            at[1] += side * 0.8
+        m[HP], m[IFRAMES] = hp, 0
+        d.hero(pb, int(at[0]), int(at[1]))
+        pb.tick()
+        lost = max(lost, hp - m[HP])
+        if told and st(pb) != RAISE and not m[addr("_kit_live")]:
+            break
+    want = num("DUEL_FAN_EASY" if easy else "DUEL_FAN")
+    ok(abs(told - want) <= 2, f"{name}: wings spread for {told} ticks, not {want}")
+    return lost
 
 
 def ends():
@@ -169,14 +266,9 @@ def ends():
             m = pb.memory
             until(pb, WALK, 200)
             if won:
-                for _ in range(60):
-                    if st(pb) == FALL:
-                        break
-                    m[D["hits"]] = 1
-                    m[IFRAMES] = 200
-                    shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
-                    for _ in range(14):
-                        pb.tick()
+                for _ in range(3):
+                    finish_act(pb)
+                    until(pb, WALK, 200)
                 ok(st(pb) == FALL, "he does not fall")
             else:
                 m[HP] = 0
@@ -200,6 +292,8 @@ def main():
     sword(False)
     sword(True)
     hits()
+    acts(False)
+    acts(True)
     ends()
     for line in report:
         print(" ", line)

@@ -98,6 +98,7 @@ void sfx_play_buzz(void) BANKED;
 // a hit that lands on one (an impact). They must never sound alike.
 void sfx_play_armour(void) BANKED;
 void sfx_play_boss_hit(void) BANKED;
+void sfx_play_clang(void) BANKED;       // blades meet (#1915)
 void sfx_arm_tone_miss_note2(void);
 // Sequence puzzles call this instead of sfx_play(SFX_PUZZLE) so the last
 // floor note is audible before the fanfare takes CH1. Gameplay is not delayed.

@@ -55,6 +55,21 @@ void sfx_play_armour(void) BANKED {
     }
 }
 
+// Two blades meet (#1915): a hard metallic edge and a clear high ring that
+// lasts, over whatever CH1 plays.
+void sfx_play_clang(void) BANKED {
+    sfx_will_active = 0;
+    NR42_REG = 0xF2;                 // 7-bit noise, 30 ms a step: ~470 ms
+    NR43_REG = 0x2A;
+    NR44_REG = 0x80;
+    NR10_REG = 0;                    // no sweep: it rings
+    NR11_REG = 0x40;                 // 25% duty, ~2.7 kHz
+    NR12_REG = 0xF3;
+    NR13_REG = (u8)(2000u & 0xFF);
+    NR14_REG = (u8)(0x80 | (2000u >> 8));
+    sfx_claim_channels(30, 18);
+}
+
 void sfx_play_boss_hit(void) BANKED {
     sfx_will_active = 0;
     // CH4: 15-bit noise, low clock (~1.4 kHz), full volume falling every
