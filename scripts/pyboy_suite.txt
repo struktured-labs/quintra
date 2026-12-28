@@ -208,6 +208,7 @@ scripts/test_solmar.py
 scripts/test_solmar_title.py
 scripts/test_solmar_swap.py
 scripts/test_solmar_views.py
+scripts/test_hero_turns.py
 scripts/test_solmar_crown.py
 scripts/test_stage_looks.py
 scripts/test_wave_site_law.py

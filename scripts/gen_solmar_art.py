@@ -8,9 +8,10 @@ the sprite-eval pipeline (gpt-image-2.6-sunburst, Carmelo's Spark A pick);
 docs/art-drafts/solmar/spark-a-set/ on art/solmar-drafts has the runs.
 
 assets/solmar/views.json adds his right-facing side view and his back view
-(idle and the two walk beats) and his three gear-tier colour sets. His
-Convergence form keeps its one front view (hero_dir.c). They come from the same pipeline; see
-docs/art-drafts/solmar/views/ on art/solmar-drafts.
+(idle and the two walk beats) and his three gear-tier colour sets. They come from
+the same pipeline; see docs/art-drafts/solmar/views/ on art/solmar-drafts. The side
+and back of his Convergence form are own pixel work (#1966): the flames of its
+front on the body of his walk views.
 
 Solmar has no hero slot of his own: OBJ VRAM is full around every hero band.
 He channels one of the five heroes' attacks, and that hero's slot in each band
@@ -44,7 +45,7 @@ BANDS = (
 )
 
 # A view's poses, in the bands tiles_load_hero_dir_atlas fills (rank 1 = side, rank 2 = back).
-VIEW_POSES = ("idle", "walk_a", "walk_b")
+VIEW_POSES = ("idle", "walk_a", "walk_b", "ascended", "ascended_step")
 VIEW_RANK = (("side", 1), ("up", 2))
 
 
@@ -86,7 +87,7 @@ def build() -> tuple[str, str]:
     for view, _ in VIEW_RANK:
         for pose in VIEW_POSES:
             rows = v["views"][view][pose]
-            assert len(rows) == 16, f"{view} {pose}: row count"
+            assert len(rows) == (8 if pose == "ascended_step" else 16), f"{view} {pose}: row count"
             data = tiles(rows)
             body = "\n".join("    " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ","
                              for i in range(0, len(data), 16))
@@ -103,7 +104,7 @@ def build() -> tuple[str, str]:
     tier_s = ", \\\n    ".join(tiers)
     view_writes = "\n".join(
         f"    solmar_view_write(hero_dir_slot(slot, {rank}), solmar_{view}_idle, solmar_{view}_walk_a,\n"
-        f"        solmar_{view}_walk_b);"
+        f"        solmar_{view}_walk_b, solmar_{view}_ascended, solmar_{view}_ascended_step);"
         for view, rank in VIEW_RANK)
     writes = "\n".join(
         f"    set_sprite_data((u8)({band} + (u8)(slot * {stride})), {n}, solmar_{pose});"
@@ -134,16 +135,17 @@ static void solmar_art_write(u8 slot) {{
 {writes}
 }}
 
-// One extra walk view into a free slot, in the idle and stride bands.
-// (His Convergence form draws its front view in every direction.)
+// One extra view into a free slot, in the idle, stride and Convergence bands.
 static void solmar_view_write(u8 slot, const u8 *idle, const u8 *walk_a,
-        const u8 *walk_b) {{
+        const u8 *walk_b, const u8 *ascended, const u8 *step) {{
     set_sprite_data((u8)(SPR_CLASS_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, idle);
     set_sprite_data((u8)(SPR_CLASS_WALK_A_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, walk_a);
     set_sprite_data((u8)(SPR_CLASS_WALK_B_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, walk_b);
+    set_sprite_data((u8)(SPR_CLASS_ASCENDED_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, ascended);
+    set_sprite_data((u8)(SPR_CLASS_ASCENDED_STEP_BASE + (u8)(slot * 2u)), 2, step);
 }}
 
-// His front poses over the attack hero's slot, then his side and back walk
+// His front poses over the attack hero's slot, then his side and back
 // views over the slots the attack hero's own extra views were just loaded into.
 void solmar_art_load(void) BANKED {{
     u8 slot;
@@ -174,8 +176,8 @@ void solmar_preview_load(u8 tile) BANKED {{
 
 // Writes Solmar's poses over the native slot of the hero whose attack he
 // carries (player.class_id), in the idle, stride, hurt, Convergence and
-// Convergence-step bands, and his side and back walk views over that hero's
-// two extra-view slots in the idle and stride bands (call it after
+// Convergence-step bands, and his side and back views over that hero's two
+// extra-view slots in the same bands but hurt (call it after
 // tiles_load_hero_dir_atlas). No-op unless the player is Solmar.
 void solmar_art_load(void) BANKED;
 // His idle pose at OBJ tiles tile..tile+3 (class select's preview).
