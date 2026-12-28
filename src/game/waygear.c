@@ -82,6 +82,11 @@ void waygear_prepare_world_field(void) BANKED {
     u8 screen;
     u8 gear;
     if (!run_state.world_mode) return;
+    // The field's size first: a pickup is snapped to a spot inside the room, and
+    // room_apply_world_arena sets the size only after this. At power-on it was
+    // still 0, so CONTINUE laid every prize here on the hero (#1960).
+    room_world_width = ROOM_WIDE_W_PX;
+    room_world_height = ROOM_WIDE_H_PX;
     riftwild_discovery_prepare();
     screen = run_state.world_screen;
 

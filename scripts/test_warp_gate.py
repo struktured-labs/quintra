@@ -10,12 +10,14 @@ second dungeon of a pair has nothing left to work out.
     uv run --with pyboy python scripts/test_warp_gate.py
 """
 
+import os
 import subprocess
 
 import test_exit_confirm as ec  # sets QUINTRA_KEEP_EXIT_CONFIRM  # noqa: F401
 from test_exit_confirm import SHOWN, arm_riftwild_gate, phase, place, tick
 from test_will_max import addr, boot, press
 
+os.environ["QUINTRA_RIFTS"] = "1"      # as the cart ships them (the shim turns them off)
 RS, ON, ZONE, VEIL = addr("_run_state"), addr("_warp_zones_on"), addr("_warp_zone"), addr("_palette_veil")
 LL = [addr(f"_ll_{n}") for n in ("gate_n", "altar_n", "entry", "bb")]
 
@@ -65,7 +67,77 @@ def through(after, seed, on):
     return frozen, black, here, zone
 
 
+def tapped(seed, down, up):
+    """The gate into stage 3; A goes down `down` frames after the prompt, for `up`
+    frames. (phase soon after, stage once a second A had been due)"""
+    pb = boot(0)
+    m = pb.memory
+    m[ON] = 1
+    for i in range(4):
+        m[RS + 2 + i] = seed >> 8 * i & 255
+    m[RS + 98] = 0
+    arm_riftwild_gate(pb, 2)
+    place(pb, 72, 52)
+    for _ in range(40):
+        if phase(pb) == SHOWN:
+            break
+        tick(pb, 1)
+    tick(pb, down)
+    pb.button_press("a")
+    tick(pb, up)
+    pb.button_release("a")
+    tick(pb, 260)
+    out = phase(pb), m[RS + 17]
+    pb.stop(save=False)
+    return out
+
+
+def taps():
+    """One tap at any moment of the plan is one press: it arms, and never leaves."""
+    for down in (8, 15, 30, 60, 90, 140):        # sooner than 8 nobody has read it
+        for up in (3, 30, 120):
+            got = tapped(0x1A2B3C4D, down, up)
+            assert got == (2, 1), f"A down {down} frames after the prompt, for {up}: phase, world {got}"
+
+
+def page_taps():
+    """On the Rift Index's gear page a tap leaves it, planning or not."""
+    from test_title_stage_warp import CLASS_SELECT, SCREEN, enter_index, press as tap_title, ticks, until
+    import io
+    from test_title_stage_warp import boot as title
+    worst, RUN_INIT = 0, 3
+    for stage in (2, 5):
+        pb = title()
+        enter_index(pb)
+        for _ in range(stage):
+            tap_title(pb, "right", 8)
+        tap_title(pb, "a", 20)
+        until(pb, CLASS_SELECT)
+        ticks(pb, 40)
+        state = io.BytesIO()
+        pb.save_state(state)
+        for after in (25, 45, 70, 100, 150):
+            state.seek(0)
+            pb.load_state(state)
+            tap_title(pb, "a", 8)
+            until(pb, RUN_INIT)
+            ticks(pb, after)
+            pb.button_press("a")
+            ticks(pb, 5)
+            pb.button_release("a")
+            n = 0
+            while pb.memory[SCREEN] == RUN_INIT:
+                pb.tick()
+                n += 1
+                assert n < 200, f"stage {stage + 1}: a tap {after} frames in was lost"
+            worst = max(worst, n)
+        pb.stop(save=False)
+    return worst
+
+
 def main():
+    taps()
+    late = page_taps()
     seeds = (0x1A2B3C4D, 0x73CF256D, 0x00C0FFEE, 0x9E3779B1, 0x5EED0007, 0x31415926)
     worst = held = 0
     for after in (2, 4, 5):
@@ -83,7 +155,8 @@ def main():
             held += want is not None
     assert held
     print(f"[warp-gate] PASS planned behind the prompt in {len(seeds) * 3} gates ({held} with a rift), "
-          f"at most {worst} frames there and none more at the door; the dungeon as it is without")
+          f"at most {worst} frames there and none more at the door; the dungeon as it is without; "
+          f"no tap lost at the prompt, nor on the gear page (it leaves within {late} frames)")
 
 
 if __name__ == "__main__":

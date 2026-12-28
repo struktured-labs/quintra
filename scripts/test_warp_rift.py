@@ -21,6 +21,7 @@ from quintra_vram import vram
 from test_exit_confirm import MUTE, EXIT_SKIP, phase
 from test_stage_archetypes import EN, PL, RS, TM, addr, generated_room
 
+os.environ["QUINTRA_RIFTS"] = "1"      # as the cart ships them (the shim turns them off)
 ROOT = Path(__file__).resolve().parent.parent
 ON, ZONE, RIFT, SCREEN = map(addr, ("_warp_zones_on", "_warp_zone", "_warp_rift", "_loop_current_screen"))
 VEIL = addr("_palette_veil")

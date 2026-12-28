@@ -18,6 +18,14 @@ scripted routes keep leaving the village and taking Riftwild stage gates on
 contact (#282 otherwise holds them on a two-A prompt). test_exit_confirm.py
 sets QUINTRA_KEEP_EXIT_CONFIRM=1 to opt out; QUINTRA_KEEP_INTRO=1 also
 drops it, since no attract_mute write happens at all.
+
+Rifts are off (#1926): warp_zones_on is cleared every frame, so a test that
+changes the run's seed, or counts a dungeon's frames, never meets one it did not
+ask for. QUINTRA_RIFTS=1 leaves them as the cart ships them, on. The suite passes
+that way too, but for three that change the seed or skip the gate's prompt:
+test_miniboss_spawn_reach meets the dial of another seed's plan, and test_town and
+test_doors do not wait for a plan made at the door.
+
 Between frames the shim maps WRAM bank 1 at 0xD000 (#527). On a lag frame
 VBlank's OAM DMA runs with SVBK = 2 (oam_guard, #512), and a frame can end
 inside it: every test read of a 0xD000-0xDFFF variable (loop counter,
@@ -163,6 +171,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
         def _quintra_main_entered(self):
             self._quintra_ready = True
             self._quintra_mute_intro()
+            self._quintra_no_rifts()
 
         def _quintra_hook_main(self):
             try:
@@ -214,6 +223,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 "seen": (sym("_run_state") or 0) + 60,
                 "pending": sym("_room_start_vignette"),
                 "mute": sym("_attract_mute"),
+                "rifts": sym("_warp_zones_on"),
                 "main": sym("_main"),
                 "clock": sym("_loop_frame_counter"),
             }
@@ -234,6 +244,17 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             try:
                 self.memory[syms["seen"]] = 0xFF
                 self.memory[syms["seen"] + 1] = 0xFF
+            except Exception:
+                return
+
+        def _quintra_no_rifts(self):
+            if os.environ.get("QUINTRA_RIFTS") == "1" or not self._quintra_ready:
+                return
+            syms = self._quintra_load_syms()
+            if not syms or not syms.get("rifts"):
+                return
+            try:
+                self.memory[syms["rifts"]] = 0
             except Exception:
                 return
 
@@ -327,6 +348,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 if self._quintra_boot_done():
                     break
                 self._quintra_mute_intro()
+                self._quintra_no_rifts()
             if self._quintra_frames == TITLE_CLOCK_AT:
                 self._quintra_title_clock()
             return result
@@ -350,6 +372,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 if not keep_v:
                     self._quintra_mark_seen()
                 self._quintra_mute_intro()
+                self._quintra_no_rifts()
             return result
 
     _pyboy_mod.PyBoy = _PyBoy
