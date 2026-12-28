@@ -14,6 +14,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hydra_bar.h"
+#include "game/hydra_heads.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/procgen.h"
@@ -30,7 +31,8 @@ static u8 hb_room = 0xFF;
 static u8 hb_act;
 static u16 hb_t;                 // frames into the act
 static u8 hb_hp0;
-static u8 hb_rain_t, hb_vent_t;
+static u16 hb_rain_t;
+static u8 hb_vent_t;
 
 #define EASY RUN_IS_EASY()
 #define DOOM_STATE (SCRATCH_DOOM[0])
@@ -81,6 +83,7 @@ static void fresh(void) {
 }
 
 static void act_change(entity_t *core) {
+    u8 i;
     // #1659: the act refill (Normal campaign only), before hb_act moves on.
     if (boss_act > hb_act && !EASY && !rush_active && hb_force != 0xFF
         && run_state.bosses_beaten < BOSSES_TO_WIN) {
@@ -91,6 +94,9 @@ static void act_change(entity_t *core) {
     boss_doom_cancel();
     boss_floor_clear_all();
     clear_adds();
+    hydra_heads_reset();
+    for (i = 0; i < 3; ++i)              // a head cut off in its attack
+        if (hh_head(i)[HH_HS] == HH_SPIT) hh_head(i)[HH_HS] = HH_BACK;
     kit_stream.left = 0;
     hb_act = boss_act;
     hb_t = 0;
@@ -102,6 +108,7 @@ static void act_change(entity_t *core) {
 
 static void heads_back(void) {
     u8 i;
+    hydra_heads_reset();
     for (i = 0; i < 3; ++i) {
         u8 *h = hh_head(i);
         if (h[HH_HS] != HH_IDLE && h[HH_HS] != HH_DEAD) {
@@ -134,6 +141,12 @@ static void rain(void) {
     if (tx > 24) tx = 24;
     if (ty > 14) ty = 14;
     boss_floor_add(BF_LAVA, tx, ty, 3, 2, 64, 72);
+}
+
+static u16 rain_every(void) {
+    u16 t = boss_act >= 3 ? HB_RAIN_EVERY - 40 : HB_RAIN_EVERY;
+    if (hydra_calm()) return t;
+    return hy_fury ? HB_RAIN_FURY : t + HB_RAIN_REST;
 }
 
 // A wall vent: spikes out of the side wall nearest the hero, along their row.
@@ -197,11 +210,13 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         bloodtide(core);
         return 1;
     }
-    if (++hb_rain_t >= (boss_act >= 3 ? HB_RAIN_EVERY - 40 : HB_RAIN_EVERY)) {
+    // #1909: no pool while the hero has a pearl to bat.
+    ++hb_rain_t;
+    if (!kit_pearls && hb_rain_t >= rain_every()) {
         hb_rain_t = 0;
         rain();
     }
-    if (boss_act >= 2 && ++hb_vent_t >= HB_VENT_EVERY) {
+    if ((boss_act >= 3 || (hy_fury && boss_act == 2)) && ++hb_vent_t >= HB_VENT_EVERY) {
         hb_vent_t = 0;
         vent();
     }

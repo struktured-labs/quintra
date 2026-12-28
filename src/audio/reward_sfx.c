@@ -29,8 +29,7 @@ void sfx_play_reward(u8 kind) BANKED {
     sfx_will_active = 0;
     switch (kind) {
         case SFX_REWARD_MAGIC:
-            // Clean high upward shimmer: MP/wells, never currency.
-            reward_ch1(0x23, 0x40, 0xA3, 1902);
+            sfx_play_magic();
             break;
         case SFX_REWARD_SIGIL:
             // The mandatory stage objective owns a true major-item fanfare.
