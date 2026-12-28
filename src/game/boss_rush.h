@@ -56,6 +56,9 @@ typedef struct {
 #define RUSH_TAG_PICKED 0x80u
 #define RUSH_TAG_EASY   0x40u
 #define RUSH_TAG_REROLL 0x20u
+// The Road Echo came with the kit (#1925). Provisional: such a rush ranks as
+// any other. No record had this bit before, so an old one reads as without.
+#define RUSH_TAG_ECHO   0x10u
 #define RUSH_HERO_SOLMAR 5u
 // The record (title_records.c draws it: Records > RIGHT).
 void rush_rec_load(rush_rec_t *r) BANKED;

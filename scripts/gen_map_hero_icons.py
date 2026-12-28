@@ -81,6 +81,17 @@ o######o
 .o#++#o.
 ..o##o..
 ...oo...""",
+    # Solmar: topknot, round face, his tail to the right (hero_helper.c only;
+    # the map draws its marks by class).
+    "solmar": """
+...oo...
+.oo##oo.
+o#+##+#o
+o######o
+.o####o.
+o######o
+.o#oo#oo
+.oo..oo.""",
 }
 INDEX = {".": 0, "#": 1, "o": 2, "+": 3}
 

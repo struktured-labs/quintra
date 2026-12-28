@@ -111,11 +111,11 @@ def class_tiers() -> list[list[list[int]]]:
 
 
 def start_run(attack: int):
-    """Unlock him with the code, pick `attack` (RIGHT presses from Wolfkin) and
+    """Unlock him, pick `attack` (RIGHT presses from Wolfkin) and
     Wolfkin's magic, and start the run."""
     pb = hw.boot()
     hw.to_class_select(pb)
-    ts.hold_select_code(pb, ts.CODE)
+    ts.meet_him(pb)
     pb.tick(60)
     press(pb, "a"); pb.tick(8)
     for _ in range(attack):

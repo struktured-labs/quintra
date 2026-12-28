@@ -47,6 +47,7 @@ CURSOR = addr("_class_select_cursor")
 RUSH_STATE = addr("_rush_state")
 IS_BOSS = addr("_procgen_current_room_is_boss")
 WAYGEAR_ENTER = addr("_inventory_waygear_enter")
+RS_COMPANION = 51            # run_state.companion_cooldown; bit 7: the Road Echo is found
 PL_SOLMAR = ts.PL_SOLMAR
 SOL = 23                       # the block's first byte in bank 1
 SOLMAR_ROW = 2
@@ -72,9 +73,9 @@ def with_block(image: bytearray, wins: int, tier: int, good: bool = True) -> byt
 
 
 def code_to_solmar(pb) -> None:
-    """At class select: the code, then A (attack: Wolfkin), A (magic: RIGHT x3
+    """At class select: unlock him, then A (attack: Wolfkin), A (magic: RIGHT x3
     = Picsean). Leaves the third A (start) to the caller."""
-    ts.hold_select_code(pb, ts.CODE)
+    ts.meet_him(pb)
     pb.tick(30)
     press(pb, "a"); pb.tick(8)
     press(pb, "a"); pb.tick(8)
@@ -111,11 +112,11 @@ def win_as_solmar(image, difficulty) -> bytearray:
 
 
 def class_select_row(image, wins: int, tier: int, label: str) -> None:
-    """His count on row 2 and his head crown, revealed by the code."""
+    """His count on row 2 and his head crown, revealed by the title's hold."""
     pb = hw.boot(image)
     try:
         hw.to_class_select(pb)
-        ts.hold_select_code(pb, ts.CODE)
+        ts.meet_him(pb)
         pb.tick(90)
         check(pb.memory[CURSOR] == 5, f"{label}: cursor on him")
         row, attrs = tile_row(pb, SOLMAR_ROW), attr_row(pb, SOLMAR_ROW)
@@ -238,9 +239,9 @@ def rush() -> None:
         pb.stop(save=False)
     pb = hw.boot()
     try:
-        # The code on class select unlocks him for the session.
+        # The title's hold unlocks him for the session (#1930).
         hw.to_class_select(pb)
-        ts.hold_select_code(pb, ts.CODE)
+        ts.meet_him(pb)
         pb.tick(30)
         press(pb, "b")
         hw.wait_screen(pb, SCREEN_TITLE, 300)
@@ -283,13 +284,21 @@ def rush() -> None:
         rec = sram_read(pb, 3, 0xA100, 4)
         check(rec[:2] == b"RB" and rec[3] & 7 == 5,
               f"the best-rush record keeps him as hero 5 ({rec})")
+        # One seed in eight brings the Road Echo (#1925, seed_brings_echo): the
+        # flag, the record's mark and the page must all say what the seed does.
+        echo = (seed >> 13 & 63) < 8
+        here = pb.memory[addr("_run_state") + RS_COMPANION] >> 7
+        check(here == echo and bool(rec[3] & 0x10) == echo,
+              f"seed {seed:08X}: Road Echo {echo}, in the rush {here}, marked {rec[3] >> 4 & 1}")
         press(pb, "start")
         hw.wait_screen(pb, SCREEN_TITLE, 300)
         pb.tick(20)
         press(pb, "select"); pb.tick(60)
         press(pb, "right"); pb.tick(20)
-        check(tile_row(pb, 7)[1:19] == letters("HERO") + [0] * 8 + letters("SOLMAR"),
-              f"Records > RUSH reads HERO, SOLMAR flush right ({tile_row(pb, 7)[1:19]})")
+        who = letters("SOLMAR") + ([0] + letters("ECHO") if echo else [])
+        check(tile_row(pb, 7)[1:19] == letters("HERO") + [0] * (14 - len(who)) + who,
+              f"Records > RUSH reads HERO, SOLMAR{' ECHO' if echo else ''} flush right "
+              f"({tile_row(pb, 7)[1:19]})")
     finally:
         pb.stop(save=False)
 

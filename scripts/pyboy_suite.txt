@@ -108,6 +108,7 @@ scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
 scripts/test_boss_menu_white.py
 scripts/test_white_screen.py
+scripts/test_menu_no_white.py
 scripts/test_doom_safe_pulse.py
 scripts/test_doom_tiles.py
 scripts/test_late_pass_blink.py
@@ -198,6 +199,7 @@ scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
 scripts/test_solmar.py
+scripts/test_solmar_title.py
 scripts/test_solmar_swap.py
 scripts/test_solmar_views.py
 scripts/test_solmar_crown.py
@@ -282,6 +284,8 @@ scripts/test_portal_sfx.py
 scripts/test_splash_sting.py
 scripts/test_powerup_ceremony.py
 scripts/test_powerup_phase2.py
+scripts/test_hero_claim_pose.py
+scripts/test_hero_helper.py
 scripts/test_hero_clones.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
@@ -408,6 +412,7 @@ scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
+scripts/test_pit_look.py
 scripts/test_room_entry_veil.py
 scripts/test_hazard_overlap.py
 scripts/test_unlock_feedback.py
@@ -578,3 +583,4 @@ scripts/test_boss_touch.py
 scripts/test_trap_guardians.py timeout=900
 scripts/test_guardian_pilots.py
 scripts/test_sentry_turret.py
+scripts/test_bot_void_collapse.py

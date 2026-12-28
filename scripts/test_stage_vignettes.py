@@ -33,6 +33,7 @@ from make_stage_states import (  # noqa: E402
 )
 from quintra_topology import STAGE_BOSS_ROOM, STAGE_START, dungeon_entry_room  # noqa: E402
 from quintra_vignettes import VIGNETTE_SEEN_OFFSET, seen_address  # noqa: E402
+from test_enemy_shot_shapes import Caller, addr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
@@ -99,6 +100,10 @@ def boot(consume_start=True):
         assert pb.memory[SEEN] & (1 << VIG_STAGE_CRYSTAL)
         assert pb.memory[SEEN + 1] == 0
     return pb
+
+
+# OBJ 224..231, the helper hero, seen as BG tiles by bg_tiles below.
+HELPER = set(range(96, 104))
 
 
 def bg_tiles(pb):
@@ -215,8 +220,13 @@ def ember_contract():
             animated |= {i // 16 for i in range(len(cur)) if cur[i] != prev[i]}
             prev = cur
         broken = sorted({i // 16 for i in range(len(after))
-                         if after[i] != before[i]} - animated)
+                         if after[i] != before[i]} - animated - HELPER)
         assert not broken, f"BG tiles not restored after vignette: {broken}"
+        # The helper goes by the run's seed, which portal_into_stage rewrites
+        # (#1927): not the one from before, but this seed's own, whole.
+        shown = bytes(pb.memory[0, 0x8E00:0x8E50])
+        Caller(pb).call(addr("_tiles_load_companion_sprite"))
+        assert bytes(pb.memory[0, 0x8E00:0x8E50]) == shown, "the helper hero is broken after a vignette"
         # Play once per run: a second Ember entry gets the classic card.
         portal_into_stage(pb, 2)
         got = wait_screen(pb, (SCREEN_VIGNETTE, SCREEN_DIALOG), 240)

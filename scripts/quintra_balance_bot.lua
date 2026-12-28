@@ -5467,13 +5467,16 @@ function weapon_route_tiles(style)
 end
 
 -- The Void Lord's World Collapse deliberately covers almost the entire room.
--- Its marker is honest: ai_data[4] marks the long warning and ai_data[5]
--- selects one corner, modulo four. Read that public runtime state and steer
--- only with ordinary D-pad input; the player still has to reach the pocket
--- before the blast and receives no immunity from the controller.
+-- Its marker is honest: ai_data[4] is 1 through the long warning and
+-- ai_data[5] selects one corner, modulo four. Read that public runtime state
+-- and steer only with ordinary D-pad input; the player still has to reach the
+-- pocket before the blast and receives no immunity from the controller.
+-- 2 and up are the curtains between two Collapses (finale_acts.c, #1766).
+-- Taken for a warning they held the pilot still in a corner for most of the
+-- fight: 28 of 72 won from its door, and 72 of 72 without them.
 function void_safe_pocket_step(px, py, target)
     if not target or target.kind ~= 1 or target.giant == 0
-        or target.pattern ~= 8 or target.collapse == 0 then
+        or target.pattern ~= 8 or target.collapse ~= 1 then
         return nil
     end
     local slot = (target.safe_slot % 4) + 1

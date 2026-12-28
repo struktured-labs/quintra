@@ -308,11 +308,19 @@
 // sources. Logical 5 is the half heart in bank 0, which only the HUD and
 // notices draw, never room terrain; bank-1 tile 5 belongs to the Riftwild
 // atlas alone, so tiles_load_dungeon_bg puts the hole back on every dungeon
-// room entry. One rimmed quarter: the four tiles of a 2x2 pit take X/Y
-// flips by cell parity (TRAP_PIT_ATTR). Outside room_tile_walkable, so
+// room entry. Outside room_tile_walkable, so
 // enemies, pickups and spawns treat it as solid; only the hero's own
 // collision lets the feet step onto it.
 #define BGT_PIT              HUD_HEART_HALF
+// #1929: what the map shows for it (trap_fall.c): tile 5 is the dark inside,
+// and these seven, bank 1 too, its edges: top, top-left, left, bottom-left,
+// bottom, then a collapsed plate and one about to go. On the HUD's palette,
+// the only true black: what kills looks like nothing else, in any stage.
+#define PIT_ART              14    // 14..20: free in every dungeon room
+#define PIT_ART_TILES        7
+#define PIT_ART_PLATE        (PIT_ART + 5)
+#define PIT_ART_WARN         (PIT_ART + 6)
+#define BGA_PIT              (7u | 0x08u)
 // Magma swells (trap_magma.c, #1374), drawn from VRAM bank 1 like the pit,
 // in the amber crack palette. Logical 4 and 6 are the full and empty
 // hearts in bank 0, which only the HUD and notices draw; bank-1 tiles 4 and
@@ -588,10 +596,11 @@
 #define SPR_TOWN_ARTISAN_BIG  216 // 216..219: smith / gate and bell keepers
 #define SPR_TOWN_SAGE_BIG     220 // 220..223: apothecary / chart / lore
 #define SPR_TOWN_BIG_END      224
-// A two-beat 16x16 Road Echo follows through combat and peaceful fields.
+// The 16x16 Road Echo, a helper hero (render/hero_helper.c), follows through
+// combat and peaceful fields. It steps in place: its lower tiles are swapped.
 // Upper OBJ slots are safe: text screens hide sprites before loading fonts.
 #define SPR_COMPANION_WALK_A  224 // 224..227
-#define SPR_COMPANION_WALK_B  228 // 228..231
+#define SPR_HERO_CLONES_ICON  228 // 8x8, the hero in play; 229..231 are free
 #define SPR_BIG_ACTOR_END     232
 // High OBJ range used only while the room renderer is active. Text screens
 // hide OAM before replacing this VRAM, and room_enter restores it afterward.
@@ -656,9 +665,6 @@ void tiles_load_all_class_sprites(void) BANKED;   // loads 5 classes × 4 tiles 
 void tiles_load_ascended_sprites(void) BANKED;    // transform atlas -> fixed OBJ slots
 void tiles_load_ascended_motion_sprites(void) BANKED; // transformed lower-half stride
 void tiles_load_motion_sprites(void) BANKED;      // bank-4 walk-B + damage-recoil atlas
-// Upload only the active class into its ordinary four-tile range for the
-// frozen major-item tableau; room resume restores the complete class atlas.
-void tiles_load_class_claim_sprite(u8 class_id) BANKED;
 void tiles_load_all_enemy_sprites(void) BANKED;   // 4 enemy tiles
 void tiles_load_high_enemy_sprites(void) BANKED;  // Facet Ram + Reaper + scythe
 void tiles_load_dread_bell_sprite(void) BANKED;   // combat-only reuse of callout slot

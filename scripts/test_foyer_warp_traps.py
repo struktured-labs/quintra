@@ -182,6 +182,7 @@ ROOMS = list(dict.fromkeys(ROOMS))
 # Every hazard module and the rows that cover it.
 MODULES = {
     "trap_hazards.c": ("pits", "wall spikes", "presses", "shears"),
+    "trap_fall.c": ("pits",),              # the teeter and the fall (#1929)
     "trap_pendulum.c": ("pendulum",),
     "trap_pivot.c": ("pivot",),
     "trap_fault.c": ("fault lines",),

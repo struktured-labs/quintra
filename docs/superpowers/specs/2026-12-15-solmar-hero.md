@@ -30,13 +30,14 @@ UP from Wolfkin and DOWN from Vespine both land on him.
 **Unlock:**
 - **Normal:** a Normal win with each of the five heroes, read from the hero
   trophies (all five tiers at `CROWN_TIER_NORMAL`).
-- **Code:** at class select, hold SELECT and press Up Up Down Down Left Right
-  Left Right B A.
-  - The SFX_REWARD_UNLOCK sound plays and the cursor jumps to him.
+- **Title:** on the main title, hold UP, A and B for ten seconds (#1930; it was
+  a SELECT code on class select, which no thumb could hold).
+  - Four low, soft notes play, the page warms to amber for a moment, and it says
+    SOLMAR WAKES.
   - It lasts for this power-on only, so the real unlock stays meaningful.
-  - While SELECT is held, these keys only enter the code: they never move the
-    cursor, start a run or go back. The first key also undoes the Easy toggle
-    that pressing SELECT made.
+  - Letting any of the three go before that does nothing, and nothing starts
+    until A and B are both up. UP and B without A still open the Rift Index.
+  - `solmar_unlocked()` is the one place that says whether he is unlocked.
 - **Boss Rush:** the build screen's HERO row offers him once he is unlocked
   (#1727). His attack and magic heroes come from the rush's seed there.
 
@@ -155,7 +156,7 @@ names and CONTINUE.
 ## Tests
 
 `scripts/test_solmar.py` (pyboy_suite) covers:
-- the code, including a wrong key and its sound;
+- the unlock (the title's hold has its own test, `test_solmar_title.py`);
 - the wrap onto and off his row, and the kit picks;
 - in the run: his stats, his poses in all six bands, his colours, his
   unflipped front view facing east, Stun immunity and no Blind immunity, and a

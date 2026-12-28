@@ -1,7 +1,19 @@
 #!/usr/bin/env python3
 """Gear selection stays framed and contained; footer never scrolls the page."""
-from test_dungeon_tools import boot, press, PLAYER
+from test_dungeon_tools import boot, press as tap, PLAYER
+from test_boss_identity import addr
 from quintra_tmp import tmp_path  # never /tmp (#1073)
+
+
+def press(pb, key):
+    """A tap, then the page it opened: it builds behind the black veil (#1919),
+    and the game must see the button up before the next one."""
+    tap(pb, key)
+    for _ in range(60):
+        if not pb.memory[addr("_palette_veil")]:
+            break
+        pb.tick()
+    pb.tick(3)
 
 
 def tile(pb, x, y):

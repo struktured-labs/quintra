@@ -122,13 +122,17 @@ def real_rush_spawn_beat():
     the rush itself, so it also pins rush_active being set before
     harkstone_spawn seeds hk_beat = BREATH_EVERY() - 1 (the first decided
     landing opens). The beat only moves at a crack tick, long after the
-    giant appears, so the first frame with a giant reads the spawn value."""
+    giant appears, so the frame after it reads the spawn value."""
     import test_boss_rush as tb
     e = tb.Emu()
     try:
         assert tb.start_rush(e) is not False, "the Boss Rush did not start"
         if e.until(lambda: e.giant() is not None, 1200) < 0:
             raise AssertionError("no fight-1 giant after the reveal page")
+        # PyBoy's frame can end between the giant's first bytes and the line
+        # that seeds the beat: read it a frame later. It is a crack tick, long
+        # after, that moves it.
+        e.pb.tick()
         return e.m[tb.RUSH_STATE], e.m[HK_BEAT]
     finally:
         e.pb.stop(save=False)
