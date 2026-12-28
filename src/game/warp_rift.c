@@ -34,6 +34,16 @@ static void upload(void) {
     VBK_REG = 0;
 }
 
+static void upload_y(void) {
+    static const u8 y[16] = {
+        0x42, 0x42, 0x42, 0x42, 0x24, 0x24, 0x18, 0x18,
+        0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x00,
+    };
+    VBK_REG = 1;
+    set_bkg_data(BGT_RIFT_Y, 1, y);
+    VBK_REG = 0;
+}
+
 static void lay(u8 first, u8 step) {
     u8 *p = &room_tilemap[warp_rift.y][(u8)(warp_rift.x - 1u)];
     p[0] = first;
@@ -124,8 +134,10 @@ void warp_rift_read_map(void) BANKED {
 
 void warp_rift_resume(void) BANKED {
     if (!warp_rift.x) return;
-    upload();                    // the pages share these tiles
-    if (!(warp_rift.state & WARP_RIFT_READ)) return;
+    if (warp_rift.state & WARP_RIFT_READ) ;
+    else if (warp_rift.state & WARP_RIFT_OPEN) { upload_y(); return; }
+    else { upload(); return; }   // the pages share these tiles
+    upload_y();
     warp_rift.state = WARP_RIFT_OPEN | (warp_rift.state & WARP_RIFT_BACK);
     lay(BGT_PORTAL, 0);
     sfx_play(SFX_PORTAL);

@@ -395,6 +395,9 @@
 // rift. In the walkable 40..54 range; nothing spawns there.
 #define BGT_DIAL             BGT_MAP_HERE
 #define BGA_DIAL             (BGPAL_FLOOR | 0x08)
+// The area letters have no Y. Once a rift is open its dial is gone, and the
+// prompt's Y (CRYSTAL CAVERNS) has this place.
+#define BGT_RIFT_Y           BGT_DIAL
 
 // Floors with holes (#1379, trap_holes.c): the crumble, cracking, hatch
 // and hatch-warning quarters, each a 2x2 cell drawn from one quarter with the

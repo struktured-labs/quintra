@@ -33,6 +33,11 @@ extern u8 attract_mute;   // intro.c; bit 1 is the test skip (see header)
 
 u8 exit_confirm_state;   // phase (IDLE / SHOWN / ARMED) | TOUCHED
 
+// Where the prompt stands, in room tiles. A gate's square is one screen; a rift
+// lies anywhere in a court of 31 by 31, so its prompt goes where the camera is.
+static u8 prompt_x, prompt_row;
+#define PROMPT_IS_RIFT() (prompt_x & 0x80)
+
 static u8 glyph(char c) {
     switch (c) {
         case 'A': return BGT_AREA_A;  case 'B': return HUD_STATUS_B;
@@ -51,13 +56,20 @@ static u8 glyph(char c) {
 }
 
 static void draw_line(u8 row, const char *s) {
-    static const u8 attr = BGPAL_DOOR;
-    u8 len = 0, x, t;
+    u8 attr = BGPAL_DOOR;
+    u8 len = 0, x, t, end;
     while (s[len]) ++len;
-    if (len > 20) len = 20;
-    x = (u8)((20 - len) >> 1);
-    for (; *s && x < 20; ++s, ++x) {
+    // An unaligned camera shows 19 whole columns, not 20.
+    end = PROMPT_IS_RIFT() ? 19 : 20;
+    if (len > end) len = end;
+    x = (u8)((u8)(end - len) >> 1);
+    x = (u8)(x + (prompt_x & 0x7F));
+    end = (u8)(end + (prompt_x & 0x7F));
+    row = (u8)(row + prompt_row);
+    for (; *s && x < end; ++s, ++x) {
         t = glyph(*s);
+        attr = BGPAL_DOOR;
+        if (*s == 'Y' && PROMPT_IS_RIFT()) { t = BGT_RIFT_Y; attr = BGPAL_DOOR | 0x08; }
         if (t == 0xFF) continue;   // gaps show the floor beneath
         VBK_REG = 0;
         set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(row), 1, 1, &t);
@@ -67,10 +79,24 @@ static void draw_line(u8 row, const char *s) {
     VBK_REG = 0;
 }
 
+static void wipe_row(u8 row) {
+    row = (u8)(row + prompt_row);
+    tiles_stream_wide_row(row, ROOM_BG_MAP_Y(row));
+}
+
 static void clear_prompt(void) {
     exit_confirm_state = EXIT_CONFIRM_IDLE;
-    tiles_stream_wide_row(PROMPT_ROW_NAME, ROOM_BG_MAP_Y(PROMPT_ROW_NAME));
-    tiles_stream_wide_row(PROMPT_ROW_HINT, ROOM_BG_MAP_Y(PROMPT_ROW_HINT));
+    wipe_row(PROMPT_ROW_NAME);
+    wipe_row(PROMPT_ROW_HINT);
+}
+
+static void place_prompt(u8 rift) {
+    prompt_x = prompt_row = 0;
+    if (!rift) return;
+    prompt_x = (u8)(0x80u | ((u8)(room_camera_x + 7u) >> 3));
+    prompt_row = (u8)(room_camera_y + 7u) >> 3;
+    // Rows 3 and 4 of the screen, or 11 and 12 when the hero is up there.
+    if ((u8)((u8)(player.y >> 3) - prompt_row) < 6u) prompt_row = (u8)(prompt_row + 8u);
 }
 
 // Destination stage of run_state_enter_from_world(), or 0xFF when the walk
@@ -92,6 +118,7 @@ static u8 confirm(u8 stage, u8 is_portal) {
     }
     if (EXIT_CONFIRM_PHASE() == EXIT_CONFIRM_IDLE) {
         exit_confirm_state = EXIT_CONFIRM_SHOWN | EXIT_CONFIRM_TOUCHED;
+        place_prompt(is_portal >= 2u);
         draw_line(PROMPT_ROW_NAME, (is_portal < 2u || RIFT_SAYS_WHERE) ? stage_names[stage] : "A RIFT");
         draw_line(PROMPT_ROW_HINT, "A TWICE");
         sfx_play(SFX_TICK);
@@ -110,8 +137,8 @@ static u8 confirm(u8 stage, u8 is_portal) {
         exit_confirm_state = EXIT_CONFIRM_ARMED | EXIT_CONFIRM_TOUCHED;
         draw_line(PROMPT_ROW_HINT, "A AGAIN");
         if (is_portal >= 2u && RIFT_SAYS_WHERE) {
-            tiles_stream_wide_row(PROMPT_ROW_NAME, ROOM_BG_MAP_Y(PROMPT_ROW_NAME));
-            draw_line(PROMPT_ROW_NAME, is_portal == 2u ? "SKIPS FARFOLD RELICS" : "YOU KEEP YOUR GEAR");
+            wipe_row(PROMPT_ROW_NAME);
+            draw_line(PROMPT_ROW_NAME, is_portal == 2u ? "FARFOLD RELICS LOST" : "YOU KEEP YOUR GEAR");
         }
         sfx_play(SFX_TICK);
         return 1;

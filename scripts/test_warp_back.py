@@ -26,6 +26,7 @@ import run_pyboy_checkpoints as pilot
 from quintra_pyboy_env import QuintraPyBoyEnv
 from quintra_sram import SUSPEND_BANK, sram_bank, sram_battery, suspend_complete
 from quintra_topology import VILLAGE_ROOM
+from quintra_vram import vram
 from test_dialogue import SCREEN_DIALOG, put16
 from test_stage_archetypes import addr as addrs_all
 from test_stage_archetypes import EN, PL, ROM, RS, STAGE_START, dungeon_entry_cell, dungeon_size
@@ -144,6 +145,27 @@ def rumor(addrs, seed, bb, kind, topic, on=1, solved=0):
     return text
 
 
+LETTERS = dict(zip("RIFTWLDVAGEMKOPNHSC", (*range(76, 95),))) | {"B": 64, "U": 65, "X": 66}
+NAMES = ("CRYSTAL CAVERNS", "VERDANT HOLLOW", "EMBER DEPTHS", "FROST VAULT", "TOXIC MIRE", "SHADOW KEEP",
+         "GOLDEN TEMPLE", "BLOODMOON", "VOID SANCTUM")
+
+
+def on_screen(pb, text):
+    """`text` stands whole in the 160 by 128 pixels above the HUD."""
+    m = pb.memory
+    sx, sy = m[0xFF43], m[0xFF42]
+    want = [None if c == " " else (50, 1) if c == "Y" else (LETTERS[c], 0) for c in text]
+    for row in range((sy + 7) // 8, (sy + 128) // 8):
+        for col in range((sx + 7) // 8, (sx + 160) // 8 - len(text) + 1):
+            for i, w in enumerate(want):
+                at = 0x9800 + (row & 31) * 32 + (col + i & 31)
+                if w and (vram(pb, 0, at) != w[0] or (vram(pb, 1, at) >> 3 & 1) != w[1]):
+                    break
+            else:
+                return True
+    return False
+
+
 def go_back(seed, bb, plan):
     """Through the way back; (emulator, state before, state after)."""
     ahead, target, back, to, clockwise = plan
@@ -157,14 +179,17 @@ def go_back(seed, bb, plan):
     assert turning(pb) == (not clockwise), f"{what}: it turns like the way ahead"
     m[RS + 23] |= 1 << bb & 255                  # this dungeon's key, already found
     m[PL + 43] = min(bb, 8)                      # the newest art
+    run(pb, 90, held=here)                       # the camera follows him there
     page(pb, "select", held=here)
     assert m[RIFT + 2] & OPEN, f"{what}: the Compass did not open it"
     run(pb, 6, held=here)
     shot(pb, f"back-{seed}-{bb}")
+    assert on_screen(pb, NAMES[to]) and on_screen(pb, "A TWICE"), f"{what}: the prompt is not all on the screen"
     before = bytes(m[PL + i] for i in range(53))
     tap(pb, "a", 10)
     assert phase(pb) == 2 and m[RS + 11] == bb
     shot(pb, f"back-sure-{seed}-{bb}")
+    assert on_screen(pb, "YOU KEEP YOUR GEAR") and on_screen(pb, "A AGAIN"), f"{what}: the second line"
     pb.button_press("a")
     run(pb, 5)
     pb.button_release("a")
