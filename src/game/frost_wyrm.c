@@ -835,10 +835,10 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         if (wy_mode == WM_DOOM) {
             // No icicles under the omen: it is the only thing to read.
         } else if (!busy && !wy_sunk && --wy_ice_t == 0) {
-            wy_ice_t = wy_act >= 3 ? LONG(60) : LONG(90);
+            wy_ice_t = wy_act >= 3 ? (EASY ? LONG(60) : WY_ICE_EVERY_4) : LONG(90);
             icicles_drop();
         } else if (!busy && wy_sunk && --wy_ice_t == 0) {
-            wy_ice_t = LONG(120);
+            wy_ice_t = EASY ? LONG(120) : WY_ICE_EVERY_SUNK;
             icicles_drop();
         }
         mode_tick(core);
