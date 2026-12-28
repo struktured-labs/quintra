@@ -279,6 +279,8 @@ def comes_back():
 
 
 def main():
+    import gen_bog_roots as art
+    check(art.OUT.read_text() == art.header(), "the tiles are scripts/gen_bog_roots.py's")
     everywhere()
     for easy in (False, True):
         lengths(easy)
