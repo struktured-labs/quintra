@@ -558,6 +558,9 @@ static void boss_tick(entity_t *e) {
     if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
     // The giant bit is set at spawn and never cleared here; read it once.
     giant = e->ai_data[3] & 1;
+    // The floor attacks' wind-up goes by the boss's own clock (#1903), and no
+    // other room pays for it.
+    if (giant && (sfx_floor_left | sfx_floor_hold)) sfx_floor_tick();
     if (e->ai_data[6] == 0) e->ai_data[6] = e->hp;
     if (!giant) miniboss_anim_tick(e);
     // Hexa Dragmar owns its limbs. The shared phase driver would freeze

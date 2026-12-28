@@ -6,9 +6,8 @@
 #include "audio/floor_sfx.h"
 #include "audio/sfx.h"
 #include "core/types.h"
-#include "game/loop.h"
+#include "game/magic.h"
 #include "game/player.h"
-#include "game/procgen.h"
 
 extern u8 sfx_will_active;
 
@@ -25,6 +24,7 @@ static u8 floor_len;         // the wind-up's whole length
 static u8 floor_big;
 static u8 floor_next;        // frames to the next pulse
 static u8 floor_n;           // small: pulses played
+static u8 floor_room;        // the room it is for: a fight left in mid-attack
 
 static void pulse(u8 step, u8 env) {
     u16 f = step_freq[step];
@@ -42,7 +42,9 @@ static u8 ch1_taken(u8 frames) {
 }
 
 void sfx_floor_wind(void) BANKED {
+    if (floor_room != magic_room_serial) sfx_floor_left = 0;
     if (sfx_floor_left) return;          // the same attack, or under a big one
+    floor_room = magic_room_serial;
     floor_big = 0;
     floor_n = 0;
     floor_next = 1;
@@ -50,6 +52,7 @@ void sfx_floor_wind(void) BANKED {
 }
 
 void sfx_floor_wind_big(u8 ticks) BANKED {
+    floor_room = magic_room_serial;
     floor_big = 1;
     floor_len = ticks;
     floor_next = 20;                     // after the boss's own roar
@@ -62,10 +65,12 @@ void sfx_floor_stop(void) BANKED {
 
 void sfx_floor_tick(void) BANKED {
     u8 step;
+    if (!player.hp || floor_room != magic_room_serial) {
+        sfx_floor_left = sfx_floor_hold = 0;
+        return;
+    }
     if (sfx_floor_hold) --sfx_floor_hold;
     if (!sfx_floor_left) return;
-    if (!player.hp || !procgen_current_room_is_boss) { sfx_floor_left = 0; return; }
-    if (loop_current_screen != SCREEN_ROOM) return;      // paused
     if (floor_next) --floor_next;
     if (!floor_next && !ch1_taken(2)) {
         if (!floor_big) {
@@ -89,6 +94,7 @@ void sfx_floor_tick(void) BANKED {
 
 static void strike(u8 big) {
     sfx_floor_left = 0;
+    floor_room = magic_room_serial;
     if (sfx_melody_locked()) return;
     sfx_floor_hold = big ? FLOOR_BIG_HOLD : FLOOR_SMALL_HOLD;
     // The boom: low 15-bit noise. Its claim ends before the ring does, so the

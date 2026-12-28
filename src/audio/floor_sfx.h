@@ -36,9 +36,9 @@ void sfx_floor_wind_big(u8 ticks) BANKED;
 void sfx_floor_strike_big(void) BANKED;
 void sfx_floor_stop(void) BANKED;
 
-// sfx_tick calls this on every frame while either is set. sfx_floor_left: the
-// wind-up's frames to come; a boss that can be held (Stop, Slow) writes its own
-// clock here, so the pulses stay with the picture.
+// The boss's update (enemy_ai.c boss_tick) calls this while either is set, so a
+// boss that is held holds its sound as well. sfx_floor_left: the wind-up's ticks
+// to come; a boss with a countdown of its own writes it here.
 extern u8 sfx_floor_left, sfx_floor_hold;
 void sfx_floor_tick(void) BANKED;
 

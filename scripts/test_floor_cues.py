@@ -284,6 +284,8 @@ class Room:
         m[addr("_music_playing")] = 0
         m[0xFF25] = 0x99                  # the effect channels only
         m[PL + 15] = 60
+        if self.call.job is None:         # the boss's update, which is gone
+            self.call.job = (addr("_sfx_floor_tick"), ())
         self.pb.tick()
 
     def rec(self, n):
@@ -363,13 +365,15 @@ def sounds():
     r.rec(4)
     check(m[left] == 0, "a called-off attack ends its wind-up")
     big_wind()
-    room = addr("_procgen_current_room_is_boss")
-    keep, m[room] = m[room], 0
-    r.rec(2)
+    room = addr("_magic_room_serial")
+    keep, m[room] = m[room], m[room] ^ 1
+    r.rec(3)
     check(m[left] == 0, "leaving the arena ends it")
     m[room] = keep
     big_wind()
     hp, m[PL + 2] = m[PL + 2], 0
+    r.call.job = (addr("_sfx_floor_tick"), ())
+    r.pb.tick()
     r.pb.tick()
     r.pb.tick()
     check(m[left] == 0, "the hero's fall ends it")
