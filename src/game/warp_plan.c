@@ -263,10 +263,9 @@ static void solve(u8 pair) {
     run_state.warp.solved |= (u8)(1u << pair);
 }
 
-static u8 mission[9];                    // mission_ready .. mission_deep_gate_cell
-
 void warp_plan_ensure(void) BANKED {
     u8 bb = run_state.bosses_beaten, pair, world;
+    u8 mission[9];                       // mission_ready .. mission_deep_gate_cell
     warp_zone.ahead = warp_zone.back = WARP_NONE;
     if (bb < 2 || bb > 5) return;
     pair = bb >= 4;
