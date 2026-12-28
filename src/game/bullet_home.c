@@ -9,14 +9,20 @@
 #include "game/wyrm_claws.h"
 #include "generated/enemies.h"
 
-u8 kit_bat_home(u8 shot, u8 boss) BANKED {
-    entity_t *e = &entities[boss];
-    (void)shot;
+// The boss's own answer, by skin: a boss adds its case here.
+u8 kit_bat_answer(const entity_t *e) {
     if (e->ai_data[0] != ENEMY_STONE_SENTINEL || !(e->ai_data[3] & 1)) return 0;
     switch (e->ai_data[2]) {
     case WYRM_SKIN:
         if (WYRM_LIVE()) wyrm_core_home();
-        break;
+        return 0;
+    default:
+        return 0;
     }
-    return 0;
+}
+
+u8 kit_bat_home(u8 i, u8 boss) BANKED {
+    if (!kit_bat_answer(&entities[boss])) return 0;
+    entity_kill(i);
+    return 1;
 }

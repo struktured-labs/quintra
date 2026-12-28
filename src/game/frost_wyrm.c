@@ -798,9 +798,9 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
             wy_tx = post_tx[(u8)(2 - k)];
         upload(wy_set);
         draw_body();
-        wyrm_limbs_stamp();
         set_box();
         load_palettes(0);
+        wyrm_limbs_stamp();              // after it: a CGB drops a late load
         wy_loaded = 1;
     } else if (wy_act < 2) {             // not on the first tick: the HUD
         wyrm_limbs_tick();               // must leave his palettes that frame
