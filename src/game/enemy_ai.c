@@ -19,6 +19,7 @@
 #include "game/enemy_new_ai.h"
 #include "game/hexa_boss.h"
 #include "game/late_miniboss.h"
+#include "game/miniboss_net.h"
 #include "game/enemy_mirror.h"
 #include "game/enemy_spore.h"
 #include "game/enemy_bubble.h"
@@ -562,6 +563,8 @@ static void boss_shot(i16 cx, i16 cy, u8 d, i8 spd, u8 dmg) {
 
 static void boss_tick(entity_t *e) {
     u8 giant;
+    // #1928: a mini-boss that is stuck, and a hero who hides from one.
+    if (!(e->ai_data[3] & 1) && miniboss_net_tick(e)) return;
     // Late-game 32x32 Wardens run their own table (game/late_miniboss.c).
     if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
     // The giant bit is set at spawn and never cleared here; read it once.

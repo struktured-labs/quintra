@@ -16,6 +16,7 @@ pub mod law_lock;
 pub mod push_seal;
 pub mod sun_lattice;
 pub mod topology;
+pub mod warp;
 
 pub use rng::Xorshift32;
 pub use room::{generate_tilemap, room_kind, room_seed, Tilemap};

@@ -10,6 +10,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/run_state.h"
+#include "game/warp_plan.h"
 #include "render/lcd_veil.h"
 #include "render/page_panel.h"
 #include "render/page_words.h"
@@ -177,6 +178,12 @@ u8 index_gear_tick(u8 pressed) BANKED {
         return 1;
     }
     ++page_t;
+    // #1926: with the page up, not at the dungeon's door.
+    // A press meanwhile counts as soon as it is done.
+    if (page_t == 1u && warp_zones_on) {
+        warp_plan_ensure();
+        page_t = PAGE_DEAF;
+    }
     if (page_t < PAGE_FRAMES
         && !(page_t > PAGE_DEAF && (pressed & (J_A | J_B | J_START)))) return 1;
     page_due = 0;
