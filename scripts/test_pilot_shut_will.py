@@ -91,7 +91,9 @@ def main():
     report = []
     for stage, name in BOSSES.items():
         shut, opened, bad, good = play(stage)
-        assert shut > 200, f"{name} was shut for only {shut} frames"
+        # Long enough to have been tempted. How long is chance: the pilot breaks The
+        # Unnamer's ring in 147 to 260 frames over 24 starts a frame apart.
+        assert shut > 100, f"{name} was shut for only {shut} frames"
         assert not bad, f"{name}: the pilot tried a MAX on the shut body {bad} times in {shut} frames"
         assert opened and (good or stage == 8), f"{name}: open {opened} frames, and no MAX tried then"
         report.append(f"{name} {shut}/{opened} frames shut/open, {good} beats")
