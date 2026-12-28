@@ -23,7 +23,8 @@ import quintra_harkstone_oracle as hko
 from test_boss_identity import PL, addr, enter_boss
 
 LANDINGS = 8
-MORE = 4        # further starts, while the control has not been hit
+MORE = 4        # further starts at most, while too little has been met
+ENOUGH = 3      # crushes and Ripples dodged
 
 
 def audit(bait, blind, start=0, acts=range(4)):
@@ -105,8 +106,13 @@ def main():
         assert control > 0, f"{name}: the control was never hit, so the audit proves nothing"
         report.append(f"{name} 0 hits (control {control})")
     # Whether a Ripple reaches those two is luck: this one stands in its way.
-    searched("ripple bait", audit(2, False, acts=(1, 3)))
-    assert met.get("crush", 0) and met.get("ripple", 0), f"threats met: {met}"
+    # No landing of any start may hit.
+    few = lambda: [k for k in ("crush", "ripple") if met.get(k, 0) < ENOUGH]
+    for start in range(1 + MORE):
+        searched(f"ripple bait, start {start}", audit(2, False, start, (1, 3)))
+        if not few():
+            break
+    assert not few(), f"too few of {few()} in {1 + MORE} starts; threats met: {met}"
     print("[harkstone-oracle] PASS an unavoidable strike is reported; none in Acts I-IV: "
           + "; ".join(report) + f"; dodged {dict(sorted(met.items()))}")
 
