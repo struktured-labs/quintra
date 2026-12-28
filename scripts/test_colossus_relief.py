@@ -72,7 +72,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
              7: (115, 100, 52, 80, 56),           # #1823: Wolfkin 115%, Picsean 80%, Corvin 70% and Vespine 75% of 3/4
-             8: (53, 51, 39, 53, 33)}             # #1872: 53; Sauran 133% and Vespine 85% of their 3/4
+             8: (53, 62, 39, 53, 33)}             # #1872: 53; Sauran 160% (#1910) and Vespine 85% of their 3/4
 EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
                   3: {0: 25, 2: 14, 3: 27, 4: 14},
