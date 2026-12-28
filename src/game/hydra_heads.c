@@ -52,6 +52,8 @@ static void mouth(u8 k) {
 void hydra_heads_reset(void) BANKED {
     hy_att = hy_t = hy_wants = hy_reel = 0;
     hy_answer = hy_ring_t = 0;              // a streak and his fury live on
+    hy_wave = 0;                            // owed on the old act's row: the new
+                                            // act's made it 15 needles in one line
     hy_orb_i = 0xFF;
 }
 

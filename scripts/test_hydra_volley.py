@@ -411,6 +411,34 @@ def bloodtide():
     pb.stop(save=False)
 
 
+def wave_across_acts():
+    """A furious fan owes a second wave. If the act changes first, nothing is
+    thrown on the new act's row: that made it 15 needles in one line, and the
+    game stood still for 25 frames."""
+    pb, core = enter_boss(7, keep_open=True)
+    m, top = pb.memory, pb.memory[core + 23]
+    wave, act = addr("_hy_wave"), addr("_boss_act")
+    for _ in range(4000):
+        hold(m)
+        m[addr("_hy_fury")], m[addr("_hy_fury_t")], m[addr("_hy_streak")] = 1, 200, 10
+        m[core + 14] = top
+        pb.tick()
+        if m[wave] == 1 and m[act] == 0:
+            break
+    check(m[wave] == 1, "a furious fan owes its second wave")
+    m[core + 14] = top * 70 // 100
+    seen, line = set(kit(m)), {}
+    for f in range(120):
+        hold(m)
+        pb.tick()
+        for i in set(kit(m)) - seen:
+            line[f, m[EN + i * 28 + 17]] = line.get((f, m[EN + i * 28 + 17]), 0) + 1
+        seen = set(kit(m))
+    check(m[act] == 1 and max(line.values(), default=0) <= 2,
+          f"an act change drops the wave it still owes: at most {max(line.values(), default=0)} bullets on one line")
+    pb.stop(save=False)
+
+
 def main():
     fight(False)
     fight(True, want=CALM, skip=(0, 5))
@@ -421,6 +449,7 @@ def main():
     camping()
     pearl_home()
     bloodtide()
+    wave_across_acts()
     if FAILS:
         print(f"[hydra-volley] FAIL {len(FAILS)}")
         return 1
