@@ -11,6 +11,7 @@ In every dungeon of the seeds that has one:
   is the one a Riftwild gate leads to, not one half done;
 - a Colossus beaten before gives hearts and coins again and no second relic; one
   never met gives its relic; a rift ahead over stages already paid gives nothing;
+- a win by a way ahead counts and sets no best time; a way back costs none;
 - it works once; the Road Echo keeps away from it, and from it alone;
 - the witness at a woken arch and the storyteller say which hand leads onward,
   and the plan agrees; nobody speaks of it with rifts off.
@@ -24,12 +25,13 @@ import subprocess
 from make_stage_states import advance_to_boss, advance_to_riftwild, advance_to_sanctuary, boot_to_stage, select_rom_topology, symbol_addresses
 import run_pyboy_checkpoints as pilot
 from quintra_pyboy_env import QuintraPyBoyEnv
-from quintra_sram import SUSPEND_BANK, sram_bank, sram_battery, suspend_complete
+from quintra_sram import META_BANK, SUSPEND_BANK, sram_bank, sram_battery, sram_u16, suspend_complete
 from quintra_topology import VILLAGE_ROOM
 from quintra_vram import vram
 from test_dialogue import SCREEN_DIALOG, put16
 from test_stage_archetypes import addr as addrs_all
 from test_stage_archetypes import EN, PL, ROM, RS, STAGE_START, dungeon_entry_cell, dungeon_size
+from test_will_max import boot
 from test_warp_after import go, quiet, shape, through_gate
 from test_warp_rift import MUTE, OPEN, ON, RIFT, ROOM, ROOT, SCREEN, VEIL, ZONE, dial_at, enter, hand, page, phase, run, shot, tap, walk_to
 from test_warp_save import resume
@@ -203,7 +205,30 @@ def go_back(seed, bb, plan):
     return pb, before, bytes(m[PL + i] for i in range(53)), black, what
 
 
+def win(solved):
+    """Win with these marks and a clock of 1,234 s: (wins, best time) kept."""
+    pb = boot(0)
+    m = pb.memory
+    m[RS + 7], m[RS + 8], m[RS + WARP] = 1234 & 255, 1234 >> 8, solved
+    m[RS + 11], m[RS + 10] = 9, 1
+    for _ in range(300):
+        pb.tick()
+        if m[SCREEN] == 12:
+            break
+    for _ in range(60):
+        pb.tick()
+    out = sram_u16(pb, META_BANK, 0xA007), sram_u16(pb, META_BANK, 0xA009)
+    pb.stop(save=False)
+    return out
+
+
 def main():
+    os.environ["QUINTRA_KEEP_EXIT_CONFIRM"] = "0"
+    marks = {solved: win(solved) for solved in (0, USED_BACK, 4, 8)}
+    for solved, (wins, best) in marks.items():
+        fair = not solved & 12
+        assert wins == 1 and (1234 <= best <= 1240) == fair and (best == 0xFFFF) != fair, (
+            f"a win with marks {solved:#x}: {wins} wins, best time {best}")
     select_rom_topology(ROM)
     addrs = symbol_addresses(ROM)
     done, most, first = 0, 0, None
