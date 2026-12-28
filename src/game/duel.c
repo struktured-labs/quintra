@@ -23,8 +23,10 @@
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/sram.h"
 #include "game/status.h"
 #include "render/class_palettes.h"
+#include "render/hero_helper.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
 #include "render/solmar_art.h"
@@ -46,8 +48,11 @@ static u8 darts;                      // stings still to come
 u8 duel_spells;                       // attacks since his last magic
 u8 duel_warded;                       // this act's ward is spent
 u16 duel_glow_cd;
-u8 duel_bub_x[DUEL_BUBBLES], duel_bub_y[DUEL_BUBBLES], duel_bub_t[DUEL_BUBBLES];
-static i8 bub_dx[DUEL_BUBBLES], bub_dy[DUEL_BUBBLES];
+// duel_bub_*: the boss overlay's DUEL guest (boss_overlay.h).
+#define bub_dx duel_bub_dx
+#define bub_dy duel_bub_dy
+static u8 shown;                      // hits the row of hearts shows; 0xFF none
+static u16 began;                     // run_state.run_timer at the end of the greeting
 static u8 step_acc, dash_cd, taken;   // taken: hits since his last attack
 static i8 dash_dx, dash_dy;
 static u8 circle;                     // which way round the hero he walks
@@ -70,6 +75,8 @@ static u8 lit;                        // blink after a hit
 #define T_WING   (T_BODY + 51)
 #define T_BIG    (T_BODY + 52)                       // 4: a quarter of the big star
 #define T_BUBBLE (T_BODY + 56)                       // a quarter
+#define T_MOTE   (T_BODY + 62)
+#define T_GHOST  (T_BODY + 63)                       // 4: the next hero
 #define T_ASCEND (T_BODY + 57)                       // 4: his Convergence form
 #define T_SMALL  (T_BODY + 61)                       // a bubble on its way
 #define DRIFTING(k) (duel_bub_t[k] >= DUEL_BUBBLE_LIFE - 48)
@@ -116,15 +123,21 @@ static const u16 rival_dusk[4] = {
     BGR555(0, 0, 0), BGR555(11, 6, 21), BGR555(3, 1, 8), BGR555(31, 22, 6)
 };
 
+// As the hero's own twin he begins with the attack that hero picked.
+static u8 first_kit(void) {
+    return PLAYER_IS_SOLMAR && player.class_id < 5 ? player.class_id : DK_SWORD;
+}
+
 static void art_load(void) {
     solmar_rival_load(T_BODY);
     VBK_REG = 1;
     set_sprite_data(T_BLADE, 17, duel_blade_art);
-    set_sprite_data(T_SMALL, 1, duel_blade_art + 17 * 16);
+    set_sprite_data(T_SMALL, 2, duel_blade_art + 17 * 16);      // and the mote
     VBK_REG = 0;
-    palette_obj_load(PAL_STAR, star_pal);
+    palette_obj_load(PAL_STAR, duel_ward || duel_state == DU_WARD ? kit_pal[DK_BUBBLE] : star_pal);
     // His dusk twin when the hero is Solmar himself.
     palette_obj_load(PAL_RIVAL, PLAYER_IS_SOLMAR ? rival_dusk : rival_dawn);
+    hero_helper_ghost(next_kit, T_GHOST);
     if (duel_state == DU_SWAP) class_palette_load_obj(PAL_GHOST, next_kit);
     else palette_obj_load(PAL_GHOST, kit_pal[duel_kit]);
 }
@@ -165,7 +178,9 @@ void duel_room_enter(void) BANKED {
     duel_t = DUEL_BOW_TICKS;
     duel_hits = EASY ? DUEL_HITS / 2 : DUEL_HITS;
     step_acc = dash_cd = taken = lit = star_t = 0;
-    duel_act = duel_kit = attacks = backed = 0;
+    duel_act = attacks = backed = 0;
+    duel_kit = next_kit = first_kit();
+    shown = 0xFF;
     duel_ward = duel_marks = darts = duel_spells = duel_warded = 0;
     duel_mp = DUEL_MP;
     duel_glow_cd = 300;
@@ -192,6 +207,15 @@ void duel_room_enter(void) BANKED {
     art_load();
 }
 
+#define T_HEARTS 22                  // BG bank 1: face, full, half, empty
+#define PAL_HEARTS 4                 // no cracked floor here
+static const u16 heart_pal[2][4] = {
+    { BGR555(3, 1, 7), BGR555(31, 23, 5), BGR555(11, 6, 15), BGR555(31, 30, 20) },
+    { BGR555(3, 1, 7), BGR555(17, 9, 30), BGR555(11, 6, 15), BGR555(31, 24, 8) },
+};
+
+static void hearts_draw(void);
+
 // The seal in the middle of the floor: half dawn, half dusk. Ink only: the
 // tilemap below stays plain floor.
 void duel_stamp(void) BANKED {
@@ -201,6 +225,7 @@ void duel_stamp(void) BANKED {
     palette_bg_load(BGPAL_DOOR, dusk_pal);
     VBK_REG = 1;
     set_bkg_data(T_SEAL, 64, duel_seal_art);
+    set_bkg_data(T_HEARTS, 4, duel_heart_art);
     VBK_REG = 0;
     for (y = 0; y < 8; ++y)
         for (x = 0; x < 8; ++x) {
@@ -211,7 +236,31 @@ void duel_stamp(void) BANKED {
             set_bkg_tiles((u8)(SEAL_X + x), (u8)(SEAL_Y + y), 1, 1, &a);
             VBK_REG = 0;
         }
+    palette_bg_load(PAL_HEARTS, heart_pal[PLAYER_IS_SOLMAR ? 1 : 0]);
+    shown = 0xFF;
+    hearts_draw();
     art_load();                          // the Pack writes over OBJ tiles too
+}
+
+// ------------------------------------------------------------ his hearts
+
+// On the top wall, right-hand end: his face, then a heart for two hits.
+static void hearts_draw(void) {
+    u8 k, n = EASY ? DUEL_HITS / 4 : DUEL_HITS / 2, t, a = 0x08 | PAL_HEARTS;
+    u8 x = (u8)(ROOM_W - 2 - n);
+    if (shown == duel_hits) return;
+    for (k = 0; k <= n; ++k) {
+        u8 full = (u8)(k << 1);
+        t = !k ? T_HEARTS : (u8)(T_HEARTS + (duel_hits >= full ? 1 : duel_hits + 1 == full ? 2 : 3));
+        // After the first time only the cells that changed.
+        if (shown != 0xFF && k && (shown >= full ? 1 : shown + 1 == full ? 2 : 3) == t - T_HEARTS) continue;
+        set_bkg_tiles((u8)(x + k), 0, 1, 1, &t);
+        if (shown != 0xFF) continue;
+        VBK_REG = 1;
+        set_bkg_tiles((u8)(x + k), 0, 1, 1, &a);
+        VBK_REG = 0;
+    }
+    shown = duel_hits;
 }
 
 // ------------------------------------------------------------ small ones
@@ -265,9 +314,11 @@ static void quiet(void) {
 
 // Act II: the sword and the feathers in turn. Act III: all five.
 static const u8 round_iii[5] = { DK_CHARGE, DK_FAN, DK_BUBBLE, DK_SWORD, DK_STING };
+static u8 second_kit(void) { return first_kit() == DK_FAN ? DK_SWORD : DK_FAN; }
+
 static u8 after(u8 kit) {
     u8 k;
-    if (duel_act < DUEL_ACTS - 1) return kit == DK_SWORD ? DK_FAN : DK_SWORD;
+    if (duel_act < DUEL_ACTS - 1) return kit == first_kit() ? second_kit() : first_kit();
     for (k = 0; k < 5; ++k)
         if (round_iii[k] == kit) return round_iii[k == 4 ? 0 : (u8)(k + 1)];
     return DK_CHARGE;
@@ -279,6 +330,7 @@ static void swap_to(u8 kit) {
     attacks = backed = duel_ward = 0;
     go(DU_SWAP, DUEL_SWAP_TICKS);
     class_palette_load_obj(PAL_GHOST, kit);
+    hero_helper_ghost(kit, T_GHOST);
     sfx_play(SFX_PORTAL);
 }
 
@@ -304,10 +356,11 @@ static u8 lose(u8 n) {
         taken = duel_warded = 0;
         duel_mp = DUEL_MP;
         quiet();
-        swap_to(duel_act == DUEL_ACTS - 1 ? DK_CHARGE : DK_FAN);
+        swap_to(duel_act == DUEL_ACTS - 1 ? (duel_kit == DK_CHARGE ? DK_BUBBLE : DK_CHARGE) : second_kit());
     } else if (!duel_hits) {
         go(DU_FALL, 180);
         sfx_play(SFX_CLEAR);
+        sram_meta_note_duel(EASY, (u16)(run_state.run_timer - began));
         quiet();
     }
     return 1;
@@ -319,6 +372,8 @@ static void clash(void) {
     star_x = (u8)(((u8)player.x + duel_x) >> 1);
     star_y = (u8)(((u8)player.y + duel_y) >> 1);
     star_t = DUEL_STAR_TICKS;
+    duel_ward = 0;                       // it breaks his ward, too
+    palette_obj_load(PAL_STAR, star_pal);
     g_hitstop = DUEL_FREEZE;
     sfx_play_clang();
     room_shake(1, 8);
@@ -528,6 +583,7 @@ static void walk(void) {
         if (!duel_warded && duel_mp > 1 && duel_hits <= (EASY ? DUEL_HITS / 4 : DUEL_HITS / 2)) {
             duel_warded = 1;
             duel_mp -= 2;
+            palette_obj_load(PAL_STAR, kit_pal[DK_BUBBLE]);    // blue: never a mark's yellow
             go(DU_WARD, DUEL_WARD_RAISE);
             sfx_play_cue(SFX_CUE_CONFIRM);
             return;
@@ -605,7 +661,7 @@ void duel_tick(entity_t *core) BANKED {
     case DU_BOW:
         player.iframes = 2;
         face_hero();
-        if (!--duel_t) go(DU_WALK, 40);
+        if (!--duel_t) { began = run_state.run_timer; go(DU_WALK, 40); }
         break;
     case DU_WALK:
         walk();
@@ -711,6 +767,7 @@ void duel_tick(entity_t *core) BANKED {
         if (duel_t && !--duel_t) death_timer = 2;    // room.c: off to the title
         break;
     }
+    hearts_draw();
     core->x = duel_x;
     core->y = duel_y;
     core->hp = (u8)(duel_hits ? duel_hits * DUEL_HP_UNIT : 1);
@@ -847,12 +904,14 @@ static u8 lanes_draw(u8 oam) {
     return oam;
 }
 
-// Four motes round him: his ward goes up, or stands.
+// Six blue motes circling him: his ward goes up, one by one as the hero's held B
+// shows them, or stands.
 static u8 motes_draw(u8 oam) {
     u8 k, a = (u8)(entity_anim_counter & 31);
-    for (k = 0; k < 4; ++k, a += 8)
-        oam = put(oam, (u8)(duel_x + 4 + (ring_x[a & 31] >> 1) + (ring_x[a & 31] >> 2)),
-                  (u8)(duel_y + 4 + (ring_x[(a + 24) & 31] >> 1) + (ring_x[(a + 24) & 31] >> 2)), T_DOT, PAL_GHOST);
+    u8 n = duel_state == DU_WARD ? (u8)(1 + ((DUEL_WARD_RAISE - duel_t) >> 2)) : 6;
+    if (n > 6) n = 6;
+    for (k = 0; k < n; ++k, a += (k & 1) ? 5 : 6)
+        oam = put(oam, (u8)(duel_x + 4 + ring_x[a & 31]), (u8)(duel_y + 4 + ring_x[(a + 24) & 31]), T_MOTE, PAL_STAR);
     return oam;
 }
 
@@ -870,14 +929,11 @@ static u8 wings_draw(u8 oam) {
 
 // The next hero over him, a ghost: every other pair of frames.
 static u8 ghost_draw(u8 oam) {
-    u8 k, t = (u8)(SPR_CLASS_BASE + next_kit * SPR_CLASS_STRIDE);
+    u8 k;
     u8 y = (u8)(duel_y > 28 ? duel_y - 20 : duel_y + 18);
     if (duel_t & 2) return oam;
-    for (k = 0; k < 4 && oam < 40; ++k, ++oam) {
-        set_sprite_tile(oam, (u8)(t + k));
-        set_sprite_prop(oam, PAL_GHOST);
-        move_sprite(oam, (u8)(duel_x + 8 + ((k & 1) << 3)), (u8)(y + 16 + ((k & 2) << 2)));
-    }
+    for (k = 0; k < 4; ++k)
+        oam = put(oam, (u8)(duel_x + ((k & 1) << 3)), (u8)(y + ((k & 2) << 2)), (u8)(T_GHOST + k), PAL_GHOST);
     return oam;
 }
 

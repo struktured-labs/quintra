@@ -94,6 +94,7 @@ extern u8 duel_spells, duel_warded;
 extern u16 duel_glow_cd;
 // His bubbles: middle (px) and ticks left, 0 none.
 extern u8 duel_bub_x[3], duel_bub_y[3], duel_bub_t[3];
+extern i8 duel_bub_dx[3], duel_bub_dy[3];     // eighths of a px a tick
 
 // run_init: the pending duel begins, or an ordinary run.
 void duel_run_init(void) BANKED;
@@ -108,5 +109,7 @@ u8 duel_draw(u8 oam) BANKED;
 // large_boss.c, a hero shot: 0 it goes on, 2 it is spent on him. The hit is his
 // already.
 u8 duel_shot(entity_t *shot, u8 i) BANKED;
+// title_records.c: the time of the best duel won, by the twin spark.
+void duel_record_line(void) BANKED;
 
 #endif

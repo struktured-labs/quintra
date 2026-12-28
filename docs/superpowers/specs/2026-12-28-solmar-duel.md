@@ -1,7 +1,11 @@
 # The Solmar duel (#1915): approved Dec 28, in three drafts
 
-Picture: `duel.png` (eight moments at game size; Solmar and the heroes are the
-game's own art, arena and effects are my sketch). No code yet. 60 ticks = 1 s.
+60 ticks = 1 s. Pictures from the cart: `evidence/fixes/1915-duel.png`.
+
+**Built so far (draft 1):** the title's entry, his arena, the three acts with all
+five borrowed attacks, his magic, ward and Convergence, blades that meet, his
+hearts, the dusk twin, the twin spark with its time. **Not yet:** the rush after
+Hexa and its records (draft 2), his answers to habits and the fine tuning (3).
 
 ## The idea
 
@@ -20,8 +24,8 @@ slowest hero's 0.8 px a tick. Easy: half as long again.
 |---|---|---|---|---|---|
 | Wolfkin | Claw Sword, one arc in front of him | blade up, its reach dotted on the floor | 48 | back off, or behind him | 1 heart |
 | Sauran | Tail charge, a straight line to the wall | he crouches, the lane is dotted | 44 | 14 px sideways | 1 heart |
-| Corvin | Feather fan: 5 slow feathers, a gap on each side of you | wings spread | 36 | one step into a gap | half |
-| Picsean | 3 bubbles that drift and hang for 3 s | cheeks puff | 36 | walk round, or pop them | half |
+| Corvin | Feather fan: 5 slow feathers, a gap on each side of you | wings spread, a dot in each feather's way | 36 | one step into a gap | half |
+| Picsean | 3 bubbles, small and harmless on their way, that hang for 1.7 s | cheeks puff, their three places marked | 36 | walk round, or pop them | half |
 | Vespine | Three short stings, each at your new place | he hovers, a mark for each | 44 each | keep moving, never back | half each |
 | His magic | Moonfire, Thunder, Hex, Blizzard or Bramble: one per act | the hero's motes and colour | 48 | leave the mark, or outrun it | half |
 | His own | Convergence, last act only: eight lanes, one missing | he glows in the middle, lanes dotted | 72 | the gap, or between two lanes | 1 heart |
@@ -33,8 +37,9 @@ more than one heart; on Easy each costs half a heart, as everywhere.
 with a bright clang. It's the moment people remember from Shadow Link, and it
 gives a brave player an answer with every hero's A.
 
-**His ward** (2 magic points, the motes circle for 24 ticks as they do for you)
-stops shots for 1.5 s, not blades. He has enough for one or two an act.
+**His ward** (2 magic points, blue motes circle for 24 ticks as they do for you)
+stops shots for 1.5 s, not blades. One an act, at half his hearts; blades that
+meet break it. A yellow square is always a mark, never anything else.
 
 ## He learns your habits, fairly
 
@@ -60,7 +65,9 @@ On Easy he doesn't answer at all.
   ticks instead of 60, and his Convergence comes, once every 20 s at most. **Never two warnings at once**: a new one
   starts only when nothing of the last attack is left, hanging bubbles included.
 
-The order of heroes is fixed: Wolfkin, Corvin, then all. So it can be learned.
+The order of heroes is fixed: Wolfkin, Corvin, then Sauran, Corvin, Picsean,
+Wolfkin, Vespine in turn, two attacks each. So it can be learned. He swaps only
+when nothing of his is left in the air.
 
 ## Health: hits, not damage
 
@@ -107,7 +114,7 @@ show an eleventh line `? ? ?` until you have beaten him.
 - He bows, and his arena's seal closes into one whole sun. No item, no power:
   it's an honour.
 - **Saves:** a new block of its own behind Solmar's crown in SRAM bank 1 (from
-  byte 28, which no code uses today), with its own checksum. An old save reads
+  byte 28, eight bytes), with its own checksum. An old save reads
   as "not beaten yet"; older versions never look there.
 
 **Records of a rush with him.** The ten fights are stored as a cleared rush

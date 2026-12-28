@@ -8,7 +8,7 @@ BOW, WALK, DASH, RAISE, SWING, REST, CLASH, FALL, SWAP, CAST, WARD, GLOW, BURN =
 HP, IFRAMES = PL + 2, PL + 15
 
 
-def enter(hero=0, solmar=False, easy=False):
+def enter(hero=0, solmar=False, easy=False, attack=0):
     """Title, DOWN and B, class select, his arena; the bow still to come."""
     pb = title()
     hold(pb, ("down", "b"), 2, 124)
@@ -27,6 +27,12 @@ def enter(hero=0, solmar=False, easy=False):
         pb.button("down")
         ticks(pb, 12)
     assert pb.memory[cursor] == want, f"cursor {pb.memory[cursor]}"
+    if solmar and attack:                    # A opens his kit, RIGHT picks the attack
+        pb.button("a")
+        ticks(pb, 20)
+        for _ in range(attack):
+            pb.button("right")
+            ticks(pb, 12)
     for _ in range(80):
         if pb.memory[SCREEN] == ROOM:
             break

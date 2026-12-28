@@ -36,6 +36,8 @@ extern u8 class_select_vbl_work;
 // The five heroes, then Solmar (SOLMAR_TROPHY, #1302).
 extern u8 class_select_hero_wins[CROWN_SLOTS];
 extern u8 class_select_hero_tier[CROWN_SLOTS];
+// The mark of a duel won, its tile loaded with the crowns'.
+void twin_spark_put(u8 x, u8 y, u8 pal) BANKED;
 
 // One bounded job per frame, called at the top of class_select_tick
 // (right after loop_run's input_poll) while LY is still in VBlank.

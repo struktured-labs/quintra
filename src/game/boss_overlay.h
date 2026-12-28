@@ -94,8 +94,15 @@
 // LATTICE: 404..489.
 #define BOV_LATTICE_H       404     // sl_beam_h[43]
 #define BOV_LATTICE_V       447     // sl_beam_v[43]
-// BROOD: 490..553. Bytes 554..573 are free for one more guest.
+// BROOD: 490..553.
 #define BOV_BROOD_HP        490     // brood_hp_seen[32]
 #define BOV_BROOD_HURT      522     // brood_hurt_left[32]
+// DUEL: 554..568, Solmar's bubbles (duel.c, #1915), while duel_on. 569..573 are
+// free.
+#define BOV_DUEL_BUB_X      554     // duel_bub_x[3]
+#define BOV_DUEL_BUB_Y      557     // duel_bub_y[3]
+#define BOV_DUEL_BUB_T      560     // duel_bub_t[3]
+#define BOV_DUEL_BUB_DX     563     // duel_bub_dx[3]
+#define BOV_DUEL_BUB_DY     566     // duel_bub_dy[3]
 
 #endif

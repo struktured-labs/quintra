@@ -27,6 +27,11 @@
     it hangs;
   * a whole duel goes on to its end, with never two warnings at once and at most
     ten sprites on a line;
+  * his hearts on the top wall show his hits, to the half;
+  * six blue motes are his ward, and nothing but a mark is a yellow square;
+  * a win leaves the twin spark and the time, by tier, in a save block of its own;
+    a cart without it reads as never beaten;
+  * as Solmar you meet your twin, who begins with the attack you picked;
   * his ward turns shots for DUEL_WARD_TICKS, and costs magic, which runs out;
   * a paused adventure is untouched by it: started, lost and won;
   * lost or won, the title comes back.
@@ -211,7 +216,7 @@ def acts(easy):
             shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
         pb.tick()
         long += 1
-        ghost += sum(8 <= m[0xFE02 + i * 4] < 12 and m[0xFE03 + i * 4] & 15 == 5 for i in range(4, 40)) == 4
+        ghost += sum(103 <= m[0xFE02 + i * 4] < 107 and m[0xFE03 + i * 4] & 15 == 13 for i in range(4, 40)) == 4
     ok(abs(long - num("DUEL_SWAP_TICKS")) <= 2, f"{name}: the swap lasts {long}")
     ok(m[HP] == hp and m[D["hits"]] == full, f"{name}: hurt during the swap: hero {hp - m[HP]}, he has {m[D['hits']]}")
     ok(ghost >= 20, f"{name}: Corvin showed for {ghost} frames")
@@ -451,8 +456,11 @@ def ward():
     ok(n is not None, "no ward at half an act")
     ok(m[D["mp"]] == num("DUEL_MP") - 2, f"his ward left him {m[D['mp']]} magic")
     until(pb, WALK, 60)
-    had, stood = m[D["hits"]], 0
+    had, stood, motes, squares = m[D["hits"]], 0, 0, 0
     while m[D["ward"]]:
+        if st(pb) == WALK:
+            motes = max(motes, sum(m[0xFE02 + i * 4] == 102 for i in range(40)))
+            squares += sum(m[0xFE02 + i * 4] == 88 and 0 < m[0xFE00 + i * 4] < 160 for i in range(40))
         m[IFRAMES] = 200
         if m[D["ward"]] > 6:
             shoot(pb, m[D["x"]] + 5, m[D["y"]] + 6)
@@ -462,6 +470,7 @@ def ward():
             break
     ok(m[D["hits"]] == had, f"shots went through his ward: {had - m[D['hits']]}")
     ok(abs(stood - num("DUEL_WARD_TICKS")) <= 2, f"his ward stood {stood}")
+    ok(motes == 6 and not squares, f"his ward: {motes} motes, {squares} yellow squares")
     pb.stop(save=False)
 
 
@@ -488,6 +497,68 @@ def feathers(pb, easy, name, walks, hp):
     want = num("DUEL_FAN_EASY" if easy else "DUEL_FAN")
     ok(abs(told - want) <= 2, f"{name}: wings spread for {told} ticks, not {want}")
     return lost
+
+
+def hearts():
+    for easy in (False, True):
+        pb = d.enter(0, easy=easy)
+        m, full = pb.memory, num("DUEL_HITS") // (2 if easy else 1)
+        until(pb, WALK, 200)
+        n = full // 2
+        for hits in (full, full - 1, full - 2, 5, 1):
+            m[D["hits"]] = hits
+            for _ in range(3):
+                m[IFRAMES] = 200
+                pb.tick()
+            row = [m[0, 0x9800 + 18 - n + k] - 22 for k in range(n + 1)]
+            want = [0] + [1 if hits >= 2 * k else 2 if hits + 1 == 2 * k else 3 for k in range(1, n + 1)]
+            ok(row == want, f"{'Easy' if easy else 'Normal'}: {hits} hits show as {row}")
+        pb.stop(save=False)
+
+
+def twin():
+    for k in (1, 3):
+        pb = d.enter(0, solmar=True, attack=k)
+        m = pb.memory
+        ok(m[PL] == k, f"Solmar carries {m[PL]}'s attack, not {k}'s")
+        ok(m[D["kit"]] == k, f"his twin begins with {m[D['kit']]}, you picked {k}")
+        until(pb, WALK, 200)
+        finish_act(pb)
+        until(pb, WALK, 200)
+        ok(m[D["kit"]] == 2, f"his twin's Act II begins with {m[D['kit']]}")
+        pb.stop(save=False)
+
+
+def pages():
+    """The twin spark and the time, only once he is beaten."""
+    from test_duel_entry import title
+    from test_title_stage_warp import ticks
+    say = "DUEL 2M13S"
+    for tier, secs in ((0, 0), (1, 133), (2, 133)):
+        pb = title()
+        b = [68, 1, tier] + [secs if tier == 2 else 255, 0 if tier == 2 else 255] + [secs if tier == 1 else 255, 0 if tier == 1 else 255]
+        if tier:
+            for i, v in enumerate(b + [sum(b) & 255]):
+                pb.memory[1, 0xA000 + 28 + i] = v
+        pb.button("select")
+        ticks(pb, 90)
+        row = pb.memory[0x9800 + 6 * 32 + 4:0x9800 + 6 * 32 + 14]
+        want = [0 if c == " " else ord(c) - 47 if c.isdigit() else ord(c) - 54 for c in say]
+        got = [a for a, w in zip(row, want) if w]
+        ok((got == [w for w in want if w]) == bool(tier), f"Records, tier {tier}: {list(row)}")
+        pb.button("b")
+        ticks(pb, 90)
+        pb.button("start")
+        ticks(pb, 120)
+        at = 0x9800 + 2 * 32 + 8
+        spark = pb.memory[0, at] == 120 and bool(pb.memory[1, at] & 8)
+        ok(spark == bool(tier), f"class select, tier {tier}: spark {spark}")
+        ok(not tier or pb.memory[1, at] & 7 == (1 if tier == 2 else 3), f"tier {tier}: its colour {pb.memory[1, at] & 7}")
+        pb.stop(save=False)
+
+
+def block(pb):
+    return [pb.memory[1, 0xA000 + i] for i in range(28, 36)]
 
 
 def ends():
@@ -518,6 +589,12 @@ def ends():
             for _ in range(60):
                 pb.tick()
             now = [m[0, 0xA000 + i] for i in range(120)]
+            b = block(pb)
+            if won:
+                ok(b[0] == 68 and b[2] == 2 and b[7] == sum(b[:7]) & 255, f"the win's block: {b}")
+                ok(0 < b[3] + b[4] * 256 < 600 and b[5] == b[6] == 255, f"its time: {b}")
+            else:
+                ok(b[0] != 68, f"a lost duel wrote {b}")
             ok(now == paused, f"{what}: the paused adventure changed")
             ok(not m[D["on"]], f"{what}: still a duel on the title")
             pb.stop(save=False)
@@ -534,6 +611,9 @@ def main():
     act_iii(False)
     act_iii(True)
     ward()
+    hearts()
+    twin()
+    pages()
     never_stops()
     ends()
     for line in report:

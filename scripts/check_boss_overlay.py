@@ -67,6 +67,11 @@ MEMBERS = {
     "sl_beam_v":            ("BOV_LATTICE_V", 43, "LATTICE"),
     "brood_hp_seen":        ("BOV_BROOD_HP", 32, "BROOD"),
     "brood_hurt_left":      ("BOV_BROOD_HURT", 32, "BROOD"),
+    "duel_bub_x":           ("BOV_DUEL_BUB_X", 3, "DUEL"),
+    "duel_bub_y":           ("BOV_DUEL_BUB_Y", 3, "DUEL"),
+    "duel_bub_t":           ("BOV_DUEL_BUB_T", 3, "DUEL"),
+    "duel_bub_dx":          ("BOV_DUEL_BUB_DX", 3, "DUEL"),
+    "duel_bub_dy":          ("BOV_DUEL_BUB_DY", 3, "DUEL"),
 }
 HOST = "SERPENT"
 
@@ -96,6 +101,8 @@ OWNERS = {
               "game/room_breakables", "game/sword_touch_tiles"),
     "LATTICE": ("game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art"),
     "BROOD": ("game/hexa_brood_art",),
+    # #1915: duel_tick and duel_draw, only for his core, while duel_on.
+    "DUEL": ("game/duel",),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
@@ -105,7 +112,7 @@ BLOCK_MODULE = "game/boss_overlay"
 OUTSIDE = ("br_dead", "hk_dead", "kiln_dead", "wy_dead", "dead_room",
            "serpent_tail_active", "serpent_tail_visible", "serpent_tail_count",
            "mire_root_active", "mire_root_u", "cinder_pack_active", "kiln_on",
-           "hk_dark", "boss_floor_live", "reach_queue", "sg_live")
+           "hk_dark", "boss_floor_live", "reach_queue", "sg_live", "duel_on")
 
 REF = re.compile(r"_(\w+)\b")
 INSN = re.compile(r"^\s+[0-9A-F]{8}\s+(?:[0-9A-F]{2}\s+)*\[\s*\d+\]\s+\d+\s+([^;]*)"

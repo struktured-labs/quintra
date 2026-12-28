@@ -56,5 +56,9 @@ void sram_meta_hero_trophies(u8 *wins, u8 *tiers) BANKED;
 // class_id SOLMAR_TROPHY records Solmar's crown.
 // difficulty is a DIFFICULTY_* value from the run that just won.
 void sram_meta_record_hero_win(u8 class_id, u8 difficulty) BANKED;
+// The Solmar duel (#1915): 0 never beaten, else the best win's CROWN_TIER_*, and
+// that tier's best time in seconds (`best` may be 0).
+u8   sram_meta_duel(u16 *best) BANKED;
+void sram_meta_note_duel(u8 easy, u16 seconds) BANKED;
 
 #endif
