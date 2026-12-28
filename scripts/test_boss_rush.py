@@ -373,7 +373,7 @@ def pick_run():
     e.until(lambda: e.scr() == BOSS, 900)
     e.tick(30)
     rec = e.rec()
-    check(rec is not None and rec["tag"] == want | 0x80 | 0x20 and rec["seed"] == e.live_seed(),
+    check(rec is not None and rec["tag"] == want | 0x80 | 0x20 | echo_bit(rec["seed"]) and rec["seed"] == e.live_seed(),
           f"the record is tagged hero {want}, PICKED and REROLL: {rec}")
     name = CLASS_NAMES[want]
     check(e.shows(15, 1, name + " PICKED") and e.shows(17, 14, "REROLL"),
@@ -386,6 +386,51 @@ def pick_run():
     e.tap("right")
     e.tick(20)
     check(e.shows(8, 1, "PICKED") and e.shows(8, 13, "REROLL"), "and so does the records page")
+    e.pb.stop(save=False)
+
+
+def echo_bit(seed):
+    """RUSH_TAG_ECHO for a seed (seed_brings_echo, #1925)."""
+    return 0x10 if (seed >> 13) & 63 < 8 else 0
+
+
+def echo_run():
+    """A rush with the Road Echo is marked, on the results and in Records, and
+    still counts."""
+    e = Emu()
+    if e.until(lambda: e.scr() == TITLE, 3000) < 0:
+        check(False, "echo run: title")
+        return
+    e.tick(20)
+    e.tap("b")
+    e.until(lambda: e.scr() == BOSS, 600)
+    e.tick(20)
+    for _ in range(60):
+        if echo_bit(e.live_seed()):
+            break
+        e.tap("select")
+        e.tick(20)
+    check(echo_bit(e.live_seed()) and e.shows(6, 2, "KIT AND ECHO"), "ECHO: a kit with him, and it says so")
+    hero = e.m[PL]
+    e.tap("a")
+    e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
+    e.tick(60)
+    e.m[PL + PL_HP] = 0
+    e.until(lambda: e.scr() == BOSS, 900)
+    e.tick(30)
+    rec = e.rec()
+    check(rec is not None and rec["tag"] & 0x1F == hero | 0x10 and rec["seed"] == e.live_seed(),
+          f"ECHO: the record keeps the rush, and his mark: {rec}")
+    check(e.shows(16, 15, "ECHO"), f"ECHO: the results say so {e.row(16)}")
+    e.tap("start")
+    e.until(lambda: e.scr() == TITLE, 300)
+    e.tick(20)
+    e.tap("select")
+    e.tick(60)
+    e.tap("right")
+    e.tick(20)
+    check(e.shows(7, 18 - 4 - len(CLASS_NAMES[hero]), CLASS_NAMES[hero] + " ECHO"),
+          f"ECHO: and so does the records page {e.row(7)}")
     e.pb.stop(save=False)
 
 
@@ -414,7 +459,7 @@ def random_run():
     e.until(lambda: e.scr() == BOSS, 900)
     e.tick(30)
     rec = e.rec()
-    check(rec is not None and rec["tag"] == hero | 0x20,
+    check(rec is not None and rec["tag"] == hero | 0x20 | echo_bit(rec["seed"]),
           f"RANDOM: the record is hero {hero} and REROLL, not PICKED: {rec}")
     check(e.row(15, 1, 14) == font_tiles(CLASS_NAMES[hero].ljust(14))
           and e.shows(17, 14, "REROLL"), f"and the results say so {e.row(15)}")
@@ -427,6 +472,7 @@ def main():
     death_run()
     pick_run()
     random_run()
+    echo_run()
     records_run()
     if FAIL:
         print(f"\n{len(FAIL)} FAILED")

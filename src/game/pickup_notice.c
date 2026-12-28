@@ -133,6 +133,7 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_C,N_L,N_O,N_N,N_E,N_S },          // NW_CLONES   Hero Clones
     { N_H,N_U,N_N,N_T,N__,N__ },          // NW_HUNT     they hunt for you
     { N_H,N_E,N_A,N_D,N__,N__ },          // NW_HEAD     a Hexa head lies open
+    { N_L,N_E,N_T,N_H,N_A,N_L },          // NW_LETHAL   a pit: the fall kills
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -153,6 +154,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     7,                  // DOOM HUD red
     7, 7,               // BROOD, HEART red: the sanctum owns the other slots
     6, 6,               // CLONES, HUNT spectral blue
+    0, 7,               // HEAD gold, LETHAL HUD red
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {

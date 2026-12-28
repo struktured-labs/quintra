@@ -29,6 +29,9 @@
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
 #include "game/frost_wyrm.h"
+#include "game/wyrm_limbs.h"
+#include "game/wyrm_claws.h"
+#include "game/bullet_kit.h"
 #include "game/bogheart.h"
 #include "game/harkstone.h"
 #include "game/hydra_bar.h"
@@ -57,7 +60,6 @@
 #define EYE_GAP 14                       // the right eye, px right of the left
 #define TX_MIN 1
 #define TX_MAX 17                        // 17 + 10: the east wall at 27
-#define ICICLES 3
 
 static const u8 post_tx[3] = { 2, 9, 16 };
 
@@ -73,7 +75,7 @@ u8 wy_t;                     // ticks in this mode (tests pin it)
 static u8 wy_goal;           // post, bite row or pending recovery duration
 static u8 wy_next;           // what follows a sway (WM_REAR or WM_INHALE)
 static u8 wy_beat;           // cycles: picks bite or breath
-static u8 wy_act;            // the act the wyrm has set up
+u8 wy_act;                   // the act the wyrm has set up
 static u8 wy_loaded;         // the body's tiles are in VRAM (and the eyes)
 static u8 wy_lit;            // palette state loaded
 static u8 wy_clock;
@@ -84,10 +86,9 @@ static u8 wy_ice_t;          // ticks to the next icicle volley
 static u8 wy_tri;            // 0..2 each tick: a third-tick cadence with no %
 static u8 wy_act_cycles;     // cycles begun in this act (the doom's clock)
 static u8 wy_dooms;          // Doom Strikes this act
+static u8 wy_slams;          // cycles since the last slam (#1904)
 // Global for the pilots: the marks are on screen (SPR_SHIELD_AURA).
 u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];
-#define ic_x wy_ic_x
-#define ic_y wy_ic_y
 #define ic_t wy_ic_t
 static u16 wy_bright[3][4];  // the room's own floor, wall and door colours
 static void pillars_paint(void);
@@ -350,48 +351,10 @@ static void begin(u8 mode) {
 
 // ------------------------------------------------------------ icicles
 
-static void icicles_drop(void) {
-    u8 k, n = EASY ? 2 : 3;
-    // Marks on the hero's row: one in Act I (and on Easy), a pair from
-    // Act II, the whole row in Act IV. A row is escaped up or down.
-    u8 aimed = EASY ? 1 : wy_act >= 3 ? 3 : wy_act >= 1 ? 2 : 1;
-    for (k = 0; k < n; ++k) {
-        if (ic_t[k]) continue;
-        if (k < aimed) {                 // on the hero's row: they must move
-            u8 x = (u8)(player.x + 8);
-            if (k == 1) x = x < 200 ? (u8)(x + 16) : (u8)(x - 32);
-            else if (k == 2) x = x > 24 ? (u8)(x - 16) : (u8)(x + 32);
-            ic_x[k] = x;
-            ic_y[k] = (u8)(player.y + 12);
-        } else {
-            ic_x[k] = (u8)(16 + (rng_next_u8() % 192u));
-            ic_y[k] = (u8)(64 + (rng_next_u8() & 63));
-        }
-        ic_t[k] = LONG(WY_ICICLE_TICKS);
-        sfx_floor_wind();
-    }
-}
-
-static void icicles_tick(void) {
-    u8 k;
-    for (k = 0; k < ICICLES; ++k) {
-        if (!ic_t[k]) continue;
-        if ((ic_t[k] & 7) == 0)
-            fx_spawn(SPR_SHIELD_AURA, 2, (i16)ic_x[k] - 4, (i16)ic_y[k] - 4, 8);
-        if (--ic_t[k]) continue;
-        fx_spawn(SPR_FX_IMPACT, 2, (i16)ic_x[k] - 4, (i16)ic_y[k] - 4, 12);
-        sfx_floor_strike();
-        {
-            i16 dx = (i16)player.x + 8 - ic_x[k], dy = (i16)player.y + 12 - ic_y[k];
-            if (dx > -9 && dx < 9 && dy > -9 && dy < 9) hurt(EASY ? 1 : 2);
-        }
-    }
-}
-
-static void icicles_clear(void) {
-    u8 k;
-    for (k = 0; k < ICICLES; ++k) ic_t[k] = 0;
-}
+// wyrm_icicles.c: the marks and their fall; a hit is dealt here.
+#define icicles_tick() { if (wyrm_icicles_tick()) hurt(EASY ? 1 : 2); }
+#define icicles_drop() wyrm_icicles_drop()
+#define icicles_clear() (ic_t[0] = ic_t[1] = ic_t[2] = 0)
 
 // ------------------------------------------------------------ breath
 
@@ -489,6 +452,9 @@ static void act_begin(u8 act) {
     wy_dooms = 0;
     if (act == 2 && !wy_sunk) {
         whiteout(1);
+        wy_set = 1;                      // the shell cracks (#1904), then he sinks
+        upload(1);
+        draw_body();
         wy_rows = WYRM_H;
         wy_open = 0;
         begin(WM_SINK);
@@ -522,6 +488,7 @@ void wyrm_spawn(entity_t *core) BANKED {
         core->hp = (u8)((u16)core->hp * WYRM_EASY_HP_PCT / 100u);
         if (core->ai_data[6]) core->ai_data[6] = core->hp;
     }
+    wy_limb[0] = wy_limb[1] = wy_slams = wy_claws = 0;
     wy_mode = WM_IDLE;
     wy_t = 0;
     wy_open = 0;
@@ -587,6 +554,7 @@ void wyrm_stamp(void) BANKED {
         }
     }
     set_box();
+    if (wy_loaded) wyrm_limbs_stamp();   // else the first tick loads them
     if (wy_white) {
         wy_white = 0;                    // the room draw relit the room
         whiteout(1);
@@ -665,6 +633,10 @@ static void next_cycle(void) {
         return;
     }
     wy_next = (breathes && (wy_beat & 1)) ? WM_INHALE : WM_REAR;
+    if (wy_act < 2 && ++wy_slams >= 3) {     // every third cycle (#1904)
+        wy_slams = 0;
+        wy_next = WM_SLAM;
+    }
     wy_goal = nearest_post();
     if (wy_goal != wy_tx) begin(WM_SWAY);
     else begin(wy_next);
@@ -675,8 +647,16 @@ static void mode_tick(entity_t *core) {
     if (++wy_tri >= 3) wy_tri = 0;
     switch (wy_mode) {
     case WM_IDLE:
-        if (t < 25) wyrm_volley(t, wy_beat);    // the ice curtains (#1766)
-        if (t >= (wy_act >= 3 ? LONG(30) : LONG(54))) next_cycle();
+        // Acts I and II: his limbs spread first (#1904), the curtains wait.
+        if (wy_act < 2) {
+            u8 tell = wyrm_spread_ticks();
+            if (t < tell) break;
+            t -= tell;
+            if (t < 21) wyrm_volley((u8)(t + 4), wy_beat);
+            if (t >= LONG(50)) next_cycle();
+            break;
+        }
+        if (wyrm_beat_tick(t)) next_cycle();    // the claws' beats (#1904)
         break;
     case WM_SWAY:
         if (t < 16) break;                       // the lean
@@ -686,6 +666,9 @@ static void mode_tick(entity_t *core) {
         } else {
             begin(wy_next);
         }
+        break;
+    case WM_SLAM:
+        if (wyrm_slam_tick(t)) begin(WM_REAR);
         break;
     case WM_REAR:
         if (t == 1) {
@@ -722,6 +705,7 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_STUCK:
     case WM_CHOKE:
+        wyrm_guard_tick(t);
         if (!wy_open) begin(wy_sunk ? WM_GLIDE : wy_act == 2 ? WM_SINK : WM_RETRACT);
         if (wy_mode == WM_SINK) wy_rows = WYRM_H;
         break;
@@ -771,8 +755,13 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_GLIDE:
         if (t == 30 || t == 70) thin_ice();
-        if (t < 24) wyrm_volley(t, wy_beat);
-        // The eyes glide toward the hero, a pixel every other tick.
+        // A beat first (#1904): his eyes draw back north, out of the hero's
+        // reach. Then they glide in, a pixel every other tick.
+        if (!wyrm_beat_tick(t)) {
+            wy_goal = t;
+            if (wy_eye_y > 37) wy_eye_y -= 2;
+            break;
+        }
         if (!(t & 1)) {
             u8 hx = (u8)(player.x + 1), hy = (u8)(player.y + 4);
             if (wy_eye_x < hx) wy_eye_x++; else if (wy_eye_x > hx) wy_eye_x--;
@@ -780,7 +769,7 @@ static void mode_tick(entity_t *core) {
             if (wy_eye_y < 36) wy_eye_y = 36;
             if (wy_eye_y > 76) wy_eye_y = 76;
         }
-        if (t >= LONG(90)) begin(WM_CRACK);
+        if (t >= (u8)(wy_goal + LONG(40))) begin(WM_CRACK);
         break;
     case WM_CRACK:
         if ((t & 7) == 0)
@@ -813,7 +802,13 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         draw_body();
         set_box();
         load_palettes(0);
+        wyrm_limbs_stamp();
         wy_loaded = 1;
+    } else if (wy_act < 2) {             // not on the first tick: the HUD
+        wyrm_limbs_tick();               // must leave his palettes that frame
+    } else {
+        wyrm_limbs_clear();
+        wyrm_claws_tick();
     }
     if (boss_act != wy_act) {
         if (boss_act > wy_act && !EASY && !rush_active) {
@@ -837,14 +832,14 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     }
     icicles_tick();
     boss_floor_tick();
-    if (!busy || wy_mode == WM_SINK) {
+    if (!busy) {
         if (wy_mode == WM_DOOM) {
             // No icicles under the omen: it is the only thing to read.
         } else if (!busy && !wy_sunk && --wy_ice_t == 0) {
-            wy_ice_t = wy_act >= 3 ? LONG(60) : LONG(90);
+            wy_ice_t = wy_act >= 3 ? (EASY ? LONG(60) : WY_ICE_EVERY_4) : LONG(90);
             icicles_drop();
         } else if (!busy && wy_sunk && --wy_ice_t == 0) {
-            wy_ice_t = LONG(120);
+            wy_ice_t = EASY ? LONG(120) : WY_ICE_EVERY_SUNK;
             icicles_drop();
         }
         mode_tick(core);
@@ -895,6 +890,10 @@ static void clink(void) {
 u8 wyrm_shot(const entity_t *shot) BANKED {
     i16 bx = (i16)wy_tx * 8, by = (i16)wy_ty * 8;
     if (wy_dead) return 0;
+    // A batted core flies on to his head, or his eyes (#1904).
+    if (shot->ai_data[6] == KIT_BATTED)
+        return wy_sunk ? overlap(shot, wy_eye_x, wy_eye_y, EYE_GAP + 8, 8)
+                       : overlap(shot, bx + 24, by + 24, 32, 24);
     if (wy_sunk) {
         if (wy_mode != WM_GLIDE && wy_mode != WM_CRACK) return 0;
         if (!overlap(shot, wy_eye_x, wy_eye_y, EYE_GAP + 8, 8)) return 0;
@@ -941,6 +940,7 @@ u8 wyrm_draw(u8 oam) BANKED {
     large_boss_oam_base = 255;
     if (wy_open) boss_bar_prop = 0x0D;  // Harkstone's gold bar, even off camera
     if (e->ai_data[7]) --e->ai_data[7];
+    if (wy_claws) oam = wyrm_claws_draw(oam, e->palette);
     if (!wy_sunk) return oam;
     x = (i16)wy_eye_x - room_camera_x + 8;
     y = (i16)wy_eye_y - room_camera_y + 16;
@@ -952,6 +952,18 @@ u8 wyrm_draw(u8 oam) BANKED {
     set_sprite_prop((u8)(oam + 1), e->palette);
     move_sprite((u8)(oam + 1), (u8)(x + EYE_GAP), (u8)y);
     return (u8)(oam + 2);
+}
+
+void wyrm_core_home(void) BANKED {
+    if (wy_dead) return;
+    sfx_play(SFX_WEAK);
+    room_shake(2, 10);
+    if (wy_sunk) {
+        surface_at_eyes(0);              // knocked up through the ice
+        return;
+    }
+    if (wy_open < LONG(WY_CORE_OPEN)) wy_open = LONG(WY_CORE_OPEN);
+    if (wy_mode != WM_DOOM && wy_mode != WM_SINK) begin(WM_STUCK);
 }
 
 u8 wyrm_shut(u8 j) BANKED {
@@ -968,9 +980,11 @@ void wyrm_fall(void) BANKED {
     boss_floor_clear_all();
     boss_floor_live = 0;                 // the FLOOR guest is free again
     icicles_clear();
+    wyrm_limbs_clear();
     if (wy_white) whiteout(0);
     if (!wy_sunk) clear_body();
     wy_dead = 1;
+    wy_claws = 0;
     wy_open = 0;
     wy_sunk = 0;
     // The wreck stands where the body was (or, under the ice, where the

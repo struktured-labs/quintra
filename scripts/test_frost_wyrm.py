@@ -10,7 +10,7 @@ Spec: docs/superpowers/specs/2026-12-17-frost-wyrm-overhaul.md
     breath never comes, and the head opens;
   - the acts change at 75 / 50 / 25%: Act III's whiteout takes the body under
     the ice (the floor comes back, the eyes show, the room goes white) and it
-    surfaces with its head open; Act IV loads the cracked set;
+    surfaces, cracked, with its head open;
   - the kill leaves the ice-block wreck (its own tiles, not the floor), which
     survives a redraw and lets the hero through;
   - Easy keeps 30% of the HP.
@@ -269,6 +269,8 @@ def main():
     want = min(255, max_hp * 3 // 4 - 1 + const("WY_PHASE_HP"))   # a u8
     assert pb.memory[boss + 14] == want, (
         f"no refreeze at Act II: HP {pb.memory[boss + 14]}, want {want}")
+    # #1823: to a full bar, at this act and the next two: the fight's length.
+    assert want == max_hp, f"Act II starts at {want} of {max_hp}"
     pb.memory[boss + 14] = max_hp // 2 - 1
     sunk = False
     for _ in range(120):
@@ -280,6 +282,7 @@ def main():
             break
     assert pb.memory[BOSS_ACT] == 2, f"no Act III at 50% (act {pb.memory[BOSS_ACT]})"
     assert sunk, "the wyrm never went under the ice"
+    assert pb.memory[boss + 14] == max_hp, f"Act III starts at {pb.memory[boss + 14]} of {max_hp}"
     for _ in range(10):
         hold_safe(pb)
         clear_hostile_shots(pb)
@@ -321,7 +324,7 @@ def main():
         f"three eye hits did not bring it up (hits {pb.memory[WY['eye_hits']]})")
     assert pb.memory[WY["mode"]] == WM["WM_STUCK"] and pb.memory[WY["open"]], (
         f"it surfaced without its head open: mode {pb.memory[WY['mode']]} open {pb.memory[WY['open']]} act {pb.memory[BOSS_ACT]} hp {pb.memory[boss + 14]}")
-    assert not body_at(pb), f"surfaced body cells wrong: {body_at(pb)[:4]}"
+    assert not body_at(pb, CRACK_MAP), f"surfaced body cells wrong: {body_at(pb, CRACK_MAP)[:4]}"
     # A surfacing never leaves the hero inside the body.
     px, py = ent16(pb, PL, 9), ent16(pb, PL, 11)
     tx, ty = pb.memory[WY["tx"]], pb.memory[WY["ty"]]
@@ -333,6 +336,8 @@ def main():
         clear_hostile_shots(pb)
         pb.tick()
     assert pb.memory[BOSS_ACT] == 3, f"no Act IV at 25% (act {pb.memory[BOSS_ACT]})"
+    # From 62 of 255, so one point short: not a pixel of the bar.
+    assert pb.memory[boss + 14] >= max_hp - 1, f"Act IV starts at {pb.memory[boss + 14]} of {max_hp}"
     assert pb.memory[WY["set"]] == 1 and not pb.memory[WY["sunk"]], "Act IV did not rise cracked"
     assert palette_word(pb, 0, 1) == floor_before, "the whiteout did not thaw"
     # Compare outside the inhale/breath, whose open throat swaps four cells.
