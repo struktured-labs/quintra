@@ -17,6 +17,7 @@
 #include "game/boss_rush.h"
 #include "game/combat.h"
 #include "game/dungeon_director.h"
+#include "game/dungeon_law.h"
 #include "game/entity.h"
 #include "game/law_lock.h"
 #include "game/pickup.h"
@@ -997,7 +998,7 @@ static void place_sentries(u8 want, u8 seed) {
         SENTRY_S->head[s] = (u8)(seed + s * 128u);
         SENTRY_S->phase[s] = SENTRY_PHASE_SWEEP;
         SENTRY_S->timer[s] = 0;
-        SENTRY_S->bolt[s] = 0xFF;
+        SENTRY_S->spent[s] = 0;
         trap_sentry_count++;
     }
     if (trap_sentry_count) trap_sentry_load_art();
@@ -1050,6 +1051,11 @@ void trap_prepare_room(void) BANKED {
     trap_safe_y = player.y;
     // Cheap gates first: this runs on every room entry, seam streams too.
     if (run_state.world_mode || !run_state.bosses_beaten) return;
+    // The Shadow Keep's collapsing plates fall by the pits' rules (#1929).
+    if (room_stage_event_kind == STAGE_EVENT_FADING_FLOOR) {
+        trap_pit_count = 1;
+        return;
+    }
     stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
     r = trap_hash(0);
     // Dungeon 2 meets wall spikes alone in about a quarter of its rooms.
@@ -1165,48 +1171,6 @@ void trap_prepare_room(void) BANKED {
 
 // ---- Falling -------------------------------------------------------------------
 
-static u8 pit_under(ppos_t x, ppos_t y) {
-    return room_tile_at_px(x + 8, y + 12) == BGT_PIT;
-}
-
-static void climb_out(u8 grace) {
-    if (!pit_under(trap_safe_x, trap_safe_y)
-        && room_player_position_clear(trap_safe_x, trap_safe_y)) {
-        player.x = trap_safe_x;
-        player.y = trap_safe_y;
-    } else {
-        trap_holes_stumble_off();
-        trap_safe_x = player.x;
-        trap_safe_y = player.y;
-    }
-    if (player.iframes < grace) player.iframes = grace;
-    // A held direction would walk straight back in; for a moment the lip
-    // just pushes the hero back to solid ground.
-    TRAP_S->fall_grace = 60;
-}
-
-static u8 trap_pit_fall(void) {
-    if (TRAP_HERO_CROSSES_PITS()) return 0;
-    room_shake(2, 14);
-    sfx_play(SFX_HURT);
-    // Easy keeps falls recoverable while a heart remains, like its collapsing
-    // floor: one heart, back to the last solid footing.
-    if (RUN_IS_EASY() && player.hp > 2) {
-        player.hp = (u8)(player.hp - 2);
-        hud_redraw_hp();
-        climb_out(60);
-        return 0;
-    }
-    player.hp = 0;
-    if (pickup_try_phoenix_revive()) {
-        // The revive restores half the hearts and 120 i-frames; the hero
-        // wakes on the last solid ground instead of at the bottom.
-        climb_out(120);
-        return 0;
-    }
-    return 1;
-}
-
 // #1395: drops every room hazard's live state without laying new ones.
 // The Vault Hand's foyer warp (room_apply_foyer_warp) rebuilds the foyer in
 // place, a build that skips trap_prepare_room, trap_floor_prepare and
@@ -1258,16 +1222,22 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (trap_sentry_count) trap_sentry_tick();
     // At most one VBlank wait a pass across walls and holes.
     if (trap_holes.count) trap_holes_tick(feet_tile, trap_repainted);
-    if (feet_tile == BGT_PIT) {
-        if (!TRAP_S->fall_grace) return trap_pit_fall();
-        player.x = trap_safe_x;
-        player.y = trap_safe_y;
+    if (trap_pit_count) trap_pit_live();
+    if ((feet_tile == BGT_PIT || (feet_tile == BGT_VOID
+            && room_stage_event_kind == STAGE_EVENT_FADING_FLOOR)
+            // A fall once begun ends, whatever closes over it meanwhile.
+            || TRAP_S->fall_grace >= TRAP_FALL)
+        && trap_pit_step()) return 1;
+    if (TRAP_S->fall_grace) {
+        TRAP_S->fall_grace--;
+        if (TRAP_S->fall_grace == TRAP_TEETER) TRAP_S->fall_grace = 0;
     }
-    if (TRAP_S->fall_grace) TRAP_S->fall_grace--;
     // The last solid footing: a save climbs back out here. Floor spikes
     // (including a wall trap's) and the moving hole cells (#1379), which
-    // may open, never count as a place to land.
-    if (feet_tile != BGT_SPIKES
+    // may open, never count as a place to land. Nor does the hole itself: the
+    // teeter has put the hero back on this footing, the fall over the middle.
+    if (feet_tile != BGT_SPIKES && feet_tile != BGT_PIT && feet_tile != BGT_VOID
+        && TRAP_S->fall_grace < TRAP_FALL
         && (u8)(feet_tile - BGT_CRUMBLE) > (u8)(BGT_HATCH_WARN - BGT_CRUMBLE)) {
         trap_safe_x = player.x;
         trap_safe_y = player.y;
@@ -1275,21 +1245,29 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     return 0;
 }
 
-void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
+void trap_pit_flips(u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
+    u8 plates = room_stage_event_kind == STAGE_EVENT_FADING_FLOOR;
     // Hardware cell p walked in order through local pointers; its logical
     // index i = (p - rotate) & 31 is worked out only for a matching cell.
     // Indexing the caller's arrays through the banked call's arguments
     // cost ~5000 cycles a line: ~4.5 frames of a court's draw (#1490).
-    const u8 *tp = tiles;
+    u8 *tp = tiles;
     u8 *ap = attrs;
     u8 p, t;
     for (p = 0; p < 32; ++p, ++tp, ++ap) {
         t = *tp;
         if (t == BGT_PIT) {
             i = (u8)((u8)(p - rotate) & 31);
-            *ap = column ? TRAP_PIT_ATTR(line, i) : TRAP_PIT_ATTR(i, line);
+            *tp = column ? trap_pit_look(line, i, ap) : trap_pit_look(i, line, ap);
+        } else if (plates && (t == BGT_VOID || t == BGT_SWITCH)) {
+            // A Law altar is a switch too, and stays one.
+            i = (u8)((u8)(p - rotate) & 31);
+            if (t == BGT_SWITCH && law_switch_x == (column ? line : i)
+                && law_switch_y == (column ? i : line)) continue;
+            *tp = t == BGT_VOID ? PIT_ART_PLATE : PIT_ART_WARN;
+            *ap = BGA_PIT;
         }
         // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
         else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)

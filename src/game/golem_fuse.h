@@ -27,7 +27,9 @@ extern u8 sun_state[];
 #define SS_FUSE_DIR   66         // 0 charges right, 1 left
 #define SS_FUSE_V     67
 #define SS_FUSE_HELD  68         // the hero is on the knuckles
-#define SS_BYTES      69         // used of the guest's BOV_SUN_BYTES
+#define SS_BEAR_WAIT  69         // golem_bears.h: 4s of ticks to the next bear
+#define SS_BEAR_LIFE  70         // and until those out go home
+#define SS_BYTES      71         // used of the guest's BOV_SUN_BYTES
 #define sg_fists (sun_state[SS_FISTS])
 #define sg_call  (sun_state[SS_CALL])
 

@@ -62,6 +62,7 @@ def fight(class_id: int, frames: int) -> tuple:
         put16(env.pb, PLAYER + 11, HERO[1])
         e = poke_enemy(env.pb, TURRET, HERO[0] + 4, HERO[1] - ENEMY_UP[class_id],
                        hp=ENEMY_HP)
+        mem[e + 21] = 1        # ai_data[4]: it has blinked (#1923), its volley is due
         w = slot(1)
         for n in range(28):
             mem[w + n] = 0

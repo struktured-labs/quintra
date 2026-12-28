@@ -2,6 +2,7 @@
 #define QUINTRA_GAME_CINDER_BIG_H
 
 #include <gb/gb.h>
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 
 /* Bigger Ember boss (bank 18). Cinder Rex is a 48x32 (6x4) body drawn from
@@ -48,6 +49,7 @@ void cinder_drop_phase_hearts(void) BANKED;
 void cinder_drop_kill_heart(u8 x, u8 y) BANKED;
 /* x/y are the world-pixel centre. size 2 = 16x16 pool, 3 = 24x24. */
 void cinder_fire_add(u8 x, u8 y, u8 delay, u8 ttl, u8 size) BANKED;
+void cinder_fire_loud(void) BANKED;
 /* cinder_fire_add with the fairness rules: warning floor (24 frames for
    16x16 pools, 28 for 24x24, burn time kept) and, when the Rex body top-left
    (bx, by) is within 48px of a wall, a 16px pool-free strip along that wall.

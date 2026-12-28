@@ -28,6 +28,7 @@
 #include "game/boss_projectile.h"
 #include "game/bullet_kit.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "game/magic.h"
 #include "game/boss_flash.h"
 #include "game/entity.h"
@@ -615,6 +616,7 @@ static void ripple_tick(void) {
     if (hk_rip_w >= HK_WELLS) return;
     t = ++hk_rip_t;
     if (t <= RIP_REACH) rip_paint(hk_rip_w, t, 1);          // the cracks
+    if (t == RIP_WARN) sfx_floor_strike();
     if (t >= RIP_WARN) {
         r = (u8)((t - RIP_WARN) / RIP_STEP + 1);           // 1..RIP_REACH+1
         if ((u8)((t - RIP_WARN) % RIP_STEP) == 0) {
@@ -966,6 +968,7 @@ static void lance_arm(entity_t *core) {
     hk_lance_t = LANCE_TELL;
     core->ai_data[7] = 20;
     room_shake(1, 12);
+    sfx_floor_wind();
 }
 
 // How far along the lane, and how far off it, a point lies.
@@ -1008,6 +1011,7 @@ static void lance_fire(entity_t *core) {
         boss_voice(HARK_SKIN, BOSS_VOICE_PHASE);
         return;
     }
+    sfx_floor_strike();
     // The beam: three bolts down the lane, and the lane itself hurts.
     for (k = 0; k < 3; ++k) {
         i16 ox = (hk_lance_dir & 2) ? 0 : spread[k];
@@ -1166,6 +1170,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
             core->y = anchor_y[w];
         }
         hk_dest = 0xFF;
+        if (hk_cracked) sfx_floor_strike();
         hk_cracked = 0;
         hk_from = hk_well;
         hk_well = w;
@@ -1221,6 +1226,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
             ripple_clear();
             hk_rip_w = w;
             hk_rip_t = 0;
+            sfx_floor_wind();
         }
         if (hk_act == 3 && hk_guard) shard_ring(core);
         if (hk_act >= 1 && hk_choir != 1) {
@@ -1259,6 +1265,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         // the real one away.
         if (!hk_choir) {
             draw_cracks(hk_dest, 1);
+            sfx_floor_wind();
             hk_cracked = 1;
         }
     }
