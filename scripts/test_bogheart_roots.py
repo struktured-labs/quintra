@@ -14,6 +14,7 @@ In a fight:
 - the cracks and the sap hurt nobody, and last 40 + 32 ticks (Easy 60 + 48);
 - the hero's strand stays, so walking back onto it is a hit, then it wilts;
 - no curtain, spore, water or flood starts under a web;
+- a real CGB shows the web's colours within two frames;
 - the floor and the palettes come back as they were, also when the kill, an act
   change or the Swallow cuts a web short, and the Pack does not lose it.
 
@@ -24,7 +25,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_boss_identity import PL, addr, enter_boss, put16  # noqa: E402
+from cgb_palette_model import PaletteModel  # noqa: E402
+from test_boss_identity import PL, ROM, addr, enter_boss  # noqa: E402
 from test_enemy_shot_shapes import Caller  # noqa: E402
 
 STAGE, LEFT, N = addr("_br_stage"), addr("_web_t"), addr("_br_n")
@@ -142,8 +144,10 @@ def fight(act, easy=False):
     """Two webs with a hero who stands, two with one who steps aside."""
     pb, core = enter_boss(4, keep_open=True, easy=easy)
     m = pb.memory
+    model = PaletteModel(pb, ROM.with_suffix(".noi").read_text())
     tag = f"{'Easy ' if easy else ''}act {act + 1}"
     hp = max(1, m[core + 23] * (100, 70, 45, 20)[act] // 100)
+    dark = worst = 0
     for aside in (False, True):
         lost, hits, early, back = [], 0, 0, 0
         prev = webs = clash = 0
@@ -163,6 +167,8 @@ def fight(act, easy=False):
             was_live = live
             h = m[HURTS]
             pb.tick()
+            dark = dark + 1 if m[STAGE] and model.lost(bg=[4]) else 0
+            worst = max(worst, dark)
             if m[ACT] != act or m[DOOM]:
                 prev = m[STAGE]
                 continue
@@ -192,6 +198,8 @@ def fight(act, easy=False):
             each[act, easy] = sum(lost) / hits if hits else 0
             check(not early, f"{tag}: the warning hurts nobody")
         check(not clash, f"{tag}: no water or flood under it ({clash})")
+    check(4 in model.asked[0x69] and worst <= 2,
+          f"{tag}: a real CGB shows the web's colours at most {worst} frames late")
     pb.stop(save=False)
 
 

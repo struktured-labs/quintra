@@ -43,6 +43,8 @@
 // (Normal only).
 #define BOG_HEAL 4
 #define BOG_ACT_HEAL 32          // the most the drains give back in one act
+#define BOG_ROOT_EARLY 2         // a root's raw damage, Acts I-II (#1905)
+#define BOG_ROOT_LATE 4          // and Acts III-IV
 #define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
 #define BOG_EASY_HP_PCT 30u
 // Swallow, the heart's Doom Strike (#1639, boss bar v2): once in each of

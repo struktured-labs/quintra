@@ -8,6 +8,7 @@
 #include "core/types.h"
 #include "game/bog_roots.h"
 #include "game/bogheart.h"
+#include "game/boss_doom.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -247,6 +248,12 @@ static void floor(u8 i) {
     put(x, y, t, a);
 }
 
+// In VBlank (#1713), and in the next one even when the pass ran late.
+static void crack_load(const u16 *c) {
+    boss_pal_step(BGPAL_CRACK, c);
+    PALETTE_BG_NOW();
+}
+
 // The crack slot glows ember on the arena's own floor shade.
 static void ember(void) {
     u16 c[4];
@@ -254,7 +261,7 @@ static void ember(void) {
     c[1] = 0x0868;                       // scorched brown
     c[2] = 0x0D3A;
     c[3] = 0x2B1F;                       // ember
-    palette_bg_load(BGPAL_CRACK, c);
+    crack_load(c);
 }
 
 static void begin(u8 stage, u8 ticks) {
@@ -287,7 +294,7 @@ void bog_roots_cast(u8 act) BANKED {
 // The rest has withered: the slot is the room's again. `mine` keeps the
 // hero's strand.
 static void withered(u8 mine) {
-    if (br_stage != BR_STAYS) palette_bg_load(BGPAL_CRACK, br_pal);
+    if (br_stage != BR_STAYS) crack_load(br_pal);
     br_stage = BR_NONE;
     if (mine) begin(BR_STAYS, br_stay);
 }

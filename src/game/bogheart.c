@@ -107,6 +107,7 @@ static u8 bog_doomed;        // Swallows this act
 static u16 bog_doom_wait;    // ticks before another may start
 u8 bog_water_t;
 static u8 bog_water_k;       // the next vein to flood
+static u8 bog_floor_run;     // draw_floor is running
 u8 bog_roots_due;            // a root web waits for the floor to clear
 static u8 bog_web_px, bog_web_py;   // where the hero stood for the last web
 static u8 bog_flood_left;    // ticks the pools still lie
@@ -257,7 +258,7 @@ static void draw_vein(u8 b, u8 how) {
         if (how == 2) floor_at(tx, ty);
         else put(tx, ty, how ? (u8)(BGT_COLOSSUS_VOID + vein_k[b][k]) : BGT_COLOSSUS_VOID,
                  BGPAL_WALL);    // dim: the pulse's glow runs along it
-        bog_roots_repaint(tx, ty, 1, 1);
+        if (!bog_floor_run) bog_roots_repaint(tx, ty, 1, 1);
     }
 }
 
@@ -272,17 +273,20 @@ static void draw_bladder(u8 b) {
         put(x, y, t, ATTR_BL); put((u8)(x + 1), y, (u8)(t + 1), ATTR_BL);
         put(x, (u8)(y + 1), (u8)(t + 2), ATTR_BL); put((u8)(x + 1), (u8)(y + 1), (u8)(t + 3), ATTR_BL);
     }
-    bog_roots_repaint(x, y, 2, 2);
+    if (!bog_floor_run) bog_roots_repaint(x, y, 2, 2);
 }
 
 static void draw_floor(void) {
     u8 b;
+    bog_floor_run = 1;                   // the web once, at the end
     for (b = 0; b < BOG_BLADDERS; ++b) {
         if (!(act_mask[bog_act] >> b & 1)) continue;
         draw_vein(b, bog_bl[b] != BL_DEAD);
         draw_bladder(b);
     }
+    bog_floor_run = 0;
     boss_floor_repaint();                // bog water stays over its vein (#1639)
+    bog_roots_repaint(1, 1, 26, 15);
 }
 
 static void grow_bladders(void) {
@@ -485,8 +489,9 @@ static void roots_tick(void) {
         boss_voice(BOG_SKIN, BOSS_VOICE_ATTACK);
     }
     r = bog_roots_tick();
-    // A heart in Acts III and IV, half of one before.
-    if (r & BR_TICK_HURT) hurt(bog_act >= 2 ? 2 : 1, 5);
+    // Raw: the hero's share (fight_relief.c, a fifth to a half) leaves about
+    // a heart of it in Acts III and IV and half of one before. Easy pays 1.
+    if (r & BR_TICK_HURT) hurt(bog_act >= 2 ? BOG_ROOT_LATE : BOG_ROOT_EARLY, 5);
     if (r & BR_TICK_DONE) draw_floor();
 }
 

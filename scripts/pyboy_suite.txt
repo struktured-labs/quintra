@@ -129,6 +129,7 @@ scripts/test_unnamer_fight.py
 scripts/test_harkstone_curtain.py
 scripts/test_bullet_rooms.py
 scripts/test_bogheart_curtain.py
+scripts/test_bogheart_roots.py
 scripts/test_sun_golem.py
 scripts/test_golem_sunfall.py
 scripts/test_colossal_void.py
