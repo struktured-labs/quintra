@@ -225,7 +225,7 @@ def main():
     page(pb, model, 0, easy=True)
     press(pb, "select")
     timing(pb)
-    ts.hold_select_code(pb, ts.CODE)
+    ts.meet_him(pb)
     page(pb, model, 5)
     press(pb, "a"); pb.tick(8)
     for _ in range(3):

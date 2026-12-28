@@ -2,7 +2,7 @@
 """Solmar's Spark A sprite set (#1302) -> src/render/solmar_art.{c,h}.
 
 Input: assets/solmar/spark_a_frames.json, the seven poses every hero ships
-(idle, walk A, walk B, hurt, claim, ascended, ascended step) as 16-wide
+(idle, walk A, walk B, hurt, ascended, ascended step) as 16-wide
 pixel rows ('.' transparent, 1 body, 2 outline, 3 accent). The art came from
 the sprite-eval pipeline (gpt-image-2.6-sunburst, Carmelo's Spark A pick);
 docs/art-drafts/solmar/spark-a-set/ on art/solmar-drafts has the runs.
@@ -76,7 +76,7 @@ def build() -> tuple[str, str]:
     d = json.loads(SRC.read_text())
     frames = d["frames"]
     arrays = []
-    for pose in [b[0] for b in BANDS] + ["claim"]:
+    for pose in [b[0] for b in BANDS]:
         data = tiles(frames[pose]["rows"])
         assert data == [int(b, 16) for b in frames[pose]["c_bytes"]], f"{pose}: rows and c_bytes differ"
         body = "\n".join("    " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ","
@@ -153,14 +153,6 @@ void solmar_art_load(void) BANKED {{
 {view_writes}
 }}
 
-void solmar_claim_load(void) BANKED {{
-    u8 slot;
-    if (!PLAYER_IS_SOLMAR) return;
-    slot = player.class_id < 5 ? player.class_id : 0;
-    VBK_REG = 0;
-    set_sprite_data((u8)(SPR_CLASS_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, solmar_claim);
-}}
-
 void solmar_preview_load(u8 tile) BANKED {{
     VBK_REG = 0;
     set_sprite_data(tile, 4, solmar_idle);
@@ -186,8 +178,6 @@ void solmar_preview_load(u8 tile) BANKED {{
 // two extra-view slots in the idle and stride bands (call it after
 // tiles_load_hero_dir_atlas). No-op unless the player is Solmar.
 void solmar_art_load(void) BANKED;
-// The claim pose over the idle slot (after tiles_load_class_claim_sprite).
-void solmar_claim_load(void) BANKED;
 // His idle pose at OBJ tiles tile..tile+3 (class select's preview).
 void solmar_preview_load(u8 tile) BANKED;
 
