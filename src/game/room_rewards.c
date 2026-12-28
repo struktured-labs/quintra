@@ -2,7 +2,7 @@
 // Cold major-reward and secret-vault transactions. Keeping entity scans and
 // one-shot VRAM uploads out of bank 1 protects the 60 Hz room/combat budget.
 
-#include "render/solmar_art.h"
+#include "render/hero_claim.h"
 #include <gb/gb.h>
 
 #include "audio/music.h"
@@ -40,7 +40,6 @@ void room_start_death(void) BANKED {
 }
 
 void room_start_major_reward(u8 kind, u8 topic) BANKED {
-    u8 class_id = player.class_id < 5 ? player.class_id : 0;
     dialog_prepare_reward(kind, topic);
     if (kind == PICKUP_WAYGEAR && topic < WAYGEAR_COUNT)
         room_major_reward_icon = (u8)(SPR_WAYGEAR_GLOVE + topic);
@@ -53,9 +52,9 @@ void room_start_major_reward(u8 kind, u8 topic) BANKED {
             ? stage_perk_sprite(topic) : pickup_item_sprite(topic);
     else room_major_reward_icon = SPR_ITEM_RIFT_SIGIL;
     room_major_reward_pending = ROOM_MAJOR_REWARD_FRAMES;
-    tiles_load_class_claim_sprite(class_id);
-    solmar_claim_load();
+    hero_claim_load();
     room_player_pose_base = SPR_CLASS_BASE;
+    player.facing = FACE_S;          // a front view: hero_pose never mirrors it
     room_player_pose_locked = 1;
     player.anim_frame = 0;
     // Pickup collision resolves before hostile contact in combat_resolve().

@@ -9,6 +9,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "render/hero_helper.h"
 #include "render/tiles.h"
 
 #define COMPANION_FOLLOW_GAP   22
@@ -36,13 +37,6 @@ static entity_t *companion_entity(void) {
 u8 companion_active_kind(void) BANKED {
     entity_t *e = companion_entity();
     return e ? e->ai_data[1] : companion_seed_kind();
-}
-
-static u8 companion_palette(u8 kind) {
-    // Hearth borrows the heart-red voice, Aether the stage-magic voice, and
-    // Way the gold landmark voice. No new palette upload is needed per room.
-    return kind == COMPANION_HEARTH ? 4
-        : kind == COMPANION_AETHER ? 6 : 5;
 }
 
 static u8 companion_position_clear(i16 x, i16 y) {
@@ -88,7 +82,7 @@ void companion_spawn_current(void) BANKED {
     e->ai_data[1] = kind;
     e->ai_data[2] = (u8)run_state.run_timer;
     e->sprite_tile = SPR_COMPANION_WALK_A;
-    e->palette = companion_palette(kind);
+    e->palette = hero_helper_palette();
     e->hitbox = 0;       // ally: neither loot nor a blocking resident
     e->state_timer = (u8)(36 + kind * 18);
     if (newly_found) {
@@ -203,12 +197,17 @@ void companion_update(entity_t *e, u8 idx) BANKED {
         }
     }
     if (moved) e->ai_data[4] = (u8)(e->ai_data[4] + 2);
-    e->sprite_tile = (moved && (e->ai_data[4] & 8))
-        ? SPR_COMPANION_WALK_B : SPR_COMPANION_WALK_A;
+    {
+        u8 beat = !moved || !(e->ai_data[4] & 8) ? 0 : (e->ai_data[4] & 16) ? 2 : 1;
+        if (beat != e->ai_data[5]) {
+            e->ai_data[5] = beat;
+            hero_helper_step(beat);
+        }
+    }
 
     if (e->state) {
         e->state = e->state > 2 ? (u8)(e->state - 2) : 0;
-        e->palette = (e->state & 2) ? 0 : companion_palette(e->ai_data[1]);
+        e->palette = (e->state & 2) ? 0 : hero_helper_palette();
     }
     if (e->state_timer) {
         e->state_timer = e->state_timer > 2
