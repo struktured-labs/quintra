@@ -16,6 +16,8 @@
 //            Colossus but the host's two (never the serpent or Briar Crown).
 //   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
 //            (sun_golem.c, #1583), guarded by sg_live.
+//   REFUSE   The Unnamer's ring and orb (unnamer_refuse.c, #1910), guarded
+//            by rf_state.
 //
 // The guests sit at separate offsets, so they overlap only the host.
 // The names stay the ones the fight code and the PyBoy tests already use:
@@ -77,5 +79,8 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
+// REFUSE: 272..285, live only while rf_state is set (outside the block).
+#define BOV_REFUSE          272     // rf_bytes[14]
+#define BOV_REFUSE_BYTES     14
 
 #endif

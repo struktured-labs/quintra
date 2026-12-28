@@ -1,4 +1,4 @@
-#pragma bank 51   /* pinned: banks 1-31 are full; the large-boss banks too */
+#pragma bank 73   /* beside unnamer_refuse.c; bank 51 is full */
 // The Unnamer's boss bar v2 pieces (#1585). See unnamer_bar.h.
 #include <gb/gb.h>
 
@@ -20,6 +20,7 @@
 #include "game/run_state.h"
 #include "game/spawn_reach.h"
 #include "game/unnamer_bar.h"
+#include "game/unnamer_refuse.h"
 #include "render/tiles.h"
 #include "generated/enemies.h"
 
@@ -77,6 +78,7 @@ static void fresh(void) {
     kit_stream.left = 0;
     ub_dooms = ub_collapses = ub_owns = 0;
     ub_star_t = ub_rift_t = 0;
+    unnamer_refuse_reset();
 }
 
 // #1872: the full fight on Normal, and since #1910 Boss Rush's. Easy and the
@@ -101,7 +103,10 @@ static void act_change(entity_t *e) {
     clear_adds();
     ub_act = boss_act;
     ub_dooms = ub_collapses = ub_owns = 0;
-    if (ub_force != 0xFF && (boss_act == 1 || boss_act == 3)) halos();
+    if (ub_force == 0xFF) return;
+    // #1910: the Refusal first; Act IV's Halos come when it is over.
+    if (unnamer_refuse_begin(e)) return;
+    if (boss_act == 1 || boss_act == 3) halos();
 }
 
 // Falling Stars: a marked 2x2 on the hero and one more on fair floor.
@@ -138,6 +143,11 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     // The acts give his health back here, not enemy_ai.c's drip (its clock is
     // vy): a point every 3 s was half of what Sauran deals, who never won.
     if (full_fight()) e->vy = 0;
+    if (boss_act >= 2) {
+        d = unnamer_refuse_tick(e);
+        if (d == 1) return;
+        if (d == 2 && boss_act == 3) halos();
+    }
     d = DOOM_STATE ? boss_doom_tick() : DOOM_IDLE;
     if (d == DOOM_STRUCK || d == DOOM_SPARED) {
         // Spent: it reels, open to the hero's answer.

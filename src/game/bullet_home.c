@@ -4,12 +4,14 @@
 #include <gb/gb.h>
 
 #include "game/bullet_kit.h"
+#include "game/unnamer_refuse.h"
 #include "generated/enemies.h"
 
 // The boss's own answer, by skin: a boss adds its case here.
 u8 kit_bat_answer(const entity_t *e) {
     if (e->ai_data[0] != ENEMY_STONE_SENTINEL || !(e->ai_data[3] & 1)) return 0;
     switch (e->ai_data[2]) {
+    case 8: return unnamer_batted((entity_t *)e);     // #1910: the Refusal
     default:
         return 0;
     }

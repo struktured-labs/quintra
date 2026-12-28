@@ -62,6 +62,7 @@ MEMBERS = {
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
     "sun_state":            ("BOV_SUN", 72, "SUN"),
+    "rf_bytes":             ("BOV_REFUSE", 14, "REFUSE"),
 }
 HOST = "SERPENT"
 
@@ -83,6 +84,8 @@ OWNERS = {
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
             "game/golem_volley"),
+    # #1910: only while rf_state is set.
+    "REFUSE": ("game/unnamer_refuse",),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
@@ -92,7 +95,7 @@ BLOCK_MODULE = "game/boss_overlay"
 OUTSIDE = ("br_dead", "hk_dead", "kiln_dead", "wy_dead", "dead_room",
            "serpent_tail_active", "serpent_tail_visible", "serpent_tail_count",
            "mire_root_active", "mire_root_u", "cinder_pack_active", "kiln_on",
-           "hk_dark", "boss_floor_live", "reach_queue", "sg_live")
+           "hk_dark", "boss_floor_live", "reach_queue", "sg_live", "rf_state")
 
 REF = re.compile(r"_(\w+)\b")
 INSN = re.compile(r"^\s+[0-9A-F]{8}\s+(?:[0-9A-F]{2}\s+)*\[\s*\d+\]\s+\d+\s+([^;]*)"

@@ -22,6 +22,7 @@ __asm
     .globl _hk_bright
     .globl _bf_tx, _bf_ty, _bf_w, _bf_h, _bf_kind, _bf_warn, _bf_live, _bf_painted
     .globl _sun_state
+    .globl _rf_bytes
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
 _serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
 _serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
@@ -51,6 +52,7 @@ _bf_warn              == _boss_overlay + BOV_FLOOR_WARN
 _bf_live              == _boss_overlay + BOV_FLOOR_LIVE
 _bf_painted           == _boss_overlay + BOV_FLOOR_PAINTED
 _sun_state            == _boss_overlay + BOV_SUN
+_rf_bytes             == _boss_overlay + BOV_REFUSE
     ret
 __endasm;
 }
