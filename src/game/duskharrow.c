@@ -14,6 +14,7 @@
 #include "game/bullet_kit.h"
 #include "game/boss_rush.h"
 #include "game/duskharrow.h"
+#include "game/dusk_voids.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -45,7 +46,6 @@ u8 dk_harvests;          // Harvests this act
 u16 dk_since;            // ticks since the last Harvest
 u8 dk_hits, dk_hp;       // link hits taken in this omen; the hero's HP
 static u8 dk_heal_t, dk_orbit, dk_tether_t;
-static u8 dk_trail_x[4], dk_trail_y[4], dk_trail_i, dk_trail_t, dk_pool_t;
 u8 dk_night;             // Nightfall's step (0 none .. 4 full)
 static u8 dk_night_t;
 static u8 dk_slacked;           // this volley pause is already stretched
@@ -299,36 +299,6 @@ static void wisps_tick(entity_t *e, u8 heal) {
     fx_spawn(SPR_SHIELD_AURA, 7, cx, cy, 10);
 }
 
-// ------------------------------------------------------------ shadow pools
-
-static void pools_tick(void) {
-    u8 hx = (u8)((u8)(player.x + 8) >> 3), hy = (u8)((u8)(player.y + 12) >> 3);
-    u8 old, ox, oy;
-    if (++dk_trail_t >= 20) {
-        dk_trail_t = 0;
-        dk_trail_x[dk_trail_i] = hx;
-        dk_trail_y[dk_trail_i] = hy;
-        dk_trail_i = (u8)((dk_trail_i + 1) & 3);
-    }
-    if (++dk_pool_t < (dk_act >= 3 ? DK_POOL_TICKS_IV : DK_POOL_TICKS)) return;
-    old = dk_trail_i;                     // the oldest of the four
-    ox = dk_trail_x[old];
-    oy = dk_trail_y[old];
-    // Never on the hero's feet now. A pool lives 160 ticks (Easy 180) and
-    // they open 100 or 150 apart, so two are open at most (DK_POOLS).
-    if (!ox
-        || ((u8)(ox - hx + 3) < 7 && (u8)(oy - hy + 3) < 7)) {
-        dk_pool_t = (u8)((dk_act >= 3 ? DK_POOL_TICKS_IV : DK_POOL_TICKS) - 30);
-        return;
-    }
-    dk_pool_t = 0;
-    if (ox < 2) ox = 2;
-    if (ox > 24) ox = 24;
-    if (oy < 2) oy = 2;
-    if (oy > 13) oy = 13;
-    boss_floor_add(BF_VOID, (u8)(ox - 1), (u8)(oy - 1), 2, 2, DK_POOL_WARN, DK_POOL_LIVE);
-}
-
 // ------------------------------------------------------------ the Harvest
 
 static void harvest_begin(entity_t *e) {
@@ -340,7 +310,7 @@ static void harvest_begin(entity_t *e) {
     dk_harvests++;
     dusk_pose = REAPER_POSE_FOLD;
     wisps_clear();
-    boss_floor_clear_all();
+    voids_close();                        // gone before the omen (ARRIVE_TICKS)
     boss_link_active = 0;
     e->ai_data[3] &= (u8)~0x40;           // no Death Sweep charge under it
     sfx_play(SFX_TICK);
@@ -353,6 +323,7 @@ static void omen_begin(entity_t *e) {
     dk_hp = player.hp;
     dk_layout = (u8)(dk_harvests + dk_act);   // no u8 % (SDCC)
     while (dk_layout >= 3) dk_layout -= 3;
+    voids_clear();                        // the doom lies on plain floor only
     boss_doom_reset();
     for (k = 0; k < 3; ++k)
         boss_doom_safe(lay_x[dk_layout][k], lay_y[dk_layout][k],
@@ -480,11 +451,10 @@ static void act_begin(entity_t *e, u8 act) {
         boss_link_active = 0;
         if (!dk_night) light_back();
     }
-    boss_floor_clear_all();
+    voids_close();
     dk_act = act;
     dk_warps = 0;
     dk_harvests = 0;
-    dk_pool_t = 0;
     if (normal_campaign()) {
         u16 hp = (u16)e->hp + DK_PHASE_HP;
         e->hp = hp > 255u ? 255u : (u8)hp;
@@ -511,13 +481,12 @@ void dusk_spawn(entity_t *e) BANKED {
     dk_since = DK_HARVEST_GAP;
     dk_open = 0;
     dk_night = dk_night_t = 0;
-    dk_trail_t = dk_pool_t = dk_trail_i = 0;
-    for (k = 0; k < 4; ++k) dk_trail_x[k] = dk_trail_y[k] = 0;
     dk_wisp[0] = dk_wisp[1] = 0;
     dk_dark = 0;
     kit_stream.left = 0;
     boss_doom_reset();
     boss_floor_reset();
+    voids_reset();
     art_upload(dk_lantern_art, DK_LANTERN_W * DK_LANTERN_H, DK_LANTERN_TILE);
     if (normal_campaign()) e->hp = e->ai_data[6] = DK_HP;
 }
@@ -560,7 +529,8 @@ u8 dusk_tick(entity_t *e) BANKED {
             night_lanterns();
         }
     }
-    boss_floor_tick();
+    voids_tick(!dk_mode && !e->x_pad);
+    boss_floor_tick();                    // the marks' throb
     if (dk_mode) {
         harvest_tick(e);
         return dk_mode != DM_NONE;
@@ -568,7 +538,6 @@ u8 dusk_tick(entity_t *e) BANKED {
     wisps_tick(e, 1);
     stalk(e);
     kit_stream_tick((u8)(e->x + 8), (u8)(e->y + 12));
-    if (dk_act >= 2) pools_tick();
     // A teleport lands when the countdown runs out (enemy_boss_motion.c).
     // Latched: a tick whose motion did not run (hit-stop) keeps vx at 1.
     if ((u8)e->vx == 1 && !e->x_pad) {
@@ -587,6 +556,7 @@ void dusk_fall(u8 j) BANKED {
     i16 x = (FIX8_TO_INT(e->x) >> 3), y = (FIX8_TO_INT(e->y) >> 3) + 2;
     if (!dk_live) return;
     boss_doom_cancel_now();
+    voids_clear();
     boss_floor_clear_all();
     wisps_clear();
     dk_mode = DM_NONE;
@@ -626,7 +596,7 @@ void dusk_stamp(void) BANKED {
     // dark goes back on top.
     dk_dark = 0;
     art_upload(dk_lantern_art, DK_LANTERN_W * DK_LANTERN_H, DK_LANTERN_TILE);
-    boss_floor_repaint();
+    voids_repaint();
     darkness_load();
     if (dk_mode == DM_OMEN && boss_doom_live()) {
         boss_doom_repaint();
