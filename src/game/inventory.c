@@ -230,7 +230,9 @@ void inventory_enter(void) {
         } else if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
             text_write("VILLAGE");
         } else {
-            text_write("STAGE ");
+            // "S1", short: the dungeon law takes the row from column 8
+            // ("STAGE 1" read "STAPRISM/WAX").
+            text_putc('S');
             text_u16((u16)(n + 1));
         }
         gotoxy(1, 3); write_field(stage_names[(u8)(n % 9)], 17);

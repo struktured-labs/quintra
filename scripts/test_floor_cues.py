@@ -5,7 +5,8 @@ sound with its warning and a strike sound when it lands (#1903).
   * ten fights, all their acts, on the cartridge. The attacks are read from the
     boss's own state (a patch, an omen, a crack, a lane, a pool), and each one
     must call the wind-up on the frame its warning shows and the strike on the
-    frame it lands, and nothing else may call them;
+    frame it lands, the wind-up must have sounded by then, and nothing else may
+    call them;
   * the sounds: low (little energy above 2 kHz), the wind-up quieter than the
     strike;
   * they step aside: a wind-up waits for the "it is open" ping, and a boss's
@@ -26,6 +27,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_hexa_dragmar as hexa  # noqa: E402
 import test_kiln_king as kiln  # noqa: E402
+import test_sun_golem as golem  # noqa: E402
 from test_boss_identity import EN, PL, addr, enter_boss, put16  # noqa: E402
 from test_enemy_shot_shapes import Caller  # noqa: E402
 
@@ -36,10 +38,10 @@ NAMES = ["Harkstone", "Briar Crown", "Kiln King", "Frost Wyrm", "Bogheart", "Dus
          "Sun Golem", "Blood Hydra", "The Unnamer", "Hexa Dragmar"]
 # The attacks each fight must have shown, so a fight that stalls cannot pass.
 MUST = {
-    0: ("landing", "ripple", "lance", "doom", "patch"), 1: ("creep",),
+    0: ("landing", "ripple", "lance", "doom", "patch", "circle"), 1: ("creep",),
     2: ("stoke", "pool", "doom", "patch"), 3: ("icicle", "surface", "doom", "patch"),
     4: ("patch", "pool", "doom"), 5: ("doom", "patch"), 6: ("grid", "doom", "patch", "signature"),
-    7: ("patch", "doom"), 8: ("collapse", "patch", "doom"), 9: ("area",)}
+    7: ("patch", "doom"), 8: ("collapse", "patch", "doom", "circle", "lance"), 9: ("area",)}
 DOOM = addr("_reach_queue") + 614
 SS_GRID = int(re.search(r"#define SS_GRID +(\d+)",
                         (ROOT / "src/game/sun_golem.c").read_text()).group(1))
@@ -47,6 +49,8 @@ WM_CRACK = int(re.search(r"#define WM_CRACK +(\d+)",
                          (ROOT / "src/game/frost_wyrm.h").read_text()).group(1))
 RIP_WARN = int(re.search(r"#define RIP_WARN +(\d+)",
                          (ROOT / "src/game/harkstone.c").read_text()).group(1))
+SMALL = int(re.search(r"#define FLOOR_SMALL_FRAMES +(\d+)",
+                      (ROOT / "src/audio/floor_sfx.h").read_text()).group(1))
 CRACK = int(re.search(r"#define HK_CRACK_TICKS +(\d+)",
                       (ROOT / "src/game/harkstone.h").read_text()).group(1))
 
@@ -57,9 +61,11 @@ def state(m, stage, core):
         return {"doom": m[DOOM], "area": m[addr("_hexa_coil_phase")]}
     s = {"doom": m[DOOM], "clock": m[addr("_boss_phase_clock")], "act": m[addr("_boss_act")]}
     for i in range(4):
-        s[f"patch{i}"] = (m[addr("_bf_painted") + i]
-                          if m[addr("_boss_floor_live")] and m[addr("_bf_kind") + i] else 0)
+        live = m[addr("_boss_floor_live")] and m[addr("_bf_kind") + i]
+        # Its last ticks blink the live look: a warning while bf_warn runs.
+        s[f"patch{i}"] = 0 if not live else 1 if m[addr("_bf_warn") + i] else m[addr("_bf_painted") + i]
     s["signature"] = m[core + 20] >> 6 & 1
+    s["circle"] = m[addr("_boss_area_armed")]
     if stage == 0:
         s["well"] = m[addr("_hk_well")]
         s["lance"] = int(m[addr("_hk_lance_t")] > 0)
@@ -79,6 +85,7 @@ def state(m, stage, core):
         s["grid"] = m[addr("_sun_state") + SS_GRID]
     elif stage == 8:
         s["collapse"] = int(m[core + 21] == 1)
+        s["lance"] = int(m[core + 21] > 15)      # the rifts it marked
     return s
 
 
@@ -91,9 +98,11 @@ def edges(f, stage, was, now):
         if v == old or name in ("clock", "well", "act"):
             continue
         big = name in ("doom", "grid", "collapse") or (name == "signature" and stage == 8)
-        one_shot = name in ("lance", "icicle", "surface", "signature", "collapse")
+        one_shot = name in ("lance", "icicle", "surface", "signature", "collapse", "circle")
         if name == "stoke" and old == 2:
             continue                      # the furnace door shuts
+        if name == "circle" and old == 1 and now["clock"] != 96:
+            continue                      # called off
         if v == 1:
             out.append((f, name, "wind_big" if big else "wind"))
         elif old == 1 and (v == 2 or one_shot):
@@ -120,17 +129,19 @@ def fight(stage):
         if stage == 2:
             kiln.fuse(pb, core, (16, 112))
         top, frames = pb.memory[core + 23], FRAMES
-    m, now, calls, want, circle = pb.memory, [0], [], [], []
+    left = addr("_sfx_floor_left")
+    m, now, calls, want = pb.memory, [0], [], []
     for n in CALLS:
         a = addr(f"_sfx_floor_{n}")
-        pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, n=n: calls.append((now[0], n)), None)
+        pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, n=n: calls.append((now[0], n, m[left])), None)
     was = None
     for f in range(frames):
         now[0] = f
         if core:                          # a quarter of the fight an act
             act = f * 4 // frames
             floor = max(1, top * (4 - act) // 4 - (1 if act else 0))
-            m[core + 14] = floor if f % (frames // 4) == 0 else max(m[core + 14], floor)
+            # Again halfway: a new act may have given it health back.
+            m[core + 14] = floor if f % (frames // 8) == 0 else max(m[core + 14], floor)
         m[PL + 15] = 60
         m[PL + 2] = m[PL + 1] = 20
         if stage == 2 and f % 600 == 0:   # the bricks want open floor by the hero
@@ -144,8 +155,6 @@ def fight(stage):
         s = state(m, stage, core)
         if was:
             want += edges(f, stage, was, s)
-            if s.get("clock") != was.get("clock") and s.get("clock") in (64, 96):
-                circle.append((f, "circle", "wind" if s["clock"] == 64 else "strike"))
         was = s
     pb.stop(save=False)
 
@@ -153,9 +162,9 @@ def fight(stage):
     late = {("landing", "wind"): 30, ("ripple", "strike"): 10, ("ripple", "wind"): 3}
 
     def called(f, n, slack=2):
-        return any(abs(g - f) <= slack and c == n for g, c in calls)
+        return any(abs(g - f) <= slack and c == n for g, c, _ in calls)
 
-    fails, seen = [], Counter()
+    fails, seen, mute = [], Counter(), Counter()
     dooms = [f for f, name, call in want if name == "doom"]
     choir = 0
     for f, name, call in want:
@@ -175,21 +184,77 @@ def fight(stage):
             continue
         if name == "pool" and not called(f, call):
             continue                      # a relit pool, a tongue: checked below
+        if name in ("doom", "grid"):
+            twice = sum(abs(g - f) <= 20 and c == call for g, c, _ in calls)
+            if twice > 1:
+                fails.append(f"{NAMES[stage]}: frame {f}, {name} plays its {call} {twice} times")
         if called(f, call, late.get((name, call), 2)):
             seen[name] += call.startswith("strike")
+            # A pulse still owed holds the wind-up at its full length: struck
+            # then, nobody heard it, unless it was another attack's, begun
+            # since. (The ripple comes 12 ticks behind the landing's boom.)
+            if call == "strike" and name != "ripple":
+                own = max((g for g, k, c in want if k == name and c == "wind" and g <= f), default=f)
+                if any(abs(g - f) <= 2 and c == "strike" and t == SMALL for g, c, t in calls) and not any(
+                        own + 2 < g <= f and c == "wind" for g, c, _ in calls):
+                    mute[name] += 1
         else:
             fails.append(f"{NAMES[stage]}: frame {f}, {name} without its {call}")
     lands = sum(1 for _, n, c in want if n == "landing" and c == "strike")
     if stage == 0 and choir > lands:
         fails.append(f"Harkstone: {choir} of {2 * lands} landing cues are missing")
-    known = want + circle
-    for f, n in calls:
-        if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in known):
+    for f, n, _ in calls:
+        if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in want):
             fails.append(f"{NAMES[stage]}: frame {f}, a {n} nothing explains")
+    for name in seen:
+        if mute[name] * 10 > seen[name]:
+            fails.append(f"{NAMES[stage]}: {mute[name]} of {seen[name]} {name} strikes had a silent wind-up")
     for name in MUST[stage]:
         if not seen[name]:
             fails.append(f"{NAMES[stage]}: the fight never showed a {name} strike")
     return NAMES[stage], dict(seen), len(calls), fails
+
+
+def broken_off(how):
+    """The Sun Golem's Doom Strike lands, and a moment later he changes act or
+    dies (#1902 ends the strike's flash there): one strike, no wind-up left."""
+    pb, core = enter_boss(6, keep_open=True)
+    m, calls = pb.memory, []
+    for n in CALLS:
+        a = addr(f"_sfx_floor_{n}")
+        pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, n=n: calls.append(n), None)
+    top, hit, was, gone, over = m[core + 23], None, 0, None, 0
+    for f in range(4000):
+        if hit is None:                   # Act II, where his first omen comes
+            m[core + 14] = max(m[core + 14], top * 5 // 8) if f % 900 else top * 5 // 8
+        m[PL + 15] = 60
+        m[PL + 2] = m[PL + 1] = 20
+        pb.tick()
+        now = m[DOOM]
+        if gone is None and (m[core] != 2 or not m[core + 1] & 1):
+            gone = f
+        if gone is not None and f > gone + 2:
+            over += m[addr("_sfx_floor_left")] > 0
+        if hit is None and was == 1 and now == 2:
+            hit = f
+        elif hit is not None and f == hit + 3:
+            at = len(calls)
+            if how != "dies":
+                m[core + 14] = top * 3 // 8
+        elif hit is not None and f == hit + 90:
+            break
+        if hit is not None and f > hit + 2 and how == "dies" and m[core] == 2:
+            m[core + 14] = 1              # one shot into the open heart
+            golem.plant(pb, m[core + 3] | m[core + 4] << 8, m[core + 7] | m[core + 8] << 8, 200)
+        was = now
+    pb.stop(save=False)
+    assert hit is not None, "the Sun Golem never struck"
+    assert how != "dies" or gone is not None, "the Sun Golem did not die"
+    last = calls[:at][-1], calls[at:].count("strike_big")
+    ok = last == ("strike_big", 0) and calls[:at].count("strike_big") == calls[:at].count("wind_big")
+    ok = ok and not over                  # nothing winds up over his fall
+    print("ok  " if ok else "FAIL", f"the Sun Golem {how} in his strike: it sounds once {calls}, fell at {gone and gone - hit}, wind-up after it {over}", flush=True)
+    return [] if ok else [f"the Sun Golem {how} in mid-strike: {calls}"]
 
 
 # ------------------------------------------------------------ the sounds
@@ -315,7 +380,7 @@ def main():
     stages = [int(a) for a in sys.argv[1:]] or list(range(10))
     fails = []
     if len(stages) == 10:
-        fails += sounds()
+        fails += sounds() + broken_off("changes act") + broken_off("dies")
     with ProcessPoolExecutor(3) as pool:
         for name, seen, n, bad in pool.map(fight, stages):
             print("ok  " if not bad else "FAIL", f"{name}: {n} calls, strikes seen {seen}", flush=True)

@@ -101,9 +101,21 @@ def load(pb, state):
     pb.load_state(state)
 
 
+def steady(events):
+    """An omen's events without the end of its flash: that one keeps real
+    frames, not passes (#1902), and comes after the hit."""
+    out = []
+    for at, state in events:
+        seen = state[:2] + state[3:] if len(state) == 4 else state
+        if len(state) == 4 and out and out[-1][1] == seen:
+            continue
+        out.append((at, seen))
+    return out
+
+
 def judge(name, runs, fails):
     (plain, late) = runs
-    if plain["events"] != late["events"]:
+    if steady(plain["events"]) != steady(late["events"]):
         fails.append(f"{name}: the warning moved: {plain['events']} on time, "
                      f"{late['events']} late")
     if late["worst"] > LATE_MAX:

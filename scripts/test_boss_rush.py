@@ -202,6 +202,11 @@ def full_run():
             x = (ROOM_COLOSSUS_W_TILES - 1) * 8 - 18
             e.m[PL + 9], e.m[PL + 10] = x & 0xFF, x >> 8
             e.m[PL + 11], e.m[PL + 12] = 58, 0       # body on rows 8-9
+        if k == 8:
+            # #1872: the campaign's longer Unnamer is not the rush's: 20% of
+            # his 220, then the rush's 70% and the hero's share.
+            hero = (100, 100, 90, 82, 80)[e.m[PL]]
+            check(g[1] == 30 * hero // 100, f"fight 9 The Unnamer's HP {g[1]} == {30 * hero // 100}")
         kill_boss(e)
         if k == 1:
             e.pb.button_press("right")

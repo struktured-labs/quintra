@@ -242,11 +242,9 @@ void dungeon_law_switch_pulse(void) BANKED {
 }
 
 void dungeon_law_draw_pack(void) BANKED {
-    gotoxy(7, 2);
-    if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)) {
-        text_write("OPEN SKY");
-        return;
-    }
+    // RIFTWILD or VILLAGE has the whole row: there is no law outdoors.
+    if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)) return;
+    gotoxy(8, 2);   // clear of "S10", the descent after a win
     run_state_ensure_dungeon_law();
     text_write(law_names[run_state.dungeon_law & DUNGEON_LAW_KIND_MASK]);
     text_write("/");

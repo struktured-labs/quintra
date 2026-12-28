@@ -12,7 +12,7 @@ def main():
     out = Path('builds')/f'boss-area-warning-{sha[:8]}-{script[:8]}'
     out.mkdir(parents=True,exist_ok=True)
     report = dict(rom_sha256=sha,script_sha256=script,records=[],
-        fixture='Fresh entry; half HP, clock 63, fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
+        fixture='Fresh entry; half HP, clock 63 (The Unnamer 47: his ring stands 48 ticks, #1872), fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
     try:
         # Ember (2) left the shared area attack with the Kiln King (#1480):
         # its lava channels and slag bombs are its own warned ground. Stage
@@ -51,7 +51,8 @@ def main():
                     # Half HP is act 3 of the four-act Hydra/Void (#318).
                     pb.memory[boss+2]=3 if stage in (0,7,8) else 2   # four-act fights (#318, #1445)
                     pb.memory[boss+5]=0
-                    pb.memory[boss+6]=63
+                    start=63 if stage!=8 else 47
+                    pb.memory[boss+6]=start
                     pb.memory[PL+2]=pb.memory[PL+1]
                     pb.memory[PL+15]=pb.memory[PL+20]=0
                     hp=pb.memory[PL+2]
@@ -74,11 +75,11 @@ def main():
                             and pb.memory[EN+i*28+12]==127]
                         record['trace'].append([frame,clock,pb.memory[PL+2],pb.memory[PL+9],pb.memory[PL+11],marks])
                         if clock<96: pre_damage=pb.memory[PL+2]
-                        if 66<=clock<96 and len(set(marks))==4:
+                        if start+3<=clock<96 and len(set(marks))==4:
                             assert set(marks)=={(52,80),(84,80),(68,64),(68,96)}
                             if not warned: pb.screen.image.save(str(out/f'{stage}-{mode}-warning.png'))
                             warned=True
-                        if clock>=66 and mode=='escape' and not moved:
+                        if clock>=start+3 and mode=='escape' and not moved:
                             pb.button_press('right'); moved=True
                         if clock>=74 and mode=='late-crowded' and not crowded:
                             for i in range(32):

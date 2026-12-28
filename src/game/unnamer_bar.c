@@ -9,6 +9,7 @@
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
+#include "game/boss_rush.h"
 #include "game/bullet_kit.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
@@ -78,7 +79,23 @@ static void fresh(void) {
     ub_star_t = ub_rift_t = 0;
 }
 
-static void act_change(void) {
+// #1872: the campaign's full fight on Normal. Easy, Boss Rush and the descent
+// keep their own health.
+static u8 full_fight(void) {
+    return !EASY && !rush_active && run_state.bosses_beaten < BOSSES_TO_WIN;
+}
+
+u8 unnamer_bullet(void) BANKED {
+    return full_fight() ? UB_BULLET_FULL : UB_BULLET;
+}
+
+static void act_change(entity_t *e) {
+    // As the Blood Hydra does (#1659).
+    if (boss_act > ub_act && ub_force != 0xFF && full_fight()) {
+        u16 h = (u16)e->hp + UB_PHASE_HP;
+        u8 top = e->ai_data[6];
+        e->hp = h > top ? top : (u8)h;
+    }
     boss_doom_cancel();
     boss_floor_clear_all();
     clear_adds();
@@ -116,7 +133,10 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     u8 d;
     if (!procgen_current_room_is_boss) return;
     if (ub_room != run_state.room_counter) fresh();
-    if (boss_act != ub_act) act_change();
+    if (boss_act != ub_act) act_change(e);
+    // The acts give his health back here, not enemy_ai.c's drip (its clock is
+    // vy): a point every 3 s was half of what Sauran deals, who never won.
+    if (full_fight()) e->vy = 0;
     d = DOOM_STATE ? boss_doom_tick() : DOOM_IDLE;
     if (d == DOOM_STRUCK || d == DOOM_SPARED) {
         // Spent: it reels, open to the hero's answer.

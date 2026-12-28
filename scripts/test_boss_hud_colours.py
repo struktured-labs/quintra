@@ -126,9 +126,10 @@ def run(pb, stage, name):
     e = native(pb)
     boxes, bad_body, bad_mp, behind, seen = set(), set(), [], 0, set()
     boxed = [0] * 20
+    passed = None
 
     def step(n=1):
-        nonlocal behind
+        nonlocal behind, passed
         for _ in range(n):
             m[PL + 2] = m[PL + 1]
             m[PL + WILL_OFFSET], m[PL + LEVEL_OFFSET] = 70, 0
@@ -146,7 +147,9 @@ def run(pb, stage, name):
             if stage in BODY and m[LENT] == 3:
                 floor = pal(m, 0)[2]
                 off = [s for s in (5, 6) if pal(m, s)[0] != floor]
-                behind = behind + 1 if off else 0
+                # In the game's own passes: a slow one spans three frames.
+                behind = behind + (m[FRAME] != passed) if off else 0
+                passed = m[FRAME]
                 if behind > 2:          # the floor moved, the body follows
                     bad_body.add((tuple(off), hex(floor), hex(pal(m, 5)[0])))
             if m[LENT] & 2 and pal(m, 6)[1] == MP_1:

@@ -138,6 +138,12 @@ static const char * const rush_boss_name[RUSH_BOSSES] = {
     "DUSKHARROW", "GOLEM", "HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 
+// For a page with 11 cells for a name: the results' ladder (#1912) and the
+// build screen's BOSS row.
+static const char *short_name(u8 k) {
+    return k == RUSH_BOSSES - 1u ? "DRAGMAR" : rush_boss_name[k];
+}
+
 // Index RUSH_HERO_SOLMAR is Solmar (#1302): the record's 3-bit hero field
 // had room for a sixth, so old records (0..4) read as before.
 static const char * const rush_class_name[6] = {
@@ -596,6 +602,9 @@ static void put_time(u16 t) {
     text_digit((u8)(t % 10u));
 }
 
+// A fight's time in the results' five cells: from 100 minutes on it stops.
+static void put_split(u16 t) { put_time(t > 5999u ? 5999u : t); }
+
 static void put_stats(u8 row) {
     gotoxy(0, row);
     text_write("HP"); text_u16(player.hp); text_write("/"); text_u16(player.hp_max);
@@ -648,7 +657,7 @@ static const char * const opt_label[OPT_COUNT] = { "HERO", "BOSS", "MODE" };
 static const char *opt_value(u8 opt) {
     if (opt == OPT_HERO) return R->picked ? rush_class_name[R->hero] : "RANDOM";
     if (opt == OPT_BOSS)
-        return R->first == RUSH_BOSSES - 1u ? "DRAGMAR" : rush_boss_name[R->first];
+        return short_name(R->first);
     return class_select_easy_mode ? "EASY" : "NORMAL";
 }
 
@@ -800,10 +809,10 @@ static void render_results(void) {
     else text_write(R->failed ? "RUSH  FALLEN" : "RUSH CLEARED");
     for (k = 0; k < RUSH_BOSSES; ++k) {
         gotoxy(2, (u8)(2 + k));
-        text_write(rush_boss_name[k]);
+        text_write(short_name(k));
         gotoxy(14, (u8)(2 + k));
         if (k < R->first) text_write("SKIP");
-        else if (k < R->k) { put_time(R->split[k]); total = (u16)(total + R->split[k]); }
+        else if (k < R->k) { put_split(R->split[k]); total = (u16)(total + R->split[k]); }
         else if (k == R->k && R->failed) text_write("DIED");
         else text_write("--");
     }

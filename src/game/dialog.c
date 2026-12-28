@@ -187,7 +187,7 @@ static void wayfarer_advice(void) {
         case 5: dialog_lines("GOLD FLOOR ^4FALLS", "FALLS ^4END THE RUN", "^1RIFT HOOK^0 SAVES"); break;
         case 6: dialog_lines("GOLEM ^4SLAMS TWICE", "MOVE ^3AFTER THE RING", "^2CORNERS^0 BUY TIME"); break;
         case 7: dialog_lines("HYDRA HEADS WEAVE", "CUT THROUGH ^2THE GAP", "^4DO NOT CHASE EDGES"); break;
-        case 8: dialog_lines("VOID ^4HEALS SLOWLY", "PRESS ^3EVERY OPENING", "^3FLEE^0 THE ^4COLLAPSE"); break;
+        case 8: dialog_lines("VOID ^4KNITS WOUNDS", "PRESS ^3EVERY OPENING", "^3FLEE^0 THE ^4COLLAPSE"); break;
         case 9: dialog_lines("OTHER ARCHES SLEEP", "WIN WAKES THE ROAD", "THE MAP KEEPS MARKS"); break;
         case 10: dialog_lines("SEEK THE BLUE ARCH", "RETURN AFTER WIN", "OLD GATES THEN WAKE"); break;
         case 11: dialog_lines("^1TOOLS^0 OPEN GROVES", "REMEMBER ^1OLD GATES", "^3RETURN WITH GEAR"); break;

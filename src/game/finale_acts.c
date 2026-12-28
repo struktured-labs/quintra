@@ -2,7 +2,8 @@
 
 #include <gb/gb.h>
 
-#include "audio/sfx.h"
+#include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_phase.h"
@@ -30,21 +31,35 @@ static u8 vacant(entity_t *e, u8 k) {
     return k != at && (k != 3 || at == 1);
 }
 
-// Rift Lances: a fast needle at the hero out of every anchor left behind,
-// between two crescents that shut the easy way round. RIFTS shows where.
-static void lances(entity_t *e, u8 fire) {
-    u8 k, a;
-    for (k = 0; k < 4; ++k) {
-        if (!vacant(e, k)) continue;
-        if (!fire) {
-            fx_spawn(SPR_FX_IMPACT, 5, anchor_x[k], anchor_y[k], 22);
+// #1872: a needle covers the reach of a player's eye (21 ticks) in 47 px, so a
+// rift nearer than this to the hero stays shut. Half of the needles that hit
+// came out of one beside them, before anybody could have moved.
+#define LANCE_NEAR 56u
+
+// Rift Lances: a fast needle at the hero out of the anchors left behind,
+// between two crescents that shut the easy way round. RIFTS (no `marked`) shows
+// where and returns the rifts it marked, a bit each. LANCES fires those alone,
+// wherever the hero or the body has gone since.
+static u8 lances(entity_t *e, u8 marked) {
+    u8 k, a, bit = 1, shown = 0;
+    u8 hx = (u8)player.x + (8u + LANCE_NEAR), hy = (u8)player.y + (12u + LANCE_NEAR);
+    u8 ax, ay;
+    for (k = 0; k < 4; ++k, bit <<= 1) {
+        if (marked ? !(marked & bit) : !vacant(e, k)) continue;
+        ax = anchor_x[k];
+        ay = anchor_y[k];
+        if ((u8)(hx - ax) < 2u * LANCE_NEAR && (u8)(hy - ay) < 2u * LANCE_NEAR) continue;
+        if (!marked) {
+            shown |= bit;
+            fx_spawn(SPR_FX_IMPACT, 5, ax, ay, 22);
             continue;
         }
-        a = kit_aim(anchor_x[k], anchor_y[k]);
-        kit_shot(anchor_x[k], anchor_y[k], a, KIT_NEEDLE);
-        kit_shot(anchor_x[k], anchor_y[k], (u8)(a + 4u), KIT_SHARD);
-        kit_shot(anchor_x[k], anchor_y[k], (u8)(a + 28u), KIT_SHARD);
+        a = kit_aim(ax, ay);
+        kit_shot(ax, ay, a, KIT_NEEDLE);
+        kit_shot(ax, ay, (u8)(a + 4u), KIT_SHARD);
+        kit_shot(ax, ay, (u8)(a + 28u), KIT_SHARD);
     }
+    return shown;
 }
 
 // Gravity Well: sixteen places on a ring 52 px round the hero, four of them
@@ -83,8 +98,9 @@ static const u8 cycle[4][5][2] = {
 u8 finale_volley(entity_t *e) BANKED {
     u8 x = (u8)(e->x + 12), y = (u8)(e->y + 12), a;
     // ai_data[4]: 0 the cycle begins, 1 World Collapse is charging, 2 on the
-    // beats done. A blast clears it to 0.
-    u8 state = e->ai_data[4];
+    // beats done. A blast clears it to 0. After RIFTS the high half holds the
+    // rifts it marked.
+    u8 state = e->ai_data[4] & 15u, marked = 0;
     const u8 *b;
     if (e->ai_data[2] != 8 || state == 1) return 0;
     if (state) state--;
@@ -94,12 +110,18 @@ u8 finale_volley(entity_t *e) BANKED {
         e->ai_data[4] = 0;
         return 0;
     }
-    kit_damage = UB_BULLET;
+    kit_damage = unnamer_bullet();
     a = kit_aim(x, y);
     switch (b[0]) {
     case RIFTS:
+        marked = (u8)(lances(e, 0) << 4);
+        if (marked) sfx_floor_wind();
+        break;
     case LANCES:
-        lances(e, (u8)(b[0] == LANCES));
+        if (e->ai_data[4] & 0xF0u) {
+            sfx_floor_strike();
+            lances(e, e->ai_data[4] >> 4);
+        }
         break;
     case WELL:
         well();
@@ -127,8 +149,10 @@ u8 finale_volley(entity_t *e) BANKED {
         }
         fx_spawn(SPR_FX_IMPACT, 5, x, y, 20);
     }
-    if (b[0] == RIFTS) sfx_play(SFX_TICK);
-    e->ai_data[4] = (u8)(state + 2u);
+    // The rifts and their lances have the floor cues (#1903): his shout would
+    // hold the channel for the whole of that short warning.
+    if (b[0] != RIFTS && b[0] != LANCES) boss_voice(8, BOSS_VOICE_ATTACK);
+    e->ai_data[4] = (u8)(state + 2u) | marked;
     e->ai_data[1] = b[1];
     return 1;
 }

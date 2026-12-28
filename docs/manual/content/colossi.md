@@ -74,6 +74,6 @@ Bloodmoon. The heads weave more slowly than the Serpent, on a different rhythm, 
 
 Caption: Void Lord. The core moves. The collapse does not forgive.
 
-Void Sanctum. The weak point jumps between anchors on the body and knits health back slowly, about one point on a patient clock. World Collapse announces one safe pocket. “Void heals slowly. Press every opening. Flee the collapse.” Cap 220. This is the ninth, and the win the cartridge records.
+Void Sanctum. The weak point jumps between anchors on the body, and it knits its wounds: some health as each act begins, or a point at a time on Easy. World Collapse announces one safe pocket. “Void knits wounds. Press every opening. Flee the collapse.” This is the ninth, and the win the cartridge records.
 
 Oaths unlock in this same order. By the Sanctum you should have eight arts already, and the ninth when it falls. If you reach the Void Lord with an empty pack and a habit of standing still, the booklet has no further comfort to offer.
