@@ -15,8 +15,9 @@ Each of the nine Colossi runs its own omen, and what is on the glass is read:
     players sensitive to flashing; Hexa's sanctum is held to that too.
 Then, at Duskharrow and the two bosses with no picture of their own to redraw
 (the Blood Hydra, The Unnamer), the Pack opened in the omen; an act change in
-Duskharrow's; and the Hydra killed in one (a win over The Unnamer leaves for
-the ending at once).
+Duskharrow's; the Hydra killed in one; and Duskharrow, the Sun Golem and the
+Hydra killed under the strike's white (a win over The Unnamer leaves for the
+ending at once).
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
        uv run --with pyboy --with pillow python scripts/test_doom_tiles.py
@@ -28,7 +29,7 @@ import numpy as np
 import test_briar_bar as briar
 import test_hexa_breath as hexa
 from test_boss_identity import EN, PL, RS, addr, enter_boss
-from test_boss_menu_white import DOOM, DOOM_STATE, OMEN, menu, tick
+from test_boss_menu_white import DOOM, DOOM_STATE, OMEN, menu, pal, tick
 from test_huge_hydra import head
 
 WARD, FLOOR, FLOORS = 36, 1, (1, 19, 20)
@@ -67,10 +68,9 @@ def safe_cells(pb):
     return [(x + i, y + j) for x, y, w, h in rects(pb) for j in range(h) for i in range(w)]
 
 
-def light(pb, tile, pal):
+def light(pb, tile, slot):
     """Mean brightness of a tile as palette RAM's shadow colours it."""
-    from test_doom_safe_pulse import pal as colours
-    c = [(v & 31) * 3 + (v >> 5 & 31) * 6 + (v >> 10 & 31) for v in colours(pb, pal)]
+    c = [(v & 31) * 3 + (v >> 5 & 31) * 6 + (v >> 10 & 31) for v in pal(pb, slot)]
     return sum(c[(lo >> b & 1) | (hi >> b & 1) << 1]
                for lo, hi in zip(tile[::2], tile[1::2]) for b in range(8)) / 64
 
@@ -218,9 +218,50 @@ def act_change():
     pb.stop(save=False)
 
 
-def killed():
+def shoot(pb, boss, stage):
+    """A hero's shot, heavy, on the core and on each of the Hydra's heads."""
+    m = pb.memory
+    d = 6 if stage == 5 else 12
+    spots = [(m[boss + 3] + d, m[boss + 7] + d)]
+    if stage == 7:
+        spots = [(x + 4, y + 4) for x, y, _s, _t in (head(pb, i) for i in range(3))]
+    slots = [EN + i * 28 for i in range(31, 15, -1)]
+    free = [s for s in slots if not m[s + 1] & 1 or m[s] == 1 and m[s + 1] & 0x10]
+    for s, (x, y) in zip(free, spots):
+        for k in range(28):
+            m[s + k] = 0
+        for k, v in {0: 1, 1: 0x17, 3: x & 255, 7: y & 255, 14: 2, 16: 20, 25: 0xEE, 26: 40}.items():
+            m[s + k] = v
+
+
+def fell(pb, boss, stage, name, cells, live):
+    """Shoot until it falls, `live` holding to the end; the room is whole after."""
+    m = pb.memory
+    during, white = live(), 0
+    for _ in range(90):
+        if m[RS + 11] > stage:                # run_state.bosses_beaten
+            break
+        during = live()
+        m[boss + 14] = 1
+        m[addr("_boss_link_active")] = 0      # Duskharrow's Soul Link, held off
+        shoot(pb, boss, stage)
+        alive(pb)
+        white += white_floor(pb)
+    check(m[RS + 11] == stage + 1 and during, f"{name}: it fell")
+    for _ in range(60):
+        alive(pb)
+        white += white_floor(pb)
+    check(white <= 30 and not m[DOOM_STATE], f"{name}: the floor is white for {white} frames")
+    clean(pb, name, cells)
+    pb.stop(save=False)
+
+
+def white_floor(pb):
+    return all(v == 0x7FFF for v in pal(pb, 0))
+
+
+def killed_in_omen():
     """The Hydra shot dead in her omen by combat.c, too weak for it to break."""
-    name = "boss 8, killed in the omen"
     pb, boss = omen(7, (1 / 4,))              # the last act: no other cuts in
     m = pb.memory
     while m[DOOM_STATE]:
@@ -231,26 +272,19 @@ def killed():
         alive(pb)
     cells = safe_cells(pb)
     alive(pb, 40)
-    slots = [EN + i * 28 for i in range(32)]
-    m[boss + 14] = 1
-    during = m[DOOM_STATE] == OMEN
-    for _ in range(60):
-        free = [s for s in slots if not m[s + 1] & 1]
-        for x, y, _state, _t in (head(pb, i) for i in range(3)):
-            if not free:
-                break
-            s = free.pop()
-            m[s], m[s + 1], m[s + 3], m[s + 7] = 1, 0x13, x + 4, y + 4
-            m[s + 10] = m[s + 11] = 0
-            m[s + 14], m[s + 16], m[s + 25], m[s + 26] = 1, 90, 0x77, 9
-        during = m[DOOM_STATE] == OMEN
+    fell(pb, boss, 7, "boss 8, killed in the omen", cells, lambda: m[DOOM_STATE] == OMEN)
+
+
+def killed_in_strike(stage):
+    """Under the strike's own white flash (#1902), the safe cells going back."""
+    pb, boss = omen(stage, (1 / 4,))
+    m = pb.memory
+    cells = safe_cells(pb)
+    while m[DOOM_STATE] == OMEN:
         alive(pb)
-        if m[RS + 11] == 8:                   # run_state.bosses_beaten
-            break
-    check(m[RS + 11] == 8 and during, f"{name}: she fell")
-    alive(pb, 8)
-    clean(pb, name, cells)
-    pb.stop(save=False)
+    assert m[DOOM + 17], "no flash"
+    fell(pb, boss, stage, f"boss {stage + 1}, killed in the strike", cells,
+         lambda: m[DOOM_STATE] not in (0, OMEN))
 
 
 def sanctum():
@@ -280,7 +314,9 @@ def main():
     for stage in (5, 7, 8):
         pack(stage)
     act_change()
-    killed()
+    killed_in_omen()
+    for stage in (5, 6, 7):
+        killed_in_strike(stage)
     print(f"[doom-tiles] FAIL {len(FAILS)}" if FAILS else
           "[doom-tiles] PASS nine omens: a ward that ripples, a floor that burns, and the room's floor after; never over three flares a second")
     return bool(FAILS)
