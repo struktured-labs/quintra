@@ -107,6 +107,17 @@ static u8 destination_stage(void) {
     return (u8)(run_state.bosses_beaten % N_STAGES);
 }
 
+// The first of the two presses.
+static void arm(u8 is_portal) {
+    exit_confirm_state = EXIT_CONFIRM_ARMED | EXIT_CONFIRM_TOUCHED;
+    draw_line(PROMPT_ROW_HINT, "A AGAIN");
+    if (is_portal >= 2u && RIFT_SAYS_WHERE) {
+        wipe_row(PROMPT_ROW_NAME);
+        draw_line(PROMPT_ROW_NAME, is_portal == 2u ? "FARFOLD RELICS LOST" : "YOU KEEP YOUR GEAR");
+    }
+    sfx_play(SFX_TICK);
+}
+
 // 1 = hold the hero at this exit this frame; 0 = let the exit commit.
 static u8 confirm(u8 stage, u8 is_portal) {
     if (stage == 0xFF) return 0;
@@ -125,7 +136,7 @@ static u8 confirm(u8 stage, u8 is_portal) {
         sfx_play(SFX_TICK);
         // Solve the next maze while the player reads the prompt (#1147):
         // the prompt is already on screen, and two A presses come later.
-        if (warp_zones_on) warp_plan_gate();
+        if (warp_zones_on) { if (warp_plan_gate()) arm(is_portal); }
         else if (is_portal) riftwild_gate_prepare_law_lock();
         return 1;
     }
@@ -135,13 +146,7 @@ static u8 confirm(u8 stage, u8 is_portal) {
             clear_prompt();
             return 0;
         }
-        exit_confirm_state = EXIT_CONFIRM_ARMED | EXIT_CONFIRM_TOUCHED;
-        draw_line(PROMPT_ROW_HINT, "A AGAIN");
-        if (is_portal >= 2u && RIFT_SAYS_WHERE) {
-            wipe_row(PROMPT_ROW_NAME);
-            draw_line(PROMPT_ROW_NAME, is_portal == 2u ? "FARFOLD RELICS LOST" : "YOU KEEP YOUR GEAR");
-        }
-        sfx_play(SFX_TICK);
+        arm(is_portal);
         return 1;
     }
     if (input_pressed & (J_B | J_START | J_SELECT)) {

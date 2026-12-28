@@ -56,7 +56,9 @@ def _hydra_heads(rom=ROM):
     src = ROOT / "src/game/hydra_huge.c"
     if not match or not src.exists() or "_hh_depth" not in noi:
         return None, None
-    tell = re.search(r"#define HH_TELL\s+(\d+)", src.read_text())
+    # Act IV's shorter tell: until it a head still drifts, shut (#1909), so a
+    # head held here is open in every act.
+    tell = re.search(r"#define HH_TELL_RAGE\s+(\d+)", src.read_text())
     return int(match.group(1), 16) + 646, int(tell.group(1))
 
 
@@ -65,6 +67,11 @@ def _hydra_heads(rom=ROM):
 # (SCRATCH_GOLEM, 4 bytes a head: x, y, state, timer); a head held at its
 # tell's first frame aims, open and still, and never lunges.
 HYDRA_HEADS, HYDRA_TELL = _hydra_heads()
+# #1909: hits in a row make him furious, and furious he snaps his scales shut.
+# Held off, or a test of plain hits meets a guard of its own.
+_NOI = Path(ROM).with_suffix(".noi")
+HYDRA_FURY = [int(v, 16) & 0xFFFF for v in re.findall(
+    r"DEF _hy_(?:streak|fury|guard|took) 0x([0-9A-Fa-f]+)", _NOI.read_text())] if _NOI.exists() else []
 HYDRA_STAGE = 7
 HH_AIM, HH_DEAD = 1, 5
 
@@ -96,6 +103,8 @@ def keep_open(pb, stage=0):
         tick = pb.tick
 
         def heads_tick(*args, **kwargs):
+            for at in HYDRA_FURY:
+                pb.memory[at] = 0
             for k in range(3):
                 h = HYDRA_HEADS + k * 4
                 if pb.memory[h + 2] != HH_DEAD:
