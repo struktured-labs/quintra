@@ -38,7 +38,7 @@ def half_health(pb, boss):
     pb.memory[boss + 14] = max(1, maximum // 2)
     # The Unnamer's third act opens with his Refusal (#1910), where he stands
     # still in a ring. test_unnamer_refuse.py has that; here he moves.
-    for _ in range(12):
+    for _ in range(12 if pb.memory[boss + 19] == 8 else 0):
         pb.tick()
         pb.memory[addr("_rf_state")] = 0
     pb.memory[boss + 2] = 1
