@@ -1050,6 +1050,11 @@ void trap_prepare_room(void) BANKED {
     trap_safe_y = player.y;
     // Cheap gates first: this runs on every room entry, seam streams too.
     if (run_state.world_mode || !run_state.bosses_beaten) return;
+    // The Shadow Keep's collapsing plates fall by the pits' rules (#1929).
+    if (room_stage_event_kind == STAGE_EVENT_FADING_FLOOR) {
+        trap_pit_count = 1;
+        return;
+    }
     stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
     r = trap_hash(0);
     // Dungeon 2 meets wall spikes alone in about a quarter of its rooms.
@@ -1216,7 +1221,12 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (trap_sentry_count) trap_sentry_tick();
     // At most one VBlank wait a pass across walls and holes.
     if (trap_holes.count) trap_holes_tick(feet_tile, trap_repainted);
-    if (feet_tile == BGT_PIT && trap_pit_step()) return 1;
+    if (trap_pit_count) trap_pit_live();
+    if ((feet_tile == BGT_PIT || (feet_tile == BGT_VOID
+            && room_stage_event_kind == STAGE_EVENT_FADING_FLOOR)
+            // A fall once begun ends, whatever closes over it meanwhile.
+            || TRAP_S->fall_grace >= TRAP_FALL)
+        && trap_pit_step()) return 1;
     if (TRAP_S->fall_grace) {
         TRAP_S->fall_grace--;
         if (TRAP_S->fall_grace == TRAP_TEETER) TRAP_S->fall_grace = 0;
@@ -1232,21 +1242,25 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     return 0;
 }
 
-void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
+void trap_pit_flips(u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
+    u8 plates = room_stage_event_kind == STAGE_EVENT_FADING_FLOOR;
     // Hardware cell p walked in order through local pointers; its logical
     // index i = (p - rotate) & 31 is worked out only for a matching cell.
     // Indexing the caller's arrays through the banked call's arguments
     // cost ~5000 cycles a line: ~4.5 frames of a court's draw (#1490).
-    const u8 *tp = tiles;
+    u8 *tp = tiles;
     u8 *ap = attrs;
     u8 p, t;
     for (p = 0; p < 32; ++p, ++tp, ++ap) {
         t = *tp;
         if (t == BGT_PIT) {
             i = (u8)((u8)(p - rotate) & 31);
-            *ap = column ? TRAP_PIT_ATTR(line, i) : TRAP_PIT_ATTR(i, line);
+            *tp = column ? trap_pit_look(line, i, ap) : trap_pit_look(i, line, ap);
+        } else if (plates && (t == BGT_VOID || t == BGT_SWITCH)) {
+            *tp = t == BGT_VOID ? PIT_ART_PLATE : PIT_ART_WARN;
+            *ap = BGA_PIT;
         }
         // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
         else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)

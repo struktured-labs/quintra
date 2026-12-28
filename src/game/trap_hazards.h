@@ -8,14 +8,8 @@
 #include "render/tiles.h"
 #include "game/trap_sentry.h"
 
-// Pits are 2x2 holes. Their top-left tile sits on an even column and row,
-// so one quarter tile drawn with CGB X/Y flips makes the whole rimmed hole.
-// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT) and wears the amber
-// danger palette that spikes use, so a deadly pit never reads as a
-// Riftwild hook gap (a plain black hole).
-#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
-    | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
-
+// Pits are 2x2 holes. Their top-left tile sits on an even column and row, so
+// parity and the neighbours give each tile its edge (trap_pit_look).
 // A moving hole cell's quarter (BGT_CRUMBLE..BGT_HATCH_WARN, #1379) takes
 // the same flips in the floor palette its art was drawn for.
 #define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
@@ -67,9 +61,11 @@ typedef struct {
     u8 wall_timer[TRAP_WALL_MAX];
     u8 world_w, world_h;
     u8 fall_grace;      // frames a climbed-out hero bumps off pit edges;
-                        // from TRAP_TEETER up, the teeter before a fall
+                        // from TRAP_TEETER the teeter, from TRAP_FALL the fall
 } trap_state_t;
 #define TRAP_TEETER       0x80u
+#define TRAP_FALL         0xD0u // falling, from here to TRAP_FALL + its ticks
+#define TRAP_FALL_TICKS   28u
 #define TRAP_TEETER_TICKS 24u   // pushing over the lip this long is a fall
 #define TRAP_SCRATCH_OFS 642
 extern u16 reach_queue[];
@@ -131,12 +127,22 @@ u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 u8 trap_room_tick(u8 feet_tile) BANKED;
 // Its pit part (trap_fall.c): 1 when the hero has fallen to their death.
 u8 trap_pit_step(void) BANKED;
+// The tile the map shows at pit tile x, y; *attr gets its attribute.
+u8 trap_pit_look(u8 x, u8 y, u8 *attr) BANKED;
+// Shows the pits in the ring round a 2x2 cell again: one beside it changed.
+void trap_pit_ring(u8 x, u8 y) BANKED;
+void trap_pit_art(void) BANKED;     // the edge tiles, at every dungeon room entry
+// Each pass in a room with pits: the specks falling inside, and the first
+// time in a run that the hero comes near one, a word on the HUD.
+void trap_pit_live(void) BANKED;
+void trap_fall_draw(void) BANKED;   // after the hero: the wobble and the fall
+extern u8 trap_pit_told;            // the run that has had its word
 // Drops every room hazard's live state (all of them, not only this file's)
 // without laying new ones: the Vault Hand's foyer warp, a room build that
 // skips the hazards' prepares (#1395). Call it after the build.
 void trap_reset_room(void) BANKED;
 
-// Trap pits are 2x2 holes drawn from one flipped quarter (TRAP_PIT_ATTR).
+// Trap pits are 2x2 holes with drawn edges (trap_pit_look).
 // Seam streams run near the frame budget, so a wide-field line gets its
 // pit flips in a second pass, only while this room has pits: a test on
 // every streamed tile cost a seam step (test_continuous_districts). A boss
@@ -149,7 +155,7 @@ void trap_reset_room(void) BANKED;
 // `line` is that row's logical y, or the column's logical x when `column`.
 // It also gives the Rift Sink's seal tiles their attribute (trap_sink.h's
 // TRAP_FLOOR_ATTRS_LIVE runs it while a room has pits or a seal).
-void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
+void trap_pit_flips(u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
 // trap_hash salts, one per independent roll, so no two hazards share a
 // roll (the hazard map on #1371): 0..2 pits/wall spikes, 3..5 crushers and
