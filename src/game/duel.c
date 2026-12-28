@@ -469,16 +469,16 @@ static void way_seen(void) {
     i8 dx = (i8)(((i16)from_x - duel_x) >> 1), dy = (i8)(((i16)from_y - duel_y) >> 1);
     i8 mx = (i8)(((i16)(u8)player.x - from_x) >> 1), my = (i8)(((i16)(u8)player.y - from_y) >> 1);
     i16 turn = (i16)dx * my - (i16)dy * mx;
-    if (turn > -64 && turn < 64) return;        // to him or from him, or nowhere
+    if (turn > -24 && turn < 24) return;        // to him or from him, or nowhere
     duel_sides = (u8)((duel_sides << 1 | (turn > 0 ? 1 : 0)) & 15);
     if (ways < 4) ++ways;
 }
 
-// The side most of the last four went, once there are four: 1 clockwise, -1 not.
+// The side three of the last four went: 1 clockwise, -1 not.
 static i8 usual_way(void) {
     static const u8 ones[16] = { 0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4 };
-    if (ways < 4) return 0;
-    return ones[duel_sides] > 2 ? 1 : ones[duel_sides] < 2 ? -1 : 0;
+    u8 n = ones[duel_sides];
+    return n > 2 ? 1 : (u8)(ways - n) > 2 ? -1 : 0;
 }
 
 // Every second attack at most is an answer.

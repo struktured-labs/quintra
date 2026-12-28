@@ -96,6 +96,7 @@ SHARES = {
     frozenset(("ROOTS", "PRISM")): "Bogheart's arena is no puzzle room; a dead heart's redraw reads none of it",
     frozenset(("ROOTS", "LATTICE")): "the same",
     frozenset(("ROOTS", "BROOD")): "Bogheart and Hexa Dragmar have an arena each",
+    frozenset(("ROOTS", "DUEL")): "Solmar's duel is an arena of its own, entered from the title; no Bogheart in it",
 }
 
 # The modules each owner's names may be referenced from. Every one runs its

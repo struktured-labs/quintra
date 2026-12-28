@@ -32,8 +32,8 @@
 // room build before the puzzles prepare, takes that down.
 //
 // The guests sit at separate offsets, so they overlap only the host, with one
-// exception the gate names (SHARES): ROOTS spans the bytes of PRISM, LATTICE
-// and BROOD. Bogheart's web lives in his own arena, never a puzzle room or
+// exception the gate names (SHARES): ROOTS spans the bytes of PRISM, LATTICE,
+// BROOD and DUEL. Bogheart's web lives in his own arena, never a puzzle room or
 // Hexa's sanctum. bog_spawn writes all of it before anything reads it, and a dead
 // heart's arena is redrawn without it (bog_stamp), so a hero may walk from
 // his wreck into a Prism room and back.

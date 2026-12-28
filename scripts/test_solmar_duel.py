@@ -33,12 +33,17 @@
     a cart without it reads as never beaten;
   * as Solmar you meet your twin, who begins with the attack you picked;
   * his ward turns shots for DUEL_WARD_TICKS, and costs magic, which runs out;
+  * he answers habits from Act II, never on Easy, never twice in a row, and only
+    what he saw 21 ticks before: who goes the same way round each time finds the next
+    attack set for that side, who changes sides does not; who stands still gets his
+    magic; who swings the moment he is near sees him dash back;
   * a paused adventure is untouched by it: started, lost and won;
   * lost or won, the title comes back.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
        uv run --with pyboy --with pillow --with numpy python scripts/test_solmar_duel.py
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -477,17 +482,28 @@ def ward():
 def feathers(pb, easy, name, walks, hp):
     m = pb.memory
     at = [float(m[PL + 9]), float(m[PL + 11])]
-    side = 1 if at[1] < 60 else -1
-    told, lost, first = 0, 0, at[1]
+    told, lost, to = 0, 0, None
     for _ in range(260):
         if st(pb) == RAISE:
             told += 1
-            wings = sum(m[0xFE02 + i * 4] == 91 for i in range(40))
-            dots = sum(m[0xFE02 + i * 4] == 88 for i in range(40))
+            seen = [m[0xFE02 + i * 4] for i in range(40) if 0 < m[0xFE00 + i * 4] < 160]
+            wings, dots = seen.count(91), seen.count(88)
             if told == 8:
                 ok(wings == 2 and dots == 5, f"{name}: {wings} wings, {dots} dots")
-        if walks and told > 21 and abs(at[1] - first) < 14:
-            at[1] += side * 0.8
+            if told == 8 and dots == 5:
+                # The dots show the feathers' ways: into the nearest gap.
+                cx, cy = m[D["x"]] + 8, m[D["y"]] + 8
+                ways = sorted(math.atan2(m[0xFE00 + i * 4] - 12 - cy, m[0xFE01 + i * 4] - 4 - cx)
+                              for i in range(40) if m[0xFE02 + i * 4] == 88 and 0 < m[0xFE00 + i * 4] < 160)
+                if ways[-1] - ways[0] > math.pi:
+                    ways = sorted(w + (2 * math.pi if w < 0 else 0) for w in ways)
+                dx, dy = at[0] + 8 - cx, at[1] + 12 - cy
+                me, far = math.atan2(dy, dx), math.hypot(dx, dy)
+                turn = min((((a + b) / 2 - me + math.pi) % (2 * math.pi) - math.pi for a, b in zip(ways, ways[1:])), key=abs)
+                to = (cx - 8 + far * math.cos(me + turn), cy - 12 + far * math.sin(me + turn))
+        if walks and told > 21 and to:
+            for k in (0, 1):
+                at[k] += max(-0.8, min(0.8, to[k] - at[k]))
         m[HP], m[IFRAMES] = hp, 0
         d.hero(pb, int(at[0]), int(at[1]))
         pb.tick()
@@ -497,6 +513,76 @@ def feathers(pb, easy, name, walks, hp):
     want = num("DUEL_FAN_EASY" if easy else "DUEL_FAN")
     ok(abs(told - want) <= 2, f"{name}: wings spread for {told} ticks, not {want}")
     return lost
+
+
+def habit_run(easy, way, exchanges=9):
+    """Act II: once each attack is out the hero goes `way(n)` round him (1
+    clockwise, -1 not). The lead of each attack, and the answers he counted."""
+    pb = d.enter(0, easy=easy)
+    m = pb.memory
+    until(pb, WALK, 200)
+    finish_act(pb)
+    until(pb, WALK, 200)
+    # The hero is where he last put him: 40 px to his right, then up or down.
+    leads, prev, side, home = [], WALK, 0, None
+    for _ in range(9000):
+        m[IFRAMES] = 200
+        m[PL + 2] = m[PL + 1]
+        m[addr("_duel_still")] = 0             # one habit at a time
+        s = st(pb)
+        if s in (RAISE, CAST) and prev not in (RAISE, CAST):
+            leads.append((m[addr("_duel_lead")] + 128) % 256 - 128)
+            home = (m[PL + 9], m[PL + 11])
+            ox, oy = home[0] - m[D["x"]], home[1] - m[D["y"]]
+            side = way(len(leads))
+            if len(leads) == exchanges:
+                break
+        if s == REST and prev != REST and home:
+            # A quarter round him, from where the attack found them.
+            step = (0, 16 * side if ox > 0 else -16 * side) if abs(ox) >= abs(oy) else (-16 * side if oy > 0 else 16 * side, 0)
+            d.hero(pb, home[0] + step[0], home[1] + step[1])
+        prev = s
+        pb.tick()
+    n = m[addr("_duel_answers")]
+    pb.stop(save=False)
+    return leads, n
+
+
+def habits():
+    for way, name, want in ((lambda n: 1, "clockwise", 1), (lambda n: -1, "the other way", -1)):
+        leads, _ = habit_run(False, way)
+        ok(set(leads) <= {0, want} and leads.count(want) >= 2, f"always {name}: he led {leads}")
+        ok(not any(a and b for a, b in zip(leads, leads[1:])), f"always {name}: two answers running {leads}")
+    leads, _ = habit_run(False, lambda n: 1 if n & 1 else -1)
+    ok(not any(leads), f"now one side, now the other: he led {leads}")
+    leads, n = habit_run(True, lambda n: 1)
+    ok(not any(leads) and not n, f"Easy: he led {leads}, {n} answers")
+    report.append("habits: he leads who always goes one way round, not who changes, nor on Easy")
+    # Standing still, and swinging as soon as he is near.
+    for what in ("still", "rush"):
+        pb = d.enter(0)
+        m = pb.memory
+        until(pb, WALK, 200)
+        finish_act(pb)
+        until(pb, WALK, 200)
+        seen = None
+        for _ in range(2400):
+            m[IFRAMES] = 200
+            m[PL + 2] = m[PL + 1]
+            m[D["hits"]] = 24
+            if what == "still":
+                d.hero(pb, 24, 90)
+            else:
+                d.hero(pb, min(m[D["x"]] + 22, 136), m[D["y"]] + (m[0xFF04] & 8))
+                shoot(pb, 8, 24)
+            before, x = m[addr("_duel_answers")], m[D["x"]]
+            pb.tick()
+            if m[addr("_duel_answers")] != before and not m[addr("_duel_lead")]:
+                seen = (st(pb), x)
+                break
+        want = CAST if what == "still" else DASH
+        ok(seen and seen[0] == want, f"habit '{what}': he answered with {seen}")
+        pb.stop(save=False)
 
 
 def hearts():
@@ -611,6 +697,7 @@ def main():
     act_iii(False)
     act_iii(True)
     ward()
+    habits()
     hearts()
     twin()
     pages()
