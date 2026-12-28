@@ -31,6 +31,7 @@
 #include "game/status.h"
 #include "game/vignette.h"
 #include "game/will.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 #include "content.h"
@@ -131,8 +132,8 @@ void inventory_write_item_name(u8 id) BANKED {
 
 static void inventory_help_enter(void) {
     u8 i;
-    DISPLAY_OFF;
     OBJ_HIDE();
+    lcd_veil_up();
     cls();
     inventory_draw_pack_frames();
     gotoxy(5, 0); text_write(" COMBAT ");
@@ -165,7 +166,7 @@ static void inventory_help_enter(void) {
     for (i = 14; i <= 16; ++i) inventory_attr_row(i, 3);
     inventory_attr_row(17, 1);
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
 }
 
 // One progression-aware line turns the Pack into a useful "what do I do
@@ -175,9 +176,8 @@ static void inventory_help_enter(void) {
 void inventory_enter(void) {
     u8 i;
     inventory_page = 0;
-    DISPLAY_OFF;
+    lcd_veil_up();                       // black, never the LCD off (#1919)
     VBK_REG = 0;
-    OBJ_HIDE();
     HIDE_WIN;
     palette_bg_load(0, inv_palette);
     palette_bg_load(1, inv_gold_bg);
@@ -185,8 +185,7 @@ void inventory_enter(void) {
     palette_bg_load(3, inv_quest_bg);
     palette_bg_load(7, inv_palette);
 
-    font_init();
-    { font_t f = font_load(font_min); font_set(f); }
+    lcd_veil_font_min();
     // A B item the picker has not shown yet: START opens on B ITEMS, so
     // the first look at a Hookshot is the page that equips it (#71).
     if (PLAYER_NEW_B_ITEMS()) {
@@ -272,9 +271,8 @@ void inventory_enter(void) {
     inventory_attr_row(13, 3);
     for (i = 14; i <= 16; ++i) inventory_attr_row(i, 3);
     inventory_attr_row(17, 1);
-    SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down_sprites();
 }
 
 void inventory_exit(void) {

@@ -22,6 +22,7 @@
 #include "game/spawn_reach.h"
 #include "game/player.h"
 #include "input/input.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 #include "render/tiles.h"
@@ -214,8 +215,7 @@ static void draw_page(void) {
         (u8)(CELL_TILE + 2), (u8)(CELL_TILE + 3) };
     drop_hold = 0;
     drop_armed = 0;
-    DISPLAY_OFF;
-    OBJ_HIDE();
+    lcd_veil_up();
     cls();
     inventory_draw_slot_frames();
     gotoxy(4, 0); text_write(" PACK SLOTS ");
@@ -243,9 +243,8 @@ static void draw_page(void) {
     draw_info();
     draw_equipped();
     place_grid_icons();
-    SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down_sprites();
 }
 
 void inventory_slots_enter(void) BANKED {

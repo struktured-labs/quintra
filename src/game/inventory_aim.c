@@ -16,6 +16,7 @@
 #include "game/solmar.h"
 #include "game/pickup.h"
 #include "game/projectile.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 #include "render/tiles.h"
@@ -245,8 +246,7 @@ void inventory_aim_enter(void) BANKED {
     // Shown now: the next START opens the main Pack page again (#71).
     player.waygear_equipped &= (u8)~fresh;
 
-    DISPLAY_OFF;
-    OBJ_HIDE();
+    lcd_veil_up();
     cls();
     draw_outer_frame();
     palette_bg_fill_attrs(0);
@@ -287,9 +287,8 @@ void inventory_aim_enter(void) BANKED {
         ? "SEL HEROES B PLAY" : "SEL SLOTS  B PLAY");
 
     place_icons(1);
-    SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down_sprites();
 }
 
 u8 inventory_aim_tick(u8 pressed) BANKED {
