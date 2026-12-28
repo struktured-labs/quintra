@@ -95,7 +95,8 @@ static void strike(u8 big) {
     // drums and the heartbeat are back within half a second.
     sfx_claim_channels(0, sfx_floor_hold);
     NR41_REG = 0;
-    NR42_REG = big ? 0xF4 : 0xB2;
+    // Never period 2: that is the low-health heartbeat's (music_fx.c).
+    NR42_REG = big ? 0xF4 : 0xD1;
     NR43_REG = big ? 0x65 : 0x56;
     NR44_REG = 0x80;
     // The thump. A shot gives way to it (it claims 8 frames); a cue that holds
