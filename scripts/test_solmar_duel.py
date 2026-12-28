@@ -29,6 +29,8 @@
     ten sprites on a line;
   * equal hearts: the hero's go down to DUEL_HEARTS as he greets them and come back,
     won or lost; his row has as many an act and shows every hit;
+  * a feather costs all five heroes the same heart; their cuts elsewhere are off
+    here and back on the title;
   * the arena keeps its colours and walls after any hero's MAX and after the Pack;
     SELECT opens no map;
   * from farther than DUEL_CLASH_NEAR a shot is a shot: blades meet only near;
@@ -265,8 +267,8 @@ def acts(easy):
     pb.stop(save=False)
 
 
-def to_act_iii(easy):
-    pb = d.enter(0, easy=easy)
+def to_act_iii(easy, hero=0):
+    pb = d.enter(hero, easy=easy)
     until(pb, WALK, 200)
     for _ in range(2):
         finish_act(pb)
@@ -650,6 +652,48 @@ def hearts():
     pb.stop(save=False)
 
 
+def prices():
+    """A feather costs every hero the same heart, whatever cuts they have
+    elsewhere; and those are back on the title, also after the four buttons."""
+    carry, costs = addr("_colossus_soak_carry"), []
+    for hero in range(5):
+        pb = to_act_iii(False, hero)
+        m = pb.memory
+        for _ in range(3000):
+            m[IFRAMES], m[HP], m[D["kit"]], m[D["mp"]] = 200, 10, 0, 0
+            put16(pb, GLOW_CD, 900)
+            if st(pb) == WALK:
+                d.hero(pb, min(m[D["x"]] + 60, 136) if m[D["x"]] < 72 else m[D["x"]] - 60, m[D["y"]] - 4)
+            pb.tick()
+            if m[addr("_kit_live")]:
+                break
+        x, y, lost = m[PL + 9], m[PL + 11], 0
+        for _ in range(120):
+            m[IFRAMES], m[HP] = 0, 10
+            d.hero(pb, x, y)
+            pb.tick()
+            lost = max(lost, 10 - m[HP])
+            if lost:
+                break
+        costs.append(lost)
+        if hero == 4:
+            for k in ("start", "select", "a", "b"):
+                pb.button_press(k)
+            for _ in range(20):
+                pb.tick()
+            for k in ("start", "select", "a", "b"):
+                pb.button_release(k)
+            for _ in range(400):
+                pb.tick()
+                if m[SCREEN] == TITLE:
+                    break
+            for _ in range(30):
+                pb.tick()
+            ok(m[SCREEN] == TITLE and not m[carry], f"the four buttons: screen {m[SCREEN]}, cuts {m[carry]:#x}")
+        pb.stop(save=False)
+    ok(costs == [num("DUEL_HURT")] * 5, f"a feather costs the five heroes {costs}")
+
+
 def looks():
     """The arena keeps its own colours and walls: after each hero's MAX, after the
     Pack; and SELECT opens no map."""
@@ -844,6 +888,7 @@ def main():
     ward()
     habits()
     hearts()
+    prices()
     looks()
     thrown()
     twin()

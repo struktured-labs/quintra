@@ -200,6 +200,9 @@ void duel_room_enter(void) BANKED {
     // Nothing of the last adventure's room is in this one.
     room_puzzle_kind = 0;
     law_switch_x = 0xFF;
+    // Equal hearts, equal prices: no hero's own cut on a hit (Vespine paid half
+    // for a feather). title.c takes it back.
+    colossus_soak_carry = FIGHT_SOAK_OFF;
     law_lock_closed_dirs = 0;
     sky_room = SKY_OFF;
     entity_init_room();

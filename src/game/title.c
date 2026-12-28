@@ -18,6 +18,7 @@
 #include "game/spawn_reach.h"
 #include "game/title.h"
 #include "game/duel.h"
+#include "game/fight_relief.h"
 #include "game/run_state.h"
 #include "game/version.h"
 #include "render/palette.h"
@@ -206,7 +207,9 @@ static void title_load_bg_palettes(const u16 *pal) {
 void title_enter(void) {
     DISPLAY_OFF;
     rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
-    duel_pending = duel_on = 0;   // and backing out of class select, his duel
+    // And backing out of class select, his duel, with what it switched off.
+    duel_pending = duel_on = 0;
+    colossus_soak_carry = 0;
     VBK_REG = 0;
 
     title_load_bg_palettes(title_palette_steady);
