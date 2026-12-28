@@ -19,6 +19,7 @@
 #include "game/unnamer_refuse.h"
 #include "game/bullet_kit.h"
 #include "game/briar_snake.h"
+#include "game/briar_wreath.h"
 #include "game/boss_rush.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
@@ -199,6 +200,7 @@ void briar_reset(void) BANKED {
     was_open = rest = br_beat = 0;
     br_bud_gap = BUD_GAP_T;
     briar_bar_reset();
+    briar_wreath_off();
     for (k = 0; k < BR_BUDS; ++k) {
         br_bud_phase[k] = BR_BUD_NONE;
         br_bud_seg[k] = 0;
@@ -217,6 +219,7 @@ void briar_upload_tiles(void) BANKED {
     set_bkg_data(BR_T_VINE, 1, br_vine_tile);
     VBK_REG = 0;
     briar_fx_load();
+    briar_wreath_load();
 }
 
 static void setup(entity_t *e) {
@@ -748,7 +751,8 @@ void briar_motion(entity_t *e) BANKED {
     // entity_anim_counter phase, and skipping half the updates outright
     // could miss that phase forever (the crown then waited at full growth
     // for a tail that never filled: a 900-frame stall).
-    if (bud_ripe() && (br_brace ^= 1)) { serpent_tail_update(e); return; }
+    // So does her open mouth (#1968): a hero at the heart can keep up.
+    if ((br_bloom || bud_ripe()) && (br_brace ^= 1)) { serpent_tail_update(e); return; }
     n = briar_snake_steps(e);
     if (!n) { serpent_tail_update(e); return; }
     corner = (u8)e->vy;
@@ -760,7 +764,7 @@ void briar_motion(entity_t *e) BANKED {
     if (e->state == 2 && (u8)e->vy == corner) return;
     briar_snake_eat(e, BR_MEAL);
     // A corner reached. Act IV answers each with a thorn ring.
-    if (boss_act >= ACT_WITHER) { br_ring_t = RING_TELL; e->ai_data[7] = RING_TELL; }
+    if (boss_act >= ACT_WITHER && !br_bloom) { br_ring_t = RING_TELL; e->ai_data[7] = RING_TELL; }
     if (e->state == 1 && boss_act >= ACT_WITHER && ++br_unwinds >= LAST_EVERY) {
         // Every fourth unwind ends in the Last Bloom, not a constrict.
         br_unwinds = 0;
@@ -774,6 +778,8 @@ void briar_motion(entity_t *e) BANKED {
 u8 briar_volley(entity_t *e) BANKED {
     // No thorns on top of the lunge, the snag or the Last Bloom.
     if (e->state >= ST_TELL) return 20;
+    // Open, her wreath is the volley (briar_wreath.c).
+    if (br_bloom && WR_STATE(e)) return 20;
     if (rest) { rest = 0; return 40; }
     // Nor a storm while she coils: its grains would fall into the tell.
     if (br_rose_dir == 2 && !br_pollen_t && e->state != 1 && ++br_volleys >= POLLEN_EVERY) {
@@ -787,7 +793,8 @@ u8 briar_volley(entity_t *e) BANKED {
 // The crown has just opened, however it came to (a bud, a creep, a snag, by
 // itself): its first moments are the hero's. Call off what is still to come,
 // a rosebud's burst, a corner's ring and a storm that has not fallen, and
-// skip a volley. What already flies, flies on.
+// skip a volley. What already flies, flies on. Then the wreath stands up
+// (briar_wreath.c, #1968).
 static void hush(void) {
     u8 i;
     entity_t *p = entities;
@@ -849,6 +856,7 @@ void briar_tick(entity_t *e) BANKED {
     BOSS_LIES_OPEN(br_bloom);
     if (!br_bloom) was_open = rest = 0;
     else if (!was_open) { was_open = 1; hush(); }
+    if (br_bloom || wr_phase) briar_wreath_tick(e);
     act_tick(e);
     // Act I has no eruption, creep or adds: no call (the S2 fps floor).
     if (boss_act || e->state == ST_DOOM) {
@@ -947,6 +955,7 @@ void briar_fall(u8 j) BANKED {
     if (!is_crown(j)) return;
     e = &entities[j];
     briar_bar_off();
+    briar_wreath_off();
     for (i = 0; i < 68; ++i) wreck_cells[i] = serpent_body_cells[i];
     // Pollen marks go back to floor: the wreck covers only the hedge.
     for (i = 4; i < 64; ++i) {
