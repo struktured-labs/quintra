@@ -213,6 +213,12 @@ levels or XP per difficulty. There is no Hard mode.
 
 On a cap-up, play `SFX_WILL`, flash the new pip, and keep leftover XP.
 
+**Will sounds stay low and soft (#1901).** The stored-tier cue used to climb to
+C#8 (4.4 kHz) and read as shrill. Nothing on this path (a stored tier, the full
+gauge, a tier from Limitless, the mastery cap-up) sounds a note over 700 Hz, and
+each note swells in. `WILL_CUE` in `sfx_will.c` picks one of three figures;
+`test_will_sfx` records the cartridge and holds the limit.
+
 ### 3.4 Save / Continue persistence
 
 - **Required.** `maxwill_level` (1..4) and `maxwill_xp` (intra-tier)
