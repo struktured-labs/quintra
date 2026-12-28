@@ -1,6 +1,7 @@
 # Warp Zones (#1926)
 
-Status: **proposal, for the coordinator's and Carmelo's look. No code yet.**
+Status: **approved to build as a draft.** The three answers under "Provisional
+values" are placeholders for Carmelo, each in one named constant or table.
 
 ## The idea in short
 
@@ -14,14 +15,14 @@ twice.
 
 | | Dungeon | Leads to |
 |---|---|---|
-| First way ahead | stage 2 or 3 | 2 stages ahead, sometimes 3 |
+| First way ahead | stage 3 or 4 | 2 stages ahead, sometimes 3 |
 | Second way ahead | stage 5 or 6 | 2 stages ahead, sometimes 3, never past stage 8 |
 | The way back | in one of those two dungeons, usually the second | 1 stage back, or half the way, or stage 1 |
 
 - The run's seed picks the dungeon, the room and the target, on a stream of its
   own. No existing room, drop or seed changes.
-- Never in stage 1, never within three rooms of the entrance, and never in a room
-  with a job (key, Warden, merchant, sanctuary, boss, puzzle, cache, witness).
+- Never in stages 1 and 2, never within three rooms of the entrance, and never in a room
+  with a job (key, Warden, merchant, sanctuary, boss, puzzle, cache, witness, portal, Reaper's hunt).
 - The player always fights at least the last two bosses.
 
 ## Working it out
@@ -37,19 +38,28 @@ is a hint instead of the usual advice. Each knows a different one:
 | Side | `TOWARD THE EAST` |
 | Beside a Warden | `A WARDEN IS NEXT DOOR` |
 | Beside a witness | `I HEAR IT FROM HERE` |
+| Edge of the map | `AT THE MAP'S EDGE` |
+| Far from the start | `FAR FROM YOUR DOOR` |
+| A door north | `IT OPENS NORTH` |
+| A door south | `IT OPENS SOUTH` |
 
-The seed picks the three kinds that leave exactly one room.
+The seed picks the room and three kinds that leave **exactly one** room of the
+whole map. A dungeon with no such room gets no rift, and the other dungeon of the
+pair is tried.
 
-**This can really be worked out.** Checked on 10,500 dungeon maps, stages 2 to 8:
+**Correction.** The first version of this spec said the hints work in 78% to 100%
+of dungeons, stage 2 included. That count left out rooms that puzzle chambers,
+the hidden merchant, the portals and the Reaper's hunt already use. With those
+out, stage 2 has almost no free room, so the first rift moved to stages 3 and 4,
+and there are nine kinds of hint, not five. Counted again on 4,000 seeds:
 
-| | |
-|---|---|
-| Dungeons where some room is singled out by three of the five hints | 78% (stage 2) to 100% (stages 6 and 8) |
-| The same with three fixed kinds of hint | 14% to 42% |
-| Rooms still possible after two hints | 6 to 8 |
+| Pair | A rift that can be worked out | And room there for the way back |
+|---|---|---|
+| Stages 3 and 4 | 95.2% of runs | 65.2% |
+| Stages 5 and 6 | 99.8% of runs | 99.8% |
 
-If the seed's dungeon has no such room, the other one of the pair is used. If
-neither has one, the hints may leave two rooms. Picture of one real map:
+So nearly every run has both ways ahead, and the way back goes to the first pair
+only when it has room, else to the second. Picture of one real map:
 `~/projects/quintra-artifacts/lane5/1926/example.png`.
 
 **The room itself.** One floor ornament turns slowly while its neighbours stand
@@ -58,7 +68,7 @@ closely; the hints say where to look.
 
 **How it opens.** Stand on that ornament with no enemies left and open the
 Compass (SELECT). On the way back to the room, the rift is there. A Riftwild
-witness after stage 1 and the village storytellers say so in a riddle: `READ YOUR
+witness and the village storytellers say so in a riddle: `READ YOUR
 MAP WHERE THE FLOOR IS WRONG`.
 
 ## Telling the way back apart
@@ -125,7 +135,10 @@ reach on that run. The page says so before the second yes.
 
 - the same rifts for the same seed in the game and in the Rust reference, over
   thousands of seeds;
-- hints always true, and the way back never fits all three;
+- over many seeds: the hints are true and leave one room, or there is no rift;
+  the way back always fails exactly one hint; no rift shares a room with a
+  mini-boss, merchant, sanctuary, Colossus or any other room with a job;
+- saves from before still load;
 - how much of the time a pilot that reads the hints finds it, and how much
   shorter such a run is;
 - frame time in the rift room, and pictures from a real Game Boy Color mode.
@@ -140,12 +153,12 @@ reach on that run. The page says so before the second yes.
 
 Each is its own PR, and the feature stays switched off until the last one.
 
-## Questions for Carmelo
+## Provisional values
 
-1. **Should a win with a warp count for best time?** I suggest it counts as a win
-   and gets a mark, like the Road Echo in Boss Rush, but does not set the best
-   time.
-2. **How cruel should the way back be?** I suggest: one stage back in half of all
-   runs, half the way in three of ten, stage 1 in one of five.
-3. **How many ways ahead?** I suggest two a run. One would make them rarer and
-   the hints matter more.
+Placeholders until Carmelo decides, each in one constant or table:
+
+| | Value |
+|---|---|
+| A win after a warp | counts as a win, carries a mark, does not set the best time |
+| Where the way back leads | 1 stage back 50%, half the way 30%, stage 1 20% |
+| Ways ahead in a run | 2 |
