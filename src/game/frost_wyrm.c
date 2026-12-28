@@ -28,6 +28,7 @@
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
 #include "game/frost_wyrm.h"
+#include "game/wyrm_limbs.h"
 #include "game/bogheart.h"
 #include "game/harkstone.h"
 #include "game/hydra_bar.h"
@@ -72,7 +73,7 @@ u8 wy_t;                     // ticks in this mode (tests pin it)
 static u8 wy_goal;           // post, bite row or pending recovery duration
 static u8 wy_next;           // what follows a sway (WM_REAR or WM_INHALE)
 static u8 wy_beat;           // cycles: picks bite or breath
-static u8 wy_act;            // the act the wyrm has set up
+u8 wy_act;                   // the act the wyrm has set up
 static u8 wy_loaded;         // the body's tiles are in VRAM (and the eyes)
 static u8 wy_lit;            // palette state loaded
 static u8 wy_clock;
@@ -83,6 +84,7 @@ static u8 wy_ice_t;          // ticks to the next icicle volley
 static u8 wy_tri;            // 0..2 each tick: a third-tick cadence with no %
 static u8 wy_act_cycles;     // cycles begun in this act (the doom's clock)
 static u8 wy_dooms;          // Doom Strikes this act
+static u8 wy_slams;          // cycles since the last slam (#1904)
 // Global for the pilots: the marks are on screen (SPR_SHIELD_AURA).
 u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];
 #define ic_x wy_ic_x
@@ -524,6 +526,7 @@ void wyrm_spawn(entity_t *core) BANKED {
         core->hp = (u8)((u16)core->hp * WYRM_EASY_HP_PCT / 100u);
         if (core->ai_data[6]) core->ai_data[6] = core->hp;
     }
+    wy_limb[0] = wy_limb[1] = wy_slams = 0;
     wy_mode = WM_IDLE;
     wy_t = 0;
     wy_open = 0;
@@ -589,6 +592,7 @@ void wyrm_stamp(void) BANKED {
         }
     }
     set_box();
+    if (wy_loaded) wyrm_limbs_stamp();   // else the first tick loads them
     if (wy_white) {
         wy_white = 0;                    // the room draw relit the room
         whiteout(1);
@@ -667,6 +671,10 @@ static void next_cycle(void) {
         return;
     }
     wy_next = (breathes && (wy_beat & 1)) ? WM_INHALE : WM_REAR;
+    if (wy_act < 2 && ++wy_slams >= 3) {     // every third cycle (#1904)
+        wy_slams = 0;
+        wy_next = WM_SLAM;
+    }
     wy_goal = nearest_post();
     if (wy_goal != wy_tx) begin(WM_SWAY);
     else begin(wy_next);
@@ -677,8 +685,17 @@ static void mode_tick(entity_t *core) {
     if (++wy_tri >= 3) wy_tri = 0;
     switch (wy_mode) {
     case WM_IDLE:
+        // Acts I and II: his limbs spread first (#1904), the curtains wait.
+        if (wy_act < 2) {
+            u8 tell = wyrm_spread_ticks();
+            if (t < tell) break;
+            t -= tell;
+            if (t < 21) wyrm_volley((u8)(t + 4), wy_beat);
+            if (t >= LONG(50)) next_cycle();
+            break;
+        }
         if (t < 25) wyrm_volley(t, wy_beat);    // the ice curtains (#1766)
-        if (t >= (wy_act >= 3 ? LONG(30) : LONG(54))) next_cycle();
+        if (t >= LONG(30)) next_cycle();
         break;
     case WM_SWAY:
         if (t < 16) break;                       // the lean
@@ -688,6 +705,9 @@ static void mode_tick(entity_t *core) {
         } else {
             begin(wy_next);
         }
+        break;
+    case WM_SLAM:
+        if (wyrm_slam_tick(t)) begin(WM_REAR);
         break;
     case WM_REAR:
         if (t == 1) {
@@ -813,10 +833,13 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
             wy_tx = post_tx[(u8)(2 - k)];
         upload(wy_set);
         draw_body();
+        wyrm_limbs_stamp();
         set_box();
         load_palettes(0);
         wy_loaded = 1;
-    }
+    } else {
+        wyrm_limbs_tick();               // not on the first tick: the HUD must
+    }                                    // leave his palettes that frame
     if (boss_act != wy_act) {
         if (boss_act > wy_act && !EASY && !rush_active) {
             u16 h = (u16)core->hp + WY_PHASE_HP;
@@ -970,6 +993,7 @@ void wyrm_fall(void) BANKED {
     boss_floor_clear_all();
     boss_floor_live = 0;                 // the FLOOR guest is free again
     icicles_clear();
+    wyrm_limbs_clear();
     if (wy_white) whiteout(0);
     if (!wy_sunk) clear_body();
     wy_dead = 1;

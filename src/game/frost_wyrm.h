@@ -62,6 +62,7 @@
 #define WM_GLIDE   10            // only the eyes show
 #define WM_CRACK   11            // the surfacing bite's crack line
 #define WM_RECOVER 13            // pull the jaws clear of the south wall
+#define WM_SLAM    14            // a limb driven down: that side freezes (#1904)
 #define WM_DOOM    12            // Absolute Zero (#1581): the Doom Strike omen
 
 // Absolute Zero (#1581, boss bar v2): three ice pillars fall in front of
@@ -108,6 +109,7 @@ extern u8 wy_eye_x, wy_eye_y;// the left eye's world px (whiteout)
 extern u8 wy_eye_hits;
 extern u8 wy_ic_x[3], wy_ic_y[3], wy_ic_t[3];  // icicle marks: centre px, ticks to fall
 extern u8 wy_t;              // ticks in this mode
+extern u8 wy_act;            // the act the wyrm has set up
 
 // procgen, after HP: Easy's share, reset the fight.
 void wyrm_spawn(entity_t *core) BANKED;
