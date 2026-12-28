@@ -4,8 +4,17 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/boss_overlay.h"
+#include "game/entity.h"
+#include "game/prism_toggle.h"
+#include "game/sun_lattice.h"
 
 u8 boss_overlay[BOV_SIZE];
+
+// The lodgers fit the ranges the header gives them.
+typedef char bov_prism_fits[PRISM_H * PRISM_W == BOV_LATTICE_H - BOV_PRISM_CLASS ? 1 : -1];
+typedef char bov_lattice_fits[SL_BITS == BOV_LATTICE_V - BOV_LATTICE_H
+                              && SL_BITS == BOV_BROOD_HP - BOV_LATTICE_V ? 1 : -1];
+typedef char bov_brood_fits[MAX_ENTITIES == BOV_BROOD_HURT - BOV_BROOD_HP ? 1 : -1];
 
 // Never called: it only carries the assembler aliases (SDCC has no
 // file-scope asm). Each `name == _boss_overlay + offset` gives the name its
@@ -22,6 +31,8 @@ __asm
     .globl _hk_bright
     .globl _bf_tx, _bf_ty, _bf_w, _bf_h, _bf_kind, _bf_warn, _bf_live, _bf_painted
     .globl _sun_state
+    .globl _prism_class, _sl_beam_h, _sl_beam_v
+    .globl _brood_hp_seen, _brood_hurt_left
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
 _serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
 _serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
@@ -51,6 +62,11 @@ _bf_warn              == _boss_overlay + BOV_FLOOR_WARN
 _bf_live              == _boss_overlay + BOV_FLOOR_LIVE
 _bf_painted           == _boss_overlay + BOV_FLOOR_PAINTED
 _sun_state            == _boss_overlay + BOV_SUN
+_prism_class          == _boss_overlay + BOV_PRISM_CLASS
+_sl_beam_h            == _boss_overlay + BOV_LATTICE_H
+_sl_beam_v            == _boss_overlay + BOV_LATTICE_V
+_brood_hp_seen        == _boss_overlay + BOV_BROOD_HP
+_brood_hurt_left      == _boss_overlay + BOV_BROOD_HURT
     ret
 __endasm;
 }

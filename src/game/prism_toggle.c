@@ -27,7 +27,7 @@
 // Frames a strike's gates pulse; the last PRISM_FIXTURES put every colour back.
 #define PRISM_PULSE 64
 
-u8 prism_class[PRISM_H][PRISM_W];
+// prism_class lives in boss_overlay (boss_overlay.h, PRISM).
 u8 prism_raised;
 u8 prism_flips[PRISM_SWITCHES];
 u8 prism_mirror;

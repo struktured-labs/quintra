@@ -2,7 +2,7 @@
 #define QUINTRA_BOSS_OVERLAY_H
 // Per-fight boss state overlay (#1499 part 3).
 //
-// Four Colossus fights keep tables only while their own fight runs, and an
+// The Colossus fights keep tables only while their own fight runs, and an
 // arena holds one Colossus (procgen picks it by stage, ai_data[2]). So their
 // tables share one WRAM block, boss_overlay, instead of each owning its own:
 //
@@ -16,6 +16,18 @@
 //            Colossus but the host's two (never the serpent or Briar Crown).
 //   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
 //            (sun_golem.c, #1583), guarded by sg_live.
+//   BROOD    Hexa Dragmar's hatchlings, health seen and hurt face, one byte
+//            an entity (hexa_brood_art.c): written at each summon, read only
+//            for a live brood.
+//
+// Two puzzle rooms lodge here as well: no arena is ever a puzzle room.
+//   PRISM    the Prism Toggle's class map, which also holds the Sun Lattice's
+//            three scratch bitmaps (sun_lattice.h; check_puzzle_overlay.py).
+//   LATTICE  the Sun Lattice's beams.
+// Both are rebuilt by their prepare on every entry to their room, and read only
+// behind room_puzzle_kind. The host writes only while its arena is built or
+// serpent_tail_active is up, and room_apply_world_arena, which starts every
+// room build before the puzzles prepare, takes that down.
 //
 // The guests sit at separate offsets, so they overlap only the host.
 // The names stay the ones the fight code and the PyBoy tests already use:
@@ -77,5 +89,13 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
+// PRISM: 272..403.
+#define BOV_PRISM_CLASS     272     // prism_class[11][12]
+// LATTICE: 404..489.
+#define BOV_LATTICE_H       404     // sl_beam_h[43]
+#define BOV_LATTICE_V       447     // sl_beam_v[43]
+// BROOD: 490..553. Bytes 554..573 are free for one more guest.
+#define BOV_BROOD_HP        490     // brood_hp_seen[32]
+#define BOV_BROOD_HURT      522     // brood_hurt_left[32]
 
 #endif
