@@ -31,6 +31,8 @@ void wyrm_claws_tick(void) BANKED;
 u8 wyrm_claws_draw(u8 oam, u8 palette) BANKED;
 // Tick t of an idle or a glide in Acts III and IV; 1 when its beat is over.
 u8 wyrm_beat_tick(u8 t) BANKED;
+// Tick t of an open head: a claw's three lances over it, in Acts III and IV.
+void wyrm_guard_tick(u8 t) BANKED;
 // A batted core is home: he is stunned with his head open (frost_wyrm.c).
 void wyrm_core_home(void) BANKED;
 

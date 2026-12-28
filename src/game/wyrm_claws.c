@@ -30,6 +30,7 @@ static u8 orbit;                 // 0..127, half a tick each
 static u8 held;                  // bit k: claw k stands still and flashes
 static u8 bow;                   // both under his mouth
 static u8 beats;                 // begun this fight
+static u8 guard;                 // the tick a claw began to guard an open head
 
 static u8 mouth_x(void) { return wy_sunk ? (u8)(wy_eye_x + 11) : (u8)(wy_tx * 8 + 40); }
 static u8 mouth_y(void) { return wy_sunk ? (u8)(wy_eye_y + 8) : (u8)(wy_ty * 8 + 48); }
@@ -125,6 +126,21 @@ static u8 from_y(void) { return from == MOUTH ? mouth_y() : (u8)(wy_claw_y[from]
 
 static u8 begun;                 // the tick its tell began, less one
 
+// `from`, or the other claw if that one is near the hero; 0 if both are.
+static u8 pick_claw(void) {
+    if (is_far(from_x(), from_y())) return 1;
+    from ^= 1u;
+    return is_far(from_x(), from_y());
+}
+
+static void lances(void) {
+    kit_stream.left = 3;
+    kit_stream.period = 10;
+    kit_stream.t = kit_stream.arms = 1;
+    kit_stream.turn = 0;
+    kit_stream.style = KIT_NEEDLE | KIT_AIMED;
+}
+
 static void begin_beat(void) {
     u8 k = turns[wy_act - 2][beats & 3u];
     if (EASY && k == BEAT_LANCES) k = BEAT_SHARD;
@@ -134,8 +150,7 @@ static void begin_beat(void) {
     from = MOUTH;
     if (k == BEAT_LANCES || !is_far(mouth_x(), wy_sunk ? 44 : mouth_y())) {
         from = beats & 1u;
-        if (!is_far(from_x(), from_y())) from ^= 1u;
-        if (!is_far(from_x(), from_y())) k = BEAT_NONE;
+        if (!pick_claw()) k = BEAT_NONE;
     }
     if (!kit_ready()) k = BEAT_NONE;
     wy_beat_kind = k;
@@ -157,11 +172,7 @@ static void fire(void) {
         if (beats & 4u) kit_stream.turn = (u8)-kit_stream.turn;
         break;
     case BEAT_LANCES:
-        kit_stream.left = 3;
-        kit_stream.period = 10;
-        kit_stream.t = kit_stream.arms = 1;
-        kit_stream.turn = 0;
-        kit_stream.style = KIT_NEEDLE | KIT_AIMED;
+        lances();
         break;
     case BEAT_SHARD:
         kit_shot(x, y, a, KIT_ORB);
@@ -201,4 +212,31 @@ u8 wyrm_beat_tick(u8 t) BANKED {
     if ((u8)(t - tell) < rests[wy_beat_kind]) return 0;
     held = bow = 0;
     return 1;
+}
+
+// His head hangs open: a claw guards it (#1904), or the hero stood there and
+// struck for free. Once a window it stops, flashes for the usual tell and throws
+// three lances down one line. Not on Easy, nor in the short window of a batted
+// core: that is the hero's reward.
+#define GUARD_AT 16u
+void wyrm_guard_tick(u8 t) BANKED {
+    if (EASY || wy_act < 2) return;
+    if (t == 1) guard = 0;
+    if (!guard) {
+        if (t < GUARD_AT || t > GUARD_AT + 24u || wy_open < 60u || !kit_ready()) return;
+        from = beats & 1u;
+        if (!pick_claw()) return;
+        guard = t;
+        kit_stream.left = 0;
+        held = (u8)(1u << from);
+        sfx_play(SFX_TICK);
+        return;
+    }
+    t -= guard;
+    if (t > WY_BEAT_TELL + 24u) return;
+    if (t == WY_BEAT_TELL && is_far(from_x(), from_y())) lances();
+    if (t < WY_BEAT_TELL) return;
+    kit_damage = 1;
+    kit_stream_tick(from_x(), from_y());
+    if (!kit_stream.left) held = 0;
 }

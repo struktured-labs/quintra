@@ -8,6 +8,8 @@ In Acts III and IV, on Normal and Easy, with the hero untouchable:
   sign for 28 ticks (Easy 42) before the first bullet;
 - a beat's first bullet starts at least 56 px from the hero, and deals 1;
 - a hero-sized box walks through every beat, 2 px clear (Easy 4);
+- while his head hangs open a claw throws three lances once, after 28 ticks of
+  flashing and from 56 px or more; never on Easy, never after a batted core;
 - the claws stay above row 11 and take two sprites of a line at most;
 - budgets: 14 kit bullets, 18 hostile shots (12 on Easy), 10 sprites a line, 40
   in all, a loop pass under 1.10 frames;
@@ -27,7 +29,7 @@ from test_bullet_kit import ACT, ENT, FAILS, LFC, STYLES, check, hold, kit, walk
 
 A = {n: addr(f"_wy_{n}") for n in ("mode", "t", "open", "set", "sunk", "claws", "claw_x", "claw_y",
                                    "beat_kind", "limb", "tx", "ty", "eye_x", "eye_y")}
-IDLE, GLIDE = 0, 10
+IDLE, STUCK, GLIDE = 0, 4, 10
 SPIRAL, LANCES, SHARD, CORE, NONE = range(5)
 NAMES = ("spiral", "lances", "shard", "core", "none")
 STYLE = ({"star", "blade"}, {"needle"}, {"orb", "shard"}, {"pearl", "star"}, set())
@@ -61,8 +63,9 @@ def fight(easy):
         check(m[A["claws"]] == 1 and not m[A["limb"]] and not m[A["limb"] + 1] and m[A["set"]] == 1,
               f"{what}: the shell is cracked, the limbs are off, the claws fly")
         seen, early, near, wrong, dealt, stuck, low = [], [], [], [], set(), [], 0
-        peak = hostile = line = shown = claw_line = 0
+        peak = hostile = line = shown = claw_line = guarded = 0
         track, start, walks, first = [], None, 0, True
+        guard, windows, bad_guard = 0, 0, []
         passes, frames, prev, was = m[LFC] | m[LFC + 1] << 8, 0, kit(m), None
         for f in range(4200):
             m[core + 14] = hp
@@ -80,9 +83,19 @@ def fight(easy):
             if beat and t and (was != mode or t < last or not last):
                 seen.append(kind)
                 first = True
-            was, last = mode, t
             now = kit(m)
             fresh = [i for i in now if i not in prev]
+            if mode == STUCK:
+                if was != STUCK:
+                    guard, windows = 0, windows + 1
+                for i in fresh:
+                    if STYLES[now[i][2]] == "needle":
+                        guard += 1
+                        d = max(abs(now[i][0] - m[PL + 9] - 4), abs(now[i][1] - m[PL + 11] - 8))
+                        if t < 44 or guard > 3 or guard == 1 and d < 50:
+                            bad_guard.append((t, guard, round(d)))
+                guarded = max(guarded, guard)
+            was, last = mode, t
             if fresh and first and kind != NONE and beat:
                 first = False
                 if t < tell:
@@ -126,6 +139,8 @@ def fight(easy):
         check(not near, f"{what}: none starts close to the hero {near}")
         check(not wrong and dealt == {1}, f"{what}: its own bullets, 1 damage each {wrong[:3]} {dealt}")
         check(walks >= 4 and not stuck, f"{what}: a hero walks through all {walks}, {margin} px clear {stuck}")
+        check(not bad_guard and windows and guarded == (0 if easy else 3),
+              f"{what}: {windows} open heads, a claw throws {guarded} lances over one {bad_guard[:4]}")
         check(low <= 72, f"{what}: the claws' top is never below {low}")
         check(claw_line <= 2, f"{what}: the claws take {claw_line} sprites of a line")
         check(peak <= min(cap, 14 + 1) and hostile <= cap, f"{what}: {peak} kit bullets, {hostile} hostile shots (cap {cap})")

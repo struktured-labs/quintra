@@ -704,6 +704,7 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_STUCK:
     case WM_CHOKE:
+        wyrm_guard_tick(t);
         if (!wy_open) begin(wy_sunk ? WM_GLIDE : wy_act == 2 ? WM_SINK : WM_RETRACT);
         if (wy_mode == WM_SINK) wy_rows = WYRM_H;
         break;
@@ -800,7 +801,7 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         draw_body();
         set_box();
         load_palettes(0);
-        wyrm_limbs_stamp();              // after it: a CGB drops a late load
+        wyrm_limbs_stamp();
         wy_loaded = 1;
     } else if (wy_act < 2) {             // not on the first tick: the HUD
         wyrm_limbs_tick();               // must leave his palettes that frame
