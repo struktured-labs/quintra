@@ -107,6 +107,7 @@ static u16 bog_doom_wait;    // ticks before another may start
 u8 bog_water_t;
 static u8 bog_water_k;       // the next vein to flood
 u8 bog_roots_due;            // a root web waits for the floor to clear
+static u8 bog_web_px, bog_web_py;   // where the hero stood for the last web
 static u8 bog_flood_left;    // ticks the pools still lie
 
 // Swallow's safe islands (tiles): west, east and south, round bladders
@@ -454,7 +455,7 @@ static void flood(void) {
 
 // ------------------------------------------------------------ the beat
 
-// The roots (#1905): every fourth beat (Easy: every eighth), in place of the
+// The roots (#1905): every fourth beat (calm(): every eighth), in place of the
 // curtain. The web waits for bog water and Act III's pools to drain, and a
 // new flood waits for the web, so the floor asks one thing at a time.
 static void roots_clear(void) {
@@ -464,6 +465,12 @@ static void roots_clear(void) {
     draw_floor();
 }
 
+// The hero is back where the last web caught them (or never left).
+static u8 lurks(void) {
+    u8 dx = (u8)((u8)player.x - bog_web_px + 20), dy = (u8)((u8)player.y - bog_web_py + 20);
+    return dx <= 40 && dy <= 40;
+}
+
 static void roots_tick(void) {
     u8 r;
     if (bog_roots_due && !br_stage && !bog_water_t && !bog_flood_left
@@ -471,6 +478,8 @@ static void roots_tick(void) {
         bog_roots_due = 0;
         bog_palette(0);                  // the web borrows the same slot
         bog_roots_cast(bog_act);
+        bog_web_px = (u8)player.x;
+        bog_web_py = (u8)player.y;
         boss_voice(BOG_SKIN, BOSS_VOICE_ATTACK);
     }
     r = bog_roots_tick();
@@ -561,6 +570,12 @@ static void pulses_tick(void) {
     }
 }
 
+// Easy, Boss Rush and the post-win descent: every other curtain (#1823) and
+// a web every eighth beat (#1905).
+static u8 calm(void) {
+    return EASY || rush_active || run_state.bosses_beaten != 4;
+}
+
 static void beat_start(void) {
     u8 b;
     for (b = 0; b < BOG_BLADDERS; ++b)
@@ -571,7 +586,10 @@ static void beat_start(void) {
     // second in Act IV, three wide).
     if (bog_act == 1 && bog_tri == 0) spores_drop(1);
     if ((bog_beats & 3) == 3) water_beat();
-    if (!(bog_beats & (EASY ? 7 : 3))) bog_roots_due = 1;
+    // Back on the last web's spot, the next one comes with the next beat: the
+    // old spot is never the safe one.
+    if (!(bog_beats & (calm() ? 7 : 3))
+        || (!calm() && !br_stage && lurks())) bog_roots_due = 1;
     else if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
 }
 
@@ -582,7 +600,7 @@ static void beat_start(void) {
 // every other one.
 static void curtain(void) {
     u8 k = bog_beats;
-    if (EASY || rush_active || run_state.bosses_beaten != 4) {
+    if (calm()) {
         if (!(k & 1)) return;
         k >>= 1;
     }
@@ -607,7 +625,9 @@ static void mode_tick(entity_t *core) {
         break;
     case BM_SWELL:
         if (bog_t >= LONG(swell_len[a])) {
-            thump(a == 3 && !EASY ? 3 : 2);
+            // Not over a web: the shove would throw the hero onto a root.
+            if (!br_stage || br_stage == BR_STAYS) thump(a == 3 && !EASY ? 3 : 2);
+            else sfx_play(SFX_TICK);
             beat_start();
             begin(BM_SLACK);
             bog_open = LONG(slack_len[a]);
@@ -831,6 +851,7 @@ void bog_spawn(entity_t *core) BANKED {
     bog_water_t = 0;
     bog_water_k = 0;
     bog_roots_due = 0;
+    bog_web_px = bog_web_py = 0;         // no spot yet: the hero is never there
     bog_flood_left = 0;
     bog_roots_reset();
     boss_doom_reset();

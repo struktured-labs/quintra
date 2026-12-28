@@ -130,15 +130,18 @@ def slow_run(name, rush=0, beaten=4):
     pb, core = enter_boss(4, keep_open=True, clock=777)
     m = pb.memory
     m[addr("_rush_state")], m[tbi.RS + 11] = rush, beaten
-    hp, fired, beats, mode = m[core + 14], [], 0, m[MODE]
+    hp, fired, beats, webbed, mode = m[core + 14], [], 0, 0, m[MODE]
     pb.hook_register(CURTAIN >> 16, CURTAIN & 0xFFFF, fired.append, None)
     for _ in range(1500):
         m[PL + 15], m[PL + 2], m[core + 14] = 120, m[PL + 1], hp
+        due_was = m[ROOTS_DUE]
         pb.tick()
         beats += mode == BM_SWELL and m[MODE] == BM_SLACK
+        webbed += mode == BM_SLACK and m[MODE] == BM_REST and (
+            1 <= m[ROOTS] <= 4 or m[ROOTS_DUE] or due_was)
         mode = m[MODE]
     pb.stop(save=False)
-    check(beats >= 6 and beats // 2 - 1 <= len(fired) <= beats // 2 + 2,
+    check(beats >= 6 and webbed <= 2 and beats // 2 - 1 - webbed <= len(fired) <= beats // 2 + 2,
           f"{name}: {len(fired)} curtains on {beats} thumps, every other one")
 
 

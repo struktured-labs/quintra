@@ -2411,7 +2411,8 @@ def bog_action(b: dict, px: int, py: int, elapsed: int, way=None) -> int | None:
     return 0
 
 
-BOG_WEB_BERTH = 4         # px a person keeps off a strand: a slip is not a hit
+BOG_WEB_BERTH = 4         # px a person keeps off a strand while they fight
+BOG_WEB_IDLE = 9          # and with nothing else to do: a slip is not a hit
 
 
 def bog_web_step(obs: dict, action: int | None) -> int | None:
@@ -2434,6 +2435,13 @@ def bog_web_step(obs: dict, action: int | None) -> int | None:
         dy = bool(pad & ACTION_DOWN) - bool(pad & ACTION_UP)
         x, y = px + 3 * dx, py + 3 * dy
         tight = HAZARD_MARGIN["root"]
+        if not action and on(px, py, BOG_WEB_IDLE):
+            for act, ux, uy in _BOG_STEPS:       # to the middle of the gap
+                if any(not on(px + k * ux, py + k * uy, BOG_WEB_IDLE)
+                       and not hazard_score(obs, px + k * ux, py + k * uy)
+                       and pose_open(obs, px + k * ux, py + k * uy)
+                       and not on(px + 3 * ux, py + 3 * uy, tight) for k in (3, 6, 9)):
+                    return act
         if not pad or not (on(x, y, tight) or on(x, y) and not on(px, py)):
             return action
         bog = next((g["bog_target"] for g in obs["hostiles"] if g.get("bog_target")), None)
