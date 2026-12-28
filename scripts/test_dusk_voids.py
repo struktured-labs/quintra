@@ -6,9 +6,10 @@ Spec: docs/superpowers/specs/2026-12-27-duskharrow-black-holes.md
     DV_WARN ticks at least, and hurt nobody until the hole is drawn;
   - none cracks or opens within a step of the hero: a crack they walk onto waits
     until they are off it (#1967);
-  - an open hole costs one heart, then one a second; only its round shape
-    bites; a hero one step outside never pays;
-  - 3 / 4 / 5 open at once (Easy 2), really open and drawn, not only cracked
+  - a touch costs two hearts (#1967; Easy one), spits the hero out to open floor
+    and closes the hole; two hearts or less leave half a heart, once; only the
+    round shape bites; a hero one step outside never pays;
+  - 3 / 4 / 4 open at once (Easy 2), really open and drawn, not only cracked
     (#1967); the oldest closes first, and a hole stays for more than one link; no
     spot of the four beside Nightfall's lanterns in Act IV;
   - with that many open the hero can still walk to both side walls;
@@ -33,6 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 HDR = (ROOT / "src/game/dusk_voids.h").read_text()
 SRC = (ROOT / "src/game/dusk_voids.c").read_text()
 DUSK = (ROOT / "src/game/duskharrow.c").read_text()
+DUSK_H = (ROOT / "src/game/duskharrow.h").read_text()
+DV_OPEN = addr("_dv_open")
 
 
 def const(name):
@@ -85,6 +88,7 @@ def warned(pb, boss):
 
 COL, ROW, CAP = table("col_x"), table("row_y"), table("cap")
 SLOTS, WARN, TILE, STEP = const("DV_SLOTS"), const("DV_WARN"), const("DV_TILE"), const("DV_STEP")
+DAMAGE = const("DV_DAMAGE")
 DV = {n: addr(f"_dv_{n}") for n in ("spot", "look", "rows", "warn")}
 CLOCK = addr("_boss_phase_clock")
 PAL = addr("_palette_bg_shadow")
@@ -243,20 +247,7 @@ def main():
         stand(pb, cx, cy)
         pb.tick()
         assert m[PLAYER_HP] == 10 or drawn(pb, spot), "hurt before the hole was drawn"
-    m[PLAYER_HP] = 10
-    m[PL + 15] = 0
-    lost, at = 0, []
-    for t in range(130):
-        clean(pb)
-        place_feet(pb, cx, cy)
-        was = m[PLAYER_HP]
-        pb.tick()
-        if m[PLAYER_HP] < was:
-            lost += was - m[PLAYER_HP]
-            at.append(t)
     shot(pb, "voids_open")
-    assert len(at) in (2, 3) and at[0] < 6 and 58 <= at[1] - at[0] <= 66 and lost == 2 * len(at), (
-        f"standing in a hole cost {lost} HP at {at}, not a heart a second")
     # Round: the corners and one step outside are free.
     for dx, dy in ((11, 11), (-11, 11), (13, 0), (0, -13), (-13, 0), (0, 13)):
         m[PLAYER_HP] = 8
@@ -266,6 +257,39 @@ def main():
         assert m[PLAYER_HP] == 8, f"bitten {dx},{dy} from the middle"
     assert all(bg(pb, 0, *c) == TILE + k and bg(pb, 1, *c) & 7 == 3
                for k, c in enumerate(cells(spot))), "the hole is not its nine tiles"
+
+    # 1b. One touch: two hearts at once, out of the hole toward open floor, and it
+    # closes; no second bite for the i-frames. With two hearts or less half a heart
+    # stays, once.
+    for start, left in ((10, 10 - DAMAGE), (DAMAGE, 1), (3, 1), (1, 0)):
+        if holes(pb).get(spot) != 2:
+            assert until(pb, lambda: any(v == 2 and drawn(pb, s) for s, v in holes(pb).items()), 1500,
+                         lambda pb: away(pb, keep)), "no hole to touch"
+            spot = next(s for s, v in holes(pb).items() if v == 2 and drawn(pb, s))
+            cx, cy = COL[spot & 3] * 8 + 12, ROW[spot >> 2] * 8 + 12
+        clean(pb)
+        place_feet(pb, cx, cy)
+        m[PLAYER_HP], m[PL + 15] = start, 0
+        pb.tick(2)
+        assert m[PLAYER_HP] == left, f"a touch at {start} half-hearts left {m[PLAYER_HP]}, not {left}"
+        if not left:
+            break
+        assert holes(pb).get(spot) != 2, "the hole stayed open"
+        for _ in range(40):
+            clean(pb)
+            pb.tick()
+        fx, fy = m[PL + 9] + 8, m[PL + 11] + 12
+        assert max(abs(fx - cx), abs(fy - cy)) >= 30, f"spat only to {fx},{fy} from {cx},{cy}"
+        assert 16 <= fx <= 208 and 20 <= fy <= 124, f"spat into a wall: {fx},{fy}"
+        assert all(max(abs(fx - COL[o & 3] * 8 - 12), abs(fy - ROW[o >> 2] * 8 - 12)) > 11 for o in holes(pb)), "spat into a hole"
+        assert m[PLAYER_HP] == left, "a second bite in the flight"
+    pb.stop(save=False)
+    pb, boss = enter_boss(5, keep_open=True)
+    m = pb.memory
+    into_act(pb, boss, 1)
+    keep = (boss + HP, 190)
+    until(pb, lambda: sum(v == 2 for v in holes(pb).values()) >= 2, 1500, lambda pb: away(pb, keep))
+    run(pb, 12, lambda pb: away(pb, keep))
 
     # 2. The Pack leaves the holes as they were.
     before = {c: (bg(pb, 0, *c), bg(pb, 1, *c)) for s, v in holes(pb).items() if v == 2 for c in cells(s)}
@@ -318,6 +342,17 @@ def main():
             for s in now:
                 since[s] = since.get(s, 0) + 1
             stay += [since.pop(s) for s in list(since) if s not in now]
+        if act == 2:                             # his volley pause, slower among many holes
+            slow, pause = int(re.search(r"#define DK_HOLES_BEAT (\d+)", DUSK_H).group(1)), boss + 18
+            keep4 = (boss + HP, hp)
+            assert until(pb, lambda: m[DV_OPEN] >= const("DV_MANY") and 120 < m[pause] < 250, 3000,
+                         lambda pb: away(pb, keep4)), "no pause among many holes"
+            was, n = m[pause], 0
+            while n < 40 and m[DV_OPEN] >= const("DV_MANY"):
+                away(pb, keep4)
+                pb.tick()
+                n += 1
+            assert n == 40 and was - m[pause] <= 40 * (256 - slow) / 256 + 3, f"the pause ran {was - m[pause]} of {n}"
         most[act] = peak
         assert peak == CAP[act], f"act {act + 1}: {peak} at once, not {CAP[act]}"
         assert wide == CAP[act], f"act {act + 1}: {wide} open and drawn at once, not {CAP[act]}"
@@ -371,8 +406,8 @@ def main():
     assert cracked >= const("DV_WARN_EASY") - 2, f"Easy warned {cracked}"
     pb.stop(save=False)
 
-    print(f"[dusk-voids] PASS none in Act I, {frames} frames of warning, a heart a "
-          f"second inside the round shape only, at most {most[1]}/{most[2]}/{most[3]} (Easy {peak}) for "
+    print(f"[dusk-voids] PASS none in Act I, {frames} frames of warning, two hearts a "
+          f"touch inside the round shape only, then out and shut, at most {most[1]}/{most[2]}/{most[3]} (Easy {peak}) for "
           f"{stays[1]}/{stays[2]}/{stays[3]} frames, "
           "lanes two wide with all twelve taken, none by a lantern at Nightfall, none in the "
           "omen, after an act change or the kill; the Pack keeps them")

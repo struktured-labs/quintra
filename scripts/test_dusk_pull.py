@@ -10,7 +10,7 @@ Beside a hole that is open:
     while the Pack is open;
   - between two holes the hero never moves faster than one hole's pull;
   - never through the arena's wall;
-  - being drawn in costs DV_DAMAGE, and those i-frames are the way out;
+  - being drawn in costs DV_DAMAGE, once: the hole spits the hero clear and closes;
   - dust streams in on the floor beside an open hole, and goes with it.
 """
 import re
@@ -183,21 +183,28 @@ def main():
             a.tick()
         assert far(a.feet(), was) <= 20 * walk, "two holes pull harder than a walk"
 
+    # A fresh pair, so that none closes by age meanwhile.
+    pb.stop(save=False)
+    a = Arena()
+    pb, m = a.pb, a.m
+    s = max(a.open(), key=lambda s: min([99] + [far(middle(s), middle(o)) for o in holes(pb) if o != s]))
+    mid = middle(s)
+    side = 1 if mid[0] < 110 else -1
+    m[SPD] = 5
     # Left alone, the hero is drawn in and pays; the i-frames let them out.
     m[PLAYER_HP] = 10
     place_feet(pb, mid[0] + side * (R - 2), mid[1])
     n = 0
     m[IFRAMES] = 0
-    while m[PLAYER_HP] == 10 and n < 400:
+    while m[PLAYER_HP] == 10 and n < 120:
         a.clean()
         pb.tick()
         n += 1
     assert m[PLAYER_HP] == 10 - DAMAGE, f"drawn in, the hero paid {10 - m[PLAYER_HP]} after {n} frames"
-    held = a.feet()
     for _ in range(40):
         a.clean()
         pb.tick()
-    assert a.feet() == held, "pulled in the i-frames after the bite"
+    assert far(a.feet(), mid) > R and s not in a.open(), "not spat out clear of its pull, or it stayed open"
     print(f"[dusk-pull] PASS {strong:.2f} px a frame near, {weak:.2f} far, a walk is {walk:.0f}; every speed walks out on "
           f"every side ({worst} frames at SPD 5); none from a crack, a dash, i-frames or Stop; standing at its edge the hero is in "
           f"after {n} frames and pays {DAMAGE // 2} hearts; {seen} cells of dust")

@@ -29,7 +29,7 @@ static const u8 row_y[3] = { 2, 7, 12 };
 // Open at once, by act (#1967: Carmelo wants more than a pair). The holes hardly
 // ever bite: the room they take is the room to dodge his bullets in, so his
 // volleys slow while DV_MANY are open (duskharrow.c).
-static const u8 cap[4] = { 0, 3, 4, 5 };
+static const u8 cap[4] = { 0, 3, 4, 4 };
 
 // Colour 0 is the live floor's own shade, so the rim sits on the floor at
 // Nightfall and under a Will wash too.
@@ -46,8 +46,8 @@ u8 dv_open;
 static u8 dv_violet;             // the door slot wears the vortex's colours
 static u16 dv_doors[4];          // and these are the doors' own
 static u8 dv_acc;                // the pull's fifths of a pixel
-// {.., damage, far, near}: patched by the balance trials.
-static const u8 tune[7] = { 0xC5, 0x1E, 0xA9, DV_DAMAGE, DV_PULL_FAR_ACC, DV_PULL_NEAR_ACC, 0x77 };
+u8 dv_spit;                      // ticks the hero still flies, and which way
+static u8 dv_spit_way;           // 0 west, 1 east, 2 north, 3 south
 
 static u8 gap(u8 a, u8 b) { return a > b ? (u8)(a - b) : (u8)(b - a); }
 
@@ -240,6 +240,42 @@ static void make_room(u8 most) {
 
 // ------------------------------------------------------------ the hero
 
+static const i8 way_x[4] = { -1, 1, 0, 0 }, way_y[4] = { 0, 0, -1, 1 };
+
+// Out of slot i's hole, to the side with the most room before the next hole or
+// wall: 40 px from the middle is where the flight ends.
+static void spit_begin(u8 i) {
+    u8 w, j, best = 0;
+    u8 cx = (u8)((col_x[dv_spot[i] & 3] << 3) + 12), cy = (u8)((row_y[dv_spot[i] >> 2] << 3) + 12);
+    dv_spit_way = 1;
+    for (w = 0; w < 4; ++w) {
+        i16 x = (i16)cx + way_x[w] * 40, y = (i16)cy + way_y[w] * 40;
+        u8 room = 120;
+        if (x < 16 || x > 208 || y < 20 || y > 124) continue;
+        for (j = 0; j < DV_SLOTS; ++j) {
+            u8 dx, dy;
+            if (j == i || dv_spot[j] == DV_NONE || dv_look[j] == DV_CLOSING) continue;
+            dx = gap((u8)x, (u8)((col_x[dv_spot[j] & 3] << 3) + 12));
+            dy = gap((u8)y, (u8)((row_y[dv_spot[j] >> 2] << 3) + 12));
+            if (dx < dy) dx = dy;
+            if (dx < room) room = dx;
+        }
+        if (room > best) { best = room; dv_spit_way = w; }
+    }
+    dv_spit = DV_SPIT_TICKS;
+}
+
+static void spit(void) {
+    u8 k;
+    --dv_spit;
+    for (k = 0; k < DV_SPIT_PX; ++k) {
+        i16 nx = (i16)(player.x + way_x[dv_spit_way]), ny = (i16)(player.y + way_y[dv_spit_way]);
+        if (!room_player_push_clear(nx, ny)) { dv_spit = 0; return; }
+        player.x = (ppos_t)nx;
+        player.y = (ppos_t)ny;
+    }
+}
+
 static void bite(void) {
     u8 i, dx, dy, dmg;
     u8 fx = (u8)(player.x + 8), fy = (u8)(player.y + 12);
@@ -250,10 +286,13 @@ static void bite(void) {
         if (dx > 11) continue;
         dy = gap(fy, (u8)((row_y[dv_spot[i] >> 2] << 3) + 12));
         if (dy > 11 || (u8)(dx + dy) > 15) continue;      // round: no corners
-        // A whole heart, as the boss's body costs (#1828): the stage's share
+        // Whole, as the boss's body costs (#1828): the stage's share
         // (fight_colossus_soak, 42% here) would make some touches free.
-        dmg = EASY ? 1 : tune[3];
-        player.hp = player.hp > dmg ? (u8)(player.hp - dmg) : 0;
+        dmg = EASY ? DV_DAMAGE_EASY : DV_DAMAGE;
+        if (player.hp > dmg) player.hp = (u8)(player.hp - dmg);
+        else player.hp = player.hp > 1u ? 1 : 0;     // the last half heart, once
+        spit_begin(i);
+        look_set(i, DV_CLOSING);
         player.iframes = DV_IFRAMES;
         fight_hurt_feedback(dmg, SFX_HURT);
         return;
@@ -279,7 +318,7 @@ static void pull(void) {
     // Slow masks every other frame of the D-pad: half the walk, half the pull.
     if (player_status_kind == QSTATUS_SLOW) spd >>= 1;
     dv_acc = (u8)(dv_acc + spd);
-    d = near <= DV_PULL_NEAR ? tune[5] : tune[4];
+    d = near <= DV_PULL_NEAR ? DV_PULL_NEAR_ACC : DV_PULL_FAR_ACC;
     cx = (u8)((col_x[dv_spot[at] & 3] << 3) + 12);
     cy = (u8)((row_y[dv_spot[at] >> 2] << 3) + 12);
     while (dv_acc >= d) {
@@ -307,6 +346,7 @@ void voids_reset(void) BANKED {
     dv_aimed = 1;
     dv_clock = 0;
     dv_acc = 0;
+    dv_spit = 0;
     dv_open = 0;
     dv_violet = 0;
     boss_floor_throb = 0;
@@ -387,9 +427,10 @@ void voids_tick(u8 hunting) BANKED {
         // Two tiles a tick: the next frame is whole in seven.
         i = (u8)(++dv_clock & TURN_TICKS);
         if (i < 7) art((u8)(i << 1), i == 6 ? 1 : 2);
-        pull();
+        if (!dv_spit) pull();
         bite();
     }
+    if (dv_spit) spit();
     rows_step(2);
     if (!open && dv_violet) {
         // Not before the last one's floor is back.

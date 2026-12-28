@@ -492,8 +492,6 @@ void dusk_spawn(entity_t *e) BANKED {
     if (normal_campaign()) e->hp = e->ai_data[6] = DK_HP;
 }
 
-static const u8 hole_beat[4] = { 0xB7, 128, 0xE1, 0x3D };
-
 // The hunt keeps its distance (#1582 balance). The old reaper walked into
 // the hero between teleports and fired a three-shot burst every 88 ticks:
 // half of all hits were its body, and an average player lasted 30 seconds.
@@ -517,7 +515,7 @@ static void stalk(entity_t *e) {
         // pause runs slower: this many 256ths of its ticks do not count.
         if (dv_open >= DV_MANY) {
             u8 was = dk_beat;
-            dk_beat = (u8)(was + hole_beat[1]);
+            dk_beat = (u8)(was + DK_HOLES_BEAT);
             if (dk_beat < was) e->ai_data[1]++;
         }
     } else dk_slacked = 0;

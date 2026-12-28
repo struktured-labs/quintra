@@ -21,8 +21,8 @@ nothing on it then, so the player only waits.
 
 | | Act I | Act II | Act III | Act IV | Easy |
 |---|---|---|---|---|---|
-| New holes a link | 0 | 1, when none is open | 2, then 1 | 2, then 1 | as Act II |
-| Open at once, at most | 0 | 1 | 2 | 2 | 1 |
+| New holes a link | 0 | 2, then 1 | 2, 2, then 1 | 2, 2, then 1 | 2, then 1 |
+| Open at once, at most | 0 | 3 | 4 | 4 | 2 |
 
 Act I has none, because he can always be attacked there.
 
@@ -31,12 +31,19 @@ Act I has none, because he can always be attacked there.
 - **Warning:** 60 ticks (Easy 90), in the cracked look every boss's floor
   patches have. An average player reacts in 21 ticks, and the slowest hero
   walks out from the middle in about 15. That leaves 24 to spare.
-- **Damage:** a whole heart on touch, without the stage's usual relief (42%
-  here), which would make some touches free; and one more for every second the hero stays
-  (Easy: half). It hits only inside the round shape, tested at the feet. The
-  corners are free. A ward or a dodge-dash avoids it, as with other hits.
-- **Where:** of a pair, one is the free spot nearest the hero, so standing still
-  never works, and one is random among those on screen. Single holes take turns.
+- **Touch (#1967):** two hearts (Easy one), without the stage's usual relief.
+  Who has two hearts or less keeps half a heart; the next touch kills. The hole
+  then spits the hero out, 32 px in 8 ticks, to the side with the most room, and
+  closes. It hits only inside the round shape, tested at the feet. A ward or a
+  dodge-dash avoids it, as with other hits.
+- **Pull (#1967):** within 28 px of its middle, two tiles past the rim, an open
+  hole draws the hero in by a quarter of their own walk, within 20 px by not
+  quite half. Only the nearest hole pulls, so walking straight away always gets
+  out, slowed or not. None from a crack, in a dash, held by Stop, or in the
+  i-frames after a hit. Dust streams in on the floor along four arms.
+- **Where:** of a pair, one is the free spot nearest the hero, and one is random
+  among those on screen. Single holes take turns. **Never within a step of the
+  hero** (23 px): a crack they walk onto waits until they are off it.
 - **Always a way through:** there are only 12 possible spots, in a 4 by 3 grid.
   The lanes between them are two or three tiles wide, and stay open even if
   every spot is taken.
@@ -68,22 +75,33 @@ open.
 
 ## Difficulty
 
-Average pilot, two sets of 80 fights on the same seeds (8101 to 8116 and 8201 to
-8216), by the most holes open at once in Acts II, III and IV:
+Average pilot, wins of 80 on seeds 8101 to 8116. The goal is about one in three.
 
-| None | 2, 3, 3 | 2, 2, 2 | 1, 2, 2 |
-|---|---|---|---|
-| 71 wins of 160 | 38 | 46 | 52, and 55 as built (a lone hole stays its full time) |
+| | Wins |
+|---|---|
+| No holes | 37 |
+| 4, 5, 6 as first drawn | 15 |
+| 1, 2, 2 as shipped in #1948 | 27, later 26 |
+| 3, 4, 5 with nothing opening near the hero (#1967) | 25 |
+| 3, 4, 4, pull at a third and five eighths of a walk, two hearts | 3 |
+| the same, volleys at a fifth of their beat | 6 |
+| pull at a quarter and not quite half, volleys at half | 9 |
+| **and 50 health an act, not 80, volleys at a fifth: as built** | **22** |
 
-The first drawing (4, 5, 6) won 15 of 80 on the first set, against 37 without
-holes. The goal is about one in three, so 1, 2, 2 it is. The holes themselves
-hardly ever hit: 6 times in 40 fights, against 368 other hits. What they take is
-the room his bullets need.
+Without the pull the holes hardly ever hit; they only took the room to dodge in.
+With it an average pilot is bitten about every other minute, so his bullets alone
+could not pay it back. While three or more holes are open 200 of 256 ticks of his
+volley pause do not count.
+
+The pilot leans against the pull as a person does who sees the dust: it looks 12
+frames ahead along its way, pull included. Without that it was drawn in while
+shooting and won 0 of 80.
 
 ## Tests
 
 - 60 ticks of warning before any damage; damage only inside the round shape
-- never more than the limit; the oldest closes first
+- never more than the limit, and that many really open and drawn; the oldest closes first
+- the pull and the ways out of it: `test_dusk_pull.py`
 - with all 12 spots taken, every free cell can still be reached
 - no hole during the omen, over a lantern, or left after an act change or his
   death; the floor and the door colours are exactly restored

@@ -25,7 +25,8 @@
 #define DUSK_SKIN 5
 
 #define DK_HP 255                // Normal campaign: the reaper's health
-#define DK_PHASE_HP 80           // Normal: health added at each act
+#define DK_PHASE_HP 50           // Normal: health added at each act (#1967: was 80)
+#define DK_HOLES_BEAT 200        // of 256 volley-pause ticks, lost while DV_MANY holes are open
 #define DK_OMEN 180              // the Harvest's omen (Easy: x1.4)
 #define DK_OPEN 60               // the recovery: every shot lands double
 #define DK_CANCEL_HITS 2         // link hits in an omen that cancel it

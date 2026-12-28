@@ -4084,6 +4084,58 @@ FIST_AHEAD = (3, 6, 9)     # px ahead that must not lead back under a fist
 _fist = {"goal": None}
 
 
+WELL_REACH, WELL_NEAR = 28, 20       # dusk_voids.h DV_PULL_R, DV_PULL_NEAR
+WELL_BERTH = 16                      # px from its middle: the rim bites at 11
+WELL_AHEAD = 12                      # frames looked ahead
+
+
+def well_guard(obs: dict, action: int) -> int:
+    """#1967: lean against a black hole that draws the hero in.
+
+    It pulls anyone within 28 px, and every lane between two holes lies within 24,
+    so nobody stands clear of them all: a person feels the drift and steers against
+    it. Here: when the way pressed, with the pull, ends in the rim within WELL_AHEAD
+    frames, the nearest other pad that does not. A and B are kept."""
+    wells = obs.get("void_wells")
+    if not wells:
+        return action
+    px, py = obs["x"], obs["y"]
+    spd = obs.get("spd", 5) / 5
+
+    def reach(x, y):
+        return min((max(abs(x - w[0]), abs(y - w[1])), w) for w in wells)
+
+    def closest(pad):
+        """(least, last) distance to a hole on that way."""
+        dx, dy = pad_delta(pad)
+        if pad and not pose_open(obs, px + dx * 4, py + dy * 4):
+            dx = dy = 0
+        x, y, least = px + 8.0, py + 12.0, 99
+        for _ in range(WELL_AHEAD):
+            d, w = reach(x, y)
+            least = min(least, d)
+            pull = 0 if d > WELL_REACH else spd * (5 / 8 if d <= WELL_NEAR else 5 / 14)
+            x += dx * spd + pull * ((w[0] > x) - (w[0] < x))
+            y += dy * spd + pull * ((w[1] > y) - (w[1] < y))
+        return least, reach(x, y)[0]
+
+    pad = action & 0x0F
+    now, well = reach(px + 8, py + 12)
+    if now > WELL_REACH + WELL_AHEAD or closest(pad)[0] >= WELL_BERTH:
+        return action
+    want = pad_delta(pad)
+    pads = [a | b for a in (0, ACTION_LEFT, ACTION_RIGHT) for b in (0, ACTION_UP, ACTION_DOWN)]
+
+    def rate(p):
+        least, last = closest(p)
+        dx, dy = pad_delta(p)
+        safe = least >= min(WELL_BERTH, now)
+        return (not safe, -last if not safe else 0, abs(dx - want[0]) + abs(dy - want[1]), -last)
+
+    best = min((p for p in pads if not p or not onto_floor_patch(obs, p)), key=rate, default=pad)
+    return action & ~0x0F | best
+
+
 def fist_guard(obs: dict, action: int) -> int:
     """#1823: out from under a Sun Golem fist by one way, chosen once.
 
@@ -4869,6 +4921,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = grid_guard(obs, action)
     action = fist_guard(obs, action)
     action = pearl_guard(obs, link_guard(obs, action))
+    action = well_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
