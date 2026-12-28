@@ -36,6 +36,11 @@ def retired_shared_drift(steps=256):
 def half_health(pb, boss):
     maximum = pb.memory[boss + 23] or pb.memory[boss + 14]
     pb.memory[boss + 14] = max(1, maximum // 2)
+    # The Unnamer's third act opens with his Refusal (#1910), where he stands
+    # still in a ring. test_unnamer_refuse.py has that; here he moves.
+    for _ in range(12):
+        pb.tick()
+        pb.memory[addr("_rf_state")] = 0
     pb.memory[boss + 2] = 1
     # Bits 7 and 5 mark both signature crises spent so the locomotion
     # sample is not frozen inside the warning countdown.

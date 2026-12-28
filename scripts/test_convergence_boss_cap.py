@@ -44,7 +44,6 @@ def hit_boss(*, convergence, stage=0, easy=False):
     # progression-matched; switching only this public mode byte isolates the
     # late-Rift-Armor tester assist from checkpoint/player-stat differences.
     pb.memory[RS + 26] = 1 if easy else 0
-    boss_x, boss_y = pb.memory[boss + 3], pb.memory[boss + 7]
     # #1657: Harkstone's campaign HP is 255, so 100 is past half and its act
     # change (a stagger that clears the shots) lands in the window: start it
     # at its own latched max instead (still Act I after the chord).
@@ -67,6 +66,8 @@ def hit_boss(*, convergence, stage=0, easy=False):
                 pb.memory[boss + 14] = 100
         assert still >= 30, "the acts' health never settled"
         pb.memory[boss + 14] = 100
+    # Where he is now: he may have moved on while his health settled.
+    boss_x, boss_y = pb.memory[boss + 3], pb.memory[boss + 7]
     # Keep the hero out of the constructed collision and above Last Stand's
     # bonus-damage threshold. Eight shots model the single A+B chord exactly.
     pb.memory[PL + 9] = 144
