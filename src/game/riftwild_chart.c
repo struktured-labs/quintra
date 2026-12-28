@@ -134,20 +134,13 @@ void riftwild_chart_record(void) BANKED {
     chart_close();
 }
 
-// BG tile data address for slots below 128 under either LCDC addressing.
-static const u8 *bg_tile(u8 slot) {
-    return (const u8 *)(((LCDC_REG & LCDCF_BG8000) ? 0x8000u : 0x9000u)
-        + (u16)slot * 16u);
-}
-
 // The Compass atlas reuses the field's mountain and reed slots. Copy that
-// art first (LCD off, VBK 0: VRAM reads directly), then park it in the
-// dungeon-only Big Goal slots.
+// art first, then park it in the dungeon-only Big Goal slots. get_bkg_data
+// waits for the screen: the LCD is on behind the veil, and a plain read of
+// VRAM would be garbage on a CGB (#1975).
 void riftwild_chart_load_tiles(void) BANKED {
     u8 buf[32];
-    const u8 *src = bg_tile(BGT_WILD_MOUNTAIN);
-    u8 k;
-    for (k = 0; k < 32; ++k) buf[k] = src[k];
+    get_bkg_data(BGT_WILD_MOUNTAIN, 2, buf);
     tiles_load_area_labels();
     tiles_load_map_bg();
     set_bkg_data(RIFTWILD_CHART_ART_SLOT, 2, buf);

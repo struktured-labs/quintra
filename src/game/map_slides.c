@@ -6,21 +6,13 @@
 #include "render/intro_data.h"
 #include "game/player.h"
 #include "game/powerup.h"
+#include "game/room.h"
 #include "game/run_state.h"
+#include "render/class_palettes.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 
 #define BGPAL_SHOP 5
-
-// One-tile hero icons (scripts/gen_map_hero_icons.py). Colour indices match
-// the class sprites, so they wear the hero's own palette.
-static const u8 map_hero_mini[5][16] = {
-    { 0x00, 0x81, 0x00, 0xC3, 0x7E, 0x81, 0x7E, 0xA5, 0x7E, 0x81, 0x3C, 0x42, 0x24, 0x5A, 0x00, 0x66 }, // wolfkin
-    { 0x00, 0x30, 0x30, 0x48, 0x38, 0x56, 0x3E, 0x41, 0x3C, 0xC2, 0x5C, 0xA2, 0x14, 0x6A, 0x00, 0x1B }, // sauran
-    { 0x00, 0x38, 0x38, 0x44, 0x38, 0x57, 0x3E, 0x43, 0x38, 0x46, 0x7C, 0x82, 0x28, 0x54, 0x00, 0x6C }, // corvin
-    { 0x00, 0x18, 0x18, 0x3C, 0x18, 0x66, 0x7E, 0x95, 0x7E, 0x81, 0x3C, 0x42, 0x24, 0x5A, 0x00, 0x66 }, // picsean
-    { 0x00, 0x42, 0x00, 0x24, 0x18, 0x24, 0xBD, 0xDB, 0xFF, 0xC3, 0x3C, 0x5A, 0x18, 0x24, 0x00, 0x18 }, // vespine
-};
 
 // Slideshow: a map cell that holds two or more icons shows each in turn,
 // half a second apiece (#264). Overlays are small marks stamped on top of a
@@ -87,31 +79,23 @@ static void draw_icon(u8 x, u8 y, u8 icon, u8 attr) {
     put_attr((u8)(x + 1), (u8)(y + 1), (u8)(icon + 3), attr);
 }
 
-// Compass entry, after the map atlas is loaded and with the LCD off. The
-// "you" marks become the current hero: the dungeon node is the class's real
-// 16x16 sprite, copied from OBJ VRAM, and the one-tile mark is that class's
-// mini. Both wear the hero's live OBJ palette (gear tier included) over the
-// map's dark ground. obj_pal_cache[1] holds it because room setup loads the
-// hero through class_palette_load_hero, which mirrors OBJ 1 there (#427).
+// Compass entry, after the map atlas is loaded. The "you" marks become the
+// current hero: the dungeon node the 16x16 sprite in the gear on show, the
+// one-tile mark that hero's mini. Both come from the cartridge every time the
+// page opens (#1975): the LCD is on behind the veil, and a plain read of the
+// hero's tiles from VRAM, as here before, is garbage on a CGB. Both wear the
+// hero's own palette over the map's dark ground.
 void map_marks_begin(void) BANKED {
-    u8 buf[64];
     u16 pal[4];
-    u8 c = player.class_id < 5 ? player.class_id : 0;
     map_slide_n = 0;
     map_slide_phase = 0;
     ST.clock = 0;
     ST.overlay_n = 0;
-    VBK_REG = 0;
-    // The LCD is off here, so OBJ VRAM reads directly. (GBDK's
-    // get_sprite_data would add a library routine to the full home bank.)
-    {
-        const u8 *src = (const u8 *)(0x8000u
-            + (u16)(SPR_CLASS_BASE + c * SPR_CLASS_STRIDE) * 16u);
-        u8 k;
-        for (k = 0; k < 64; ++k) buf[k] = src[k];
-    }
-    set_bkg_data(BGT_MAP_BIG_HERE, 4, buf);
-    set_bkg_data(BGT_MAP_HERE, 1, map_hero_mini[c]);
+    map_hero_load();
+    map_hero_mini_load();
+    // obj_pal_cache[1] is the hero's in play (#427), but the Hue Mimic may have
+    // borrowed it for the starting colours: name the gear again.
+    room_hero_palette_tier(room_appearance_tier);
     pal[0] = BGR555(1, 3, 2);
     pal[1] = obj_pal_cache[1][1];
     pal[2] = obj_pal_cache[1][2];

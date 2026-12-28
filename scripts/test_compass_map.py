@@ -83,12 +83,12 @@ def map_tile(pb: PyBoy, x: int, y: int) -> int:
 
 
 def map_hero_mini(class_id: int) -> bytes:
-    """The YOU key art for one class, from map_slides.c's table."""
-    source = (ROOT / "src/game/map_slides.c").read_text()
-    table = source[source.index("map_hero_mini[5][16] = {"):]
+    """The YOU key art for one class, from hero_helper.c's table."""
+    source = (ROOT / "src/render/hero_helper.c").read_text()
+    table = source[source.index("hero_mini[6][16] = {"):]
     table = table[:table.index("};")]
     rows = re.findall(r"\{([^{}]+)\}", table)
-    assert len(rows) == 5, "map_hero_mini table shape changed"
+    assert len(rows) == 6, "hero_mini table shape changed"
     return bytes(int(v, 0) for v in rows[class_id].replace("\n", " ").split(",")
                  if v.strip())
 
