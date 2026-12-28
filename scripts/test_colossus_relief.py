@@ -127,7 +127,9 @@ def hit_once(pb, carry):
     mem[CARRY] = carry
     px = mem[PL + 9] | (mem[PL + 10] << 8)
     py = mem[PL + 11] | (mem[PL + 12] << 8)
-    shot = next(EN + i * 28 for i in range(32) if not (mem[EN + i * 28 + 1] & 1))
+    # From the last slot down: the boss fills the first free ones, and a shot
+    # of its own could take ours over on the same frame.
+    shot = next(EN + i * 28 for i in range(31, -1, -1) if not (mem[EN + i * 28 + 1] & 1))
     for i in range(28):
         mem[shot + i] = 0
     mem[shot] = 1                  # ENT_PROJECTILE, hostile (no 0x10 flag)
