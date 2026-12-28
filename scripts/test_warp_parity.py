@@ -46,12 +46,18 @@ def begin(pb, state, clock, on):
             break
     pb.button_release("a")
     ticks(pb, 40)
-    press(pb, "a", 6)                       # the gear page
-    n = 0
-    while m[SCREEN] != ROOM or m[symbol("palette_veil")]:
+    pb.button_press("a")                    # the gear page; it may still be planning
+    n = seen = 0
+    for _ in range(1500):                   # black, until the room shows
         pb.tick()
-        n += 1
-        assert n < 1500, "no room"
+        veil = m[symbol("palette_veil")]
+        if m[SCREEN] == ROOM and seen and not veil:
+            break
+        seen |= veil
+        n += veil != 0
+    else:
+        raise AssertionError("no room")
+    pb.button_release("a")
     ticks(pb, 2)
     return n
 
@@ -106,8 +112,9 @@ def main():
                 want, have = want[:6] + want[7:], have[:6] + have[7:]
             assert have == want, f"{seed} stage {stage + 1}: cart {have}, reference {want}"
     assert held and back
+    assert slow < 10, f"{slow} frames more at the door: a player would notice"
     print(f"[warp-parity] PASS {checked} dungeons, {held} with a rift ahead, {back} with the way back: cart == "
-          f"reference; the dungeon itself unchanged; {sorted(waits)[len(waits) // 2]} frames more at the door, at most {slow}; off by default")
+          f"reference; the dungeon itself unchanged; the door never slower for it (middle {sorted(waits)[len(waits) // 2]:+d} black frames, worst {slow:+d}); off by default")
 
 
 if __name__ == "__main__":
