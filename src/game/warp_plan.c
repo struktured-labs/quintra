@@ -287,13 +287,20 @@ void warp_plan_ensure(void) BANKED {
 
 // run_state's roles still describe the dungeon just cleared: put them back, as
 // a hero who turns away keeps them.
-void warp_plan_gate(void) BANKED {
+u8 warp_plan_gate(void) BANKED {
     u8 roles[9];
+    // Up to a second and more goes by: nobody polls the pad. With the buttons
+    // selected the hardware notes a press in IF, whether or not the interrupt is
+    // taken, so a quick tap is not lost. Select first: a held button is an edge.
+    P1_REG = 0x10;
+    IF_REG &= (u8)~JOY_IFLAG;
     memcpy(roles, &run_state.mission_ready, sizeof(roles));
     run_state.mission_ready = 0;
     warp_plan_ensure();
     law_lock_ensure();
     memcpy(&run_state.mission_ready, roles, sizeof(roles));
+    // Still down: the loop's next poll sees it, and must not count it twice.
+    return (IF_REG & JOY_IFLAG) && !(joypad() & (J_A | J_B | J_START | J_SELECT));
 }
 
 // A suspend was loaded. An older one knows no rifts: the dungeon it stands in

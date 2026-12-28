@@ -21,8 +21,10 @@ drops it, since no attract_mute write happens at all.
 
 Rifts are off (#1926): warp_zones_on is cleared every frame, so a test that
 changes the run's seed, or counts a dungeon's frames, never meets one it did not
-ask for. QUINTRA_RIFTS=1 leaves them as the cart ships them, on. The whole suite
-has to pass that way too.
+ask for. QUINTRA_RIFTS=1 leaves them as the cart ships them, on. The suite passes
+that way too, but for three that change the seed or skip the gate's prompt:
+test_miniboss_spawn_reach meets the dial of another seed's plan, and test_town and
+test_doors do not wait for a plan made at the door.
 
 Between frames the shim maps WRAM bank 1 at 0xD000 (#527). On a lag frame
 VBlank's OAM DMA runs with SVBK = 2 (oam_guard, #512), and a frame can end

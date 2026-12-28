@@ -38,7 +38,8 @@ extern u8 warp_zones_on;         // 1; the tests' shim clears it (QUINTRA_RIFTS)
 void warp_plan_ensure(void) BANKED;
 // At the prompt of a gate into the next dungeon, while the player reads it:
 // its plan, and its Law Lock (riftwild_gate_prepare_law_lock's work, #1147).
-void warp_plan_gate(void) BANKED;
+// 1: a button was tapped meanwhile, which no poll will see.
+u8 warp_plan_gate(void) BANKED;
 // After a suspend was loaded, of any age.
 void warp_plan_loaded(void) BANKED;
 #define WARP_RUMOR_WITH    1    // with the clock leads ahead
