@@ -103,6 +103,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     // #1467: Briar Crown's shut crown turns every path away here: shots,
     // blades, splash, and the spell, Vortex and Max-Will carriers.
     if (briar_reject(i, j)) return 1;
+    // #1904, #1910: a batted orb asks the boss first: it may open his guard.
+    if (shot->ai_data[6] == KIT_BATTED && kit_bat_home(i, j)) return 1;
     // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
     // turns splash away too; a blast skips the body scan's wyrm_shot.
     if (wyrm_shut(j) || bog_shut(j) || hydra_shut(j)) return 1;
