@@ -165,7 +165,7 @@ def test_slots_exclusive():
     for cls in range(5):
         pb = boot(cls)
         summoned = set()
-        last, allowed, clock = {}, {}, None
+        last, allowed, clock, ticked = {}, {}, None, True
         try:
             for f in range(FIGHT):
                 H.hold_safe(pb)
@@ -192,10 +192,12 @@ def test_slots_exclusive():
                 # died this frame still shows for one, so allow last frame's
                 # too. Only a finished game tick can redraw the shadow, so a
                 # frame with no tick (the arena drops about one in four) keeps
-                # the allowance. A sprite left behind outlives the next tick.
-                ticked = pb.memory[TICKS] != clock
+                # the allowance, and so does the one after it: the long tick's
+                # own shadow is copied at the VBlank behind it (#1914). A sprite
+                # left behind outlives that.
+                before, ticked = ticked, pb.memory[TICKS] != clock
                 clock = pb.memory[TICKS]
-                base = last if ticked else allowed
+                base = last if ticked and before else allowed
                 allowed = {k: max(now.get(k, 0), base.get(k, 0))
                            for k in set(now) | set(base)}
                 mine, last = allowed, now

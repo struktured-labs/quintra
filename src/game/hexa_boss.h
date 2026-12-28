@@ -55,6 +55,11 @@
 #define HEXA_AREA_REST_1 154
 #define HEXA_AREA_REST_2 115
 #define HEXA_RELOAD_PAD 10
+// Kit bullets out: no big volley, and no lone orb, over these, or her breath
+// finds the field full and stalls (#1914).
+#define HEXA_BIG_LIVE 5
+#define HEXA_ORB_LIVE 8
+#define HEXA_BIG_REST 30          // and a head that threw one waits so much longer
 #define HEXA_LIMB_IDLE 0
 #define HEXA_LIMB_TELEGRAPH 1
 #define HEXA_LIMB_ACTIVE 2

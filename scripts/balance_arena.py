@@ -112,7 +112,7 @@ DIRS = (A_RIGHT, A_RIGHT | A_DOWN, A_DOWN, A_DOWN | A_LEFT,
 # of the two; test_human_marks.py reads them from the env.
 MARKED_ATTACKS = frozenset({
     "hydra_head", "fist", "floor", "kiln_charge", "brand", "harkstone", "icicle",
-    "spore", "mark", "thorn", "thorn_bloom", "fault", "fold", "leybeam"})
+    "spore", "mark", "thorn", "thorn_bloom", "fault", "fold", "leybeam", "guardian"})
 IN_VIEW = frozenset({
     "solid", "body", "kiln", "kilnback", "tail", "coil", "limb",
     "pendulum", "wheel", "sink"})
