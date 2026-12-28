@@ -39,6 +39,8 @@ CLEAR, GRID, STATUS = addr("_room_player_position_clear"), addr("_enemy_grid_cle
 CAM_X, CAM_Y = addr("_room_camera_x"), addr("_room_camera_y")
 SCREEN = addr("_loop_current_screen")
 WALL = 2
+PIT = int(re.search(r"#define HUD_HEART_HALF +(\d+)", (ROOT / "src/render/hud.h").read_text()
+                    + (ROOT / "src/render/tiles.h").read_text())[1])
 SEEDS = (0x5EED77, 0x1, 0xCAFE1234, 0xBEEF01)
 
 
@@ -194,7 +196,7 @@ def warp(f):
     spots = f.spots(48, 64)
     if not spots:
         return "no spot"
-    said = []
+    said, pits = [], [PIT]
     for spot in spots[:: max(1, len(spots) // 2)][:2]:
         f.again()
         tiles(f, True)
@@ -247,6 +249,30 @@ def warp(f):
             again += f.m[WARP_T] > 0
         f.check(not again, "it warped again too soon")
         said.append(apart)
+        # The same again with a pit where it landed: it goes elsewhere or not at all.
+        for pit in pits:
+            f.again()
+            tiles(f, True)
+            tm, laid = addr("_room_tilemap"), 0
+            for ty in range((mark[1] + 1) >> 3, ((mark[1] + 14) >> 3) + 1):
+                for tx in range((mark[0] + 1) >> 3, ((mark[0] + 14) >> 3) + 1):
+                    if tx < 20 and ty < 17:
+                        f.m[tm + ty * 20 + tx] = pit
+                        laid += 1
+            if not laid:                      # the far part of a wide room is not on the map
+                print(f"note stage {f.stage + 1}: no pit laid at {mark}", flush=True)
+                continue
+            f.check(not f.call.call(GRID, (mark[0], 1), (mark[1], 1), (14, 1), (14, 1)) & 0xFF,
+                    f"the ground table lets a mini-boss stand in tile {pit}")
+            for n in range(FIRST + STUCK + 200):
+                f.tick((spot[0] + (n // 60 & 1) * 20, spot[1]), hurt=n % 40 == 0)
+                if f.m[WARP_T]:
+                    x, y = f.m[WARP_X], f.m[WARP_Y]
+                    under = {f.m[tm + ty * 20 + tx] & 0x7F for ty in ((y + 1) >> 3, (y + 14) >> 3)
+                             for tx in ((x + 1) >> 3, (x + 14) >> 3) if tx < 20 and ty < 17}
+                    f.check(pit not in under, f"it marked a pit at {(x, y)}")
+                    f.pits = getattr(f, "pits", 0) + 1
+                    break
     # The hero close by, or on the mark: no warp.
     f.again()
     tiles(f, True)
@@ -267,7 +293,7 @@ def warp(f):
             f.check(abs(x - was[0]) < 12 and abs(y - was[1]) < 12 or f.m[WARP_T],
                     "it landed on a hero who stood on the mark")
             break
-    return f"warps {said} px off, mark {getattr(f, 'contrast', 0):.1f}:1 on the floor"
+    return f"warps {said} px off, {getattr(f, 'pits', 0)} round a pit, mark {getattr(f, 'contrast', 0):.1f}:1 on the floor"
 
 
 def lob(f):
