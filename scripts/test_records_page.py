@@ -191,6 +191,8 @@ def rushes():
     faces, wrong = set(), []
     for k in range(11):
         tag = (k % 6) | (0x80 if k & 1 else 0) | (0x40 if k & 2 else 0) | (0x20 if k & 4 else 0)
+        echo = k in (0, 3, 7, 10, 5, 8)          # WOLFKIN, PICSEAN, SAURAN, SOLMAR...
+        tag |= 0x10 if echo else 0
         big = k == 10
         rec = rush(k, tag, 65535 if big else 61 * k + 5, 0xFEDC0000 + k, 65535 if big else k + 1,
                    65535 if big else k // 10)
@@ -198,7 +200,7 @@ def rushes():
         m = pb.memory
         t = 65535 if big else 61 * k + 5
         want = {2: "CLEARED" if big else f"{k} OF 10", 6: f"TIME{t // 60:>11}:{t % 60:02}",
-                7: f"HERO{HEROES[k % 6]:>14}", 9: f"SEED{0xFEDC0000 + k:>14X}",
+                7: f"HERO{HEROES[k % 6] + (' ECHO' if echo else ''):>14}", 9: f"SEED{0xFEDC0000 + k:>14X}",
                 12: f"RUSHES{65535 if big else k + 1:>12}", 13: f"CLEARS{65535 if big else k // 10:>12}"}
         if not big:
             want[4] = BOSSES[k]
@@ -226,6 +228,26 @@ def rushes():
             shot(pb, f"rush-{k}")
         pb.stop(save=False)
     check(not wrong and len(faces) == 9, f"eleven rushes, nine faces, every tag {wrong[:3]}")
+
+
+def old_records():
+    """Records as saved before the Echo's mark (#1925): bytes written out by
+    hand, not by rush(). Every hero and tag of then reads as it did."""
+    wrong = []
+    for hero, name in enumerate(HEROES):
+        for tags in range(8):
+            b = [0x52, 0x42, 7, hero | tags << 5, 0x2C, 0x01, 0x2B, 0x1A, 0xED, 0x5E, 9, 0, 1, 0]
+            pb = opened(save(None, bytes(b + [(0x5A + sum(b)) & 255])), right=True)
+            m = pb.memory
+            said = text(m, 8, 1, 18)
+            want = (f"HERO{name:>14}", [bool(tags >> n & 1) for n in (2, 1, 0)])
+            got = (text(m, 7, 1, 18), [w in said for w in ("PICKED", "EASY", "REROLL")])
+            page = "".join(text(m, y) for y in range(18))
+            if got != want or "ECHO" in page or "7 OF 10" not in page or "5:00" not in page \
+                    or "5EED1A2B" not in page or text(m, 12, 1, 18) != f"RUSHES{9:>12}":
+                wrong.append((name, tags, got))
+            pb.stop(save=False)
+    check(not wrong, f"48 records from before the Echo's mark read as they did {wrong[:2]}")
 
 
 def ways():
@@ -303,6 +325,7 @@ def main():
     values()
     crowns()
     rushes()
+    old_records()
     ways()
     print(f"[records-page] FAIL {len(FAILS)}" if FAILS else
           "[records-page] PASS new, rich and largest saves; crowns; rushes; every way round; clean title")
