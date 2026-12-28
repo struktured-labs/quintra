@@ -26,6 +26,7 @@
 #include "game/run_state.h"
 #include "game/spawn_reach.h"
 #include "game/status.h"
+#include "game/unnamer_sky.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
 #include "render/hexa_tell.h"
@@ -283,6 +284,7 @@ void hexa_sanctum_enter(void) BANKED {
     room_bg_origin_y = 0;
     hexa_fall_t = 0;   // a beat cut short by a death never resumes on a live fight
     procgen_current_room_is_boss = 1;
+    sky_room = SKY_OFF;   // #1910: the room before's floor
     ARENA_ON = 0;   // #1301: never a stale arena byte
     ARENA_BODY = 0;
     ARENA_CUE(0)[2] = ARENA_CUE(1)[2] = 0;

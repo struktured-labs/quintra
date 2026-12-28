@@ -34,6 +34,7 @@
 #include "game/rush_card.h"
 #include "game/status.h"
 #include "game/loop.h"
+#include "game/unnamer_sky.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -927,6 +928,7 @@ void room_draw_overlays(void) BANKED {
     if (cinder_pack_active) cinder_draw();
     if (picsean_vortex_ticks) picsean_vortex_draw();
     if (procgen_current_room_is_boss && DOOM_FLASH_ON) boss_doom_flash();
+    if (sky_room != SKY_OFF) unnamer_sky_draw();   // #1910
     if (late_mb_live) late_miniboss_draw();
     if (TRAP_PITS_LIVE() && TRAP_S->fall_grace >= TRAP_TEETER) trap_fall_draw();
     if (rush_active) rush_card_hold();   // Boss Rush title band (bank 35)

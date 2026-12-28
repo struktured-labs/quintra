@@ -19,5 +19,7 @@ void index_gear_grant(u8 cleared) BANKED;    // stages skipped, 0..8
 // Once a pass of SCREEN_RUN_INIT: 1 while the page naming the gear is up. It
 // leaves on A, B or START, or by itself.
 u8 index_gear_tick(u8 pressed) BANKED;
+// #1926: grant the skipped stages' gear, go to dungeon `to`, show the page.
+void warp_travel(u8 to) BANKED;
 
 #endif

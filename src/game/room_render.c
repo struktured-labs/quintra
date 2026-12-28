@@ -201,6 +201,11 @@ static u8 render_attr(u8 x, u8 y, u8 tile) {
             return BGPAL_FLOOR;
         case BGT_DOOR_LOCKED:
             return BGPAL_CRACK;
+        case BGT_DIAL:
+        case BGT_DIAL + 1:
+        case BGT_DIAL + 2:
+        case BGT_DIAL + 3:
+            return BGA_DIAL;
         case BGT_SPAWN_LIVE:
             return BGA_SPAWN_LIVE;
         case BGT_SPAWN_DORMANT:

@@ -39,13 +39,14 @@ class Snap:
         return self.extra[a]
 
 
-def hostile_projectiles(pb):
+def hostile_projectiles(pb, style=None):
     result = []
     for slot in range(32):
         entity = EN + slot * ENTITY_SIZE
         if (pb.memory[entity] == 1
                 and pb.memory[entity + 1] & 1
-                and not pb.memory[entity + 1] & 0x10):
+                and not pb.memory[entity + 1] & 0x10
+                and style in (None, pb.memory[entity + 15])):
             assert pb.memory[entity+1]&0x80, 'signature bypassed shared boss projectile rules'
             result.append((pb.memory[entity+17], pb.memory[entity+18]))
     return result
@@ -212,6 +213,8 @@ def main():
                     pb.memory[PL + 15] = 255
                     pb.memory[PL + 2] = 16
                     pb.tick()
+                    if stage == 8:      # and his Refusal's ring comes first (#1910)
+                        pb.memory[addr("_rf_state")] = 0
             pb.memory[boss + 14] = maximum // 2
 
             saw_warning = False
@@ -225,7 +228,9 @@ def main():
                 if flags & 0x40:
                     saw_warning = True
                     initial_timer = max(initial_timer, snap.memory[boss + 18])
-                current = hostile_projectiles(snap)
+                # Needles left of his last volley, which his Refusal's ring would
+                # have cleared, are not the Horizon's: its eight are style 3.
+                current = hostile_projectiles(snap, 3 if stage == 8 else None)
                 record['trace'].append([flags,snap.memory[boss+18],current])
                 if (saw_warning and not (flags & 0x40)
                         and snap.memory[boss + 18] >= 30

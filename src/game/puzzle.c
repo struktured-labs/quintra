@@ -22,6 +22,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/warp_plan.h"
+#include "game/warp_rift.h"
 #include "game/sun_lattice.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -86,6 +87,7 @@ void puzzle_prepare_room_role(void) BANKED {
     // Every way in (#1819): only room_enter asked, so these walls stood after
     // a CONTINUE and never after a door.
     bomb_wall_prepare_room();
+    warp_rift_prepare();   // #1926: before the traps, which keep off it
 }
 
 u8 puzzle_combat_seal_policy(void) BANKED {
@@ -322,7 +324,7 @@ void puzzle_prepare_room(void) BANKED {
         || procgen_current_room_is_boss || run_state.secret_pending
         || run_state_is_shop() || run_state_is_sanctuary()) return;
 
-    if (warp_zones_on) warp_plan_ensure();   // #1926, off until it ships
+    if (warp_zones_on) warp_plan_ensure();   // #1926
     local = run_state_dungeon_local();
     rime_cell = rime_pick_cell();
     seed = procgen_room_seed(run_state.run_seed, run_state.biome_id,

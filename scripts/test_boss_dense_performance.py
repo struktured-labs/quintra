@@ -40,6 +40,8 @@ def main():
                     for frame in range(1200):
                         pb.memory[PL+2]=pb.memory[PL+1]
                         pb.tick()
+                        # Alone in his Refusal's ring (#1910): not this fixture.
+                        pb.memory[addr('_rf_state')]=0
                         current=pb.memory[clock]
                         advanced=(current-previous)&255
                         previous=current

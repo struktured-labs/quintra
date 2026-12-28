@@ -86,6 +86,27 @@ enum {
     || (run_state.world_return_screen & RIFTWELL_USED_FLAG))
 
 typedef struct {
+    u8 ahead;               // local cell of the rift ahead, WARP_NONE: no rift
+    u8 back;                // and of the way back
+    u8 hint[3];             // WARP_* kinds, for the witnesses in cell order
+    u8 target;              // the dungeon the rift ahead leads to, 0-based
+    u8 back_target;
+    u8 clockwise_ahead;     // 1: what turns with the clock leads ahead
+    u16 facts;              // what is true of the room ahead (warp_plan.h)
+} warp_zone_t;
+typedef struct {
+    u8 solved;              // bit p: the pair of dungeons p is known
+    u8 bb[2];               // each pair's dungeon with a rift, WARP_NONE: none
+    warp_zone_t zone[2];
+    u8 paid;                // Colossi beaten before a way back: no second relic
+} warp_saved_t;
+#define WARP_NONE 0xFF
+#define WARP_USED_FIRST  0x04   // in solved: the way ahead of pair 0, of pair 1
+#define WARP_USED_SECOND 0x08
+#define WARP_USED_BACK   0x10   // the run's one way back
+#define WARP_USED_AHEAD  (WARP_USED_FIRST | WARP_USED_SECOND)
+
+typedef struct {
     u8  biome_id;            // current biome
     u8  room_counter;        // number of rooms entered this run
     u32 run_seed;            // run-level seed (combined w/ room_counter for per-room RNG)
@@ -223,6 +244,9 @@ typedef struct {
     // room 136's Hollow relic taken (both kept for the run). Appended so
     // older suspends (size 97) load with none of them.
     u8  village_dusk;
+    // Warp Zones (#1926): the run's rifts, kept so that Continue has nothing
+    // to work out. Appended: older suspends (size 98) load with none known.
+    warp_saved_t warp;
 } run_state_t;
 
 #define VILLAGE_DUSK_ACTIVE  ((u8)0x01u)

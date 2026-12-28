@@ -26,8 +26,10 @@ void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
     pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, x, y + FIX8(16)));
     // Every colossus yields a class-attuned passive item: the run's
     // guaranteed power curve...
-    pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
-        x + FIX8(4), y + FIX8(4)));
+    // ... once: not from a Colossus met again after a way back (#1926).
+    if (rush_active || run_state.bosses_beaten > run_state.warp.paid)
+        pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
+            x + FIX8(4), y + FIX8(4)));
     // No heart container in a run (#1276): max HP comes from secrets now
     // (docs/balance/heart-sources.md), so a Colossus no longer walks the
     // hero up to the cap by stage 5. A Boss Rush has no secrets, so it
