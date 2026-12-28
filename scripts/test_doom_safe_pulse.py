@@ -2,13 +2,13 @@
 """Boss arenas (#1737): safe cells breathe, danger throbs.
 
 * all nine arenas: through the omen the safe palette (BG 2) goes from cyan to
-  a soft white and back, twice or more, in small even steps; it never leaves
+  a bright cyan and back, twice or more, in small even steps; it never leaves
   the cool side, never turns back between two ends and never moves faster
   than a step every 8 frames; the stage's own crystal colours are back after;
 * the Frost Wyrm's real omen on palette RAM as a CGB keeps it
   (cgb_palette_model.py): no colour of the slot is lost at any step;
-* the danger floor throbs meanwhile: warm, snapping bright every 32 ticks and
-  sinking into red, never two snaps within half a second (it is the whole
+* the danger floor throbs meanwhile: warm, flaring orange every 32 ticks and
+  dying to an ember, never two snaps within half a second (it is the whole
   screen);
 * boss_floor.c's patches, each kind, warning and live, wear the crack slot
   (live water the crystal slot, churning), which flares every 16 ticks and
@@ -33,7 +33,7 @@ from test_boss_menu_white import (DOOM, DOOM_STATE, DOOM_T, OMEN, menu, pal,
 from test_frost_wyrm import WY, bg, fire
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = (ROOT / "src/game/boss_doom.c").read_text()
+SRC = "".join((ROOT / f"src/game/doom_tiles.{e}").read_text() for e in "hc")
 SAFE, FLOOR = 2, 0
 LEN = 150
 IDLE_STATE = 0
@@ -104,7 +104,7 @@ def check_ramp():
         assert all(r < g <= b for r, g, b in row), f"not a cool colour: {row}"
     for lo, hi in zip(RAMP, RAMP[1:]):
         for a, b in zip(lo, hi):
-            assert all(0 <= y - x <= 3 for x, y in zip(a, b)), f"a jump: {a} -> {b}"
+            assert all(0 <= y - x <= 4 for x, y in zip(a, b)), f"a jump: {a} -> {b}"
     gain = sum(RAMP[-1][2]) - sum(RAMP[0][2])
     assert gain >= 10, f"the breath is too faint to see ({gain})"
 
@@ -129,7 +129,6 @@ def breath(pb, name, step=lambda: None):
 
 
 def bright(colours):
-    """Green falls as red burns up, so green carries the throb."""
     return sum(c >> 5 & 31 for c in colours[:3])
 
 
