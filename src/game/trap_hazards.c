@@ -1165,48 +1165,6 @@ void trap_prepare_room(void) BANKED {
 
 // ---- Falling -------------------------------------------------------------------
 
-static u8 pit_under(ppos_t x, ppos_t y) {
-    return room_tile_at_px(x + 8, y + 12) == BGT_PIT;
-}
-
-static void climb_out(u8 grace) {
-    if (!pit_under(trap_safe_x, trap_safe_y)
-        && room_player_position_clear(trap_safe_x, trap_safe_y)) {
-        player.x = trap_safe_x;
-        player.y = trap_safe_y;
-    } else {
-        trap_holes_stumble_off();
-        trap_safe_x = player.x;
-        trap_safe_y = player.y;
-    }
-    if (player.iframes < grace) player.iframes = grace;
-    // A held direction would walk straight back in; for a moment the lip
-    // just pushes the hero back to solid ground.
-    TRAP_S->fall_grace = 60;
-}
-
-static u8 trap_pit_fall(void) {
-    if (TRAP_HERO_CROSSES_PITS()) return 0;
-    room_shake(2, 14);
-    sfx_play(SFX_HURT);
-    // Easy keeps falls recoverable while a heart remains, like its collapsing
-    // floor: one heart, back to the last solid footing.
-    if (RUN_IS_EASY() && player.hp > 2) {
-        player.hp = (u8)(player.hp - 2);
-        hud_redraw_hp();
-        climb_out(60);
-        return 0;
-    }
-    player.hp = 0;
-    if (pickup_try_phoenix_revive()) {
-        // The revive restores half the hearts and 120 i-frames; the hero
-        // wakes on the last solid ground instead of at the bottom.
-        climb_out(120);
-        return 0;
-    }
-    return 1;
-}
-
 // #1395: drops every room hazard's live state without laying new ones.
 // The Vault Hand's foyer warp (room_apply_foyer_warp) rebuilds the foyer in
 // place, a build that skips trap_prepare_room, trap_floor_prepare and
@@ -1258,12 +1216,11 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (trap_sentry_count) trap_sentry_tick();
     // At most one VBlank wait a pass across walls and holes.
     if (trap_holes.count) trap_holes_tick(feet_tile, trap_repainted);
-    if (feet_tile == BGT_PIT) {
-        if (!TRAP_S->fall_grace) return trap_pit_fall();
-        player.x = trap_safe_x;
-        player.y = trap_safe_y;
+    if (feet_tile == BGT_PIT && trap_pit_step()) return 1;
+    if (TRAP_S->fall_grace) {
+        TRAP_S->fall_grace--;
+        if (TRAP_S->fall_grace == TRAP_TEETER) TRAP_S->fall_grace = 0;
     }
-    if (TRAP_S->fall_grace) TRAP_S->fall_grace--;
     // The last solid footing: a save climbs back out here. Floor spikes
     // (including a wall trap's) and the moving hole cells (#1379), which
     // may open, never count as a place to land.

@@ -121,6 +121,58 @@ def walk_into_pit(label, hero=0, gear=0, easy=0, phoenix=False):
                    probe=probe)
 
 
+def teeter():
+    """#1929: the lip holds. A brush past a pit is safe however often, a slow
+    push still falls, and nobody runs across."""
+    def probe(pb, _tiles):
+        px, py = pit_origins(pit_tiles(pb))[0]
+        m = pb.memory
+
+        def stand():
+            clear_entities(pb)
+            m[RS + 26] = m[PL] = m[PL + 44] = 0
+            m[PL + 1] = m[PL + 2] = 20
+            for i in range(16):
+                m[INV + i] = 0xFF
+            put16(pb, PL + 9, (px - 3) * 8)
+            put16(pb, PL + 11, py * 8 - 8)
+            pb.tick(100)                     # any teeter drains
+
+        def push(limit):
+            """Ticks from the first one at the lip to the fall, or None."""
+            at = None
+            for n in range(limit):
+                clear_entities(pb)
+                pb.tick()
+                assert get16(pb, PL + 9) < (px + 1) * 8, "ran over the pit"
+                if m[TRAP + 24] & 0x80 and at is None:
+                    at = n
+                if m[PL + 2] == 0:
+                    return n - at
+            return None
+
+        for _ in range(4):
+            stand()
+            pb.button_press("right")
+            while not m[TRAP + 24] & 0x80:
+                clear_entities(pb)
+                pb.tick()
+            fell = push(12)
+            pb.button_release("right")
+            pb.button_press("left")
+            pb.tick(20)
+            pb.button_release("left")
+            assert fell is None and m[PL + 2] == 20, "a brush past the pit was a fall"
+            assert feet_tile(pb) != BGT_PIT
+        stand()
+        pb.button_press("right")
+        n = push(200)
+        pb.button_release("right")
+        assert n is not None and 20 <= n <= 60, f"holding on fell after {n} ticks"
+        records.append(dict(case="teeter", ticks=n))
+    generated_room(PIT_ROOM[0], seed=SEED, local_room=PIT_ROOM[1], probe=probe)
+
+
 def wall_cycle():
     def probe(pb, _tiles):
         count = pb.memory[TRAP + 5]
@@ -229,9 +281,10 @@ try:
     walk_into_pit("corvin", hero=2)
     walk_into_pit("rift-hook", gear=4)
     walk_into_pit("easy", easy=1)
+    teeter()
     wall_cycle()
     both()
-    print("[trap-hazards] PASS pits kill, Phoenix saves, Corvin/Hook cross, "
+    print("[trap-hazards] PASS pits hold a moment, then kill, Phoenix saves, Corvin/Hook cross, "
           "Easy loses a heart; wall spikes warn, hurt and retract")
 finally:
     (out / "capture.json").write_text(json.dumps(

@@ -66,8 +66,11 @@ typedef struct {
     u8 wall_state[TRAP_WALL_MAX];   // dir << 2 | phase
     u8 wall_timer[TRAP_WALL_MAX];
     u8 world_w, world_h;
-    u8 fall_grace;      // frames a climbed-out hero bumps off pit edges
+    u8 fall_grace;      // frames a climbed-out hero bumps off pit edges;
+                        // from TRAP_TEETER up, the teeter before a fall
 } trap_state_t;
+#define TRAP_TEETER       0x80u
+#define TRAP_TEETER_TICKS 24u   // pushing over the lip this long is a fall
 #define TRAP_SCRATCH_OFS 642
 extern u16 reach_queue[];
 #define TRAP_S ((trap_state_t *)((u8 *)reach_queue + TRAP_SCRATCH_OFS))
@@ -126,6 +129,8 @@ u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
 u8 trap_room_tick(u8 feet_tile) BANKED;
+// Its pit part (trap_fall.c): 1 when the hero has fallen to their death.
+u8 trap_pit_step(void) BANKED;
 // Drops every room hazard's live state (all of them, not only this file's)
 // without laying new ones: the Vault Hand's foyer warp, a room build that
 // skips the hazards' prepares (#1395). Call it after the build.
