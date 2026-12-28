@@ -3,7 +3,8 @@
 
 A minute of each phase, on Normal and Easy, the hero walking a loop round the
 sanctum and never hurt:
-  * the heads throw 16x16 orbs, in every phase, and only from a head in view;
+  * the heads throw 16x16 orbs, in every phase, and only from a head in view
+    or a few pixels outside it;
   * the tail's band sweeps in every phase, from the first on;
   * nothing hides: no shot in view goes undrawn for more than HIDDEN frames, at
     most 10 sprites share a line, and the shot caps hold (24, Easy 12).
@@ -66,7 +67,7 @@ def play(easy):
                     orb_now.add(i)
                     if i not in live:
                         orbs += 1
-                        if not (-12 <= sx <= 160 and -12 <= sy <= 136):
+                        if not (-40 <= sx <= 184 and -40 <= sy <= 160):
                             fails.append(f"phase {phase + 1}: an orb from out of view ({sx}, {sy})")
                     elif not saved and 30 < sx < 110 and 20 < sy < 100:
                         pb.screen.image.save(ROOT / "tmp" / f"hexa-big-{'easy' if easy else 'normal'}-{phase + 1}.png")

@@ -401,26 +401,37 @@ static void place_head(u8 i) {
                  : (st == HEXA_LIMB_ACTIVE) ? HEXA_POSE_ATTACK : HEXA_POSE_IDLE);
 }
 
-// #1914: in place of an ordinary volley a head in view throws a big orb (16x16)
+// #1914: in place of an ordinary volley a head in or by the view throws a big orb (16x16)
 // between a fan of diamonds. The orb is slow and bursts into shards,
 // with a gap on its own line. Kit bullets, far cheaper than her own shots, and
 // none under a curtain, whose lanes are proven without them.
 // The spotlit head's strong attack ends in an orb of its own.
+// In view, or so near it that an orb flies in (55 px before it bursts).
+static u8 near_view(u8 x, u8 y) {
+    return (u16)(x + 24u - room_camera_x) < ROOM_VIEW_W_PX + 48u
+        && (u16)(y + 24u - room_camera_y) < ROOM_VIEW_H_PX + 48u;
+}
+
 static u8 big_orb(u8 i, u8 most) {
     u8 x = limb_cx[i], y = limb_cy[i];
-    if (hexa_curtain_on || kit_live > most || off_view(x, y) || !kit_ready()) return 0;
+    if (hexa_curtain_on || kit_live > most || !near_view(x, y) || !kit_ready()) return 0;
     kit_damage = 1;
     big_a = kit_aim(x, y);
-    kit_shot(x, y, big_a, KIT_ORB);
+    // Two in the last phase, either side of the hero.
+    if (hexa_phase >= 2 && !RUN_IS_EASY()) {
+        kit_shot(x, y, (u8)(big_a + 29u), KIT_ORB);
+        kit_shot(x, y, (u8)(big_a + 3u), KIT_ORB);
+    } else kit_shot(x, y, big_a, KIT_ORB);
     return 1;
 }
 
 static u8 big_volley(u8 i) {
     u8 x = limb_cx[i], y = limb_cy[i], a;
-    if (RUN_IS_EASY() && (big_n ^= 1)) return 0;      // every other one
+    // Every other one in the first phase and on Easy, then every one.
+    if ((!hexa_phase || RUN_IS_EASY()) && (big_n ^= 1)) return 0;
     if (!big_orb(i, HEXA_BIG_LIVE)) return 0;
     a = big_a;
-    if (hexa_phase && !RUN_IS_EASY()) {
+    if (hexa_phase == 1 && !RUN_IS_EASY()) {
         kit_shot(x, y, (u8)(a + 29u), KIT_DIAMOND);
         kit_shot(x, y, (u8)(a + 3u), KIT_DIAMOND);
     }

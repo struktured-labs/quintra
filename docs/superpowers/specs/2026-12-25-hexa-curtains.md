@@ -31,11 +31,12 @@ Every bullet deals 1. The aim is taken as each beat fires, never after.
 
 ## Big orbs between the curtains (#1914)
 
-In place of an ordinary volley, a head in view throws a 16x16 orb between a fan
-of diamonds: every one on Normal, every other one on Easy.
+In place of an ordinary volley, a head in view, or just outside it, throws a 16x16 orb between a fan
+of diamonds: every other one in phase I and on Easy, then
+every one, with two orbs in phase III.
 The orb is slow, bursts into shards after a second and a half, and leaves its
 own line open. The spotlit head's strong attack ends in one. None starts under a
-curtain, from a head out of view, or with many kit bullets out: her breath needs
+curtain, from a head farther out of view, or with many kit bullets out: her breath needs
 the room.
 
 The tail rests a third less, and its band sweeps from phase I on. An off-screen

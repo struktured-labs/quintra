@@ -149,7 +149,7 @@ def main():
         runs, state, count = [], m[rig.coil], 0
         kinds = [m[kind_at]]
         drawn, cell, warn_at = [], None, None
-        for f in range(3000):
+        for f in range(5400):             # the tail takes turns too (#1914)
             rig.tick()
             s_ = m[rig.coil]
             if s_ == WARN and cell is None and rig.lit():
