@@ -458,6 +458,8 @@ def unnamer():
           "unnamer: the ward holds and does not count the boss's own Halo")
     for i in mine:
         e.m[ENT + i * ENT_SIZE] = e.m[ENT + i * ENT_SIZE + 1] = 0
+    # His Refusal (#1910) waits for the ward, then clears the stage: not here.
+    e.m[sym("_rf_state")] = 0
     e.tick(4)
     check(e.m[WARD] == 0 and free in minions(e, VOID_HALO),
           "unnamer: the ward falls with the rally's Halos, the boss's own still up")

@@ -7,6 +7,7 @@
 #include "game/enemy_ai.h"
 #include "game/frost_wyrm.h"
 #include "game/wyrm_claws.h"
+#include "game/unnamer_refuse.h"
 #include "generated/enemies.h"
 
 // The boss's own answer, by skin: a boss adds its case here.
@@ -16,6 +17,7 @@ u8 kit_bat_answer(const entity_t *e) {
     case WYRM_SKIN:
         if (WYRM_LIVE()) wyrm_core_home();
         return 0;
+    case 8: return unnamer_batted((entity_t *)e);     // #1910: the Refusal
     default:
         return 0;
     }

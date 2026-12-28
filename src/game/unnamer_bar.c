@@ -1,4 +1,4 @@
-#pragma bank 51   /* pinned: banks 1-31 are full; the large-boss banks too */
+#pragma bank 73   /* beside unnamer_refuse.c; bank 51 is full */
 // The Unnamer's boss bar v2 pieces (#1585). See unnamer_bar.h.
 #include <gb/gb.h>
 
@@ -20,6 +20,7 @@
 #include "game/run_state.h"
 #include "game/spawn_reach.h"
 #include "game/unnamer_bar.h"
+#include "game/unnamer_refuse.h"
 #include "render/tiles.h"
 #include "generated/enemies.h"
 
@@ -77,6 +78,7 @@ static void fresh(void) {
     kit_stream.left = 0;
     ub_dooms = ub_collapses = ub_owns = 0;
     ub_star_t = ub_rift_t = 0;
+    unnamer_refuse_reset();
 }
 
 // #1872: the full fight on Normal, and since #1910 Boss Rush's. Easy and the
@@ -92,7 +94,8 @@ u8 unnamer_bullet(void) BANKED {
 static void act_change(entity_t *e) {
     // As the Blood Hydra does (#1659).
     if (boss_act > ub_act && ub_force != 0xFF && full_fight()) {
-        u16 h = (u16)e->hp + (rush_active ? UB_PHASE_HP_RUSH : UB_PHASE_HP);
+        u16 h = (u16)e->hp + (rush_active ? UB_PHASE_HP_RUSH
+                                 : player.class_id == 1 ? UB_PHASE_HP_SAURAN : UB_PHASE_HP);
         u8 top = e->ai_data[6];
         e->hp = h > top ? top : (u8)h;
     }
@@ -101,7 +104,10 @@ static void act_change(entity_t *e) {
     clear_adds();
     ub_act = boss_act;
     ub_dooms = ub_collapses = ub_owns = 0;
-    if (ub_force != 0xFF && (boss_act == 1 || boss_act == 3)) halos();
+    if (ub_force == 0xFF) return;
+    // #1910: the Refusal first; Act IV's Halos come when it is over.
+    if (unnamer_refuse_begin(e)) return;
+    if (boss_act == 1 || boss_act == 3) halos();
 }
 
 // Falling Stars: a marked 2x2 on the hero and one more on fair floor.
@@ -137,6 +143,11 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     // The acts give his health back here, not enemy_ai.c's drip (its clock is
     // vy): a point every 3 s was half of what Sauran deals, who never won.
     if (full_fight()) e->vy = 0;
+    if (boss_act >= 2) {
+        d = unnamer_refuse_tick(e);
+        if (d == 1) return;
+        if (d == 2 && boss_act == 3) halos();
+    }
     d = DOOM_STATE ? boss_doom_tick() : DOOM_IDLE;
     if (d == DOOM_STRUCK || d == DOOM_SPARED) {
         // Spent: it reels, open to the hero's answer.
@@ -157,6 +168,9 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     boss_floor_tick();
     kit_stream_tick((u8)(e->x + 12), (u8)(e->y + 12));
     if (ub_force == 0xFF || !boss_act) return;
+    // #1910: the opening after the Refusal is the hero's: no new star or rift
+    // until its last second.
+    if (e->x_pad > DOOM_RECOVER_TICKS) return;
     if (++ub_star_t >= (boss_act >= 3 ? UB_STARS_EVERY - 40 : UB_STARS_EVERY)) {
         ub_star_t = 0;
         stars();

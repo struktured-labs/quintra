@@ -223,7 +223,7 @@ def main():
     # late-collapse loss after the full World Collapse positioning test);
     # Normal keeps 80% of it, with more at each act (#1872: at 25% he fell
     # in half a minute); Easy 30%, Boss Rush 20%.
-    assert pb.memory[void_lord + 14] == 176, (  # 220 x 0.80
+    assert pb.memory[void_lord + 14] == 200, (  # 220 x 0.91 (#1910)
         f"Void Lord HP balance cap drifted: {pb.memory[void_lord + 14]}")
     pb.stop(save=False)
     pb, temple = enter_boss(6, keep_open=True)

@@ -153,8 +153,10 @@ def prep_collect(pb):
 
 
 def spawn_on_player(pb, kind, a1=0, a2=0, a3=0, tile=35, pal=5):
-    ep = EN
     m = pb.memory
+    # The last free slot: a frame can end inside a pass, and what that pass
+    # still does to the first slots would wipe the orb.
+    ep = next(EN + i * 28 for i in range(31, -1, -1) if not m[EN + i * 28 + 1] & 1)
     px = m[PL + 9] | (m[PL + 10] << 8)
     py = m[PL + 11] | (m[PL + 12] << 8)
     for k in range(28):
@@ -190,7 +192,14 @@ def tick_collect(pb, frames=90, press_a=False):
 def collect(pb, kind, a1=0, a2=0, a3=0, press_a=False, frames=90):
     prep_collect(pb)
     # Keep current A weapon; prep_collect does not touch starter_weapon.
-    spawn_on_player(pb, kind, a1, a2, a3)
+    ep = spawn_on_player(pb, kind, a1, a2, a3)
+    if press_a:
+        # Taken on A only: gone a frame later, the pass it met wiped it.
+        for _ in range(4):
+            pb.tick()
+            if pb.memory[ep] == 3 and pb.memory[ep + 1] & 1:
+                break
+            ep = spawn_on_player(pb, kind, a1, a2, a3)
     tick_collect(pb, frames=frames, press_a=press_a)
     # Ceremonies / notices should not leave us muted for the MAX press.
     pb.memory[PL + CURSE] = 0

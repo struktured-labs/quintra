@@ -1113,6 +1113,35 @@ function projectile_threat(px, py)
     return best
 end
 
+-- The kit's pearl (#1766, bullet_bat.c): a big slow orb any hero bats back
+-- with A. The Unnamer's Refusal (#1910) opens to nothing else. As one comes in
+-- the bot plants its feet and lets A go, then presses it once within reach (14
+-- px between centres; 20 on Easy): a press swings for 8 passes and rests 20.
+QuintraPearl = {held = 0}
+function QuintraPearl.filter(px, py, keys)
+    local P = QuintraPearl
+    if P.held > 0 then P.held = P.held - 1 return KEY_A end
+    if EN == 0 then return keys end
+    local near = nil
+    for i = 0, 31 do
+        local p = EN + i * 28
+        local flags = emu:read8(p + 1)
+        if emu:read8(p) == 1 and flags % 2 == 1 and flags % 32 < 16
+            and emu:read8(p + 23) == 0xD1 and emu:read8(p + 15) == 8 then
+            local dx = emu:read8(p + 3) - px
+            local dy = emu:read8(p + 7) - 4 - py
+            local vx, vy = emu:read8(p + 10), emu:read8(p + 11)
+            if vx >= 128 then vx = vx - 256 end
+            if vy >= 128 then vy = vy - 256 end
+            local d = math.max(math.abs(dx), math.abs(dy))
+            if d <= 60 and dx * vx + dy * vy <= 0 and (near == nil or d < near) then near = d end
+        end
+    end
+    if near == nil then return keys end
+    if near <= 12 then P.held = 2 return KEY_A end
+    return 0
+end
+
 -- Keep raw hostile-projectile context alongside the policy's stricter
 -- collision prediction. A nil `projectile_threat` can mean either that the
 -- lane is genuinely safe or that the heuristic failed to classify a live
@@ -10073,7 +10102,7 @@ while frames < LIMIT do
     end
     -- A Doom Strike's omen outranks every other plan (#1577), and no step
     -- or lunge carries the feet into a Bramble Creep band (#1623).
-    keys = DoomPilot.filter(px, py, keys, frames)
+    keys = QuintraPearl.filter(px, py, DoomPilot.filter(px, py, keys, frames))
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,
         equipped_weapon, active_charge, observed_shield_timer, iframes)

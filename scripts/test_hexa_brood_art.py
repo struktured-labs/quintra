@@ -105,6 +105,7 @@ def test_looks_and_hurt():
     try:
         seen, hurt_seen, blink_idle = set(), set(), set()
         last_hp = {}
+        raised = {}                               # body: the frame its health was raised
         hit_at = {}
         shown_at = {}
         for f in range(16000):
@@ -114,7 +115,10 @@ def test_looks_and_hurt():
                     seen.add(limb)
                     pb.memory[b + 14] = 60        # tough enough to be hit and live
                     last_hp[b] = 60               # a hit this frame is a drop from it
-                if f % 60 == 0:
+                    raised[b] = f
+                # The game looks at its health every fourth tick. A hit before it
+                # has seen the 60 is no loss to it, and so no hurt face.
+                if f % 60 == 0 and f - raised.get(b, -99) > 20:
                     x = pb.memory[b + 3] | pb.memory[b + 4] << 8
                     y = pb.memory[b + 7] | pb.memory[b + 8] << 8
                     # nick it until its hurt face is seen, then clear it so
@@ -129,7 +133,7 @@ def test_looks_and_hurt():
                 tile, hp = pb.memory[b + 12], pb.memory[b + 14]
                 assert tile in (IDLE[limb], HURT[limb]), (
                     f"limb {limb} brood shows tile {tile}, not its art {IDLE[limb]}/{HURT[limb]}")
-                if b in last_hp and hp < last_hp[b]:
+                if b in last_hp and hp < last_hp[b] and f - raised.get(b, -99) > 20:
                     hit_at[b] = f
                 last_hp[b] = hp
                 since = f - hit_at.get(b, -999)

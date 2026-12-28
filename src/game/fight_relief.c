@@ -111,7 +111,9 @@ void fight_stop_thaw(void) BANKED {
 // #1872: and so does The Unnamer. Sauran's 3/4 (#1260, below) is from a fight of
 // half a minute and a weaker pilot: with it they won 13 of 16, Vespine 3.
 #define UNNAMER_NORMAL 12
-#define SAURAN_UNNAMER_PCT 133
+// #1910: 160 (was 133), since he gives himself less health back against Sauran
+// (UB_PHASE_HP_SAURAN): at 133 they won 8 of 16 at average skill, 14 at skilled.
+#define SAURAN_UNNAMER_PCT 160
 #define VESPINE_UNNAMER_PCT 85
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
