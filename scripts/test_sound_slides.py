@@ -72,6 +72,8 @@ def limbs(text):
 TABLES = {
     "audio/boss_voice.c": shouts,
     "audio/sfx_will.c": lambda t: list(zip(row(t, "will_sweep"), row(t, "will_freq"))),
+    "audio/guardian_sfx.c": lambda t: [(int(a, 0), int(b)) for a, b in re.findall(
+        r"\{ GUARD_\w+,\s*\d+, (0x\w\w), 0x\w\w, 0x\w\w, (\d+) \}", t)],
     "game/briar_fx.c": briar,
     "game/enemy_hexa.c": limbs,
     "game/hue_mimic.c": lambda t: [(int(re.search(r"NR10_REG = (0x\w\w)", t)[1], 0),
@@ -173,6 +175,8 @@ def cart():
     names += [(f"boss_voice({b}, {v})", "boss_voice", (b, v)) for b in range(9) for v in range(6)]
     names += [(n, n, ()) for n in ("sfx_play_powerup", "sfx_play_armour", "sfx_play_boss_hit", "sfx_play_equip",
                                    "sfx_play_gear", "sfx_play_tone_miss", "sfx_play_buzz", "sfx_play_will")]
+    names += [(f"guard_sfx(0, {cue}, {t})", "guard_sfx", (0, cue, t)) for cue, at in enumerate(
+        ((0, 4), (0, 8, 16, 24), range(0, 14, 2), (0,))) for t in at]
     heard = 0
     for label, fn, args in names:
         c.m[c.sym["_entity_anim_counter"]] = (c.m[c.sym["_entity_anim_counter"]] + 100) & 255   # boss_voice's pause

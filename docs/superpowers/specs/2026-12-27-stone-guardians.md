@@ -32,3 +32,24 @@ Stage 4's Sentry, the monster with the turning cross, is raised with them.
 
 Tests: `test_trap_guardians.py`, `test_guardian_pilots.py`,
 `test_sentry_turret.py`, `test_trap_sentry.py`.
+
+## Sounds (#1977, #1978)
+
+| | sound | when |
+|---|---|---|
+| Glarestone | two clicks on one note (D5) | it locks on |
+| | a low buzz (D3) cut in and out, with noise | from the beam's first tick, hit or not |
+| Cragmortar | bell strokes C5 A4 G4 E4 | ticks 0, 8, 16, 24 of the ball's 32 |
+| | a crack, then a rumble, on G3 falling | the tick it lands, hit or not |
+
+- `guardian_sfx.c` is called with the attack's own clock, so sound and picture
+  cannot drift apart.
+- No tone is above D5 (587 Hz); the noise channel gives the bite.
+- They leave a channel to the low-health blip and heartbeat, the hero's hurt, a
+  fanfare and any sound that claims it for more than 8 frames.
+- Of two guardians the heavier sound is heard (boom, zap, bell, lock); of two
+  alike, the one that began first.
+- Heard only if the statue or the lobber's mark is on screen.
+- The mini-boss net's lob (#1945) keeps its own tick and thud.
+
+Test: `test_guardian_sounds.py`.

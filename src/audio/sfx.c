@@ -33,7 +33,7 @@
 u8 pend_kind;
 static u8 pend_timer;
 u8 sfx_ch1_busy;
-static u8 ch4_busy_frames;
+u8 ch4_busy_frames;
 static u8 melody_lock_frames;
 u8 melody_lock_priority;
 // A full Will meter can fill while a shot, hurt snap, or fanfare still owns

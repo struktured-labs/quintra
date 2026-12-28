@@ -7,6 +7,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
+#include "audio/guardian_sfx.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/entity.h"
@@ -120,6 +121,19 @@ static u8 on_beam(u8 i, i16 dx, i16 dy) {
         && across <= SENTRY_BEAM_HALF && across >= -SENTRY_BEAM_HALF;
 }
 
+static u8 shown(i16 x, i16 y) {
+    x -= room_camera_x;
+    y -= room_camera_y;
+    return x > -8 && x < 168 && y > -8 && y < 144;
+}
+
+// A guardian is heard when it is on screen, or the lobber's mark is: its ball
+// comes from any distance. The beam (56 px) never reaches a hero whose screen
+// does not show its statue.
+static u8 heard(u8 i, u8 lob, u8 cx, u8 cy) {
+    return shown(cx, cy) || (lob && shown(SENTRY_S->head[i], SENTRY_S->aim[i]));
+}
+
 void trap_sentry_tick(void) BANKED {
     u8 i, lob;
     u8 lock = RUN_IS_EASY() ? SENTRY_LOCK_EASY : SENTRY_LOCK_FRAMES;
@@ -160,27 +174,36 @@ void trap_sentry_tick(void) BANKED {
             SENTRY_S->phase[i] = SENTRY_PHASE_LOCK;
             SENTRY_S->timer[i] = 0;
             SENTRY_S->spent[i] = 0;
-            sfx_play(SFX_TICK);
+            if (!heard(i, lob, cx, cy)) continue;
+            if (lob) sfx_play(SFX_TICK);
+            else guard_sfx(i, GUARD_LOCK, 0);
         } else if (phase == SENTRY_PHASE_LOCK) {
             if (++SENTRY_S->timer[i] < lock) {
-                // A second, higher tick halfway: the cue rises to the shot.
-                if (SENTRY_S->timer[i] == (lock >> 1)) sfx_play(SFX_TICK);
+                if (heard(i, lob, cx, cy)) {
+                    // A second tick halfway: the shot is near.
+                    if (SENTRY_S->timer[i] == (lock >> 1)) sfx_play(SFX_TICK);
+                    else if (!lob) guard_sfx(i, GUARD_LOCK, SENTRY_S->timer[i]);
+                }
                 continue;
             }
             // A wall raised since the lock stops the beam too.
             if (!lob) SENTRY_S->aim[i] = line_length(cx, cy, SENTRY_S->head[i]);
             SENTRY_S->phase[i] = SENTRY_PHASE_FIRE;
             SENTRY_S->timer[i] = 0;
-            sfx_play(SFX_FIRE);
+            if (heard(i, lob, cx, cy))
+                guard_sfx(i, lob ? GUARD_BELL : GUARD_ZAP, 0);
         } else if (phase == SENTRY_PHASE_FIRE) {
             u8 t = ++SENTRY_S->timer[i];
+            u8 loud = heard(i, lob, cx, cy);
+            if (loud && (!lob || t < LOBBER_FLY_FRAMES))
+                guard_sfx(i, lob ? GUARD_BELL : GUARD_ZAP, t);
             if (lob) {
                 i16 mx = (i16)(player.x + 8) - SENTRY_S->head[i];
                 i16 my = (i16)(player.y + 12) - SENTRY_S->aim[i];
                 if (t < LOBBER_FLY_FRAMES) continue;
                 fx_spawn(SPR_FX_IMPACT, 4, (i16)SENTRY_S->head[i] - 4,
                          (i16)SENTRY_S->aim[i] - 4, 14);
-                sfx_play(SFX_HIT);
+                if (loud) guard_sfx(i, GUARD_BOOM, 0);
                 if (mx <= LOBBER_RADIUS && mx >= -LOBBER_RADIUS
                     && my <= LOBBER_RADIUS && my >= -LOBBER_RADIUS)
                     strike(i, (u8)(sentry_damage() + LOBBER_COST_EXTRA));
@@ -191,9 +214,14 @@ void trap_sentry_tick(void) BANKED {
             }
             SENTRY_S->phase[i] = SENTRY_PHASE_REST;
             SENTRY_S->timer[i] = 0;
-        } else if (++SENTRY_S->timer[i] >= (lob ? LOBBER_REST_FRAMES : SENTRY_REST_FRAMES)) {
-            SENTRY_S->phase[i] = SENTRY_PHASE_SWEEP;
-            SENTRY_S->timer[i] = 0;
+        } else {
+            u8 t = ++SENTRY_S->timer[i];
+            if (lob && t <= GUARD_BOOM_TICKS && heard(i, lob, cx, cy))
+                guard_sfx(i, GUARD_BOOM, t);
+            if (t >= (lob ? LOBBER_REST_FRAMES : SENTRY_REST_FRAMES)) {
+                SENTRY_S->phase[i] = SENTRY_PHASE_SWEEP;
+                SENTRY_S->timer[i] = 0;
+            }
         }
     }
 }
