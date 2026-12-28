@@ -47,6 +47,7 @@ CURSOR = addr("_class_select_cursor")
 RUSH_STATE = addr("_rush_state")
 IS_BOSS = addr("_procgen_current_room_is_boss")
 WAYGEAR_ENTER = addr("_inventory_waygear_enter")
+RS_COMPANION = 51            # run_state.companion_cooldown; bit 7: the Road Echo is found
 PL_SOLMAR = ts.PL_SOLMAR
 SOL = 23                       # the block's first byte in bank 1
 SOLMAR_ROW = 2
@@ -283,13 +284,21 @@ def rush() -> None:
         rec = sram_read(pb, 3, 0xA100, 4)
         check(rec[:2] == b"RB" and rec[3] & 7 == 5,
               f"the best-rush record keeps him as hero 5 ({rec})")
+        # One seed in eight brings the Road Echo (#1925, seed_brings_echo): the
+        # flag, the record's mark and the page must all say what the seed does.
+        echo = (seed >> 13 & 63) < 8
+        here = pb.memory[addr("_run_state") + RS_COMPANION] >> 7
+        check(here == echo and bool(rec[3] & 0x10) == echo,
+              f"seed {seed:08X}: Road Echo {echo}, in the rush {here}, marked {rec[3] >> 4 & 1}")
         press(pb, "start")
         hw.wait_screen(pb, SCREEN_TITLE, 300)
         pb.tick(20)
         press(pb, "select"); pb.tick(60)
         press(pb, "right"); pb.tick(20)
-        check(tile_row(pb, 7)[1:19] == letters("HERO") + [0] * 8 + letters("SOLMAR"),
-              f"Records > RUSH reads HERO, SOLMAR flush right ({tile_row(pb, 7)[1:19]})")
+        who = letters("SOLMAR") + ([0] + letters("ECHO") if echo else [])
+        check(tile_row(pb, 7)[1:19] == letters("HERO") + [0] * (14 - len(who)) + who,
+              f"Records > RUSH reads HERO, SOLMAR{' ECHO' if echo else ''} flush right "
+              f"({tile_row(pb, 7)[1:19]})")
     finally:
         pb.stop(save=False)
 
