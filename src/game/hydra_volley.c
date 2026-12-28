@@ -2,11 +2,9 @@
 // The Blood Hydra's curtains (#1766), on the shared bullet kit.
 //
 // The coil lies under the north wall, so the heart throws fans down the
-// arena, never rings: half of a ring would fly into the wall. A fan goes out
-// in two staggered waves, the second through the first one's gaps, and the
-// hero always stands on a gap of the first. In Act III the heart's artery
-// swings a hose of shards from side to
-// side. Two heads fewer draw 14 fewer OBJ, so each act has room for more.
+// arena, never rings: half of a ring would fly into the wall. The hero always
+// stands on a gap of a fan. In Act III the heart's artery swings a hose of
+// shards from side to side instead.
 // Spec: docs/superpowers/specs/2026-12-25-bullet-kit.md
 #include <gb/gb.h>
 
@@ -32,16 +30,16 @@
 #define HEAD  4u   // + the head
 // Four to an act. Flat: one small multiply (bank 32 is nearly full).
 static const u8 beats[16][5] = {
-    { HEAD | HY_LANCE, 0, 0, 0, 110 }, { FAN,  KIT_SHARD,   6, 3,  96 },
-    { HEAD | HY_BLOOM, 0, 0, 0, 110 }, { HEAD | HY_TUSK, 0, 0, 0, 130 },
+    { HEAD | HY_LANCE, 0, 0, 0,  80 }, { FAN,  KIT_SHARD,   8, 2,  70 },
+    { HEAD | HY_BLOOM, 0, 0, 0,  80 }, { HEAD | HY_TUSK, 0, 0, 0,  90 },
     // The Lance's stump, through the orb still in the air.
-    { HEAD | HY_BLOOM, 0, 0, 0,  70 }, { HEAD | HY_LANCE, 0, 0, 0, 100 },
-    { FAN,  KIT_DIAMOND, 8, 2,  96 }, { HEAD | HY_TUSK, 1, 0, 0, 150 },
-    { HEAD | HY_BLOOM, 1, 0, 0,  80 }, { HEAD | HY_LANCE, 0, 0, 0,  90 },
-    { HOSE, KIT_SHARD,  24, 5, 150 }, { HEAD | HY_TUSK, 0, 0, 0, 120 },
+    { HEAD | HY_BLOOM, 0, 0, 0,  60 }, { HEAD | HY_LANCE, 0, 0, 0,  70 },
+    { FAN,  KIT_DIAMOND, 8, 2,  60 }, { HEAD | HY_TUSK, 1, 0, 0, 110 },
+    { HEAD | HY_BLOOM, 1, 0, 0,  60 }, { HEAD | HY_LANCE, 0, 0, 0,  60 },
+    { HOSE, KIT_SHARD,  24, 5, 140 }, { HEAD | HY_TUSK, 0, 0, 0,  70 },
     // The chain: a fan of lances, a pearl, an orb that shoots; then a rest.
-    { HEAD | HY_LANCE, 1, 0, 0,  70 }, { HEAD | HY_TUSK, 0, 0, 0,  60 },
-    { HEAD | HY_BLOOM, 2, 0, 0, 150 }, { FAN,  KIT_BLADE | KIT_PETAL, 8, 2, 96 },
+    { HEAD | HY_LANCE, 1, 0, 0,  50 }, { HEAD | HY_TUSK, 0, 0, 0,  50 },
+    { HEAD | HY_BLOOM, 2, 0, 0, 130 }, { FAN,  KIT_BLADE | KIT_PETAL, 8, 2, 70 },
 };
 
 // Easy, Boss Rush and the descent: no stronger forms, no chain.
@@ -68,8 +66,7 @@ u8 hydra_volley(entity_t *e) BANKED {
     a = kit_aim(x, y);
     switch (b[0]) {
     case FAN:
-        // An even count leaves the hero on a gap, an odd one flies through
-        // the gaps of the wave before it.
+        // An even count leaves the hero on a gap.
         kit_ring(x, y, a, b[3], b[2], b[1]);
         break;
     case HOSE:

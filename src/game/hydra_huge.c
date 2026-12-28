@@ -253,7 +253,7 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HT] = rage ? HH_STUCK_RAGE : HH_STUCK;
         return;
     case HH_SPIT:                        // hydra_heads.c has it: rear up
-        h[HH_HY] = toward(h[HH_HY], HY_REAR_Y, 1);
+        h[HH_HY] = toward(h[HH_HY], HY_REAR_Y, 2);
         return;
     case HH_GAPE:
         if (--h[HH_HT]) return;

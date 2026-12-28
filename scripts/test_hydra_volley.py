@@ -8,7 +8,9 @@ In each of the four acts, on Normal and Easy, with the hero untouchable:
 - at most 18 hostile shots (12 on Easy), 6 entity slots left by every bullet,
   at most 10 OBJs a line and 40 in all, and most of the bullets are drawn;
 - a loop pass stays under 1.10 frames;
-- no head spits point-blank;
+- each head fires only its own kind of bullet, and so does its stump, after a
+  full warning, never point-blank, and hangs open after it (#1909);
+- a batted pearl lands for 10 and throws every head open;
 - Bloodtide's omen has no bullets, and none come out of it early;
 - every bullet deals 1, and stands off the arena floor by 25 CIELAB.
 
@@ -27,7 +29,9 @@ LFC, ACT = addr("_loop_frame_counter"), addr("_boss_act")
 FORCE, DOOM = addr("_hb_force"), addr("_reach_queue") + 614
 HEADS = addr("_reach_queue") + 646           # spawn_reach.h SCRATCH_GOLEM
 OBJ_PAL = addr("_palette_obj_shadow")
-WANT = [{1, 2, 5}, {1, 2, 4}, {2, 5, 6}, {3, 5, 7}]     # styles the act fires
+# Styles the act fires: 0 the Lance's needles, 6 the Bloom's orb (2 its burst;
+# 7 the carrier, 5 its burst), 8 the Tusk's pearl, and the heart's own.
+WANT = [{0, 2, 6, 8}, {0, 2, 4, 6, 8}, {0, 2, 6, 8}, {0, 3, 7, 8}]
 FLOOR = ((3, 4, 7), (6, 7, 10), (12, 13, 16))           # boss_arena_floor_palette
 FAILS = []
 
@@ -115,7 +119,8 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
                     if 0 < y < 160 and 0 < x < 168:
                         n += 1
                         tiles += (p & 8 and (23 <= t <= 25 or 30 <= t <= 39)) > 0 \
-                            or (not p & 8 and 210 <= t <= 213) * 0.25
+                            or (not p & 8 and 210 <= t <= 213
+                                or p & 15 == 0x0A and t < 8) * 0.25       # a pearl
                         if y > 8:
                             ends[y - 9] += 1       # its last line
                 # A line holds what ends on it or within the seven below.
@@ -154,26 +159,101 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
     pb.stop(save=False)
 
 
-def point_blank():
+def heads():
+    """Every attack comes out of its own head, or of its stump, after a full
+    warning with the head (or the glow) showing, never within 40 px of the hero,
+    and leaves a living head hanging open. No bite is marked meanwhile."""
     pb, core = enter_boss(7, keep_open=True, clock=777)
     m = pb.memory
     m[FORCE] = 0xFF
-    near, spat, held = [], 0, set()
-    for _ in range(3000):
+    top = m[core + 23]
+    att, clock = addr("_hy_att"), addr("_hy_t")
+    own = {0: {0}, 1: {6, 7}, 2: {8}}
+    root = (88, 108, 128)
+    for act in range(4):
+        m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
+        for _ in range(90):
+            hold(m)
+            pb.tick()
+        seen, wrong, short, close, gape, bit, held, begun, prev = {}, [], [], [], [], 0, set(kit(m)), 0, 0
+        carrier, new, last = -99, set(), -1
+        glow = dull = 0
+        for f in range(3200):
+            hold(m)
+            put(m, PL + 9, 104 if f % 1600 < 800 else 40)
+            put(m, PL + 11, 104)
+            pb.tick()
+            now, k = kit(m), m[att] - 1
+            state = [m[HEADS + i * 4 + 2] for i in range(3)]
+            if k >= 0 and prev != k + 1:
+                begun = f
+                stump = state[k] == 5
+            if k >= 0:
+                bit += any(s in (2, 3) for s in state)
+                if stump and 4 < m[clock] < 20 and f - begun < 32:
+                    # The glow: four 8x8 sprites in the head's own colours.
+                    tile, pal = (66, 0x0D) if k == 0 else (67, 0x0A)
+                    on = sum(m[0xFE02 + i * 4] == tile and m[0xFE03 + i * 4] & 15 == pal
+                             and 0 < m[0xFE00 + i * 4] < 160 for i in range(40))
+                    glow, dull = glow + (on == 4), dull + (on != 4)
+            # A frame late: a frame can end while a bullet is being made.
+            for i in new & set(now):
+                style = now[i][2]
+                if style not in (0, 6, 7, 8):
+                    continue
+                who = next(h for h, own_styles in own.items() if style in own_styles)
+                x, y = now[i][0] + (3 if style == 0 else 7), now[i][1] + (3 if style == 0 else 7)
+                near = max(abs(x - m[PL + 9] - 8), abs(y - m[PL + 11] - 12))
+                carrier = f if style == 7 else carrier
+                if style == 0 and last < 0 and f - carrier < 100:
+                    continue                 # a carrier's own needle
+                if last != who:
+                    wrong.append((f, style, last))
+                    continue
+                seen[who] = seen.get(who, 0) + 1
+                if f - begun < 30:
+                    short.append(f - begun)
+                if near < 34:
+                    close.append(near)
+            if k < 0 and prev and state[prev - 1] not in (5, 7):
+                gape.append((prev - 1, state[prev - 1]))
+            last = prev - 1 if k < 0 else k
+            new, held, prev = set(now) - held, set(now), k + 1
+        name = f"heads, act {act + 1}"
+        check(set(seen) == {0, 1, 2} and not wrong, f"{name}: each fires its own kind {seen} {wrong[:3]}")
+        check(not short, f"{name}: never before a full warning {short[:3]}")
+        check(not close, f"{name}: never point-blank {close[:3]}")
+        check(not gape, f"{name}: the head hangs open after it {gape[:3]}")
+        check(not bit, f"{name}: no bite lands in a warning ({bit})")
+        if act:
+            check(glow > 20 and dull <= glow // 10, f"{name}: a stump glows, 16x16, while it warns "
+                  f"({glow} frames, {dull} without)")
+    pb.stop(save=False)
+
+
+def pearl_home():
+    """A batted pearl lands for its 10 and throws every living head open."""
+    pb, core = enter_boss(7, keep_open=True, clock=777)
+    m = pb.memory
+    m[FORCE] = 0xFF
+    home = None
+    for f in range(4000):
         hold(m)
-        # Always by the middle head.
-        put(m, PL + 9, m[HEADS + 4] - 16)
-        put(m, PL + 11, min(112, m[HEADS + 5] + 18))
+        put(m, PL + 9, 104)
+        put(m, PL + 11, 104)
+        hp = m[core + 14]
+        near = [v for v in kit(m).values() if v[2] == 8
+                and max(abs(v[0] - 104), abs(v[1] + 7 - 116)) < 13]
+        if near:
+            pb.button_press("a")
         pb.tick()
-        now = kit(m)
-        for i in set(now) - held:
-            if now[i][2] == 1:                    # a bolt
-                spat += 1
-                dx = now[i][0] + 3 - m[PL + 9] - 8
-                dy = now[i][1] + 3 - m[PL + 11] - 12
-                near.append(max(abs(dx), abs(dy)))
-        held = set(now)
-    check(spat >= 4 and min(near) >= 30, f"{spat} bolts, none born nearer than {min(near, default=0):.0f} px")
+        pb.button_release("a")
+        if m[addr("_hy_reel")]:
+            pb.tick(3)
+            home = hp - m[core + 14], [m[HEADS + i * 4 + 2] for i in range(3)], m[addr("_hy_reel")]
+            break
+    check(home is not None and home[0] == 10 and home[1] == [7, 7, 7],
+          f"a batted pearl lands for 10 and every head hangs open {home}")
     pb.stop(save=False)
 
 
@@ -205,8 +285,9 @@ def bloodtide():
 
 def main():
     fight(False)
-    fight(True, skip=(0, 5))
-    point_blank()
+    fight(True, want=[WANT[0], WANT[1], WANT[2], {0, 3, 6, 8}], skip=(0, 5))
+    heads()
+    pearl_home()
     bloodtide()
     if FAILS:
         print(f"[hydra-volley] FAIL {len(FAILS)}")
