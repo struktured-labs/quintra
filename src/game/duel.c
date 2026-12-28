@@ -28,6 +28,7 @@
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/status.h"
+#include "game/unnamer_sky.h"
 #include "render/class_palettes.h"
 #include "render/hero_helper.h"
 #include "render/hud.h"
@@ -200,6 +201,7 @@ void duel_room_enter(void) BANKED {
     room_puzzle_kind = 0;
     law_switch_x = 0xFF;
     law_lock_closed_dirs = 0;
+    sky_room = SKY_OFF;
     entity_init_room();
     for (y = 0; y < ROOM_H; ++y)
         for (x = 0; x < ROOM_W; ++x)

@@ -42,12 +42,7 @@
 #define META_SOL_SUM_OFF   27
 #define META_SOL_VERSION   1
 
-// The Solmar duel (#1915), its own block behind his crown: a missing or bad one
-// reads as never beaten.
-// [28] 'D' | [29] ver 1 | [30] tier | [31..32] best seconds, Normal |
-// [33..34] Easy | [35] sum([28..34]).
-#define META_DUEL_OFF     28
-#define META_DUEL_SUM_OFF 35
+// Bytes 28..35 are the Solmar duel's (duel_record.c, #1915).
 
 static void meta_open(void)  {
     /* Pair with sram_write_open: keep VBlank off while cart RAM is unlocked. */
@@ -287,40 +282,5 @@ void sram_meta_record_hero_win(u8 class_id, u8 difficulty) BANKED {
         meta_put16(META_EXT_TIER_OFF, bits);
     }
     ext_seal();
-    meta_close();
-}
-
-static u8 duel_valid(void) {
-    return SRAM_BASE[META_DUEL_OFF] == 'D' && SRAM_BASE[META_DUEL_OFF + 1] == 1
-        && SRAM_BASE[META_DUEL_SUM_OFF] == meta_sum_range(META_DUEL_OFF, META_DUEL_SUM_OFF);
-}
-
-u8 sram_meta_duel(u16 *best) BANKED {
-    u8 tier = 0;
-    u16 t = META_NO_TIME;
-    meta_open();
-    if (duel_valid()) {
-        tier = SRAM_BASE[META_DUEL_OFF + 2];
-        t = meta_get16(tier >= CROWN_TIER_NORMAL ? META_DUEL_OFF + 3 : META_DUEL_OFF + 5);
-    }
-    meta_close();
-    if (best) *best = t;
-    return tier;
-}
-
-void sram_meta_note_duel(u8 easy, u16 seconds) BANKED {
-    u8 at = easy ? META_DUEL_OFF + 5 : META_DUEL_OFF + 3, i;
-    if (attract_demo) return;
-    meta_open();
-    if (!duel_valid()) {
-        SRAM_BASE[META_DUEL_OFF] = 'D';
-        SRAM_BASE[META_DUEL_OFF + 1] = 1;
-        SRAM_BASE[META_DUEL_OFF + 2] = 0;
-        for (i = 3; i < 7; ++i) SRAM_BASE[META_DUEL_OFF + i] = 0xFF;
-    }
-    i = easy ? CROWN_TIER_EASY : CROWN_TIER_NORMAL;
-    if (SRAM_BASE[META_DUEL_OFF + 2] < i) SRAM_BASE[META_DUEL_OFF + 2] = i;
-    if (seconds < meta_get16(at)) meta_put16(at, seconds);
-    SRAM_BASE[META_DUEL_SUM_OFF] = meta_sum_range(META_DUEL_OFF, META_DUEL_SUM_OFF);
     meta_close();
 }
