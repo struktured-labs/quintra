@@ -3,7 +3,7 @@
 
 boss_overlay (boss_overlay.c) is one WRAM block shared by four Colossus
 fights' tables: the SERPENT host (the serpent Colossus and Briar Crown) and
-guests (MIRE, CINDER, HARK, FLOOR, SUN) at separate offsets inside it. Each name is
+guests (MIRE, CINDER, HARK, FLOOR, SUN, ROOTS) at separate offsets inside it. Each name is
 an assembler alias into the block, so the fight code is unchanged. This
 checks the build just linked, so a change that breaks an assumption fails
 the link instead of corrupting a fight:
@@ -62,7 +62,22 @@ MEMBERS = {
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
     "sun_state":            ("BOV_SUN", 72, "SUN"),
-    "rf_bytes":             ("BOV_REFUSE", 14, "REFUSE"),
+    "web_x":                ("BOV_ROOTS_X", 128, "ROOTS"),
+    "web_yk":               ("BOV_ROOTS_YK", 128, "ROOTS"),
+    "br_pal":               ("BOV_ROOTS_PAL", 8, "ROOTS"),
+    "br_stay":              ("BOV_ROOTS_STAY", 1, "ROOTS"),
+    "bog_web_px":           ("BOV_ROOTS_PX", 1, "ROOTS"),
+    "bog_web_py":           ("BOV_ROOTS_PY", 1, "ROOTS"),
+    "bog_flood_left":       ("BOV_ROOTS_FLOOD", 1, "ROOTS"),
+    "bog_floor_run":        ("BOV_ROOTS_RUN", 1, "ROOTS"),
+    "bog_roots_due":        ("BOV_ROOTS_DUE", 1, "ROOTS"),
+    "bog_crack_pal":        ("BOV_ROOTS_CRACK", 8, "ROOTS"),
+    "bog_pulse":            ("BOV_ROOTS_PULSE", 4, "ROOTS"),
+    "bog_bl_t":             ("BOV_ROOTS_BLT", 4, "ROOTS"),
+    "bog_sp_x":             ("BOV_ROOTS_SPX", 3, "ROOTS"),
+    "bog_sp_y":             ("BOV_ROOTS_SPY", 3, "ROOTS"),
+    "bog_sp_t":             ("BOV_ROOTS_SPT", 3, "ROOTS"),
+    "bog_hurts":            ("BOV_ROOTS_HURTS", 6, "ROOTS"),
 }
 HOST = "SERPENT"
 
@@ -83,9 +98,10 @@ OWNERS = {
     # fusion, reached from the Golem's own draw, tick and contact.
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
-             "game/golem_volley", "game/golem_bears"),
-    # #1910: only while rf_state is set.
-    "REFUSE": ("game/unnamer_refuse",),
+            "game/golem_volley", "game/golem_bears"),
+    # #1905: Bogheart's root web, only while br_stage is set, and the bytes his
+    # own fight keeps beside it.
+    "ROOTS": ("game/bog_roots", "game/bogheart"),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
@@ -95,7 +111,7 @@ BLOCK_MODULE = "game/boss_overlay"
 OUTSIDE = ("br_dead", "hk_dead", "kiln_dead", "wy_dead", "dead_room",
            "serpent_tail_active", "serpent_tail_visible", "serpent_tail_count",
            "mire_root_active", "mire_root_u", "cinder_pack_active", "kiln_on",
-           "hk_dark", "boss_floor_live", "reach_queue", "sg_live", "rf_state")
+           "hk_dark", "boss_floor_live", "reach_queue", "sg_live")
 
 REF = re.compile(r"_(\w+)\b")
 INSN = re.compile(r"^\s+[0-9A-F]{8}\s+(?:[0-9A-F]{2}\s+)*\[\s*\d+\]\s+\d+\s+([^;]*)"

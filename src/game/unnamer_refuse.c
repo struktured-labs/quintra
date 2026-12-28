@@ -7,7 +7,6 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
-#include "game/boss_overlay.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
 #include "game/boss_touch.h"
@@ -23,8 +22,8 @@
 #include "generated/enemies.h"
 #include "render/tiles.h"
 
-u8 rf_state;                     // the rest lives in boss_overlay while it is set
-extern u8 rf_bytes[BOV_REFUSE_BYTES];
+u8 rf_state;
+u8 rf_bytes[14];                 // written as the ring begins; tests read it
 #define rf_need  (rf_bytes[0])   // returns still to come
 #define rf_miss  (rf_bytes[1])
 #define rf_t     (rf_bytes[2])   // ticks in this state

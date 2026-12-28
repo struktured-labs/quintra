@@ -155,10 +155,11 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // #1823: Normal's Bogheart has its own rows (stage BOG_NORMAL); Easy and Boss
 // Rush keep the ones above.
 #define BOG_NORMAL 11
-#define WOLFKIN_BOG_NORMAL_PCT 55
-#define SAURAN_BOG_NORMAL_PCT 108
-#define PICSEAN_BOG_NORMAL_PCT 150
-#define VESPINE_BOG_NORMAL_PCT 52
+#define WOLFKIN_BOG_NORMAL_PCT 66
+#define SAURAN_BOG_NORMAL_PCT 130
+#define CORVIN_BOG_NORMAL_PCT 88
+#define PICSEAN_BOG_NORMAL_PCT 130
+#define VESPINE_BOG_NORMAL_PCT 62
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
@@ -198,7 +199,7 @@ static const u8 hero_stage_cut[][3] = {
     { HYDRA_NORMAL, 4, VESPINE_HYDRA_PCT },
     { BOG_NORMAL, 0, WOLFKIN_BOG_NORMAL_PCT },   // #1823
     { BOG_NORMAL, 1, SAURAN_BOG_NORMAL_PCT },
-    { BOG_NORMAL, 2, CORVIN_BOG_PCT },
+    { BOG_NORMAL, 2, CORVIN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 3, PICSEAN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 4, VESPINE_BOG_NORMAL_PCT },
     { UNNAMER_NORMAL, 1, SAURAN_UNNAMER_PCT },
