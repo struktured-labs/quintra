@@ -74,7 +74,7 @@
 #define POLLEN_FALL  72             // marks stay while the grains fall
 // Burn (§7, way to win 3): a fire hit on live hedge lights it.
 #define BURN_STEP    8              // ticks per segment toward the crown
-#define BLOOM_BURN   90             // #1968: was 40; her open mouth now fights back
+#define BLOOM_BURN   65             // #1968: was 40; her open mouth now fights back
 #define BURN_COOL    120            // after a burn arrives
 // #1481: each element's creep opens the crown for its own length (Easy
 // 1.5x, capped at 255): ice 120, poison 170 (a prune's), shadow 220.
@@ -791,7 +791,12 @@ u8 briar_volley(entity_t *e) BANKED {
         pollen_start();
         return 46;
     }
-    return briar_beat(e);        // thorns and petals (briar_volley.c)
+    {
+        u8 n = briar_beat(e);    // thorns and petals (briar_volley.c)
+        // Shut, the rain comes an eighth slower (#1968): the open mouth's
+        // wreath is paid for out here.
+        return br_bloom ? n : (u8)(n + (n >> 3));
+    }
 }
 
 // The crown has just opened, however it came to (a bud, a creep, a snag, by
