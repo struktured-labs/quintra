@@ -92,6 +92,7 @@ scripts/test_claw_forms.py
 scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
+scripts/test_golem_bears.py
 scripts/test_huge_hydra.py
 scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
@@ -415,6 +416,9 @@ scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
+scripts/test_trap_guardians.py timeout=900
+scripts/test_guardian_pilots.py
+scripts/test_sentry_turret.py
 scripts/test_pit_look.py
 scripts/test_room_entry_veil.py
 scripts/test_hazard_overlap.py
@@ -448,6 +452,7 @@ scripts/test_will_bar_linear.py
 scripts/test_will_mastery_hud.py
 scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py
+scripts/test_floor_cues.py
 scripts/test_will_tiers.py
 scripts/test_wolfkin_forms.py
 scripts/test_wolfkin_stab_collider.py
@@ -531,6 +536,7 @@ scripts/test_hexa_readable.py
 scripts/test_hexa_breath.py
 scripts/test_hexa_heads.py timeout=900
 scripts/test_hexa_curtains.py
+scripts/test_hexa_big_shots.py
 scripts/test_hexa_brood_art.py
 scripts/test_hexa_fall.py
 scripts/test_colossus_flag.py

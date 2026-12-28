@@ -8,6 +8,7 @@
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
@@ -400,6 +401,7 @@ static void channels(void) {
     }
     if (kiln_ty < TY_MAX - 1) cinder_fire_add(cx, (u8)(BY + 60), warn, (u8)(warn + CHANNEL_BURN), 3);
     if (kiln_ty < TY_MAX - 3) cinder_fire_add(cx, (u8)(BY + 84), warn, (u8)(warn + CHANNEL_BURN), 3);
+    cinder_fire_loud();
     boss_voice(2, BOSS_VOICE_ATTACK);
 }
 
@@ -408,6 +410,7 @@ static void channels(void) {
 static void bomb(u8 size, u8 ttl) {
     u8 x = (u8)(player.x + 8), y = (u8)(player.y + 12);
     cinder_fire_add_fair(x, y, SLAG_WARN, (u8)(SLAG_WARN + ttl), size, 0xFF, 0xFF);
+    cinder_fire_loud();
 }
 
 // ------------------------------------------------------------ the fight
@@ -526,12 +529,13 @@ static void stoke_tick(void) {
     kiln_t++;
     if (kiln_t < tell) {
         if ((kiln_t & 3) == 0) load_palettes();
-        if ((kiln_t & 7) == 0) sfx_play(SFX_TICK);
+        if (kiln_t == 1) sfx_floor_wind();
         return;
     }
     if (kiln_t == tell) {
         set_door(1);
         tongue(open);
+        sfx_floor_strike();
         load_palettes();
         return;
     }

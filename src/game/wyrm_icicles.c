@@ -2,7 +2,7 @@
 // Rimeweaver's falling icicles (#1505), out of frost_wyrm.c for its bank.
 #include <gb/gb.h>
 
-#include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "game/entity.h"
 #include "game/frost_wyrm.h"
@@ -28,6 +28,7 @@ void wyrm_icicles_drop(void) BANKED {
             wy_ic_y[k] = (u8)(64 + (rng_next_u8() & 63));
         }
         wy_ic_t[k] = RUN_IS_EASY() ? WY_ICICLE_TICKS * 3 / 2 : WY_ICICLE_TICKS;
+        sfx_floor_wind();
     }
 }
 
@@ -39,7 +40,7 @@ u8 wyrm_icicles_tick(void) BANKED {
             fx_spawn(SPR_SHIELD_AURA, 2, (i16)wy_ic_x[k] - 4, (i16)wy_ic_y[k] - 4, 8);
         if (--wy_ic_t[k]) continue;
         fx_spawn(SPR_FX_IMPACT, 2, (i16)wy_ic_x[k] - 4, (i16)wy_ic_y[k] - 4, 12);
-        sfx_play(SFX_TICK);
+        sfx_floor_strike();
         {
             i16 dx = (i16)player.x + 8 - wy_ic_x[k], dy = (i16)player.y + 12 - wy_ic_y[k];
             if (dx > -9 && dx < 9 && dy > -9 && dy < 9) hit = 1;
