@@ -11,6 +11,7 @@
 #define WARP_RIFT_READ     0x02  // the Compass was opened on the dial
 #define WARP_RIFT_OPEN     0x04
 #define WARP_RIFT_DECLINED 0x08  // said no: ask again after stepping off
+#define WARP_RIFT_BACK     0x10  // the way back: its hand goes the other way
 
 typedef struct {
     u8 x;                        // left tile + 1; 0: nothing in this room
@@ -25,5 +26,6 @@ void warp_rift_resume(void) BANKED;           // back from a page, before the re
 void warp_rift_tick(u8 enemies) BANKED;       // each pass while warp_rift.x
 void warp_rift_read_map(void) BANKED;         // SELECT, on the way to the Compass
 u8 warp_rift_take(void) BANKED;               // on the open rift; 1: stay
+u8 warp_rift_echo_stays(void) BANKED;         // the Road Echo will not go near the way back
 
 #endif

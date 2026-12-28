@@ -16,7 +16,7 @@ from pyboy import PyBoy
 from quintra_sram import SUSPEND_BANK, sram_bank, sram_battery, suspend_complete
 from test_warp_parity import CLASS_SELECT, ON, ROOM, RS, SCREEN, ZONE, begin, boot, enter_index, press, symbol, ticks, until
 
-OLD, NEW = 98, 121
+OLD, NEW = 98, 122
 VEIL, ROM = symbol("palette_veil"), "rom/working/quintra.gbc"
 SEEDS = (1959, 4021, 77, 30211, 512, 9001)
 
@@ -94,7 +94,7 @@ def main():
             black, again, there = resume(record(battery, run[:OLD]), 1)
             assert there == where and again[:2] == (255, 255), f"{what}: an old save: {there}, rift {again}"
             assert black <= plain + 3, f"{what}: an old save waits {black} black frames, {plain} without rifts"
-            for junk in (b"\xff" * 23, b"\x03" + b"\x00" * 22, b"\x03" + bytes((stage, stage)) + b"\xc8" * 20):
+            for junk in (b"\xff" * 24, b"\x03" + b"\x00" * 23, b"\x03" + bytes((stage, stage)) + b"\xc8" * 21):
                 _, again, there = resume(record(battery, run[:OLD] + junk), 1)
                 assert there == where and again[0] == 255, f"{what}: nonsense {junk.hex()}: {there}, rift {again}"
         pb.stop(save=False)

@@ -28,7 +28,7 @@ INV, GEAR = 24, 44              # player.inventory, player.waygear_owned
 
 
 def state(m):
-    return bytes(m[RS + i] for i in range(117)), bytes(m[PL + i] for i in range(53))
+    return bytes(m[RS + i] for i in range(122)), bytes(m[PL + i] for i in range(53))
 
 
 def u16(b, i):
@@ -116,7 +116,7 @@ def main():
             pb.stop(save=False)
             _, _, there = resume(battery, 1)     # the power goes, and Continue
             assert there == (want, target, tuple(seed >> 8 * i & 255 for i in range(4))), f"{what}: Continue: {there}"
-            old = battery[5:5 + 117]
+            old = battery[5:5 + 122]
             assert old[98] & (8 if bb >= 4 else 4), f"{what}: the rift is not marked as used"
             pb = enter(bb, seed, way[0], used=old[98])
             assert not dial_at(pb.memory), f"{what}: a used rift is still there"

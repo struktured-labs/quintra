@@ -104,10 +104,12 @@ def hand(pb):
     return bytes(vram(pb, 1, 0x9000 + 16 * DIAL + i) for i in range(64))
 
 
-def enter(stage, seed, cell, on=1, used=0):
+def enter(stage, seed, cell, on=1, used=0, poke=()):
     def prep(pb, _a):
+        for at, value in poke:
+            pb.memory[at] = value
         pb.memory[ON] = on
-        pb.memory[RS + 98] = used & 0x0C         # rifts gone through
+        pb.memory[RS + 98] = used & 0x1C         # rifts gone through
     os.environ["QUINTRA_KEEP_EXIT_CONFIRM"] = "0"    # through the gates on the way
     pb = generated_room(stage, seed, local_room=cell, pre_cross=prep, keep_running=True)
     os.environ["QUINTRA_KEEP_EXIT_CONFIRM"] = "1"    # and the prompt from here on

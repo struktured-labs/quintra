@@ -235,11 +235,9 @@ static void store(u8 pair) {
     z->clockwise_ahead = b[(u8)(8 + pair)] & 1;
 }
 
-// Pair 0's dungeon also says whether the way back is there: pair 1 asks.
-static void solve(u8 pair) {
+static void stream(void) {
     u8 i;
     u32 r;
-    if (run_state.warp.solved & (u8)(1u << pair)) return;
     r = run_state.run_seed ^ SALT;
     if (!r) r = 0xDEADBEEFUL;
     for (i = 0; i < 12; ++i) {
@@ -248,6 +246,13 @@ static void solve(u8 pair) {
         r ^= r << 5;
         b[i] = (u8)(r >> 8);
     }
+}
+
+// Pair 0's dungeon also says whether the way back is there: pair 1 asks.
+static void solve(u8 pair) {
+    u8 i;
+    if (run_state.warp.solved & (u8)(1u << pair)) return;
+    stream();
     run_state.warp.bb[pair] = WARP_NONE;
     i = (b[11] & 15) < BACK_FIRST_IN_16;
     if (pair && i) {
@@ -306,6 +311,7 @@ void warp_plan_loaded(void) BANKED {
             run_state.warp.bb[p] = WARP_NONE;
         }
     }
+    if (run_state.warp.paid > BOSSES_TO_WIN) run_state.warp.paid = 0;
     for (p = 0; p < 2; ++p) {
         z = &run_state.warp.zone[p];
         bb = run_state.warp.bb[p];
@@ -316,4 +322,19 @@ void warp_plan_loaded(void) BANKED {
             || z->hint[2] >= WARP_KINDS)
             run_state.warp.bb[p] = WARP_NONE;
     }
+}
+
+// What the Riftwild's witnesses and a village's storyteller know of the next two
+// dungeons' rift: which way the hand of the good one goes. The seed alone says
+// it, so nothing is surveyed. 0: nothing to tell.
+u8 warp_plan_rumor(void) BANKED {
+    u8 p, bb = run_state.bosses_beaten;
+    if (!warp_zones_on || bb < 2 || bb > 5) return 0;
+    p = bb >= 4;
+    if (run_state.warp.solved & (u8)(1u << p)) {
+        if (run_state.warp.bb[p] == WARP_NONE || run_state.warp.bb[p] < bb
+            || (run_state.warp.solved & (p ? WARP_USED_SECOND : WARP_USED_FIRST))) return 0;
+    }
+    stream();
+    return (b[(u8)(8 + p)] & 1) ? WARP_RUMOR_WITH : WARP_RUMOR_AGAINST;
 }

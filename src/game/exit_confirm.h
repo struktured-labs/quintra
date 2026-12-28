@@ -25,7 +25,7 @@ extern u8 exit_confirm_state;
 // Each returns 1 while the hero must be held at the exit this frame.
 u8 run_state_leave_town(void) BANKED;   // commits when it returns 0
 u8 exit_confirm_portal(void) BANKED;
-u8 exit_confirm_rift(u8 stage) BANKED;
+u8 exit_confirm_rift(u8 stage, u8 back) BANKED;
 void exit_confirm_tick(void) BANKED;
 
 #endif

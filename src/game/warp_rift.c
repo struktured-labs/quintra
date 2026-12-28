@@ -28,7 +28,7 @@ static u8 warp_used_bit(void) {
 
 static void upload(void) {
     u8 at = (u8)(warp_rift.timer >> 5);
-    if (!warp_zone.clockwise_ahead) at = (u8)((8u - at) & 7u);
+    if (!warp_zone.clockwise_ahead ^ !!(warp_rift.state & WARP_RIFT_BACK)) at = (u8)((8u - at) & 7u);
     VBK_REG = 1;
     set_bkg_data(BGT_DIAL, 4, warp_dial_art[at]);
     VBK_REG = 0;
@@ -64,14 +64,18 @@ static u8 reach_near(i16 *px, i16 *py) {
 
 // The seed's own spot, moved to the nearest one the hero's whole body reaches.
 void warp_rift_prepare(void) BANKED {
-    u8 tries, r;
+    u8 tries, r, here, back;
     i16 px, py;
     const u8 *p;
     warp_rift.x = 0;
     if (!warp_zones_on || attract_demo || run_state.world_mode
         || RUN_ROOM_IS_TOWN(run_state.room_counter)
-        || (run_state.warp.solved & warp_used_bit())
-        || run_state_dungeon_local() != warp_zone.ahead) return;
+        || warp_zone.ahead == WARP_NONE) return;
+    here = run_state_dungeon_local();
+    if (here == warp_zone.ahead) back = 0;
+    else if (here == warp_zone.back) back = WARP_RIFT_BACK;
+    else return;
+    if (run_state.warp.solved & (back ? WARP_USED_BACK : warp_used_bit())) return;
     r = (u8)(run_state.run_seed >> 8) ^ (u8)run_state.run_seed;
     for (tries = 0; tries < 6; ++tries) {
         px = (i16)(4u + (r & 7u)) << 3;
@@ -86,7 +90,7 @@ void warp_rift_prepare(void) BANKED {
         p = &room_tilemap[warp_rift.y][(u8)(px >> 3)];
         if (!bare(p[0]) || !bare(p[1]) || !bare(p[ROOM_W]) || !bare(p[ROOM_W + 1])) continue;
         warp_rift.x = (u8)((u8)(px >> 3) + 1u);
-        warp_rift.state = 0;
+        warp_rift.state = back;
         warp_rift.timer = 0;
         lay(BGT_DIAL, 1);
         upload();
@@ -115,23 +119,52 @@ void warp_rift_tick(u8 enemies) BANKED {
 }
 
 void warp_rift_read_map(void) BANKED {
-    if (warp_rift.state == WARP_RIFT_QUIET && on_it()) warp_rift.state |= WARP_RIFT_READ;
+    if ((warp_rift.state & (u8)~WARP_RIFT_BACK) == WARP_RIFT_QUIET && on_it()) warp_rift.state |= WARP_RIFT_READ;
 }
 
 void warp_rift_resume(void) BANKED {
     if (!warp_rift.x) return;
     upload();                    // the pages share these tiles
     if (!(warp_rift.state & WARP_RIFT_READ)) return;
-    warp_rift.state = WARP_RIFT_OPEN;
+    warp_rift.state = WARP_RIFT_OPEN | (warp_rift.state & WARP_RIFT_BACK);
     lay(BGT_PORTAL, 0);
     sfx_play(SFX_PORTAL);
 }
 
+// The hero keeps everything and gets nothing. The dungeons from `to` on are to be
+// played again: their keys are gone, so each begins as at first. Relics, hearts
+// and finds that have a mark of their own stay taken; warp.paid is the Colossi's.
+static void travel_back(u8 to) {
+    if (run_state.bosses_beaten > run_state.warp.paid)
+        run_state.warp.paid = run_state.bosses_beaten;
+    run_state.rift_sigils &= (u16)(0xFE00u | (u16)(((u16)1u << to) - 1u));
+    run_state.bosses_beaten = to;
+    run_state_begin_dungeon();
+    run_state.room_counter = (u8)(run_state_stage_start(to) + run_state_dungeon_entry_cell());
+    run_state_reveal_dungeon_cell(run_state_dungeon_entry_cell());
+    warp_rift.x = 0;
+}
+
+// Near the way back's dial he stands and waits.
+u8 warp_rift_echo_stays(void) BANKED {
+    u8 x, y;
+    if (!(warp_rift.state & WARP_RIFT_BACK)) return 0;
+    x = (u8)((u8)((player.x + 8) >> 3) - (u8)(warp_rift.x - 5u));
+    y = (u8)((u8)((player.y + 12) >> 3) - (u8)(warp_rift.y - 4u));
+    return x < 10 && y < 10;
+}
+
 u8 warp_rift_take(void) BANKED {
+    u8 back = warp_rift.state & WARP_RIFT_BACK;
     if (warp_rift.state & WARP_RIFT_DECLINED) return 1;
-    if (exit_confirm_rift(warp_zone.target)) {
+    if (exit_confirm_rift(back ? warp_zone.back_target : warp_zone.target, back)) {
         if (EXIT_CONFIRM_PHASE() == EXIT_CONFIRM_IDLE) warp_rift.state |= WARP_RIFT_DECLINED;
         return 1;
+    }
+    if (back) {
+        run_state.warp.solved |= WARP_USED_BACK;
+        travel_back(warp_zone.back_target);
+        return 0;
     }
     run_state.warp.solved |= warp_used_bit();
     warp_travel(warp_zone.target);

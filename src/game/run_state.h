@@ -98,10 +98,13 @@ typedef struct {
     u8 solved;              // bit p: the pair of dungeons p is known
     u8 bb[2];               // each pair's dungeon with a rift, WARP_NONE: none
     warp_zone_t zone[2];
+    u8 paid;                // Colossi beaten before a way back: no second relic
 } warp_saved_t;
 #define WARP_NONE 0xFF
 #define WARP_USED_FIRST  0x04   // in solved: the way ahead of pair 0, of pair 1
 #define WARP_USED_SECOND 0x08
+#define WARP_USED_BACK   0x10   // the run's one way back
+#define WARP_USED_AHEAD  (WARP_USED_FIRST | WARP_USED_SECOND)
 
 typedef struct {
     u8  biome_id;            // current biome

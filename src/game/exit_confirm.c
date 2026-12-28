@@ -22,6 +22,10 @@
 #include "render/tiles.h"
 #include "stages.h"
 
+// Provisional (Carmelo): a rift's prompt names the dungeon it leads to, so a
+// careful reader sees the way back for what it is. 0: both only say "A RIFT".
+#define RIFT_SAYS_WHERE  1
+
 #define PROMPT_ROW_NAME  3
 #define PROMPT_ROW_HINT  4
 
@@ -88,7 +92,7 @@ static u8 confirm(u8 stage, u8 is_portal) {
     }
     if (EXIT_CONFIRM_PHASE() == EXIT_CONFIRM_IDLE) {
         exit_confirm_state = EXIT_CONFIRM_SHOWN | EXIT_CONFIRM_TOUCHED;
-        draw_line(PROMPT_ROW_NAME, stage_names[stage]);
+        draw_line(PROMPT_ROW_NAME, (is_portal < 2u || RIFT_SAYS_WHERE) ? stage_names[stage] : "A RIFT");
         draw_line(PROMPT_ROW_HINT, "A TWICE");
         sfx_play(SFX_TICK);
         // Solve the next maze while the player reads the prompt (#1147):
@@ -105,9 +109,9 @@ static u8 confirm(u8 stage, u8 is_portal) {
         }
         exit_confirm_state = EXIT_CONFIRM_ARMED | EXIT_CONFIRM_TOUCHED;
         draw_line(PROMPT_ROW_HINT, "A AGAIN");
-        if (is_portal == 2u) {
+        if (is_portal >= 2u && RIFT_SAYS_WHERE) {
             tiles_stream_wide_row(PROMPT_ROW_NAME, ROOM_BG_MAP_Y(PROMPT_ROW_NAME));
-            draw_line(PROMPT_ROW_NAME, "SKIPS FARFOLD RELICS");
+            draw_line(PROMPT_ROW_NAME, is_portal == 2u ? "SKIPS FARFOLD RELICS" : "YOU KEEP YOUR GEAR");
         }
         sfx_play(SFX_TICK);
         return 1;
@@ -139,8 +143,8 @@ u8 exit_confirm_portal(void) BANKED {
 }
 
 // A dungeon's own rift (#1926). A no leaves the hero standing where he is.
-u8 exit_confirm_rift(u8 stage) BANKED {
-    return confirm(stage, 2);
+u8 exit_confirm_rift(u8 stage, u8 back) BANKED {
+    return confirm(stage, back ? 3 : 2);
 }
 
 // Called each room frame while a prompt is up: a frame with no exit contact

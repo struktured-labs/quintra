@@ -41,5 +41,8 @@ void warp_plan_ensure(void) BANKED;
 void warp_plan_gate(void) BANKED;
 // After a suspend was loaded, of any age.
 void warp_plan_loaded(void) BANKED;
+#define WARP_RUMOR_WITH    1    // with the clock leads ahead
+#define WARP_RUMOR_AGAINST 2
+u8 warp_plan_rumor(void) BANKED;
 
 #endif

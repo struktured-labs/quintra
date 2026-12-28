@@ -153,8 +153,13 @@ static void warp_gear_grant(u8 from, u8 to) {
     static const u8 rewards[3] = {
         ITEM_ID_POWER_STONE, ITEM_ID_SWIFT_FANG, ITEM_ID_BLOOD_SIGIL,
     };
-    u8 i, k, n = (u8)(to - from);
+    u8 i, k, n;
     got_n = got_way = 0;
+    for (i = from; i < to; ++i) run_state.rift_sigils |= (u16)1u << i;
+    // After a way back some of them have paid already.
+    if (from < run_state.warp.paid) from = run_state.warp.paid;
+    if (from >= to) return;
+    n = (u8)(to - from);
     rs = run_state.run_seed ^ 0x47454152UL ^ from;
     if (!rs) rs = 1;
     for (i = from, k = from; k >= 3u; k = (u8)(k - 3u)) ;
@@ -168,7 +173,6 @@ static void warp_gear_grant(u8 from, u8 to) {
         if (k == 1u && player.spd < PLAYER_SPD_MAX) player.spd++;
         k = k == 2u ? 0u : (u8)(k + 1u);
         player.coins += 8u;
-        run_state.rift_sigils |= (u16)1u << i;
     }
     for (k = 0; k < 3u; ++k)
         if (k < to && !(player.waygear_owned & (u8)(1u << k))) got_way |= (u8)(1u << k);
@@ -307,6 +311,7 @@ void warp_travel(u8 to) BANKED {
     shake_timer = 0;
     SCX_REG = 0;
     SCY_REG = 0;
+    if (!got_n && !got_way) return;      // nothing new to show
     page_due = 1;
     do {
         wait_vbl_done();

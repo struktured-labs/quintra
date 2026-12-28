@@ -242,8 +242,19 @@ static void rift_hint(void) {
     dialog_lines("OF THE RIFT I KNOW", a, b);
 }
 
+// Told at every woken arch, in caves and vaults, and by the storyteller.
+static u8 rift_rumor(void) {
+    u8 r = warp_plan_rumor();
+    if (!r) return 0;
+    dialog_lines("IF A FLOOR TURNS", r == WARP_RUMOR_WITH ? "^3WITH THE CLOCK"
+        : "^3AGAINST THE CLOCK", "IT LEADS ^2ONWARD");
+    return 1;
+}
+
 static void wayfarer_advice(void) {
     if (rift_here()) { rift_hint(); return; }
+    if (run_state.world_mode && (dialog_topic == 9 || dialog_topic == 11 || dialog_topic == 12)
+        && rift_rumor()) return;
     switch (dialog_topic) {
         case 0: dialog_lines("^3SIDESTEP^0 HIS AIM", "^3SLIP^0 THROUGH RINGS", "STRIKE AS HE RESTS"); break;
         case 1: dialog_lines("THE BRIAR FEEDS", "^1PRUNE^0 ITS BUDS", "^3SNAG^0 THE ^4CROWN"); break;
@@ -358,6 +369,7 @@ static void resident_copy(void) {
     // #1533: the town residents' lines (and the streets' townsfolk) live
     // in bank 52; only the merchant's live stock is drawn here.
     if (dialog_kind == PICKUP_MERCHANT && dialog_page) shop_write_live_stock();
+    else if (dialog_kind == PICKUP_LOREKEEPER && dialog_page && rift_rumor()) ;   // #1926
     else town_dialog_lines(dialog_kind, dialog_topic, dialog_page);
 }
 
