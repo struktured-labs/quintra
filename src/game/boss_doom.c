@@ -345,11 +345,12 @@ u8 boss_doom_tick(void) BANKED {
     }
     floor_check();
     // A room draw (the Pack) took the slot, and the cells with it: not every
-    // boss calls boss_doom_repaint. Else the next step of the breath.
+    // boss calls boss_doom_repaint. Else the next step of the breath, two ticks
+    // after the throb's: both write tiles and colours, too much for one pass.
     if (palette_bg_shadow[SAFE_PAL][3] != CALM_TOP) {
         calm_load();
         job_start(JOB_PAINT);
-    } else if (!((u8)(D_LEN - D_T) & 7)) calm_load();
+    } else if (((u8)(D_LEN - D_T) & 7) == 2) calm_load();
     third = (u8)(D_LEN / 3);
     // Three steps toward amber, a tick on each: the skull count-down.
     if (D_T == (u8)(third * 2) || D_T == third) {
