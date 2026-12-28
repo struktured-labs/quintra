@@ -86,6 +86,13 @@ Full-size bodies with strange movement and big 16-pixel shots. Each flashes befo
 - **Glass Knight.** Health 22. Mirrors you across the middle of the room: step left and it steps right. When you share its row or column it stops while a dotted line marks the lane, then fires a fast lance down it. Temple.
 - **Rune Weaver.** Health 24. Drifts across the room in a slow wave. It hovers, then drops a rune mine that blinks as it arms and bursts in a four-way cross. Up to three mines at once. Sanctum.
 
+## Stone guardians
+
+Two statues that stand in the way and never move. Nothing you carry breaks them, so learn their time and pass. Armor does not soften their hits. On Easy each hit costs half a heart.
+
+- **Glarestone.** The round dome with an eye that turns. When it sees you it locks, and its line flashes; then a beam burns along that line. A wall stops both the line and the beam, so put stone between you. It is the quicker of the two. One heart, later one and a half. Ember, and every dungeon from the Mire on.
+- **Cragmortar.** The square one, with a round mouth and no eye. It needs no sight of you: it rings the ground where you stand and lobs a ball over the walls onto that spot. Cover is no help. Walk out of the ring; it does not follow. One heart and a half, later two. The Mire and every dungeon after it.
+
 ## On the roster, off the ordinary mix
 
 - **S.Sentinel.** Health 50 in the table. Walks. The same enemy id, when flagged as a giant, is how a colossus is marked. Killing the giant advances the stage. Killing a mini-boss does not.

@@ -908,7 +908,7 @@ void trap_slot_box(u8 i, u8 *box) BANKED {
 
 // A floor hazard placed after the traps (magma swells, spike wheels, thorn
 // blooms; #1439) keeps its box, inclusive tiles x0..x1, y0..y1, off every
-// wall slot's footprint and every Glare Sentry dome. A press plate and the
+// wall slot's footprint and every stone guardian. A press plate and the
 // floor under a shear's run or a pendulum's swing read as plain floor, so
 // the placers' tile tests cannot see them. 1 when the box is clear.
 u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
@@ -925,7 +925,7 @@ u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
     return 1;
 }
 
-// ---- Glare Sentries (#1377) ---------------------------------------------------
+// ---- the stone guardians (#1377) ----------------------------------------------
 
 // A 2x2 dome needs the pit's 6x6 window of plain floor (a two-tile lane runs
 // all round it, so it never cuts a route). It keeps six tiles from every
@@ -1085,7 +1085,7 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(6);
     // Not in a mini-boss room: the late mini-boss ring draws up to OAM 34.
     if (stage >= 3 && (r & 3) == 1 && !run_state_is_miniboss()) pend = 1;
-    // Glare Sentries (#1377), rolled apart from the pits and spikes: from
+    // Stone guardians (#1377), rolled apart from the pits and spikes: from
     // Ember Depths on, three rooms in five roll one (two in one of those
     // three from the Golden Temple on); the room rules and open floor leave
     // fewer. None in the Frost Vault, whose ice already makes dodging a bolt

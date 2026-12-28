@@ -1,10 +1,10 @@
 // The stone guardians (#1377, two kinds since #1923), 2x2 cells, not killable.
 // One kind a room.
-//   laser    a round dome whose eye sweeps a sight cone round. It must see the
-//            hero: then it locks, its line flashes for SENTRY_LOCK_FRAMES, and a
+//   laser    Glarestone: a round dome whose eye sweeps a sight cone round. It
+//            must see the hero: then it locks, its line flashes for SENTRY_LOCK_FRAMES, and a
 //            beam burns along the frozen line up to the first wall. Cover helps.
-//   lobber   a square mortar with a round mouth and no eye. It needs no sight:
-//            a ring marks where the hero stands, then one slow shot flies over
+//   lobber   Cragmortar: a square mortar with a round mouth and no eye. It needs
+//            no sight: a ring marks where the hero stands, then one slow shot flies over
 //            the walls onto it, harmless until it lands. Cover does not help.
 #ifndef QUINTRA_GAME_TRAP_SENTRY_H
 #define QUINTRA_GAME_TRAP_SENTRY_H
@@ -38,18 +38,18 @@
 // statue's bolt, and the Sentry enemy's shots and touch (enemy_ai.c). They were
 // written as 2 and 1, but DEF cut both to one half-heart until stage 6. On Easy
 // every hit costs one (combat.c). Neither appears before stage 3.
-// The lobber's slow shot costs one more.
+// Cragmortar's slow shot costs one more.
 #define SENTRY_COST        2
 #define SENTRY_COST_LATE   3    // from stage 6 (five bosses beaten)
 #define LOBBER_COST_EXTRA  1
-// The lobber joins from stage 5: the laser alone teaches cover in stage 3.
+// Cragmortar joins from stage 5: Glarestone alone teaches cover in stage 3.
 #define LOBBER_FROM_BOSSES 4
 
 #define SENTRY_PHASE_SWEEP 0
 #define SENTRY_PHASE_LOCK  1
 #define SENTRY_PHASE_REST  2
 #define SENTRY_PHASE_FIRE  3    // the beam burns, or the shot flies
-// Which kind this room has: a lobber if its first statue's column says so.
+// Which kind this room has: Cragmortar if its first statue's column says so.
 #define SENTRY_IS_LOBBER() (run_state.bosses_beaten >= LOBBER_FROM_BOSSES \
     && (SENTRY_S->x[0] & 2))
 

@@ -24,7 +24,7 @@
 // keeps three tiles (four past either end, both of which lead downstream on
 // some beat) from pits, spikes, wall launchers, Rift Sink seals, magma
 // swells, every wall slot (wall spikes, crusher presses, door shears, a
-// pendulum, a pivot floor) and every Glare Sentry dome, so the carry always
+// pendulum, a pivot floor) and every stone guardian, so the carry always
 // ends on safe ground, or against scenery that stops it, with room to react.
 
 #include <gb/gb.h>
@@ -230,7 +230,7 @@ static u8 hero_within(u8 x0, u8 y0, u8 x1, u8 y1, u8 margin) {
 // Lanes placed so far this build (place()'s locals; WRAM is full).
 // The other hazards a lane keeps clear of by area, not by tile, as inclusive
 // boxes: every wall slot (wall spikes, presses, shears, the pendulum, the
-// pivot; trap_slot_box) and every Glare Sentry dome. A press plate and a
+// pivot; trap_slot_box) and every stone guardian. A press plate and a
 // shear's run are plain floor at rest, so the tile test cannot see them.
 #define DRIFT_HZ (TRAP_WALL_MAX + SENTRY_MAX)
 typedef struct {

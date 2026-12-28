@@ -217,7 +217,7 @@ u8 trap_seed(u8 salt) BANKED;
 //   0..2   room trap roll, pits, wall spikes (#1152)
 //   3..5   crusher/shear roll, door shears, crusher presses (#1384)
 //   6..7   pendulum blades (#1375)
-//   8..9   Glare Sentry roll and placement (#1377)
+//   8..9   stone guardian roll and placement (#1377)
 //   10..11 drift lanes (#1381, below)
 //   12..13 Rift Sink roll and placement (below, #1380)
 //   14..15 pit fields (#1379)

@@ -1934,7 +1934,7 @@ end
 -- PyBoy pilot's 40-frame hazard warning. Returns feet-cell boxes
 -- {x0, y0, x1, y1}, ends exclusive.
 -- #1923: the stone guardians' marks as feet-cell boxes, from the frame they
--- show: the laser's line and the lobber's ring (trap_sentry.h: two bytes a
+-- show: Glarestone's line and Cragmortar's ring (trap_sentry.h: two bytes a
 -- field: tile x, y, heading or mark x, phase, timer, line length or mark y).
 function DoomPilot.guardian_boxes()
     local P = DoomPilot

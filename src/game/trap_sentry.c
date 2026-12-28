@@ -1,5 +1,6 @@
 #pragma bank 64   // with its art; 45, where it began, is full (#1923)
-// Glare Sentry (#1377): sweep, look, lock on, fire, rest. Placement lives
+// Glarestone and Cragmortar, the stone guardians (#1377, #1923): sweep, look,
+// lock on, fire, rest. Placement lives
 // with the other room traps (trap_hazards.c, trap_prepare_room); this file
 // runs the sentries a room already has and draws their eyes.
 
