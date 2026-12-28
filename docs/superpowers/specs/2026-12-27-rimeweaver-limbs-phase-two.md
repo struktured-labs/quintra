@@ -92,7 +92,8 @@ start goes. A test holds that each of the three winds up and strikes once.
 
 ## 6. Difficulty
 
-A full bar at every act, Vespine at 60% and Wolfkin at 80% of their shares, and
+A full bar at every act, Vespine at 60%, Wolfkin at 80% and Corvin at 45% of
+their shares, and
 from half health on faster icicles on Normal (every 100 ticks under the ice,
 52 in Act IV; were 120 and 60), with the same 40 ticks of warning.
 
