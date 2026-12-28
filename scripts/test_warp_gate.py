@@ -10,12 +10,14 @@ second dungeon of a pair has nothing left to work out.
     uv run --with pyboy python scripts/test_warp_gate.py
 """
 
+import os
 import subprocess
 
 import test_exit_confirm as ec  # sets QUINTRA_KEEP_EXIT_CONFIRM  # noqa: F401
 from test_exit_confirm import SHOWN, arm_riftwild_gate, phase, place, tick
 from test_will_max import addr, boot, press
 
+os.environ["QUINTRA_RIFTS"] = "1"      # as the cart ships them (the shim turns them off)
 RS, ON, ZONE, VEIL = addr("_run_state"), addr("_warp_zones_on"), addr("_warp_zone"), addr("_palette_veil")
 LL = [addr(f"_ll_{n}") for n in ("gate_n", "altar_n", "entry", "bb")]
 

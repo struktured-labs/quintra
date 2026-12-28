@@ -31,7 +31,7 @@ enum {
 };
 
 extern warp_zone_t warp_zone;    // this dungeon's
-extern u8 warp_zones_on;         // 0 until the feature ships (tests set it)
+extern u8 warp_zones_on;         // 1; the tests' shim clears it (QUINTRA_RIFTS)
 
 // Fills warp_zone for the dungeon the hero is in. Cheap once it is known; the
 // first time it may solve another dungeon's map, so call it behind the veil.

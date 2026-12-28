@@ -25,7 +25,7 @@ static const u8 pairs[2][2] = { { 2, 3 }, { 4, 5 } };
 #define SETS             84              // three of nine
 
 warp_zone_t warp_zone;
-u8 warp_zones_on;
+u8 warp_zones_on = 1;
 
 // One word a room, in the Law Lock generator's CAND and COMP scratch (spawn_reach.h):
 // 30 words. Law Lock is done with it when survey() has its maze, and no Law
