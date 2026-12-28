@@ -284,6 +284,26 @@ def lob(f):
                    (spot[0] + (n // 40 % 3) * 16, spot[1]) if what == "moving" else spot)
             f.check(not f.m[LOB_T], f"a hero who is {what} got a lob")
         f.m[STATUS] = 0
+    # The Pack open for twice as long as it takes: the clock stood still.
+    f.again()
+    tiles(f, True)
+    for n in range(CAMP - 60):
+        f.tick(spot)
+    room = f.m[SCREEN]
+    for want in (False, True):
+        f.pb.button("start")
+        for n in range(240):
+            f.pb.tick()
+            if (f.m[SCREEN] == room) == want:
+                break
+        f.check((f.m[SCREEN] == room) == want, "START did not open and close the Pack")
+        if not want:
+            for n in range(CAMP * 2):
+                f.pb.tick()
+                f.check(not f.m[LOB_T], "a lob came while the Pack was open")
+    for n in range(20):
+        f.tick(spot)
+        f.check(not f.m[LOB_T], "the Pack's time counted as camping")
     return ", ".join(out)
 
 
