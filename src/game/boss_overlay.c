@@ -4,8 +4,17 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/boss_overlay.h"
+#include "game/entity.h"
+#include "game/prism_toggle.h"
+#include "game/sun_lattice.h"
 
 u8 boss_overlay[BOV_SIZE];
+
+// The lodgers fit the ranges the header gives them.
+typedef char bov_prism_fits[PRISM_H * PRISM_W == BOV_LATTICE_H - BOV_PRISM_CLASS ? 1 : -1];
+typedef char bov_lattice_fits[SL_BITS == BOV_LATTICE_V - BOV_LATTICE_H
+                              && SL_BITS == BOV_BROOD_HP - BOV_LATTICE_V ? 1 : -1];
+typedef char bov_brood_fits[MAX_ENTITIES == BOV_BROOD_HURT - BOV_BROOD_HP ? 1 : -1];
 
 // Never called: it only carries the assembler aliases (SDCC has no
 // file-scope asm). Each `name == _boss_overlay + offset` gives the name its
@@ -25,6 +34,8 @@ __asm
     .globl _web_x, _web_yk, _br_pal, _br_stay, _bog_web_px, _bog_web_py
     .globl _bog_flood_left, _bog_floor_run, _bog_roots_due, _bog_crack_pal
     .globl _bog_pulse, _bog_bl_t, _bog_sp_x, _bog_sp_y, _bog_sp_t, _bog_hurts
+    .globl _prism_class, _sl_beam_h, _sl_beam_v
+    .globl _brood_hp_seen, _brood_hurt_left
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
 _serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
 _serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
@@ -70,6 +81,11 @@ _bog_sp_x              == _boss_overlay + BOV_ROOTS_SPX
 _bog_sp_y              == _boss_overlay + BOV_ROOTS_SPY
 _bog_sp_t              == _boss_overlay + BOV_ROOTS_SPT
 _bog_hurts             == _boss_overlay + BOV_ROOTS_HURTS
+_prism_class          == _boss_overlay + BOV_PRISM_CLASS
+_sl_beam_h            == _boss_overlay + BOV_LATTICE_H
+_sl_beam_v            == _boss_overlay + BOV_LATTICE_V
+_brood_hp_seen        == _boss_overlay + BOV_BROOD_HP
+_brood_hurt_left      == _boss_overlay + BOV_BROOD_HURT
     ret
 __endasm;
 }
