@@ -30,8 +30,9 @@ static const char *const oath_names[OATH_ART_COUNT] = {
 // always a real special (B spells keep MP below full); each Colossus
 // victory unlocks the next art (2026-11-17 magic spec).
 static u8 unlocked_count(void) {
-    return run_state.bosses_beaten < OATH_ART_COUNT - 1
-        ? (u8)(run_state.bosses_beaten + 1) : OATH_ART_COUNT;
+    u8 n = run_state.bosses_beaten;
+    if (run_state.warp.paid > n) n = run_state.warp.paid;   // a way back takes none (#1926)
+    return n < OATH_ART_COUNT - 1 ? (u8)(n + 1) : OATH_ART_COUNT;
 }
 
 static void sanitize_selection(void) {
