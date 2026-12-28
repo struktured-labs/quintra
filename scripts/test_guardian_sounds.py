@@ -15,6 +15,11 @@ each once an attack, at the frame its phase changes, and no other guardian
 sound. A while after, both channels' claims are over, so the music has them
 again. The registers are read on the cart, after the frame the sound began.
 
+They give way (#1985 review): with the hurt sound on CH1 the zap and the bell
+leave CH1 alone, and play their CH4 half; a lob while a bell still rings does
+not restart it; with the low-health heartbeat playing, the zap and the boom
+claim no CH4 frame, so the music skips no beat.
+
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
        uv run --with pyboy --with pillow python scripts/test_guardian_sounds.py
 """
@@ -25,7 +30,7 @@ from pathlib import Path
 from test_stage_archetypes import generated_room
 from test_stage_events import PL, addr
 from test_trap_guardians import LASER, LOBBER, num
-from test_trap_sentry import hero, quiet, sentry, stand_spot
+from test_trap_sentry import S, hero, quiet, sentry, stand_spot
 
 ROOT = Path(__file__).resolve().parent.parent
 NOI = (ROOT / "rom/working/quintra.noi").read_text()
@@ -108,9 +113,76 @@ def listen(lob):
     return probe
 
 
+LOCK_N = num("SENTRY_LOCK_FRAMES")
+HURT, MARK = 7, 0x77                 # SFX_HURT; an NR10 no guardian sound writes
+
+
+def give_way(lob):
+    """Just before it fires: the hurt sound on CH1, then the heartbeat, then (for
+    Cragmortar) a second lob while its bell still rings. Each time NR10 holds a
+    mark no guardian sound writes: CH1 must keep it. (NR10's top bit reads 1.)"""
+    kind = "Cragmortar" if lob else "Glarestone"
+
+    def probe(pb, _tiles):
+        m = pb.memory
+        busy, cue, layers = addr("_sfx_ch1_busy"), addr("_sfx_ch1_cue"), addr("_music_layers")
+        s = sentry(pb)
+        m[addr("_trap_sentry_count")] = 1
+        spot = stand_spot(pb, s["x"] * 8 + 8, s["y"] * 8 + 8, 44)
+
+        def to_fire_eve(heart):
+            for _ in range(900):
+                hero(pb, *spot)
+                m[PL + 15] = 200
+                if heart:
+                    m[layers] |= 0x80
+                pb.tick()
+                quiet(pb)
+                st = sentry(pb)
+                if st["phase"] == LOCK and st["timer"] == LOCK_N - 1:
+                    return True
+            return False
+
+        def settle():
+            for _ in range(150):
+                hero(pb, *spot)
+                m[PL + 15] = 200
+                pb.tick()
+                quiet(pb)
+                if sentry(pb)["phase"] == REST:
+                    return
+
+        ok(to_fire_eve(False), f"{kind}: no attack")
+        m[busy], m[cue], m[NR10] = 8, HURT, MARK
+        pb.tick()
+        ok(sentry(pb)["phase"] == FIRE, f"{kind}: did not fire on cue")
+        ok(m[NR10] & 0x7F == MARK, f"{kind}: CH1 rewritten over the hurt sound (NR10 {m[NR10]:#x})")
+        settle()
+
+        ok(to_fire_eve(True), f"{kind}: no attack under the heartbeat")
+        pb.tick()
+        ok(m[addr("_sfx_ch4_busy")] == 0, f"{kind}: CH4 claimed for {m[addr('_sfx_ch4_busy')]} under the heartbeat")
+        m[layers] &= 0x7F
+        settle()
+
+        if lob:
+            ok(to_fire_eve(False), f"{kind}: no third attack")
+            pb.tick()
+            ok(m[NR10] & 0x7F == 0x6F, f"{kind}: no bell (NR10 {m[NR10]:#x})")
+            for _ in range(8):
+                pb.tick()
+            m[S + 6], m[S + 8], m[NR10] = LOCK, LOCK_N - 1, MARK      # a lob while it rings
+            pb.tick()
+            ok(sentry(pb)["phase"] == FIRE, f"{kind}: the second lob did not come")
+            ok(m[NR10] & 0x7F == MARK, f"{kind}: a second lob restarted the bell (NR10 {m[NR10]:#x})")
+        report.append(f"{kind}: gives way to the hurt sound, the heartbeat" + (" and its own bell" if lob else ""))
+    return probe
+
+
 def main():
     for lob, room in ((False, LASER), (True, LOBBER)):
         generated_room(room[0], seed=room[1], local_room=room[2], probe=listen(lob))
+        generated_room(room[0], seed=room[1], local_room=room[2], probe=give_way(lob))
     for line in report:
         print(" ", line)
     for f in fails:

@@ -30,6 +30,10 @@ enum {
     SFX_WILL_TIER,    // retired (#1740: sfx_play_will_bank); keeps the ids below
     SFX_BLOCK,        // a Colossus hit soaked to 0: short metallic clink (#1645)
 };
+// Who last took CH1, of these: an SFX_* id through sfx_play, or SFX_GUARDIAN.
+// Banked voices that must not cut the hurt sound or the low-health blip ask it.
+#define SFX_GUARDIAN 0xFE
+extern u8 sfx_ch1_cue;
 
 // Banked reward voices keep pickups mechanically legible without bloating the
 // resident combat dispatcher or turning every collectible into the coin cue.
@@ -117,6 +121,7 @@ void sfx_play_puzzle_after_note(void);
 void sfx_tick(void);      // per-frame: second notes / mid-sound bumps
 void sfx_claim_channels(u8 ch1_frames, u8 ch4_frames);
 extern u8 sfx_ch1_busy;      // frames CH1 is still claimed
+extern u8 sfx_ch4_busy;      // and CH4
 void sfx_lock_secret(u8 frames);
 // Long discovery/clear figures own the effect bus until their scheduled
 // notes resolve. Banked pickup and weapon voices use this to avoid replacing

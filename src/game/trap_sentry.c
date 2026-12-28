@@ -101,6 +101,13 @@ static void strike(u8 i, u8 damage) {
     status_enemy_actor = actor;
 }
 
+// A guardian is heard when it is on screen or its attack can reach the hero
+// (#1985 review): one beyond the edge of a scrolling room is not.
+static u8 heard(u8 cx, u8 cy, u8 near) {
+    u8 sx = (u8)(cx - room_camera_x), sy = (u8)(cy - room_camera_y);
+    return near || (cx >= room_camera_x && sx < 160 && cy >= room_camera_y && sy < 136);
+}
+
 // px from the eye along heading h to the first wall, at most the range.
 static u8 line_length(u8 cx, u8 cy, u8 h) {
     u8 d;
@@ -160,7 +167,7 @@ void trap_sentry_tick(void) BANKED {
             SENTRY_S->timer[i] = 0;
             SENTRY_S->spent[i] = 0;
             if (lob) sfx_play(SFX_TICK);     // the ring says it
-            else sfx_guardian_lock();
+            else if (heard(cx, cy, 1)) sfx_guardian_lock();   // it sees the hero
         } else if (phase == SENTRY_PHASE_LOCK) {
             if (++SENTRY_S->timer[i] < lock) {
                 // A second, higher tick halfway: the cue rises to the shot.
@@ -171,8 +178,12 @@ void trap_sentry_tick(void) BANKED {
             if (!lob) SENTRY_S->aim[i] = line_length(cx, cy, SENTRY_S->head[i]);
             SENTRY_S->phase[i] = SENTRY_PHASE_FIRE;
             SENTRY_S->timer[i] = 0;
-            if (lob) sfx_guardian_lob();
-            else sfx_guardian_zap();
+            // In reach since the lock: the hero may have walked off since.
+            if (heard(cx, cy, dx <= SENTRY_RANGE_PX && dx >= -SENTRY_RANGE_PX
+                      && dy <= SENTRY_RANGE_PX && dy >= -SENTRY_RANGE_PX)) {
+                if (lob) sfx_guardian_lob();
+                else sfx_guardian_zap();
+            }
         } else if (phase == SENTRY_PHASE_FIRE) {
             u8 t = ++SENTRY_S->timer[i];
             if (lob) {
@@ -181,7 +192,9 @@ void trap_sentry_tick(void) BANKED {
                 if (t < LOBBER_FLY_FRAMES) continue;
                 fx_spawn(SPR_FX_IMPACT, 4, (i16)SENTRY_S->head[i] - 4,
                          (i16)SENTRY_S->aim[i] - 4, 14);
-                sfx_guardian_boom();
+                if (heard(SENTRY_S->head[i], SENTRY_S->aim[i], mx <= LOBBER_RADIUS
+                          && mx >= -LOBBER_RADIUS && my <= LOBBER_RADIUS && my >= -LOBBER_RADIUS))
+                    sfx_guardian_boom();
                 if (mx <= LOBBER_RADIUS && mx >= -LOBBER_RADIUS
                     && my <= LOBBER_RADIUS && my >= -LOBBER_RADIUS)
                     strike(i, (u8)(sentry_damage() + LOBBER_COST_EXTRA));

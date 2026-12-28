@@ -33,7 +33,7 @@
 u8 pend_kind;
 static u8 pend_timer;
 u8 sfx_ch1_busy;
-static u8 ch4_busy_frames;
+u8 sfx_ch4_busy;               // frames CH4 is still claimed
 static u8 melody_lock_frames;
 u8 melody_lock_priority;
 // A full Will meter can fill while a shot, hurt snap, or fanfare still owns
@@ -42,6 +42,7 @@ u8 melody_lock_priority;
 u8 sfx_will_pending;
 #define will_chime_pending sfx_will_pending
 u8 sfx_will_active;
+u8 sfx_ch1_cue;
 
 #define MELODY_PRIORITY_NONE   0
 #define MELODY_PRIORITY_CLEAR  1
@@ -68,7 +69,7 @@ static void melody_lock(u8 priority, u8 frames) {
 
 void sfx_claim_channels(u8 ch1_frames, u8 ch4_frames) {
     if (ch1_frames > sfx_ch1_busy) sfx_ch1_busy = ch1_frames;
-    if (ch4_frames > ch4_busy_frames) ch4_busy_frames = ch4_frames;
+    if (ch4_frames > sfx_ch4_busy) sfx_ch4_busy = ch4_frames;
 }
 
 void sfx_lock_secret(u8 frames) {
@@ -76,7 +77,7 @@ void sfx_lock_secret(u8 frames) {
 }
 
 u8 sfx_music_ch1_clear(void) { return sfx_ch1_busy == 0; }
-u8 sfx_music_ch4_clear(void) { return ch4_busy_frames == 0; }
+u8 sfx_music_ch4_clear(void) { return sfx_ch4_busy == 0; }
 u8 sfx_melody_locked(void) { return melody_lock_frames != 0; }
 
 static void ch1(u8 nr10, u8 nr11, u8 nr12, u16 freq) {
@@ -126,6 +127,7 @@ void sfx_play(u8 id) {
     // a later scheduled note does not talk over it. SFX_HIT and SFX_DEATH are
     // CH4 only and leave it alone.
     if (id != SFX_WILL && (u8)(id - SFX_HIT) > 1) sfx_will_active = 0;
+    if ((u8)(id - SFX_HIT) > 1 && id != SFX_TICK) sfx_ch1_cue = id;
     switch (id) {
         case SFX_FIRE:
             // CH1 duty 25%, 1150Hz, sweep down (1,3), env (12,down,1)
@@ -330,7 +332,7 @@ void sfx_play_rune(u8 step) {
 
 void sfx_tick(void) {
     if (sfx_ch1_busy) sfx_ch1_busy--;
-    if (ch4_busy_frames) ch4_busy_frames--;
+    if (sfx_ch4_busy) sfx_ch4_busy--;
     if (melody_lock_frames) {
         melody_lock_frames--;
         if (!melody_lock_frames) melody_lock_priority = MELODY_PRIORITY_NONE;
