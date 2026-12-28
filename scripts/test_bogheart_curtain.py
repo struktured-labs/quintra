@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Bogheart's curtains (#1766, bullet_curtain.c), in the campaign fight.
 
-- The heart pumps a curtain on every thump of an act on Normal (#1823), on
-  every other one on Easy, in Boss Rush and on the descent, and only as its
+- The heart pumps a curtain on every thump of an act on Normal (#1823) but
+  those of a root web (#1905), on every other one on Easy, in Boss Rush and on the descent, and only as its
   valve shuts, so a hero under the open valve is never shot in the face.
 - Two kinds take turns. Act I: diamonds, bolts at the hero. Act II: blades, a
   spore that splits. Act III: diamonds, a double helix of stars. Act IV:
@@ -24,6 +24,7 @@ from test_bullet_kit import ENT, STYLES, kit, walkable  # noqa: E402
 
 DOOM, ACT, LFC = addr("_reach_queue") + 614, addr("_boss_act"), addr("_loop_frame_counter")
 CURTAIN, OPEN = addr("_kit_curtain"), addr("_bog_open")
+ROOTS, ROOTS_DUE = addr("_br_stage"), addr("_bog_roots_due")
 MODE, BM_SWELL, BM_SLACK, BM_REST = addr("_bog_mode"), 1, 2, 0
 HEART = (112, 64)
 BODY = (72, 16, 152, 72)          # bogheart.h: 10x7 tiles at (9, 2)
@@ -51,15 +52,19 @@ def act_run(act, easy, frames=2400):
     peak = line = walks = omen = 0
     kinds, near, fresh = set(), 0, []
     born, seen, stuck, track, start = [], set(), [], [], None
-    t0 = f0 = beats = 0
+    t0 = f0 = beats = webbed = 0
     mode = m[MODE]
     for f in range(frames):
         m[PL + 15], m[PL + 2], m[core + 14] = 120, m[PL + 1], hp
-        before = m[LFC]
+        before, due_was = m[LFC], m[ROOTS_DUE]
         pb.tick()
         beats += mode == BM_SWELL and m[MODE] == BM_SLACK
+        # The valve shuts while the web is on the floor: no curtain.
+        webbed += mode == BM_SLACK and m[MODE] == BM_REST and (
+            1 <= m[ROOTS] <= 4 or m[ROOTS_DUE] or due_was)
         mode = m[MODE]
         if m[ACT] != act:
+            webbed = 0
             beats, seen, fresh = 0, set(kit(m)), []
             continue
         if m[LFC] == before:
@@ -106,8 +111,9 @@ def act_run(act, easy, frames=2400):
     check(len(born) >= 20, f"{tag}: {len(born)} bullets left the heart")
     mine = [f for f in fired if f[0] == act]
     check(kinds == ODD[act], f"{tag}: pumps {sorted(kinds)}")
-    due = beats // 2 if easy else beats
-    check(due - 1 <= len(mine) <= due + 2,
+    due = beats // 2 if easy else beats - webbed
+    check(webbed >= 1, f"{tag}: the roots take the place of {webbed}")
+    check(due - (3 if easy else 1) <= len(mine) <= due + 2,
           f"{tag}: {len(mine)} curtains, {'every other' if easy else 'every'} thump")
     check(not any(f[1] for f in mine) and not near,
           f"{tag}: none while the valve is open ({near} bullets)")
@@ -124,15 +130,18 @@ def slow_run(name, rush=0, beaten=4):
     pb, core = enter_boss(4, keep_open=True, clock=777)
     m = pb.memory
     m[addr("_rush_state")], m[tbi.RS + 11] = rush, beaten
-    hp, fired, beats, mode = m[core + 14], [], 0, m[MODE]
+    hp, fired, beats, webbed, mode = m[core + 14], [], 0, 0, m[MODE]
     pb.hook_register(CURTAIN >> 16, CURTAIN & 0xFFFF, fired.append, None)
     for _ in range(1500):
         m[PL + 15], m[PL + 2], m[core + 14] = 120, m[PL + 1], hp
+        due_was = m[ROOTS_DUE]
         pb.tick()
         beats += mode == BM_SWELL and m[MODE] == BM_SLACK
+        webbed += mode == BM_SLACK and m[MODE] == BM_REST and (
+            1 <= m[ROOTS] <= 4 or m[ROOTS_DUE] or due_was)
         mode = m[MODE]
     pb.stop(save=False)
-    check(beats >= 6 and beats // 2 - 1 <= len(fired) <= beats // 2 + 2,
+    check(beats >= 6 and webbed <= 2 and beats // 2 - 1 - webbed <= len(fired) <= beats // 2 + 2,
           f"{name}: {len(fired)} curtains on {beats} thumps, every other one")
 
 

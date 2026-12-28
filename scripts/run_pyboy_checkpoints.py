@@ -2288,8 +2288,11 @@ def bog_spore_step(marks, cx: int, cy: int, vx: int, foot_y: int) -> int:
     heart's foot or by a wall pinned the old four-way step in place)."""
     best, best_d = ACTION_DOWN, -1
     for act, ux, uy in _BOG_STEPS:
-        x, y = cx + 14 * ux, cy + 14 * uy
-        if not (BOG_CX[0] <= x <= BOG_CX[1] and BOG_CY[0] <= y <= BOG_CY[1]):
+        # As far as the wall lets them: a step cut short by it still counts.
+        # Dropped, it turned a hero at y 98 up and down on one mark (#1905).
+        x = max(BOG_CX[0], min(cx + 14 * ux, BOG_CX[1]))
+        y = max(BOG_CY[0], min(cy + 14 * uy, BOG_CY[1]))
+        if (x, y) == (cx, cy):
             continue
         if abs(x - vx) < BOG_HALF_W and y < foot_y + 12:
             continue
@@ -2411,16 +2414,87 @@ def bog_action(b: dict, px: int, py: int, elapsed: int, way=None) -> int | None:
     return 0
 
 
+BOG_WEB_BERTH = 4         # px a person keeps off a strand while they fight
+BOG_WEB_IDLE = 9          # and with nothing else to do: a slip is not a hit
+
+
+def bog_web_step(obs: dict, action: int | None) -> int | None:
+    """Bogheart's root web (#1905): off a strand by the shortest way, and then
+    no step back onto one until the roots are gone. `action` is the move the
+    fight wants; between the strands it stands."""
+    web = [h for h in obs.get("hazards", ()) if h["kind"] == "root"]
+    if not web:
+        return action
+
+    def on(px: int, py: int, m: int = BOG_WEB_BERTH) -> bool:
+        cx, cy = px + 8, py + 12
+        return any(h["x0"] - m <= cx < h["x1"] + m and h["y0"] - m <= cy < h["y1"] + m
+                   for h in web)
+
+    px, py = obs["x"], obs["y"]
+    if not on(px, py, HAZARD_MARGIN["root"]):
+        pad = (action or 0) & 0x0F
+        dx = bool(pad & ACTION_RIGHT) - bool(pad & ACTION_LEFT)
+        dy = bool(pad & ACTION_DOWN) - bool(pad & ACTION_UP)
+        x, y = px + 3 * dx, py + 3 * dy
+        tight = HAZARD_MARGIN["root"]
+        if not action and on(px, py, BOG_WEB_IDLE):
+            for act, ux, uy in _BOG_STEPS:       # to the middle of the gap
+                if any(not on(px + k * ux, py + k * uy, BOG_WEB_IDLE)
+                       and not hazard_score(obs, px + k * ux, py + k * uy)
+                       and pose_open(obs, px + k * ux, py + k * uy)
+                       and not on(px + 3 * ux, py + 3 * uy, tight) for k in (3, 6, 9)):
+                    return act
+        if not pad or not (on(x, y, tight) or on(x, y) and not on(px, py)):
+            return action
+        bog = next((g["bog_target"] for g in obs["hostiles"] if g.get("bog_target")), None)
+
+        def bad(x: int, y: int) -> int:
+            """Spores there, and the ring the swelling heart is about to thump."""
+            ring = (bog is not None and bog["mode"] == BOG_SWELL and not bog["open"]
+                    and y < bog["foot"] + 20 and abs(x + 8 - bog["vx"]) <= 56)
+            return hazard_score(obs, x, y) + ring
+
+        if not bad(px, py):
+            return action & ~0x0F
+        # A spore or the ring under them: any other way off it that
+        # keeps to the gap, and the tight way if there is none.
+        for berth in (BOG_WEB_BERTH, tight):
+            ways = [(bad(px + 14 * ux, py + 14 * uy), act)
+                    for act, ux, uy in _BOG_STEPS
+                    if all(pose_open(obs, px + k * ux, py + k * uy)
+                           and not on(px + k * ux, py + k * uy, berth) for k in (4, 9, 14))]
+            if ways and min(ways)[0] == 0:
+                return min(ways)[1]
+        return action & ~0x0F if on(x, y, tight) else action
+    best = None
+    for act, ux, uy in _BOG_STEPS:
+        for far in range(2, 41, 2):
+            x, y = px + far * ux, py + far * uy
+            if not pose_open(obs, x, y):
+                break
+            if not on(x, y):
+                # Spores and the heart's thump ring count as well.
+                cost = far + 40 * (hazard_score(obs, x, y) > 0)
+                if best is None or cost < best[0]:
+                    best = cost, act
+                break
+    return best[1] if best else action
+
+
 BOG_BACK = 16             # px south of the ring's safe row they shoot from
 BOG_BACK_DEPTH = 10       # and the depth of that firing band
+BOG_BACK_VESPINE = 2      # a shorter reach: just under the ring's rows
 BOG_SOUTH = 112           # the lowest hero y used: spare floor below it
 
 
-def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None) -> int:
+def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None,
+                   back: int = BOG_BACK) -> int:
     """bog_action for a room-range hero: shoot the valve and the ripe
     bladders from BOG_BACK px below the ring instead of from the heart's
     foot, where the curtains burst out on top of the hero. Corvin's
-    average tier won 3 of 64 fights at the foot and 49 of 64 from here."""
+    average tier won 3 of 64 fights at the foot and 49 of 64 from here.
+    Vespine's stings reach 48 px: BOG_BACK_VESPINE (#1905)."""
     cx, cy = px + 8, py + 12
     foot_y, safe_y = b["foot"], b["foot"] + 24
     marks = b.get("spores", ())
@@ -2434,15 +2508,15 @@ def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None) -> int:
         # Any row from just south of it to a screen's depth below, and never
         # in the ring for one that hangs beside the heart.
         near = max(by + 18, safe_y if abs(bx - b["vx"] + 8) < 56 else 0)
-        return bx, near, max(near, min(by + 18 + BOG_BACK + 24, BOG_SOUTH))
+        return bx, near, max(near, min(by + 18 + back + 24, BOG_SOUTH))
 
     ripe = bog_ripe(b, px, py, spot, way)
     if ripe and b["mode"] != BOG_GASP:
         (gx, near, far), fire = spot(*ripe), True
     else:
         gx, fire = b["vx"] - 8, bool(b["open"])
-        far = min(safe_y + BOG_BACK + BOG_BACK_DEPTH, BOG_SOUTH)
-        near = min(safe_y + BOG_BACK, far - 2)
+        far = min(safe_y + back + BOG_BACK_DEPTH, BOG_SOUTH)
+        near = min(safe_y + back, far - 2)
         if way and way(gx, near, far)[0] is None:
             near = safe_y                     # pools on that band: from above
         if not b["open"] and b["mode"] != BOG_SWELL:
@@ -2855,6 +2929,8 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  "icicle": 2,
                  # #1766: Bogheart's spore marks, likewise.
                  "spore": 2,
+                 # #1905: a strand of his web, the box exact.
+                 "root": 1,
                  # #1495: a fault lane and a thorn ring come exact from the
                  # env (the cart's own hit boxes in hero-centre space), so
                  # they need no margin.
@@ -4576,6 +4652,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if (coil and not action & 0x0F and not onto_hydra_coil(obs, ACTION_DOWN)
                 and not onto_floor_patch(obs, ACTION_DOWN)):
             action |= ACTION_DOWN
+    if in_room and doom is None:
+        action = bog_web_step(obs, action)    # #1905: no layer walks onto a root
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
@@ -5128,10 +5206,14 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if action is not None:
                 return action
         elif enemy.get("bog_target"):
-            fight = bog_stand_back if class_id in ROOM_RANGE else bog_action
             bog = enemy["bog_target"]
-            action = fight(bog, px, py, elapsed,
-                           bog_dry_ways(obs, bog, BOG_LOW if class_id else 0))
+            ways = bog_dry_ways(obs, bog, BOG_LOW if class_id else 0)
+            if class_id in ROOM_RANGE:
+                action = bog_stand_back(bog, px, py, elapsed, ways)
+            elif class_id == 4:
+                action = bog_stand_back(bog, px, py, elapsed, ways, BOG_BACK_VESPINE)
+            else:
+                action = bog_action(bog, px, py, elapsed, ways)
             if action is not None:
                 return action
         elif enemy.get("hydra_target"):

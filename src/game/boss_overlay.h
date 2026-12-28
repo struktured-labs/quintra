@@ -16,6 +16,8 @@
 //            Colossus but the host's two (never the serpent or Briar Crown).
 //   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
 //            (sun_golem.c, #1583), guarded by sg_live.
+//   ROOTS    Bogheart's root web (bog_roots.c, #1905, skin 4), guarded by
+//            br_stage.
 //   BROOD    Hexa Dragmar's hatchlings, health seen and hurt face, one byte
 //            an entity (hexa_brood_art.c): written at each summon, read only
 //            for a live brood.
@@ -29,7 +31,12 @@
 // serpent_tail_active is up, and room_apply_world_arena, which starts every
 // room build before the puzzles prepare, takes that down.
 //
-// The guests sit at separate offsets, so they overlap only the host.
+// The guests sit at separate offsets, so they overlap only the host, with one
+// exception the gate names (SHARES): ROOTS spans the bytes of PRISM, LATTICE
+// and BROOD. Bogheart's web lives in his own arena, never a puzzle room or
+// Hexa's sanctum. bog_spawn writes all of it before anything reads it, and a dead
+// heart's arena is redrawn without it (bog_stamp), so a hero may walk from
+// his wreck into a Prism room and back.
 // The names stay the ones the fight code and the PyBoy tests already use:
 // boss_overlay.c defines each as an assembler alias into the block, and the
 // owner modules declare them extern (their old definitions are gone).
@@ -89,12 +96,31 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
+// ROOTS: 272..572: Bogheart's (#1905), over the three below. His root web's two tables, read only
+// while br_stage, outside the block, is set; then the bytes his own fight keeps
+// from bog_spawn to its end, for work RAM is full.
+#define BOV_ROOTS_X         272     // web_x[128]
+#define BOV_ROOTS_YK        400     // web_yk[128]
+#define BOV_ROOTS_PAL       528     // br_pal[4] (u16)
+#define BOV_ROOTS_STAY      536     // br_stay
+#define BOV_ROOTS_PX        537     // bog_web_px
+#define BOV_ROOTS_PY        538     // bog_web_py
+#define BOV_ROOTS_FLOOD     539     // bog_flood_left
+#define BOV_ROOTS_RUN       540     // bog_floor_run
+#define BOV_ROOTS_DUE       541     // bog_roots_due
+#define BOV_ROOTS_CRACK     542     // bog_crack_pal[4] (u16)
+#define BOV_ROOTS_PULSE     550     // bog_pulse[4]
+#define BOV_ROOTS_BLT       554     // bog_bl_t[4]
+#define BOV_ROOTS_SPX       558     // bog_sp_x[3]
+#define BOV_ROOTS_SPY       561     // bog_sp_y[3]
+#define BOV_ROOTS_SPT       564     // bog_sp_t[3]
+#define BOV_ROOTS_HURTS     567     // bog_hurts[6]
 // PRISM: 272..403.
 #define BOV_PRISM_CLASS     272     // prism_class[11][12]
 // LATTICE: 404..489.
 #define BOV_LATTICE_H       404     // sl_beam_h[43]
 #define BOV_LATTICE_V       447     // sl_beam_v[43]
-// BROOD: 490..553. Bytes 554..573 are free for one more guest.
+// BROOD: 490..553.
 #define BOV_BROOD_HP        490     // brood_hp_seen[32]
 #define BOV_BROOD_HURT      522     // brood_hurt_left[32]
 

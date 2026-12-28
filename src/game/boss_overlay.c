@@ -31,6 +31,9 @@ __asm
     .globl _hk_bright
     .globl _bf_tx, _bf_ty, _bf_w, _bf_h, _bf_kind, _bf_warn, _bf_live, _bf_painted
     .globl _sun_state
+    .globl _web_x, _web_yk, _br_pal, _br_stay, _bog_web_px, _bog_web_py
+    .globl _bog_flood_left, _bog_floor_run, _bog_roots_due, _bog_crack_pal
+    .globl _bog_pulse, _bog_bl_t, _bog_sp_x, _bog_sp_y, _bog_sp_t, _bog_hurts
     .globl _prism_class, _sl_beam_h, _sl_beam_v
     .globl _brood_hp_seen, _brood_hurt_left
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
@@ -62,6 +65,22 @@ _bf_warn              == _boss_overlay + BOV_FLOOR_WARN
 _bf_live              == _boss_overlay + BOV_FLOOR_LIVE
 _bf_painted           == _boss_overlay + BOV_FLOOR_PAINTED
 _sun_state            == _boss_overlay + BOV_SUN
+_web_x                 == _boss_overlay + BOV_ROOTS_X
+_web_yk                == _boss_overlay + BOV_ROOTS_YK
+_br_pal                == _boss_overlay + BOV_ROOTS_PAL
+_br_stay               == _boss_overlay + BOV_ROOTS_STAY
+_bog_web_px            == _boss_overlay + BOV_ROOTS_PX
+_bog_web_py            == _boss_overlay + BOV_ROOTS_PY
+_bog_flood_left        == _boss_overlay + BOV_ROOTS_FLOOD
+_bog_floor_run         == _boss_overlay + BOV_ROOTS_RUN
+_bog_roots_due         == _boss_overlay + BOV_ROOTS_DUE
+_bog_crack_pal         == _boss_overlay + BOV_ROOTS_CRACK
+_bog_pulse             == _boss_overlay + BOV_ROOTS_PULSE
+_bog_bl_t              == _boss_overlay + BOV_ROOTS_BLT
+_bog_sp_x              == _boss_overlay + BOV_ROOTS_SPX
+_bog_sp_y              == _boss_overlay + BOV_ROOTS_SPY
+_bog_sp_t              == _boss_overlay + BOV_ROOTS_SPT
+_bog_hurts             == _boss_overlay + BOV_ROOTS_HURTS
 _prism_class          == _boss_overlay + BOV_PRISM_CLASS
 _sl_beam_h            == _boss_overlay + BOV_LATTICE_H
 _sl_beam_v            == _boss_overlay + BOV_LATTICE_V

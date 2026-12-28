@@ -181,9 +181,11 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //@  64..127 INTRO     the palette set         game/intro render/intro_busts render/intro_chosen render/intro_cliff render/intro_shrine render/intro_title render/intro_valley
 //@  64..127 COMPASS   the slideshow           game/map_slides
 //@   0..23  CALL.wreck a wreck's box row      game/boss_wreck
+//@   0..176 CALL.roots Bogheart's web, being laid game/bog_roots
 //@   0..63  CLASS     class select's colours  game/class_select game/class_select_dress render/palette_vblank
 //@   0..59  CALL.law  the Law Lock search     game/law_lock_gen
 //@ 282..581 CALL.law  the Law Lock search     game/law_lock_gen
+//@ 522..581 CALL.warp the rift plan's rooms   game/warp_plan
 //@ 184..194 COMPASS   view and scroll         game/map_view game/map_frame
 //@ 278..280 COMPASS   shift and frame row     game/map_view game/map_frame game/map_marks
 //@ 196..261 GAMEOVER  colours, shards         game/gameover
@@ -217,8 +219,8 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //@ 667..667 DUNGEON   the swell count         game/trap_magma game/trap_drift game/trap_hazards game/trap_sink game/trap_thorn game/trap_wheel game/room game/enemy_ai
 //
 // More room: boss_overlay (boss_overlay.h) is 574 bytes for one Colossus fight at
-// a time. Its bytes 554..573 are free for anything that is never live in Briar
-// Crown's; check_boss_overlay.py prints who has the rest.
+// a time. What is never live in the same arena may share it; check_boss_overlay.py
+// prints who has what, and asks for the reason when two guests overlap.
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -247,6 +249,9 @@ typedef u16 scratch_pal4_t[4];
 #define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 278)
 #define SCRATCH_TITLE_PULSE ((u8 *)reach_queue + 281)
 #define SCRATCH_MIRE_ESCAPE ((u8 *)reach_queue + 282)
+// Bogheart's root web being laid (bog_roots.c, #1905): bytes 0..176, written
+// before they are read inside one call of bog_roots_cast.
+#define SCRATCH_ROOTS       ((u8 *)reach_queue)
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)

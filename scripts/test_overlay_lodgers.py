@@ -8,9 +8,9 @@ this proves on the live ROM that nobody else writes them, and that none of
 them trusts what it finds:
 
   * as each puzzle room starts to be built, the whole block is junk and the
-    host's live flag is up, as if her fight had been left standing (no door
-    lets a hero do that): the build takes the flag down, and the room is the one
-    a fresh boot makes;
+    host's live flag and Bogheart's are up, as if both fights had been left
+    standing (no door lets a hero do that): the build takes hers down, his does
+    nothing here, and the room is the one a fresh boot makes;
   * in either room, for ten seconds, only its own ranges are written;
   * the other way round, Briar's arena is built on a block full of junk: her
     hedge stands only where her trail runs;
@@ -34,6 +34,7 @@ from test_stage_archetypes import (ROM, boot_to_stage, enter_cell, select_rom_to
                                    symbol_addresses)
 
 JUNK = 0xA5
+BR_STAYS = 5      # bog_roots.h: a strand of Bogheart's web lies
 PRISM = range(OFF["BOV_PRISM_CLASS"], OFF["BOV_PRISM_CLASS"] + 132)
 LATTICE = range(OFF["BOV_LATTICE_H"], OFF["BOV_LATTICE_V"] + pz.SL_BITS)
 BROOD = range(OFF["BOV_BROOD_HP"], OFF["BOV_BROOD_HURT"] + 32)
@@ -83,11 +84,14 @@ def rooms(fresh):
             built.append(1)
             junk(m)
             m[FLAGS["SERPENT"]] = m[addr("_serpent_body_dirty")] = 1
+            m[FLAGS["ROOTS"]] = BR_STAYS
+            m[addr("_br_n")] = m[addr("_br_drawn")] = 20
         pb.hook_register(build >> 16, build & 0xFFFF, spoil, None)
         enter_cell(pb, addrs, pz.STAGE, pz.SEED, cell)
         pb.tick(120)
         assert built, f"{name}: the room was built without room_apply_world_arena"
-        up = [k for k, a in FLAGS.items() if m[a]]
+        # Bogheart's flag has no say outside his arena: it must do no harm.
+        up = [k for k, a in FLAGS.items() if m[a] and k != "ROOTS"]
         assert not up, f"{name}: {up} still live in a puzzle room"
         pz.compare(f"{name} on junk", pz.state(pb), fresh[name], keys)
         junk(m, own)
@@ -134,6 +138,8 @@ def hatchlings():
     pb = hexa.qualified_sanctum()
     m = pb.memory
     junk(m)
+    m[FLAGS["ROOTS"]] = BR_STAYS                # as if Bogheart had just been fought
+    m[addr("_br_n")] = m[addr("_br_drawn")] = 20
     seen, looks = set(), 0
     for f in range(4000):
         hexa.hold_safe(pb)

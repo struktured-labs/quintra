@@ -77,7 +77,10 @@ def fight(easy):
                 continue
             now = kit(m)
             was = prev
-            fresh = [i for i in now if i not in prev]
+            # A slot can empty and fill again within one tick: far from where
+            # its bullet was, it is a new one, perhaps not yet coloured.
+            fresh = [i for i in now if i not in prev
+                     or max(abs(now[i][k] - prev[i][k]) for k in (0, 1)) > 12]
             hero = m[PL + 9] + 8, m[PL + 11] + 12
             if fresh:
                 mode = m[MODE]

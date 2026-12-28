@@ -7,6 +7,8 @@ In Acts III and IV, on Normal and Easy, with the hero untouchable:
 - the beats come in turn, one at a time (no lances on Easy), and each shows its
   sign for 28 ticks (Easy 42) before the first bullet;
 - a beat's first bullet starts at least 56 px from the hero, and deals 1;
+- a claw that throws is on screen: the arena is wider than the glass, and a
+  flash nobody sees is no warning (1 attack in 7 before);
 - a hero-sized box walks through every beat, 2 px clear (Easy 4);
 - while his head hangs open a claw throws three lances once, after 28 ticks of
   flashing and from 56 px or more; never on Easy, never after a batted core;
@@ -66,12 +68,13 @@ def fight(easy):
         peak = hostile = line = shown = claw_line = guarded = 0
         track, start, walks, first = [], None, 0, True
         guard, windows, bad_guard = 0, 0, []
+        unseen, by_claw = [], 0
         passes, frames, prev, was = m[LFC] | m[LFC + 1] << 8, 0, kit(m), None
         for f in range(4200):
             m[core + 14] = hp
             hold(m)
             if f % 40 == 0 and m[A["mode"]] in (IDLE, GLIDE):
-                tbk.put(m, PL + 9, (112, 48, 176)[f // 1000 % 3])
+                tbk.put(m, PL + 9, (112, 48, 176, 24, 192)[f // 500 % 5])
                 tbk.put(m, PL + 11, 112)
             before = m[LFC]
             pb.tick()
@@ -85,6 +88,16 @@ def fight(easy):
                 first = True
             now = kit(m)
             fresh = [i for i in now if i not in prev]
+            opens = guard == 0 if mode == STUCK else first and beat and kind != NONE
+            if fresh and opens:
+                x, y = now[min(fresh)][:2]
+                for k in (0, 1):
+                    cx, cy = m[A["claw_x"] + k], m[A["claw_y"] + k]
+                    if abs(x - cx - 4) < 12 and abs(y - cy - 4) < 12:
+                        by_claw += 1
+                        if not -8 <= cx - m[tbi.CAMERA_X] <= 152:
+                            unseen.append((NAMES[kind] if beat else "guard", cx - m[tbi.CAMERA_X]))
+                        break
             if mode == STUCK:
                 if was != STUCK:
                     guard, windows = 0, windows + 1
@@ -141,6 +154,7 @@ def fight(easy):
         check(walks >= 4 and not stuck, f"{what}: a hero walks through all {walks}, {margin} px clear {stuck}")
         check(not bad_guard and windows and guarded == (0 if easy else 3),
               f"{what}: {windows} open heads, a claw throws {guarded} lances over one {bad_guard[:4]}")
+        check(not unseen, f"{what}: {by_claw} attacks from a claw, each on screen {unseen[:4]}")
         check(low <= 72, f"{what}: the claws' top is never below {low}")
         check(claw_line <= 2, f"{what}: the claws take {claw_line} sprites of a line")
         check(peak <= min(cap, 14 + 1) and hostile <= cap, f"{what}: {peak} kit bullets, {hostile} hostile shots (cap {cap})")
