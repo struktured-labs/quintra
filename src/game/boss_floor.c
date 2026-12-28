@@ -21,6 +21,7 @@
 #include "stages.h"
 
 u8 boss_floor_live;
+u8 boss_floor_throb;
 // bf_* live in boss_overlay (boss_overlay.h, the FLOOR guest).
 static u8 bf_water_t;            // ticks to the next chill in deep water
 static u8 bf_safe_x, bf_safe_y;  // the hero's last pose clear of every patch, px
@@ -167,6 +168,7 @@ void boss_floor_reset(void) BANKED {
     bf_safe_x = bf_safe_y = 0;
     bf_heat = bf_beat = 0;
     boss_floor_live = 1;
+    boss_floor_throb = 0;
 }
 
 u8 boss_floor_add(u8 kind, u8 tx, u8 ty, u8 w, u8 h, u8 warn, u8 live) BANKED {
@@ -249,7 +251,7 @@ static void climb_out(void) {
 }
 
 u8 boss_floor_tick(void) BANKED {
-    u8 i, hit = 0, any = 0, under = 0xFF;
+    u8 i, hit = 0, any = boss_floor_throb, under = 0xFF;
     u8 px, py;
     if (!boss_floor_live || !procgen_current_room_is_boss) return 0;
     px = (u8)((u8)(player.x + 8) >> 3);
