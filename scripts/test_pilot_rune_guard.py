@@ -13,7 +13,8 @@ frames until the hero died.
   2. rune_guard: a step onto a trap becomes a perpendicular step or none,
      keeps A/B, and leaves a step onto the next note alone.
   3. Live: Normal Sauran from the after-stage-1 Riftwild state, seed
-     0xC0FFEE01, solves room 21 with no wrong note.
+     0xC0FFEE01, solves room 21 with no wrong note. Which rooms come before
+     it turns on single frames, so up to STARTS starts may look for it.
 
     uv run --with "pyboy==2.7.0" --with pillow --with numpy \\
         python scripts/test_pilot_rune_guard.py
@@ -33,6 +34,7 @@ FAILS: list[str] = []
 # Room 21's plates on seed 0xC0FFEE01: (x, y, pitch), a rising phrase.
 RUNES = [(3, 4, 0), (16, 4, 1), (4, 12, 2), (15, 12, 3)]
 FLOOR = [1] * (pilot.ROOM_W * pilot.ROOM_H)
+STARTS = 4             # the road there is a journey of its own: try again a little later
 LIVE_FRAMES = 9000     # the road there took 5,075 on one build (#1820)
 ROOM = 21
 
@@ -90,9 +92,10 @@ def guard_units() -> None:
           "stepping off a trap is left alone")
 
 
-def live_room_21() -> None:
-    print("[live] Normal Sauran, seed 0xC0FFEE01, room 21")
+def live_room_21(delay: int) -> dict:
+    """One run, `delay` frames after the saved start."""
     import qa_sweep
+    from pyboy import PyBoy
     state = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-01-sauran.pyboy"
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
                 kind="riftwild", name="rune-guard-sauran-c0ffee01",
@@ -120,25 +123,45 @@ def live_room_21() -> None:
                 seen["solved"] = frame
         return real(obs, frame)
 
-    pilot.controller_action = spy
+    load = PyBoy.load_state
+
+    def later(pb, f):
+        r = load(pb, f)
+        for _ in range(delay):
+            pb.tick()
+        return r
+
+    pilot.controller_action, PyBoy.load_state = spy, later
     try:
         events = qa_sweep.run_task(task).get("events", [])
     finally:
-        pilot.controller_action = real
+        pilot.controller_action, PyBoy.load_state = real, load
     errors = [e["detail"] for e in events if e["kind"] == "task_error"]
-    print(f"  entered {seen['entered']}, solved {seen['solved']}, "
+    print(f"  start +{delay}: entered {seen['entered']}, solved {seen['solved']}, "
           f"phrase lost {seen['wrong']} times")
     check(not errors, f"no task error ({errors[:1]})")
-    check(seen["entered"] is not None,
-          f"fixture: the route reaches room {ROOM} within {LIVE_FRAMES} frames")
-    check(seen["solved"] is not None, f"room {ROOM}'s phrase is solved")
     check(seen["wrong"] == 0, "no lit phrase is lost to a wrong plate")
+    return seen
+
+
+def live() -> None:
+    print(f"[live] Normal Sauran, seed 0xC0FFEE01, room {ROOM}")
+    runs = []
+    for n in range(STARTS):
+        runs.append(live_room_21(n * 7))
+        if runs[-1]["solved"] is not None:
+            break
+    check(any(r["entered"] is not None for r in runs),
+          f"fixture: the route reaches room {ROOM} within {LIVE_FRAMES} frames, from {len(runs)} starts")
+    # Reached, it is solved: a run that got there and did not is no bad road.
+    check(all(r["solved"] is not None for r in runs if r["entered"] is not None),
+          f"room {ROOM}'s phrase is solved whenever it is reached")
 
 
 def main() -> int:
     traps_units()
     guard_units()
-    live_room_21()
+    live()
     print(f"[pilot-rune-guard] {'FAIL ' + str(len(FAILS)) if FAILS else 'PASS'}")
     return 1 if FAILS else 0
 
