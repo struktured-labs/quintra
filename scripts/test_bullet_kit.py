@@ -360,11 +360,17 @@ def warden():
     pb.stop(save=False)
 
 
-def bat(hero, press=None, hold=False, link=False, mirror=False, presses=1):
+def bat(hero, press=None, hold=False, link=False, mirror=False, presses=1, answer=None):
     """One pearl from the east at a hero standing still. press: the distance
-    between centres at which A goes down. (pearl batted, hero hurt, damage)."""
+    between centres at which A goes down. (pearl batted, hero hurt, damage).
+    answer: what kit_bat_answer (bullet_home.c) says instead of its own."""
     pb, core = enter_boss(5, keep_open=True, clock=777, hero=hero)
     m = pb.memory
+    if answer is not None:
+        # Same bank as its caller; the .noi gives a plain symbol's bank too.
+        ask = addr("_kit_bat_answer")
+        for k, byte in enumerate((0x3E, answer, 0xC9)):      # ld a, answer; ret
+            m[ask >> 16, (ask & 0xFFFF) + k] = byte
     check(m[PL] == hero, f"hero {hero} is in the arena")
     quiet(pb, core, 30)
     call = Caller(pb)
@@ -406,11 +412,19 @@ def bat(hero, press=None, hold=False, link=False, mirror=False, presses=1):
         if m[core + 14] < last:
             drop = max(drop, last - m[core + 14])
         last = m[core + 14]
+    if answer:
+        # Sent back is spent: it does not hang at the boss and ask every pass.
+        check(not any(m[p + 23] == BATTED for p in ring), "pearl, sent back: its shot is spent")
     pb.stop(save=False)
     return batted, hurt, drop
 
 
 def pearls():
+    # A boss may take the batted pearl on its guard (#1904, #1910).
+    got = bat(0, press=16, answer=0)
+    check(got == (True, False, 10), f"pearl, the boss answers 0: it lands {got}")
+    got = bat(0, press=16, answer=1)
+    check(got == (True, False, 0), f"pearl, the boss answers 1: sent back, no damage {got}")
     names = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
     for hero, name in enumerate(names):
         got = bat(hero, press=16)
