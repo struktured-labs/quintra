@@ -23,8 +23,9 @@ const u8 hexa_brood_tile_hurt[HEXA_BROOD_LOOKS] = { 68, 72, 73, 75, 76 };
 // Per entity slot: the HP the brood had on its last look, and the frames
 // its hurt face still shows. The hurt face follows a real HP drop, not
 // ai_data[7]: some broods (the rope) blink that counter as a wind-up.
-static u8 brood_hp_seen[MAX_ENTITIES];
-static u8 brood_hurt_left[MAX_ENTITIES];
+// Both live in boss_overlay (boss_overlay.h, BROOD).
+extern u8 brood_hp_seen[MAX_ENTITIES];
+extern u8 brood_hurt_left[MAX_ENTITIES];
 
 // At summon: upload the limb's two tiles (32 bytes; set_sprite_data waits
 // for VRAM access itself) and dress the brood in its idle tile. Uploading

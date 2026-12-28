@@ -62,6 +62,11 @@ MEMBERS = {
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
     "sun_state":            ("BOV_SUN", 72, "SUN"),
+    "prism_class":          ("BOV_PRISM_CLASS", 132, "PRISM"),
+    "sl_beam_h":            ("BOV_LATTICE_H", 43, "LATTICE"),
+    "sl_beam_v":            ("BOV_LATTICE_V", 43, "LATTICE"),
+    "brood_hp_seen":        ("BOV_BROOD_HP", 32, "BROOD"),
+    "brood_hurt_left":      ("BOV_BROOD_HURT", 32, "BROOD"),
 }
 HOST = "SERPENT"
 
@@ -83,6 +88,14 @@ OWNERS = {
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
             "game/golem_volley", "game/golem_bears"),
+    # Puzzle rooms, never an arena. check_puzzle_overlay.py proves that each of
+    # these reads prism_class behind room_puzzle_kind.
+    "PRISM": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor", "game/prism_spawner",
+              "game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art",
+              "game/fold_bloom", "game/fold_laser", "game/room_render", "render/tiles_area",
+              "game/room_breakables", "game/sword_touch_tiles"),
+    "LATTICE": ("game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art"),
+    "BROOD": ("game/hexa_brood_art",),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
@@ -100,6 +113,7 @@ INSN = re.compile(r"^\s+[0-9A-F]{8}\s+(?:[0-9A-F]{2}\s+)*\[\s*\d+\]\s+\d+\s+([^;
 DS = re.compile(r"^\s*[0-9A-F]+\s+\d+\s+(?:_(\w+)::?)?\s*$")
 
 failures = []
+OFFSETS = {}
 
 
 def fail(msg):
@@ -148,6 +162,7 @@ def main():
     srcdir = sys.argv[3] if len(sys.argv) > 3 else "src"
     off = offsets(os.path.join(srcdir, "game/boss_overlay.h"))
     size = off.get("BOV_SIZE")
+    OFFSETS.update(off)
     syms = noi_symbols(noi)
     if BLOCK not in syms:
         fail("_boss_overlay is not in the symbol map")
@@ -255,7 +270,13 @@ def report(size=None, base=None):
             print(f"[boss-overlay] FAIL {f}")
         return 1
     print(f"[boss-overlay] OK: {len(MEMBERS)} names in the {size}-byte block at "
-          f"0x{base:04X}, four owners, guests disjoint, flags outside")
+          f"0x{base:04X}, guests disjoint, flags outside")
+    span = {}
+    for name, (macro, nbytes, owner) in MEMBERS.items():
+        lo, hi = span.get(owner, (size, 0))
+        span[owner] = min(lo, OFFSETS[macro]), max(hi, OFFSETS[macro] + nbytes)
+    for owner, (lo, hi) in sorted(span.items(), key=lambda s: (s[1], s[0])):
+        print(f"[boss-overlay]   {lo:3}..{hi - 1:3}  {owner}")
     return 0
 
 
