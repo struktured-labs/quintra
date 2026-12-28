@@ -68,4 +68,13 @@ void will_maxfx_draw(void) BANKED;
 // Picsean's crest: surf crash then a three-note bubbling run (step 0..6).
 void will_maxfx_surf(u8 step) BANKED;
 
+// A wash's colours on floor and wall (picsean_vortex.c has the room). An art
+// takes its own off on a tick; ticks stop for a hit-stop, a death or a reward's
+// ceremony, so after this many real frames the draw takes it off (#1902).
+#define WILL_FLASH_FRAMES 24         // the two near-white ones
+#define WILL_WASH_FRAMES  90
+void will_wash_note(void) BANKED;    // before the wash is loaded
+void will_wash_on(u8 frames) BANKED; // after
+void will_unwash(void) BANKED;       // the room's own light back, if washed
+
 #endif

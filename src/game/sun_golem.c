@@ -636,7 +636,7 @@ static void walk_tick(void) {
 static void act_begin(entity_t *e, u8 act) {
     // A new act ends a Judgment at once: no strike.
     if (sg_mode) {
-        if (boss_doom_live()) boss_doom_cancel_now();
+        boss_doom_cancel_now();          // the strike's recovery too (#1902)
         shadows_floor();
         sg_mode = 0;
         judge_end();
@@ -776,7 +776,9 @@ void sun_load_idols(void) BANKED {
 void sun_fall(void) BANKED {
     u8 k;
     if (!sg_live) return;
-    if (boss_doom_live()) boss_doom_cancel_now();
+    // In the strike's recovery as in the omen: nothing ticks him after this,
+    // and the floor stayed white, or the safe cells blue (#1902).
+    boss_doom_cancel_now();
     if (sg_mode) shadows_floor();
     boss_floor_clear_all();
     grid_clear_now();
