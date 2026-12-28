@@ -213,6 +213,26 @@ def modes():
     f.pb.stop(save=False)
 
 
+def hushed():
+    """The act turns early in a Collapse's charge: its wind-up stops too."""
+    f = Fight(1, 0)
+    m, b, left = f.m, f.boss, addr("_sfx_floor_left")
+    for _ in range(1500):
+        f.tick()
+        if m[b + 21] == 1 and not m[DOOM] and 90 < m[b + 18] < 125 and m[left] > 80:
+            break
+    was = m[left]
+    m[b + HP] = m[b + FULL] // 2 - 1
+    for n in range(60):
+        f.tick()
+        if m[STATE] >= C["RF_GATHER"]:
+            break
+    f.tick()
+    check(was > 80 and m[STATE] >= C["RF_GATHER"] and m[left] <= 20,
+          f"a Collapse cut short: its warning sound stops ({was} ticks to come, then {m[left]})")
+    f.pb.stop(save=False)
+
+
 def cut_short():
     """The act turns with a Collapse late in its charge, then in a doom's omen."""
     for doom in (False, True):
@@ -276,6 +296,7 @@ def main():
     never_bats()
     crowded()
     modes()
+    hushed()
     cut_short()
     rush()
     print(f"[unnamer-refuse] FAIL {len(FAILS)}" if FAILS else

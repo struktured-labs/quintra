@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
@@ -250,6 +251,7 @@ u8 unnamer_refuse_tick(entity_t *e) BANKED {
         boss_doom_cancel_now();              // an omen the act cut short
         e->ai_data[4] = 0;                   // nor a Collapse half charged:
         e->ai_data[1] = 60;                  // its blast came unannounced after
+        sfx_floor_stop();                    // and its wind-up climbs no more
         // His crawlers leave too: one on the way home ate a good return.
         for (i = 0, o = entities; i < MAX_ENTITIES; ++i, ++o)
             if (o->type == ENT_ENEMY && o != e && (o->flags & EF_ACTIVE)) {
