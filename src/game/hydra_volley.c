@@ -61,7 +61,7 @@ u8 hydra_volley(entity_t *e) BANKED {
         a = hh_head(i)[HH_HS];
         if (a == HH_AIM || a == HH_LUNGE || a == HH_BITE) break;
     }
-    if (hy_att || i < 3) {
+    if (hy_att || (i < 3 && !hy_fury)) {
         hy_wants = 1;
         return 6;
     }
@@ -72,8 +72,15 @@ u8 hydra_volley(entity_t *e) BANKED {
         if (hydra_attack(HY_LANCE, boss_act >= 3)) return 70;
     }
     e->ai_data[5]++;
+    if (hy_fury && b[0] != (HEAD | HY_LANCE)) hy_answer = 1;
     kit_damage = 1;
     a = kit_aim(x, y);
+    // The heart's fans and hose are for a fury. They caught average players four
+    // times as often as skilled ones, the Lance both alike: so it has the beat.
+    if (!(b[0] & HEAD) && !hy_fury && !hydra_calm()) {
+        if (!hydra_attack(HY_LANCE, 0)) return 20;
+        return 100;
+    }
     switch (b[0]) {
     case FAN:
         // An even count leaves the hero on a gap.
@@ -99,5 +106,5 @@ u8 hydra_volley(entity_t *e) BANKED {
         if (!hydra_attack(b[0] & 3u, hydra_calm() ? 0 : b[1])) return 20;
         if (hydra_calm() && b[4] < 110u) return 110;
     }
-    return hy_fury ? (u8)((b[4] >> 1) + 8u) : b[4];
+    return hy_fury ? (u8)(b[4] >> 1) : b[4];
 }

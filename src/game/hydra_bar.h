@@ -14,7 +14,10 @@
 #define HB_DOOM_OMEN 180         // Easy x1.4 (boss_doom_begin_len)
 #define HB_DOOM_AT 400           // frames into the act before the first
 #define HB_DOOM_AT2 1400         // Act IV's second
-#define HB_RAIN_EVERY 220        // Blood Rain, Acts II-IV
+#define HB_RAIN_EVERY 220        // Blood Rain, Acts II-IV (40 less in IV)
+#define HB_RAIN_REST  110u       // more in the Normal campaign, #1909: most of what
+                                 // an average player lost there was the floor
+#define HB_RAIN_FURY  120u       // and while he is furious
 #define HB_VENT_EVERY 250        // a wall vent, Act IV (#1909: was III too)
 #define HB_ADDS 2
 // #1659: the campaign Hydra's HP (it took 67 from colossus_spawn_hp and fell

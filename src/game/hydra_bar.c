@@ -31,7 +31,8 @@ static u8 hb_room = 0xFF;
 static u8 hb_act;
 static u16 hb_t;                 // frames into the act
 static u8 hb_hp0;
-static u8 hb_rain_t, hb_vent_t;
+static u16 hb_rain_t;
+static u8 hb_vent_t;
 
 #define EASY RUN_IS_EASY()
 #define DOOM_STATE (SCRATCH_DOOM[0])
@@ -142,6 +143,12 @@ static void rain(void) {
     boss_floor_add(BF_LAVA, tx, ty, 3, 2, 64, 72);
 }
 
+static u16 rain_every(void) {
+    u16 t = boss_act >= 3 ? HB_RAIN_EVERY - 40 : HB_RAIN_EVERY;
+    if (hydra_calm()) return t;
+    return hy_fury ? HB_RAIN_FURY : t + HB_RAIN_REST;
+}
+
 // A wall vent: spikes out of the side wall nearest the hero, along their row.
 static void vent(void) {
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
@@ -204,12 +211,12 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         return 1;
     }
     // #1909: no pool while the hero has a pearl to bat.
-    if (hb_rain_t < 255) ++hb_rain_t;
-    if (!kit_pearls && hb_rain_t >= (boss_act >= 3 ? HB_RAIN_EVERY - 40 : HB_RAIN_EVERY)) {
+    ++hb_rain_t;
+    if (!kit_pearls && hb_rain_t >= rain_every()) {
         hb_rain_t = 0;
         rain();
     }
-    if (boss_act >= 3 && ++hb_vent_t >= HB_VENT_EVERY) {
+    if ((boss_act >= 3 || (hy_fury && boss_act == 2)) && ++hb_vent_t >= HB_VENT_EVERY) {
         hb_vent_t = 0;
         vent();
     }

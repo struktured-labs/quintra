@@ -25,6 +25,8 @@ u8 hy_wants;
 u8 hy_reel;
 u8 hy_fury;
 u8 hy_answer;
+u8 hy_guard;
+static u8 hy_took;               // hits since he last shut
 static u16 fury_t;               // ticks he stays furious whatever happens
 static u8 hy_streak, hy_hp, hy_hero;     // hits in a row; both healths a tick ago
 static u8 orb_i, orb_x, orb_y, orb_a, orb_t; // the orb whose burst is watched (0xFF none)
@@ -55,14 +57,22 @@ static void mouth(u8 k) {
 
 void hydra_heads_reset(void) BANKED {
     hy_att = hy_t = hy_wants = hy_reel = 0;
-    hy_fury = hy_answer = hy_streak = ring_t = 0;
-    fury_t = 0;
+    hy_answer = ring_t = 0;              // a streak and his fury live on
     orb_i = 0xFF;
+}
+
+void hydra_heads_spawn(void) BANKED {
+    hydra_heads_reset();
+    hy_fury = hy_streak = hy_guard = hy_took = 0;
+    fury_t = 0;
+    hy_hero = 0;
 }
 
 u8 hydra_attack(u8 k, u8 more) BANKED {
     u8 *h = hh_head(k);
     i16 dx, dy;
+    // A biting head cannot shoot (in a fury the beats do not wait for it).
+    if (h[HH_HS] == HH_AIM || h[HH_HS] == HH_LUNGE || h[HH_HS] == HH_BITE) return 0;
     mouth(k);
     dx = (i16)mouth_x - ((i16)player.x + 8);
     dy = (i16)mouth_y - ((i16)player.y + 12);
@@ -84,6 +94,12 @@ u8 hydra_calm(void) BANKED {
 }
 
 void hydra_fury_tick(u8 hp) BANKED {
+    if (hy_guard) --hy_guard;
+    if (hy_fury && hp < hy_hp && !hy_guard && !hy_reel && ++hy_took >= HY_TOOK) {
+        hy_took = 0;
+        hy_guard = HY_GUARD;
+        sfx_play_armour();
+    }
     if (fury_t) --fury_t;
     else if (hy_fury && !hy_streak) hy_fury = 0;
     if (player.hp < hy_hero) {
@@ -186,6 +202,7 @@ void hydra_heads_tick(void) BANKED {
 void hydra_heads_reel(void) BANKED {
     u8 i;
     if (hy_reel) return;                 // two at once open him once
+    hy_guard = hy_took = 0;
     hy_att = 0;
     for (i = 0; i < 3; ++i) {
         u8 *h = hh_head(i);

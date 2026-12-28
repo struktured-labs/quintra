@@ -86,7 +86,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
     for name in (# #1659: the Hydra's tell shortens in Act IV's rage, and
                  # each head's strike depth is locked at its tell.
-                 "_boss_act", "_boss_phase_clock", "_hh_depth",
+                 "_boss_act", "_boss_phase_clock", "_hh_depth", "_hy_guard",
                  # #1872: the ring on the hero's old spot (boss_phase.c).
                  "_boss_area_x", "_boss_area_y", "_boss_area_armed",
                  # #1659: boss bar v2 floor patches (boss_floor.h).
@@ -924,7 +924,9 @@ class QuintraPyBoyEnv:
                           # in a Bloodtide, which the pilot does not read).
                           # #1909: and so are those of one still drifting.
                           "open": state != self.HYDRA_IDLE
-                          and not (state == self.HYDRA_AIM and timer > tell),
+                          and not (state == self.HYDRA_AIM and timer > tell)
+                          and not ("_hy_guard" in self.addrs
+                                   and mem[self.addrs["_hy_guard"]]),
                           # #1659: stuck after its bite or drawing back:
                           # harmless, the head a person punishes.
                           # #1909: or hanging open after its own attack.

@@ -31,7 +31,8 @@ HEADS = addr("_reach_queue") + 646           # spawn_reach.h SCRATCH_GOLEM
 OBJ_PAL = addr("_palette_obj_shadow")
 # Styles the act fires: 0 the Lance's needles, 6 the Bloom's orb (2 its burst;
 # 7 the carrier, 5 its burst), 8 the Tusk's pearl, and the heart's own.
-WANT = [{0, 2, 6, 8}, {0, 2, 4, 6, 8}, {0, 2, 6, 8}, {0, 3, 7, 8}]
+WANT = [{0, 2, 6, 8}, {0, 2, 6, 8}, {0, 2, 6, 8}, {0, 5, 7, 8}]
+CALM = [{0, 2, 6, 8}, {0, 2, 4, 6, 8}, {0, 2, 6, 8}, {0, 3, 6, 8}]     # Easy's
 FLOOR = ((3, 4, 7), (6, 7, 10), (12, 13, 16))           # boss_arena_floor_palette
 FAILS = []
 
@@ -251,8 +252,12 @@ def tiles():
         pb.tick()
         bad += not whole()
     check(not bad, f"nothing else writes the heads' tiles in 4000 frames ({bad})")
-    pb.button("start")
-    pb.tick(80)
+    for _ in range(6):                   # a hit-stop can swallow the press
+        pb.button("start")
+        pb.tick(40)
+        if m[addr("_loop_current_screen")] != 5:
+            break
+    pb.tick(40)
     opened = m[addr("_loop_current_screen")] != 5
     pb.button("start")
     torn = shown = 0
@@ -322,7 +327,7 @@ def bloodtide():
 
 def main():
     fight(False)
-    fight(True, want=[WANT[0], WANT[1], WANT[2], {0, 3, 6, 8}], skip=(0, 5))
+    fight(True, want=CALM, skip=(0, 5))
     heads()
     tiles()
     pearl_home()

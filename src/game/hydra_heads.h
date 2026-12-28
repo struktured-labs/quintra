@@ -27,12 +27,21 @@
 #define HY_REEL  60              // and every head after a batted pearl
 #define HY_LANCE_GAP 8
 // Fury (Normal campaign): HY_STREAK hits on him without losing health, and for
-// HY_FURY ticks at least; then until the hero loses some. The Lance shoots a
-// second volley, aimed anew; the Bloom's orb leaves a second ring in the first
-// one's gap, and the heart's fan a second wave; the beats come faster and heads
-// close sooner. From half the streak on, the Lance answers a batted pearl.
-#define HY_STREAK 26
+// HY_FURY ticks at least; then until the hero loses some. It punishes greed:
+//   - the heart's fans, each with a second wave through the first one's gaps,
+//     and its hose; outside a fury the Lance has those beats;
+//   - the Lance shoots a second volley, aimed anew, and answers every other beat;
+//   - the Bloom's orb leaves a second ring in the first one's gap;
+//   - he hardly rests between bites and hardly sticks after one, and bites no
+//     longer wait for attacks nor attacks for bites;
+//   - beats and Blood Rain come faster, and heads close sooner.
+//   - after HY_TOOK hits he snaps every scale shut for HY_GUARD ticks (a batted
+//     pearl throws them open again): the one part that makes the fight longer.
+// From half the streak on, the Lance also answers a batted pearl.
+#define HY_STREAK 10
 #define HY_FURY  900u
+#define HY_TOOK  5
+#define HY_GUARD 90
 #define HY_WAVE  28              // from a furious fan to its second wave
 #define HY_AGAIN  30             // from one volley to the next, the new aim fixed
 #define HY_RING2  26             // and from a burst to its second ring
@@ -54,10 +63,12 @@ extern u8 hy_att;                // the head attacking + 1, 0 none
 extern u8 hy_t;                  // ticks to its next shot
 extern u8 hy_wants;              // a volley waits for a bite to end
 extern u8 hy_fury;               // greed has made him furious
+extern u8 hy_guard;              // ticks his scales stay shut
 extern u8 hy_answer;             // the Lance owes a batted pearl its answer
 extern u8 hy_reel;               // ticks since a pearl came home, counting down
 
-void hydra_heads_reset(void) BANKED;     // spawn, an act change, Bloodtide
+void hydra_heads_spawn(void) BANKED;     // a new fight
+void hydra_heads_reset(void) BANKED;     // an act change, Bloodtide
 // Head (or stump) k attacks; `more` is the act's stronger form. 0 when the
 // hero is within HY_NEAR px of its mouth: nothing is spat point-blank. The
 // unwarned spit kept 40; after HY_WARN ticks a lance from 24 lands on tick 42,
