@@ -86,6 +86,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
     for name in (# #1659: the Hydra's tell shortens in Act IV's rage, and
                  # each head's strike depth is locked at its tell.
                  "_boss_act", "_boss_phase_clock", "_hh_depth",
+                 # #1872: the ring on the hero's old spot (boss_phase.c).
+                 "_boss_area_x", "_boss_area_y", "_boss_area_armed",
                  # #1659: boss bar v2 floor patches (boss_floor.h).
                  "_boss_floor_live", "_procgen_current_room_is_boss", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
                  "_bf_kind", "_bf_painted",
@@ -718,6 +720,7 @@ class QuintraPyBoyEnv:
                         + self._harkstone(mem, hostiles)
                         + self._solid_body(mem, hostiles)
                         + self._sprite_body(mem, hostiles)
+                        + self._area_strike(mem, hostiles)
                         + leybeam),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
@@ -1157,6 +1160,20 @@ class QuintraPyBoyEnv:
         x, w, y, h = self.SPRITE_BODY[core["pattern"]]
         return [{"kind": "body", "x0": core["x"] + x - 2, "x1": core["x"] + x + w + 3,
                  "y0": core["y"] + y - 2, "y1": core["y"] + y + h + 3, "delay": 0}]
+
+    def _area_strike(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1872: the ring The Unnamer marks where the hero stood (boss_phase.c
+        area_tick), 48 ticks before it strikes an 18 px circle. The pilot never
+        saw it, and both tiers were hit alike. In hero-centre space. Harkstone
+        has the same ring, 32 ticks long; the pilot does not see his yet."""
+        a = self.addrs
+        if ("_boss_area_armed" not in a or not mem[a["_procgen_current_room_is_boss"]]
+                or not mem[a["_boss_area_armed"]]
+                or not any(h["giant"] and h["pattern"] == 8 for h in hostiles)):
+            return []
+        x, y = mem[a["_boss_area_x"]], mem[a["_boss_area_y"]]
+        return [{"kind": "mark", "x0": x - 17, "x1": x + 18, "y0": y - 17, "y1": y + 18,
+                 "delay": max(0, 96 - mem[a["_boss_phase_clock"]])}]
 
     # harkstone.h: the core's anchor in each well.
     HARK_WELLS = ((24, 48), (96, 32), (176, 72))

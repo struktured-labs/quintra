@@ -134,7 +134,7 @@ void boss_volley_tick(entity_t *e) BANKED {
                 room_shake(3, 40);
                 // The blast's ring, its gap on the hero (#1766).
                 if (kit_ready()) {
-                    kit_damage = UB_BULLET;
+                    kit_damage = unnamer_bullet();
                     kit_ring((u8)cx, (u8)cy, kit_aim((u8)cx, (u8)cy), 2, 16, KIT_BOLT);
                 }
                 if (unnamer_bar_owns_blast()) {
@@ -180,7 +180,10 @@ void boss_volley_tick(entity_t *e) BANKED {
     boss_projectile_batch(0);
 
     if (e->ai_data[2] != 8) e->ai_data[5]++;
-    if (cadence > 34 && e->hp < (u8)(e->ai_data[6] >> 1))
+    // #1872: but in The Unnamer's full fight a Collapse's charge keeps its 132
+    // ticks: 21 to see it, the rest to cross the arena to the corner.
+    if (cadence > 34 && e->hp < (u8)(e->ai_data[6] >> 1)
+        && !(cadence == 132 && e->ai_data[2] == 8 && unnamer_bullet() == UB_BULLET_FULL))
         cadence = (u8)(cadence - 18);
     e->ai_data[1] = cadence;
 }

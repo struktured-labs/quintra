@@ -26,9 +26,10 @@
 u8 boss_phase, boss_phase_clock, boss_link_active;
 u8 boss_act;
 u8 boss_link_pending;
-static u8 area_x, area_y;
+// The struck spot, read by the test pilot too: a player sees the ring.
+u8 boss_area_x, boss_area_y;
 static u8 summon_sites;
-static u8 area_armed;
+u8 boss_area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
 // Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467), the Kiln King
@@ -104,7 +105,7 @@ static void summon(entity_t *boss) {
 static void area_tick(entity_t *e) {
     static const i8 dx[4] = { -16,16,0,0 };
     static const i8 dy[4] = { 0,0,-16,16 };
-    u8 i, stage = e->ai_data[2];
+    u8 i, stage = e->ai_data[2], from = 64;
     i16 x, y;
 #ifndef HY_KEEP_PRESSURE
     // #1659: the Blood Hydra's pools, vents and Bloodtide (hydra_bar.c)
@@ -115,31 +116,34 @@ static void area_tick(entity_t *e) {
 #endif
     // A Doom Strike's omen is the only thing to read (#1577). Bogheart's
     // stage-4 roots and bog stay below (#1607 replaced the mire ring).
-    if (boss_doom_live()) { area_armed = 0; return; }
-    if (boss_phase_clock == 64) {
+    if (boss_doom_live()) { boss_area_armed = 0; return; }
+    // #1872: The Unnamer's ring stands 48 ticks, not 32: a player needs about
+    // 21 to see it and 14 to walk off it.
+    if (stage == 8) from = 48;
+    if (boss_phase_clock == from) {
         // #1583: the Sun Golem's meteors and grid replace the strike. The
         // test sits on the arming tick, not every tick: Briar Crown's room
         // is at its frame floor (test_boss_frantic_music, stage 2).
         if (stage == GOLEM_SKIN) return;
-        area_x = player.x + 8;
-        area_y = player.y + 12;
-        area_armed = 1;
+        boss_area_x = player.x + 8;
+        boss_area_y = player.y + 12;
+        boss_area_armed = 1;
         boss_voice(stage,BOSS_VOICE_ATTACK);
     }
-    if (area_armed && boss_phase_clock >= 64 && boss_phase_clock < 96 && !(boss_phase_clock & 7)) {
+    if (boss_area_armed && boss_phase_clock >= from && boss_phase_clock < 96 && !(boss_phase_clock & 7)) {
         for (i=0;i<4;++i)
-            if (fx_spawn(SPR_SHIELD_AURA,5,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,9) == 0xFF)
-                area_armed = 0;
+            if (fx_spawn(SPR_SHIELD_AURA,5,(i16)boss_area_x+dx[i]-4,(i16)boss_area_y+dy[i]-4,9) == 0xFF)
+                boss_area_armed = 0;
     }
-    if (boss_phase_clock != 96 || !area_armed) return;
-    area_armed = 0;
-    x = magnitude(player.x + 8 - area_x);
-    y = magnitude(player.y + 12 - area_y);
+    if (boss_phase_clock != 96 || !boss_area_armed) return;
+    boss_area_armed = 0;
+    x = magnitude(player.x + 8 - boss_area_x);
+    y = magnitude(player.y + 12 - boss_area_y);
     for (i=0;i<4;++i)
-        fx_spawn(SPR_FX_IMPACT,4,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,16);
+        fx_spawn(SPR_FX_IMPACT,4,(i16)boss_area_x+dx[i]-4,(i16)boss_area_y+dy[i]-4,16);
     if (x < 18 && y < 18 && x*x+y*y < 18*18) hurt(2);
     for (i=0;i<4;++i)
-        boss_projectile_spawn(area_x,area_y,i*8,BOSS_SHOT_ARC,0,1);
+        boss_projectile_spawn(boss_area_x,boss_area_y,i*8,BOSS_SHOT_ARC,0,1);
 }
 
 // #1582: a Harvest returns before the link code below, but its omen holds
@@ -179,7 +183,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         boss_link_active = 0;
         boss_link_pending = 0;
         summon_sites = 0;
-        area_armed = 0;
+        boss_area_armed = 0;
     }
     if (phase + 1 > e->x_frac) {
         if (e->ai_data[2] == 4) mire_roots_clear();
@@ -189,7 +193,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         e->ai_data[7] = 16;
         boss_link_active = 0;
         summon_sites = 0;
-        area_armed = 0;
+        boss_area_armed = 0;
         for (i=0;i<MAX_ENTITIES;++i)
             if (entities[i].type == ENT_PROJECTILE && !(entities[i].flags & EF_PLAYER_PROJ)) entity_kill(i);
         boss_voice(e->ai_data[2],BOSS_VOICE_PHASE);

@@ -60,8 +60,8 @@ u8 boss_touch_sprite(const entity_t *e) BANKED;
 extern u8 boss_sprite_slot;
 // enemy_serpent_tail.c: the hero's feet are on Briar's hedge or on live thorn.
 u8 serpent_bad_landing(void) BANKED;
-// A sprite boss landed from a jump: if it came down on the hero, it does not
-// hurt until they could step off.
+// A sprite boss landed from a jump: a hero it came down on is thrown clear
+// for nothing, with 30 ticks of safety to walk on.
 void boss_touch_landed(const entity_t *e) BANKED;
 // The solid bodies (Rimeweaver, Bogheart, the Sun Golem): is the hero up
 // against the drawn part of it? Not while it lies open to be hit, nor for

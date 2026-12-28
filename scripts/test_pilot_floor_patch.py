@@ -9,6 +9,7 @@ damage. Pure Python, no ROM:
   - observation_grid paints every patch cell as hazard floor;
   - floor_patch_escape walks off a patch the feet are on, by the shortest
     way out, also from the middle of a patch wider than one tile;
+  - not into a boss's body, while another way leads out (#1872);
   - it says nothing off a patch, or with no patches;
   - a patch cell over a wall stays a wall.
 
@@ -60,6 +61,15 @@ def main():
     wide = [(5, 1, 4, 2, 1)]
     x, y = feet_at(6, 1)
     assert floor_patch_escape(room(wide, x, y), walk) in (ACTION_LEFT, ACTION_DOWN)
+    # #1872: a boss's body on the short side: out the other way. Boxed in by
+    # it on every side, still the shortest way.
+    x, y = feet_at(10, 6, ox=1)
+    west = {"kind": "body", "x0": x - 30, "x1": x + 4, "y0": 0, "y1": 200, "delay": 0}
+    body = {**room(pool, x, y), "hazards": [west]}
+    assert floor_patch_escape(body, walk) not in (0, ACTION_LEFT)
+    ring = [west] + [{**west, "x0": a, "x1": b, "y0": c, "y1": d} for a, b, c, d in (
+        (x + 12, x + 60, 0, 200), (0, 300, y - 30, y + 9), (0, 300, y + 15, y + 60))]
+    assert floor_patch_escape({**body, "hazards": ring}, walk) == ACTION_LEFT
     # Off a patch, or with none: nothing.
     x, y = feet_at(15, 10)
     assert floor_patch_escape(room(pool, x, y), walk) == 0
