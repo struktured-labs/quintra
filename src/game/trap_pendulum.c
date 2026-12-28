@@ -117,7 +117,7 @@ static u8 law_cell(u8 x, u8 y) {
 // each end it slows (a sine), flashes and the floor there glows amber, so
 // the reach is shown before it bites; the blade spends most of each beat
 // away from any one row, so a hero who waits for it can always walk past.
-// It owns OAM 34..39 (pivot, head, chain link) and bank-1 OBJ tiles 30..35,
+// It owns OAM 34..39 (pivot, head, chain link) and bank-1 OBJ tiles 208..213,
 // which only the Basilisk and Fuse Hurler borrow (never in a pendulum room).
 
 #define PEND_TRIES 64      // candidate sites tried at room build
@@ -127,7 +127,10 @@ static u8 law_cell(u8 x, u8 y) {
 #define PEND_END       23  // |offset| at which the head flashes: ~13 frames at each end
 #define PEND_DAMAGE     2  // half hearts: one heart
 #define PEND_PUSH      12  // px of knockback along the swing
-#define PEND_TILE      30  // bank-1 OBJ: head TL TR BL BR, pivot, chain
+// Only the boss shot atlas writes 208..213 there, and no boss room has a trap.
+// They were 30..35, which the bullet kit's art (30..39) took in any room with a
+// patterned volley (#1938).
+#define PEND_TILE      208 // bank-1 OBJ: head TL TR BL BR, pivot, chain
 
 // The pose the tick last stepped to, drawn by trap_pendulum_draw inside
 // room_draw's guarded build (#1631). pend_pose_set is 0 until the first tick

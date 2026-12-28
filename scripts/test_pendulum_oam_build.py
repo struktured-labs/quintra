@@ -21,13 +21,16 @@ in test_trap_pendulum.
 """
 import re
 import sys
+from pathlib import Path
 
 from test_stage_archetypes import ROM, generated_room
 from test_stage_events import PL, addr, clear_entities, put16
 
 TRAP = addr("_reach_queue") + 642
 PEND_SLOT = addr("_trap_pend_live")
-OAM_LO, TILE = 34, 30
+OAM_LO = 34
+TILE = int(re.search(r"#define PEND_TILE +(\d+)", (
+    Path(__file__).resolve().parent.parent / "src/game/trap_pendulum.c").read_text())[1])
 ROOM = (4, 9)
 FRAMES = 240          # two full beats
 SHADOW = 0xC000
