@@ -4,6 +4,8 @@
 #include <gb/gb.h>
 
 #include "game/bullet_kit.h"
+#include "game/golem_huge.h"
+#include "game/hydra_heads.h"
 #include "game/enemy_ai.h"
 #include "game/frost_wyrm.h"
 #include "game/wyrm_claws.h"
@@ -14,6 +16,9 @@
 u8 kit_bat_answer(const entity_t *e) {
     if (e->ai_data[0] != ENEMY_STONE_SENTINEL || !(e->ai_data[3] & 1)) return 0;
     switch (e->ai_data[2]) {
+    case HYDRA_SKIN:                     // #1909: every head reels open, and it lands
+        hydra_heads_reel();
+        return 0;
     case WYRM_SKIN:
         if (WYRM_LIVE()) wyrm_core_home();
         return 0;

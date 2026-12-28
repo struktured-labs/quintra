@@ -42,6 +42,8 @@
 #define HH_BITE  3   // holds at the bottom of the strike
 #define HH_BACK  4   // draws back to its rest
 #define HH_DEAD  5   // withered at an act change
+#define HH_SPIT  6   // jaw open: its own attack (hydra_heads.c, #1909)
+#define HH_GAPE  7   // hangs open after it, harmless
 
 // procgen: place the core, reset the heads.
 void hydra_huge_spawn(entity_t *core) BANKED;

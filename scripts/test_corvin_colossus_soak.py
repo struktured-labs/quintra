@@ -3,18 +3,16 @@
 
 #214 cut Corvin to three hearts. On Normal a Colossus's hits on him cost
 3/4 of that stage's soak share (fight_relief.c), so his three hearts last
-like four in a Colossus fight, and only there. #1823: the Blood Hydra has a
-share per hero on top (Wolfkin 115%, Corvin 70% and Vespine 75% of the 3/4):
+like four in a Colossus fight, and only there. The Blood Hydra has a share per
+hero on top (#1909: many light hits; Wolfkin 40%, Corvin 32% and Vespine 35% of
+the 3/4). A share is paid through a carry, so it takes a run of hits to see it:
 
-  * stage 8 Colossus: four 1-HP hits cost Wolfkin 4, Corvin 2 (52% each);
-  * stage 8 entry room (no soak): the same four hits cost Corvin 8, since
-    from stage 6 a hit costs at least 2 outside the Colossus arena (#1268).
+  * stage 8 Colossus: 25 1-HP hits cost Wolfkin 10 (40%), Corvin 6 (24%);
+  * stage 8 entry room (no soak): the same 25 cost Corvin 50, since from
+    stage 6 a hit costs at least 2 outside the Colossus arena (#1268).
 
 #936: Vespine gets the same 3/4 in a Colossus fight (her stinger must close
-in, and her room relief skips boss rooms): four hits cost her 2 there (56%).
-
-(Stage 8, not 7: #943 cut the Sun Golem to 80, and the Wolfkin control has to
-lose at least one HP per hit.)
+in, and her room relief skips boss rooms): 25 hits cost her 6 there (26%).
 
 Every other entity is cleared, so only the test's own hostile shots land.
 They go through the real combat_resolve() path, as test_colossus_checkpoint
@@ -30,11 +28,12 @@ from quintra_pyboy_env import DEFAULT_ROM, QuintraPyBoyEnv
 
 ROOT = Path(__file__).resolve().parent.parent
 STATES = ROOT / "tmp/stage-states"
-CASES = (("quintra-stage-08-boss-wolfkin.pyboy", 4),
-         ("quintra-stage-08-boss-corvin.pyboy", 2),
-         ("quintra-stage-08-boss-vespine.pyboy", 2),
-         ("quintra-stage-08-entry-corvin.pyboy", 8))
-HITS = 4
+CASES = (("quintra-stage-08-boss-wolfkin.pyboy", 10),
+         ("quintra-stage-08-boss-corvin.pyboy", 6),
+         ("quintra-stage-08-boss-vespine.pyboy", 6),
+         ("quintra-stage-08-entry-corvin.pyboy", 50))
+HITS = 25
+ROOM = 60                 # HP: more than any run of hits here costs
 
 
 def put_fix8(mem, address, pixels):
@@ -50,9 +49,9 @@ def hp_lost(env, name):
     noi = Path(DEFAULT_ROM).with_suffix(".noi").read_text()
     carry = int(re.search(r"DEF _colossus_soak_carry 0x([0-9A-Fa-f]+)", noi).group(1), 16)
     mem[carry] = 0
-    mem[pl + 1] = mem[pl + 2] = 16            # room for every hit
     lost = 0
     for hit in range(HITS):
+        mem[pl + 1] = mem[pl + 2] = ROOM
         for i in range(32 * 28):
             mem[en + i] = 0
         mem[pl + 15] = 0                      # no i-frames
