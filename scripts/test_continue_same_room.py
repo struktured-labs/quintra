@@ -38,7 +38,7 @@ SCREEN, VEIL = addr("_loop_current_screen"), addr("_palette_veil")
 KIND, ECHO = addr("_room_encounter_kind"), addr("_room_return_echo_kind")
 ROSTER = addr("_room_roster_kind")
 RS_SIGILS, RS_PUZZLES, RS_VISITED, RS_CHART = 23, 27, 53, 93
-RS_CLEAR_TAG, RS_SIZE, PL_SIZE = 75, 117, 53
+RS_SIZE, PL_SIZE = 121, 53
 CHART, CLEARED = 0x01, 0x80
 TRIAL, HUNT_KIND = 0x01, 5
 SEEDS = (0xCAFE1234, 0x51A70031, 0x0BADF00D, 0x7A11E5ED)
@@ -177,7 +177,9 @@ def cleared(what, **kw):
             if m[e] == 2 and m[e + 1] & 1:
                 m[e] = m[e + 1] = 0
         pb.tick()
-        if m[RS + RS_CHART] & CLEARED or any(m[RS + RS_CLEAR_TAG + i] for i in range(6)):
+        # The tags alone can be a frame early: the last kill is noted first, and a
+        # record() taken between the two is a save the game never writes.
+        if m[RS + RS_CHART] & CLEARED:
             break
     else:
         raise AssertionError(f"{what}: the room never counted as cleared")

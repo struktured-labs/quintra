@@ -18,6 +18,7 @@
 #include "game/dialog.h"
 #include "game/companion.h"
 #include "game/pickup.h"
+#include "game/warp_plan.h"
 #include "game/town_layout.h"
 #include "game/player.h"
 #include "game/run_state.h"
@@ -146,7 +147,13 @@ static void dialog_title(void) {
     }
 }
 
+static u8 rift_here(void);
+
 static void wayfarer_lore(void) {
+    if (rift_here()) {
+        dialog_lines("A ^1RIFT^0 SLEEPS HERE", "READ ^3YOUR MAP^0 WHERE", "THE ^3FLOOR TURNS");
+        return;
+    }
     switch (dialog_topic) {
         case 0: dialog_lines("HE GUARDED THE ROAD", "BEFORE STONE GREW", "OVER HIS EYES"); break;
         case 1: dialog_lines("ROOTS REMEMBER FIVE", "SPARKS BEFORE KINGS", "A CROWN WAITS SHUT"); break;
@@ -177,7 +184,66 @@ static void wayfarer_lore(void) {
     }
 }
 
+// Warp Zones (#1926): in a dungeon with a rift ahead, not yet gone through, its
+// three witnesses say how it opens, and each knows one thing about its room.
+static u8 rift_here(void) {
+    return warp_zones_on && !run_state.world_mode
+        && !RUN_ROOM_IS_TOWN(run_state.room_counter)
+        && warp_zone.ahead != WARP_NONE
+        && !(run_state.warp.solved & (run_state.bosses_beaten >= 4
+            ? WARP_USED_SECOND : WARP_USED_FIRST));
+}
+
+static void rift_hint(void) {
+    u8 k = run_state_dungeon_local();
+    u16 f = warp_zone.facts;
+    const char *a, *b;
+    k = k < 6u ? 0 : k < 12u ? 1 : 2;
+    switch (warp_zone.hint[k]) {
+        case WARP_DOORS:
+            a = "ITS ROOM HAS";
+            k = (u8)f & WARP_F_DOORS;
+            b = k == 1u ? "^3ONE DOOR" : k == 2u ? "^3TWO DOORS"
+                : k == 3u ? "^3THREE DOORS" : "^3FOUR DOORS";
+            break;
+        case WARP_HEIGHT:
+            a = "ON YOUR MAP IT IS";
+            b = (f & WARP_F_MIDDLE) ? "^3HALFWAY DOWN" : (f & WARP_F_LOW) ? "^3FAR DOWN" : "^3HIGH UP";
+            break;
+        case WARP_SIDE:
+            a = "ON YOUR MAP IT IS";
+            b = (f & WARP_F_EAST) ? "IN THE ^3EAST HALF" : "IN THE ^3WEST HALF";
+            break;
+        case WARP_WARDEN:
+            a = (f & WARP_F_WARDEN) ? "^3A WARDEN^0 WAITS" : "^3NO WARDEN^0 WAITS";
+            b = "ONE DOOR FROM IT";
+            break;
+        case WARP_WITNESS:
+            a = (f & WARP_F_WITNESS) ? "^3ONE OF US^0 LIVES" : "^3NONE OF US^0 LIVES";
+            b = "ONE DOOR FROM IT";
+            break;
+        case WARP_EDGE:
+            a = "ON YOUR MAP IT IS";
+            b = (f & WARP_F_EDGE) ? "^3AT A SIDE EDGE" : "^3NOT AT A SIDE EDGE";
+            break;
+        case WARP_FAR:
+            a = (f & WARP_F_FAR) ? "^3EIGHT ROOMS OR MORE" : "^3UNDER EIGHT ROOMS";
+            b = "FROM THE ENTRANCE";
+            break;
+        case WARP_NORTH:
+            a = "ITS ROOM HAS";
+            b = (f & WARP_F_NORTH) ? "^3A DOOR NORTH" : "^3NO DOOR NORTH";
+            break;
+        default:
+            a = "ITS ROOM HAS";
+            b = (f & WARP_F_SOUTH) ? "^3A DOOR SOUTH" : "^3NO DOOR SOUTH";
+            break;
+    }
+    dialog_lines("OF THE RIFT I KNOW", a, b);
+}
+
 static void wayfarer_advice(void) {
+    if (rift_here()) { rift_hint(); return; }
     switch (dialog_topic) {
         case 0: dialog_lines("^3SIDESTEP^0 HIS AIM", "^3SLIP^0 THROUGH RINGS", "STRIKE AS HE RESTS"); break;
         case 1: dialog_lines("THE BRIAR FEEDS", "^1PRUNE^0 ITS BUDS", "^3SNAG^0 THE ^4CROWN"); break;

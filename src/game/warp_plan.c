@@ -8,6 +8,7 @@
 #include "game/mission_graph.h"
 #include "game/run_state.h"
 #include "game/secret_merchant.h"
+#include "game/spawn_reach.h"
 #include "game/warp_plan.h"
 
 // 0-based dungeons a rift ahead may be in: the first way, then the second.
@@ -26,14 +27,19 @@ static const u8 pairs[2][2] = { { 2, 3 }, { 4, 5 } };
 warp_zone_t warp_zone;
 u8 warp_zones_on;
 
-// One word a room, in memory of its own (the queue's scratch bytes are also the
-// trap floor's map, scripts/check_queue_leases.py): its nine facts in bits
-// 0..10, its steps from the entrance in 11..14, and OPEN.
-static u16 facts[LL_CELLS];
+// One word a room, in the Law Lock generator's CAND and COMP scratch (spawn_reach.h):
+// 30 words. Law Lock is done with it when survey() has its maze, and no Law
+// Lock call comes between a survey and the picks that read it. This file runs
+// only where the generator itself may. A room's nine facts are in bits 0..10,
+// its steps from the entrance in 11..14, and OPEN.
+#define rooms ((u16 *)((u8 *)reach_queue + LL_SCRATCH_CAND))
+#if LL_SCRATCH_COMP != LL_SCRATCH_CAND + LL_CELLS
+#error "rooms[] is CAND and COMP in one piece"
+#endif
 #define STEP_SHIFT 11
 #define STEP_UNSET 15u           // or 15 and more: every room can be reached
 #define OPEN       0x8000u       // a room with no job, far enough in
-#define STEPS(c)   ((u8)((u8)(facts[c] >> 8) >> 3) & 15u)
+#define STEPS(c)   ((u8)((u8)(rooms[c] >> 8) >> 3) & 15u)
 
 // The facts a kind of hint speaks of. Doors and height take two bits.
 static const u16 kind_mask[WARP_KINDS] = {
@@ -58,6 +64,7 @@ static const u8 hint_sets[SETS][3] = {
 };
 static u8 b[12];
 static u8 found_bb, found_cell, found_back, found_hint[3];
+static u16 found_facts;
 
 static u8 role(u8 c) {
     u8 i;
@@ -100,15 +107,15 @@ static void survey(u8 bb) {
             if (chamber_free(c, host)) room[n++] = c;
     }
     // Outward ring by ring: no queue to keep.
-    for (c = 0; c < ll_size; ++c) facts[c] = STEP_UNSET << STEP_SHIFT;
-    facts[ll_entry] = 0;
+    for (c = 0; c < ll_size; ++c) rooms[c] = STEP_UNSET << STEP_SHIFT;
+    rooms[ll_entry] = 0;
     for (tail = 0, head = 1; head && tail < STEP_UNSET - 1; ++tail)
         for (c = 0, head = 0; c < ll_size; ++c) {
             if (STEPS(c) != tail) continue;
             for (d = 0; d < 4; ++d) {
                 n = ll_nb[c][d];
                 if (n == WARP_NONE || STEPS(n) != STEP_UNSET) continue;
-                facts[n] = (u16)(tail + 1) << STEP_SHIFT;
+                rooms[n] = (u16)(tail + 1) << STEP_SHIFT;
                 head = 1;
             }
         }
@@ -136,7 +143,7 @@ static void survey(u8 bb) {
             || c == 15 || c == 5 || c == 11 || c == 17 || c == 23 || c == ll_cache
             || c == host || c == room[0] || c == room[1] || role(c) || altar(c)
             || n < MIN_STEPS)) f |= OPEN;
-        facts[c] = f;             // its own steps are done with
+        rooms[c] = f;             // its own steps are done with
         if (++col == 6) { col = 0; ++row; }
     }
 }
@@ -148,7 +155,7 @@ static u8 pick(u8 room_at, u8 set_at, u8 back) {
     for (i = 0; i < ll_size; ++i) {
         c = (u8)(room_at + i);
         if (c >= ll_size) c = (u8)(c - ll_size);
-        mine = facts[c];
+        mine = rooms[c];
         if (!(mine & OPEN)) continue;
         for (j = 0; j < SETS; ++j) {
             k = (u8)(set_at + j);
@@ -158,18 +165,19 @@ static u8 pick(u8 room_at, u8 set_at, u8 back) {
             mask |= kind_mask[h[1]];
             mask |= kind_mask[h[2]];
             for (x = 0; x < ll_size; ++x) {
-                diff = facts[x] ^ mine;
+                diff = rooms[x] ^ mine;
                 if (x != c && x != ll_entry && !(diff & mask)) break;
             }
             if (x < ll_size) continue;          // another room fits too
             found_cell = c;
+            found_facts = mine;
             found_back = WARP_NONE;
             found_hint[0] = h[0]; found_hint[1] = h[1]; found_hint[2] = h[2];
             if (!back) return 1;
             for (k = 1; k < ll_size; ++k) {
                 x = (u8)(c + k);
                 if (x >= ll_size) x = (u8)(x - ll_size);
-                diff = facts[x];
+                diff = rooms[x];
                 if (!(diff & OPEN)) continue;
                 diff ^= mine;
                 misses = (diff & kind_mask[h[0]]) ? 1 : 0;
@@ -188,6 +196,7 @@ static u8 pick(u8 room_at, u8 set_at, u8 back) {
 static u8 host_of(u8 pair, u8 back) {
     u8 k, bb, first = (u8)(b[pair] & 1), plain = 0;
     u8 plain_cell = 0, h0 = 0, h1 = 0, h2 = 0, room_at, set_at;
+    u16 plain_facts = 0;
     for (k = 0; k < 2; ++k) {
         bb = pairs[pair][k ? (u8)(first ^ 1) : first];
         survey(bb);
@@ -198,11 +207,13 @@ static u8 host_of(u8 pair, u8 back) {
         if (!back || plain || !pick(room_at, set_at, 0)) continue;
         plain = bb;
         plain_cell = found_cell;
+        plain_facts = found_facts;
         h0 = found_hint[0]; h1 = found_hint[1]; h2 = found_hint[2];
     }
     if (!plain) return 0;
     found_bb = plain;
     found_cell = plain_cell;
+    found_facts = plain_facts;
     found_back = WARP_NONE;
     found_hint[0] = h0; found_hint[1] = h1; found_hint[2] = h2;
     return 1;
@@ -213,6 +224,7 @@ static void store(u8 pair) {
     u8 i;
     run_state.warp.bb[pair] = found_bb;
     z->ahead = found_cell;
+    z->facts = found_facts;
     z->back = found_back;
     for (i = 0; i < 3; ++i) z->hint[i] = found_hint[i];
     i = (u8)(found_bb + 2 + ((b[(u8)(6 + pair)] & 15) < LEAP_IN_16));

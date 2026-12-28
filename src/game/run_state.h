@@ -92,6 +92,7 @@ typedef struct {
     u8 target;              // the dungeon the rift ahead leads to, 0-based
     u8 back_target;
     u8 clockwise_ahead;     // 1: what turns with the clock leads ahead
+    u16 facts;              // what is true of the room ahead (warp_plan.h)
 } warp_zone_t;
 typedef struct {
     u8 solved;              // bit p: the pair of dungeons p is known
