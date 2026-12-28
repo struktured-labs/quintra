@@ -63,7 +63,7 @@ STAGE_SHOT_DAMAGE = {6: 4, 7: 4}     # 7: at Wolfkin's 115% the usual shot kills
 # u8 cap, with 80 phase HP an act on top; it was 102. #1575: Bogheart
 # (stage 5) keeps its authored 255, and the Mire Heart's Normal Picsean cut
 # (MIRE_PCT, #1049) went with it.
-HP_PCT = {4: 255, 5: 255, 6: 230, 8: 176}      # stage index -> Normal HP (#1369: 7; #1575: 5; #1872: 9)
+HP_PCT = {4: 255, 5: 255, 6: 230, 8: 200}      # stage index -> Normal HP (#1369: 7; #1575: 5; #1872: 9)
 CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 17); #1095: Corvin 80% of 14; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37

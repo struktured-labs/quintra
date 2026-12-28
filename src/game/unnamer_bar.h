@@ -23,7 +23,7 @@
 #endif
 // #1872, Normal campaign: health he takes back at each act, up to his full.
 #ifndef UB_PHASE_HP
-#define UB_PHASE_HP 56
+#define UB_PHASE_HP 80
 #endif
 #ifndef UB_PHASE_HP_RUSH
 #define UB_PHASE_HP_RUSH 8       // #1910
