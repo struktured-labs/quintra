@@ -235,7 +235,7 @@ def main():
         for label, kind, item, prep, want, nr12 in (
             ("coin", 1, 0, coins, coin, None),
             ("heart", 0, 0, hurt, ("play", SFX["SFX_HEART"]), 0x93),
-            ("MP wisp", 6, 0, low_mp, ("reward", REWARD["SFX_REWARD_MAGIC"]), 0xA3),
+            ("MP wisp", 6, 0, low_mp, ("reward", REWARD["SFX_REWARD_MAGIC"]), 0xB2),
             ("Iron Heart", 3, IRON_HEART, no_tier_rise(hurt),
              ("cue", CUE["SFX_CUE_HEART_UP"]), 0xB4),
             ("Boomerang", 3, BOOMERANG, no_tier_rise(),

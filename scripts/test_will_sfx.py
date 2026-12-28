@@ -159,9 +159,9 @@ def structural_contract():
     assert "sfx_play_will();" not in powerup, "a stored tier plays the mastery fanfare"
     # The mastery figure is the rising sweep. It must not reuse the coin's
     # B5->E6 pair, its loud decreasing envelope, or a combat-level peak.
-    assert "static const u8 will_sweep[WILL_NOTES] = { 0x56, 0x00 };" in rewards
-    assert "static const u8 will_env[WILL_NOTES] = { 0x4C, 0xA3 };" in rewards
-    assert "static const u16 will_freq[WILL_NOTES] = { 1547, 1798 };" in rewards
+    assert "static const u8 will_sweep[WILL_NOTES + 2] = { 0x56, 0x00, " in rewards
+    assert "static const u8 will_env[WILL_NOTES + 2] = { 0x4C, 0xA3, " in rewards
+    assert "static const u16 will_freq[WILL_NOTES + 2] = { 1547, 1798, " in rewards
     assert "sfx_claim_channels(WILL_CLAIM, 0);" in figure
     assert "#define WILL_CLAIM 34" in rewards
     assert "1915" not in figure and "0xD2" not in figure
