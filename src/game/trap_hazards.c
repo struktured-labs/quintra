@@ -997,7 +997,7 @@ static void place_sentries(u8 want, u8 seed) {
         SENTRY_S->head[s] = (u8)(seed + s * 128u);
         SENTRY_S->phase[s] = SENTRY_PHASE_SWEEP;
         SENTRY_S->timer[s] = 0;
-        SENTRY_S->bolt[s] = 0xFF;
+        SENTRY_S->spent[s] = 0;
         trap_sentry_count++;
     }
     if (trap_sentry_count) trap_sentry_load_art();

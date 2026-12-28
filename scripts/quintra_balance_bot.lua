@@ -1648,6 +1648,8 @@ DoomPilot = {
     BB_PHASE = tonumber(os.getenv("QUINTRA_BB_PHASE_ADDR") or "") or 0,
     BB_SIDE = tonumber(os.getenv("QUINTRA_BB_SIDE_ADDR") or "") or 0,
     TAIL = tonumber(os.getenv("QUINTRA_SERPENT_TAIL_ADDR") or "") or 0,
+    GUARDS = tonumber(os.getenv("QUINTRA_SENTRY_COUNT_ADDR") or "") or 0,
+    GUARD_OFS = 627, GUARD_RADIUS = 12, GUARD_HALF = 8,   -- trap_sentry.h
     OMEN_TICKS = 150,   -- boss_doom_begin_len's shortest omen
     SAFE_MAX = 3,
     SAFE_SIDE = 7,
@@ -1902,12 +1904,43 @@ end
 -- full depth. A warned band is kept off at once, a little earlier than the
 -- PyBoy pilot's 40-frame hazard warning. Returns feet-cell boxes
 -- {x0, y0, x1, y1}, ends exclusive.
+-- #1923: the stone guardians' marks as feet-cell boxes, from the frame they
+-- show: the laser's line and the lobber's ring (trap_sentry.h: two bytes a
+-- field: tile x, y, heading or mark x, phase, timer, line length or mark y).
+function DoomPilot.guardian_boxes()
+    local P = DoomPilot
+    if P.GUARDS == 0 or P.REACH == 0 or RS == 0 or P.in_boss_room() then return {} end
+    local n = math.min(emu:read8(P.GUARDS), 2)
+    if n == 0 or emu:read8(RS + 17) ~= 0 then return {} end
+    local q, out = P.REACH + P.GUARD_OFS, {}
+    local lob = emu:read8(RS + 11) >= 4 and math.floor(emu:read8(q) / 2) % 2 == 1
+    local function box(cx, cy, r)
+        out[#out + 1] = {math.floor((cx - r) / 8), math.floor((cy - r) / 8),
+                         math.floor((cx + r) / 8) + 1, math.floor((cy + r) / 8) + 1}
+    end
+    for i = 0, n - 1 do
+        local phase = emu:read8(q + 6 + i)
+        if phase == 1 or phase == 3 then
+            local head, aim = emu:read8(q + 4 + i), emu:read8(q + 10 + i)
+            if lob then box(head, aim, P.GUARD_RADIUS)
+            else
+                local cx, cy = emu:read8(q + i) * 8 + 8, emu:read8(q + 2 + i) * 8 + 8
+                local turn = head * math.pi / 128
+                for d = 8, aim + 4, 8 do
+                    box(cx + d * math.cos(turn), cy + d * math.sin(turn), P.GUARD_HALF)
+                end
+            end
+        end
+    end
+    return out
+end
+
 function DoomPilot.thorn_boxes(px, py)
     local P = DoomPilot
     if P.BB_PHASE == 0 or P.BB_SIDE == 0 or not P.in_boss_room()
         or P.TAIL == 0 or emu:read8(P.TAIL) == 0 then
         P.bands, P.idle = {}, {false, false}
-        return {}
+        return P.guardian_boxes()
     end
     local aw, ah = P.room_tiles()
     local hx, hy = P.feet(px, py)

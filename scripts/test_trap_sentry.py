@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
-"""Live-ROM contract for the Glare Sentry hazard (#1377).
+"""Live-ROM contract for the laser guardian's body and gaze (#1377, #1923).
 
-A seeded Golden Temple room carries one sentry: a 2x2 stone dome whose eye
-sweeps a cone round the room. When the hero stands in the cone, in range and
-in clear sight, it locks and flashes for a 48-frame telegraph, fires one
-bolt along the aim it froze at lock, then rests before sweeping again.
+A seeded Golden Temple room carries one: a 2x2 stone dome whose eye sweeps a
+cone round the room. Its attack, and the lobber, are test_trap_guardians.py's.
 
 Checks, in order:
   placement   the dome sits on four BGT_SENTRY cells away from every door,
               and a second boot of the same seed places it the same way;
-  art         its BG quarter and eye/pupil/dot OBJ tiles are in VRAM bank 1;
-  sweep       the cone dots and eye are drawn in the calm palette;
-  lock        a hero in the cone gets a telegraph of at least 45 frames,
-              hot-palette eye, then one shot heading at them, which hits;
+  art         its BG quarter and four OBJ tiles are in VRAM bank 1;
+  sweep       the cone dots and eye are drawn in the calm palette, and a hero
+              out of range is never seen;
+  lock        the eye and its line flash hot, and the dome keeps its colours;
   rest        no cone while resting, then the sweep resumes;
-  dodge       moving during the telegraph dodges: the aim stays frozen;
-  cover       a wall between them, or too much distance, means no lock;
-  frost       the Frost Vault has no sentries.
+  asleep      a Basilisk's blast art over its tiles: it draws and does nothing;
+  frost       the Frost Vault has no guardians.
 
-Writes screenshots and sentry_lock.gif under the scratch dir (quintra_tmp).
+Writes screenshots under the scratch dir (quintra_tmp).
 """
 from __future__ import annotations
 
@@ -43,8 +40,8 @@ OAM = 0xFE00
 BGT_SENTRY = 8
 DOOR = 3
 FLOORS = {1, 19, 20}
-LOCK_FRAMES, REST_FRAMES = 48, 96
-EYE, PUPIL, DOT = 37, 38, 39
+LOCK_FRAMES, REST_FRAMES = 40, 60
+EYE, PUPIL, DOT = 105, 106, 107
 CALM, HOT = 0x08, 0x0C
 OUT = tmp_path("trap_sentry")
 
@@ -177,7 +174,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     art = json.loads(SRC.read_text())
     want_bg = tile_2bpp(art["body_quarter"], "0123")
-    want_obj = sum((tile_2bpp(art[k], ".123") for k in ("eye", "pupil", "dot")), [])
+    want_obj = sum((tile_2bpp(art[k], ".123") for k in ("beam", "eye", "pupil", "dot")), [])
     report = {}
 
     def probe(pb, _tiles):
@@ -194,9 +191,9 @@ def main():
         # Art in VRAM bank 1: the dome's BG quarter (tile 8, $8800 mode) and
         # the three OBJ tiles.
         got_bg = [pb.memory[1, 0x9080 + i] for i in range(16)]
-        got_obj = [pb.memory[1, 0x8000 + EYE * 16 + i] for i in range(48)]
+        got_obj = [pb.memory[1, 0x8000 + (EYE - 1) * 16 + i] for i in range(64)]
         assert got_bg == want_bg, "dome quarter missing from BG VRAM bank 1"
-        assert got_obj == want_obj, "eye/pupil/dot missing from OBJ VRAM bank 1"
+        assert got_obj == want_obj, "beam/eye/pupil/dot missing from OBJ VRAM bank 1"
 
         # The count is its own byte, never in the scratch a pocket owns.
         assert not REACH <= COUNT < REACH + 680, hex(COUNT)
@@ -207,13 +204,11 @@ def main():
         far = stand_spot(pb, mx, my, 80)
         hero(pb, *far)
         run_until(pb, lambda: False, 90)   # the camera follows the teleport
-        heads, seen, sweep_gif = [], [], []
+        heads, seen = [], []
 
         def look():
             heads.append(sentry(pb)["head"])
             seen.append(sprites(pb))
-            if len(heads) % 2:
-                sweep_gif.append(pb.screen.image.copy())
             return False
         assert run_until(pb, look, 64) is None
         assert sentry(pb)["phase"] == 0, sentry(pb)
@@ -225,93 +220,24 @@ def main():
         # Out of range for a full turn: no lock.
         assert wait_lock(pb, 300) is None, "locked on a hero 80 px away"
 
-        # Lock, telegraph, shot, hit.
+        # Lock: the eye and the line flash hot; then rest, with no cone.
         spot = stand_spot(pb, mx, my, 40)
         hero(pb, *spot)
-        gif = list(sweep_gif)
-        n = wait_lock(pb, 320, gif)
-        assert n is not None, f"no lock on a hero 40 px away at {spot}"
         s0 = sentry(pb)
-        # The aim the game froze: from the bolt's middle to the hero's
-        # hurtbox middle on the lock frame.
-        at = (get16(pb, PL + 9) + 8, get16(pb, PL + 11) + 12)
-        aim = math.atan2(at[1] - (my - 1), at[0] - (mx - 1))
-        frames = 0
-        hot = False
-        while not shots(pb):
-            pb.tick()
-            quiet(pb)
-            gif.append(pb.screen.image.copy())
-            frames += 1
-            hot |= (EYE, HOT) in sprites(pb)
-            assert frames < 80, "no shot after the telegraph"
-        assert frames >= 45, f"telegraph only {frames} frames"
+        n = wait_lock(pb, 320)
+        assert n is not None, f"no lock on a hero 40 px away at {spot}"
+        shown = []
+        run_until(pb, lambda: shown.append(sprites(pb)), LOCK_FRAMES - 6)
+        assert any((EYE, HOT) in f for f in shown), "the eye never flashed hot"
+        assert any(sum(q == (DOT, HOT) for q in f) >= 2 for f in shown), "no hot line"
         dome_pattern(pb, x, y, art)
-        assert hot, "the eye never flashed hot during the telegraph"
-        assert sentry(pb)["phase"] == 2, sentry(pb)
-        (sx, sy, vx, vy, dmg), = shots(pb)
-        assert dmg == 2, dmg
-        assert pb.memory[PL + 2] == 24, "hurt before the first shot"
-        assert math.cos(math.atan2(vy, vx) - aim) > 0.95, ((vx, vy), aim, at, spot, s0)
-        hp0 = pb.memory[PL + 2]
-        hit = run_until(pb, lambda: pb.memory[PL + 2] < hp0, 40, gif)
-        assert hit is not None, "the bolt never hit a hero standing still"
-        run_until(pb, lambda: False, 20, gif)
-        pb.screen.image.save(OUT / "hit.png")
-        report.update(lock_after=n, telegraph=frames, hit_after=hit,
-                      hp=(hp0, pb.memory[PL + 2]), shot=(vx, vy), spot=spot)
-
-        # Rest: no cone, then the sweep resumes.
-        rest_left = REST_FRAMES - sentry(pb)["timer"]
-        assert sum(1 for t, _ in sprites(pb) if t == DOT) == 0, "cone drawn at rest"
+        pb.screen.image.save(OUT / "lock.png")
+        assert run_until(pb, lambda: sentry(pb)["phase"] == 2, 80) is not None, "it never rested"
         hero(pb, *far)
-        back = run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4)
-        assert back is not None and back >= rest_left - 2, (back, rest_left)
-
-        # Dodge: lock, then step aside; the frozen aim misses.
-        hero(pb, *spot)
-        assert wait_lock(pb, 320) is not None, "no second lock"
-        run_until(pb, lambda: False, 6)
-        side = stand_spot(pb, *spot, 28)
-        hero(pb, *side)
-        hp0 = pb.memory[PL + 2]
-        assert run_until(pb, lambda: bool(shots(pb)), 60) is not None
-        assert run_until(pb, lambda: pb.memory[PL + 2] < hp0, 50) is None, \
-            "the bolt turned to follow a dodging hero"
-        report.update(dodged_to=side)
-
-        # Off the axes, where a whole-pixel bolt would drift off the aim, a
-        # hero standing still near the range's edge is still hit.
-        run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4)
-        # Bearings ordered by how far a fixed whole-pixel bolt (length 3,
-        # rounded) would pass beside the hero; only spots where that drift
-        # is over 6 px, enough to miss, count.
-        def drift(deg, dist):
-            # trap_sentry.c's own math: a 64-step cosine table (x32), then
-            # scale32 rounding half away from zero, for a length-3 step.
-            cos64 = [round(32 * math.cos(k * math.tau / 64)) for k in range(64)]
-            k = (round(deg * 256 / 360) & 255) >> 2
-            sc = lambda c: (c * 3 + 16) >> 5 if c >= 0 else -((16 - c * 3) >> 5)
-            vx, vy = sc(cos64[k]), sc(cos64[(k - 16) & 63])
-            return abs(math.sin(math.atan2(vy, vx) - math.radians(deg))) * dist
-        odd = None
-        for dist in (52, 48, 44):
-            off_axis = sorted((d for d in range(0, 360, 2) if drift(d, dist) > 7),
-                              key=lambda d: -drift(d, dist))
-            try:
-                odd = stand_spot(pb, mx, my, dist, off_axis)
-                break
-            except AssertionError:
-                continue
-        assert odd is not None, "no clear spot where a fixed bolt would miss"
-        hero(pb, *odd)
-        assert wait_lock(pb, 320) is not None, f"no lock at {odd}"
-        assert (get16(pb, PL + 9) + 8, get16(pb, PL + 11) + 12) == odd, "hero moved"
-        hp0 = pb.memory[PL + 2]
-        assert run_until(pb, lambda: bool(shots(pb)), 60) is not None
-        assert run_until(pb, lambda: pb.memory[PL + 2] < hp0, 40) is not None, \
-            f"the bolt missed a hero standing still at {odd}"
-        report.update(off_axis_hit=odd)
+        run_until(pb, lambda: False, 2)
+        assert sum(1 for t, _ in sprites(pb) if t == DOT) == 0, "cone drawn at rest"
+        assert run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4) is not None
+        report.update(lock_after=n, spot=spot)
 
         # Blast art (a Basilisk or Fuse Hurler wave) overwrites the eye's
         # tiles: the sentry sleeps, drawing nothing and never locking.
@@ -322,25 +248,7 @@ def main():
                          300) is None, "a sleeping sentry drew or locked"
         pb.memory[BAS_ART] = 0
 
-        # Cover: a wall between them blocks the sight line.
-        run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4)
-        hero(pb, *spot)
-        # A 3x3 wall block on the midpoint of the sight line (its tiles are
-        # all 8+ px clear of the hero's hurtbox and of the dome).
-        wx, wy = ((spot[0] + mx - 1) // 2) >> 3, ((spot[1] + my - 1) // 2) >> 3
-        block = [(wx + i, wy + j) for j in (-1, 0, 1) for i in (-1, 0, 1)]
-        old = {c: world_tile(pb, *c) for c in block}
-        for c in block:
-            set_world(pb, *c, 2)
-        assert wait_lock(pb, 300) is None, f"locked through a wall at {wx, wy}"
-        for c, t in old.items():
-            set_world(pb, *c, t)
-        assert wait_lock(pb, 300) is not None, "no lock once the wall was gone"
-
-        frames_rgb = [f.convert("RGB").resize((480, 432), 0) for f in gif]
-        frames_rgb[0].save(OUT / "sentry_lock.gif", save_all=True,
-                           append_images=frames_rgb[1:], duration=33, loop=0)
-        report.update(sentry=s0, gif_frames=len(frames_rgb))
+        report.update(sentry=s0)
 
     generated_room(ROOM[0], seed=SEED, local_room=ROOM[1], probe=probe)
     generated_room(ROOM[0], seed=SEED, local_room=ROOM[1], probe=placement_probe)

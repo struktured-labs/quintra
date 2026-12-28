@@ -572,3 +572,6 @@ scripts/test_wyrm_volley.py
 scripts/test_continue_same_room.py
 scripts/test_enemy_grid.py
 scripts/test_boss_touch.py
+scripts/test_trap_guardians.py timeout=900
+scripts/test_guardian_pilots.py
+scripts/test_sentry_turret.py
