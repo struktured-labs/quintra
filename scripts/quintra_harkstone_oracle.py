@@ -153,7 +153,14 @@ def doom_goal(m):
 def make_goal(o):
     """Engage like a player: stand just below the live stone, firing up."""
     m = o.m
+    seen = [0, 0]                 # this plan's well, and frames since it landed
     def f(i):
+        if i == 0:
+            seen[:] = m[o.WELL], o.landed
+        elif m[o.WELL] != seen[0]:
+            seen[:] = m[o.WELL], 0
+        else:
+            seen[1] += 1
         if ROUTE[0] == "refraction":
             r = refraction_goal(o, i)
             if r is not None:
@@ -169,8 +176,13 @@ def make_goal(o):
         if BAIT[0]:
             # Crush bait: wait inside the next well's footprint (the cycle's
             # destination unless the stone answers a full meter).
-            tx, ty = WELLS[(w + 1) % 3]
+            # Ripple bait (2): beside that footprint, on an arm of the cross,
+            # and there until the Ripple of a landing has run its 32 ticks.
+            stay = BAIT[0] == 2 and seen[1] < 45
+            tx, ty = WELLS[w if stay else (w + 1) % 3]
             gx, gy = tx * 8 + 16, ty * 8 + 16
+            if BAIT[0] == 2:
+                gx += 40 if gx < 104 else -40
         px, py = m[PL + 9] | m[PL + 10] << 8, m[PL + 11] | m[PL + 12] << 8
         want = set()
         if px < gx - 3: want.add("right")
@@ -197,6 +209,7 @@ class Oracle:
         self.W = addr("_hk_window")
         self.PYLON = addr("_hk_pylon")
         self.goal = make_goal(self)
+        self.landed = 99          # live frames since the last landing
         self.avoided, self.threat, self.last_src = {}, None, None
 
     def press(self, want):
@@ -334,6 +347,9 @@ def run_act(o, act, landings, log, blind=False):
         if m[o.WELL] != last_well:
             last_well = m[o.WELL]
             landings_done += 1
+            o.landed = 0
+        else:
+            o.landed += 1
     avoided, o.avoided = o.avoided, {}
     log.append(dict(act=act, boss_act=m[o.ACT], landings=landings_done, frames=frames,
                     hits=hits, threats_avoided=avoided, wall_s=round(time.time() - t0), sims=o.sims))

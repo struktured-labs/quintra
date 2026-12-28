@@ -255,6 +255,8 @@ def test_acts_idols(report):
     want = [(LAY_X[lay][k], LAY_Y, SW, SH) for k in range(2)]
     assert got == want, f"safe rects {got} != shadows {want}"
     assert m[SUN + SS["IDOL"] + 1] == 0, "a live idol in the omen"
+    # The omen and the fists go up in one pass; a frame can end between them.
+    until(pb, lambda: all(fist(pb, k)[2] == const("SG_FIST_RISE") for k in range(2)), 3, calm)
     for k in range(2):
         fx, fy, fh, fs, _ = fist(pb, k)
         assert fs & 0x7F == 0 and fh == const("SG_FIST_RISE"), f"fist {k} not raised: {fist(pb, k)}"

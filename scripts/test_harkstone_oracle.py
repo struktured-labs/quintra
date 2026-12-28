@@ -6,8 +6,9 @@ replays candidate plans (stand, walks, dodge-dashes, firing throughout) and
 keeps one under which the hero loses no HP. Each act (I..IV) is held for
 LANDINGS landings:
 
-  - chasing the live stone (the fans, ring, Echo, Ripple, Lance, Choir), and
-  - waiting in the next well's footprint (the crush),
+  - chasing the live stone (the fans, ring, Echo, Ripple, Lance, Choir),
+  - waiting in the next well's footprint (the crush), and
+  - waiting beside it, in the way of the Ripple (Acts II and IV),
 
 the oracle takes no hit, and it met real threats on the way (at least one
 crush and one Ripple were dodged). The control plays the same goals with no
@@ -22,14 +23,19 @@ import quintra_harkstone_oracle as hko
 from test_boss_identity import PL, addr, enter_boss
 
 LANDINGS = 8
+MORE = 4        # further starts at most, while too little has been met
+ENOUGH = 3      # crushes and Ripples dodged
 
 
-def audit(bait, blind):
+def audit(bait, blind, start=0, acts=range(4)):
     hko.BAIT[0] = bait
     pb, boss = enter_boss(0, keep_open=True)
+    for _ in range(start * 37):          # another start: another fight
+        pb.memory[PL + 15] = 60
+        pb.tick()
     o = hko.Oracle(pb, boss)
     log = []
-    for act in range(4):
+    for act in acts:
         hko.run_act(o, act, LANDINGS, log, blind)
     pb.stop(save=False)
     return log
@@ -80,19 +86,33 @@ def unavoidable_control():
 def main():
     unavoidable_control()
     report, met = [], {}
-    for bait in (False, True):
-        name = "bait" if bait else "chase"
-        log = audit(bait, False)
+
+    def searched(name, log):
         for a in log:
             assert a["landings"] == LANDINGS, f"{name} act {a['act']}: {a['landings']} landings"
             assert a["boss_act"] == a["act"], f"{name}: held act {a['act']} read {a['boss_act']}"
             assert not a["hits"], f"{name} act {a['act']}: the oracle was hit {a['hits']}"
             for k, v in a["threats_avoided"].items():
                 met[k] = met.get(k, 0) + v
-        control = sum(len(a["hits"]) for a in audit(bait, True))
+
+    for bait in (False, True):
+        name = "bait" if bait else "chase"
+        searched(name, audit(bait, False))
+        # Whether 32 landings happen to hit a hero who does not look is luck.
+        for start in range(1 + MORE):
+            control = sum(len(a["hits"]) for a in audit(bait, True, start))
+            if control:
+                break
         assert control > 0, f"{name}: the control was never hit, so the audit proves nothing"
         report.append(f"{name} 0 hits (control {control})")
-    assert met.get("crush", 0) and met.get("ripple", 0), f"threats met: {met}"
+    # Whether a Ripple reaches those two is luck: this one stands in its way.
+    # No landing of any start may hit.
+    few = lambda: [k for k in ("crush", "ripple") if met.get(k, 0) < ENOUGH]
+    for start in range(1 + MORE):
+        searched(f"ripple bait, start {start}", audit(2, False, start, (1, 3)))
+        if not few():
+            break
+    assert not few(), f"too few of {few()} in {1 + MORE} starts; threats met: {met}"
     print("[harkstone-oracle] PASS an unavoidable strike is reported; none in Acts I-IV: "
           + "; ".join(report) + f"; dodged {dict(sorted(met.items()))}")
 

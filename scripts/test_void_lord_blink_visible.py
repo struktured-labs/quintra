@@ -111,6 +111,10 @@ def main() -> int:
             pb.tick()
             m[PL + 15] = 255
             if position(pb, boss) != before:
+                # A frame can end in the pass of the blink, between its jump
+                # and its flag: read it once that pass is over.
+                if not m[boss + 1] & EF_ON_SCREEN:
+                    pb.tick()
                 after_flag, jumped_at = m[boss + 1], f
                 break
         check(jumped_at is not None and m[CAMERA_X] == cam0,
