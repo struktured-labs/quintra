@@ -23,8 +23,8 @@ extern warp_rift_t warp_rift;
 
 void warp_rift_prepare(void) BANKED;          // a room is being built, traps still to come
 void warp_rift_resume(void) BANKED;           // back from a page, before the redraw
-void warp_rift_tick(u8 enemies) BANKED;       // each pass while warp_rift.x
-void warp_rift_read_map(void) BANKED;         // SELECT, on the way to the Compass
+void warp_rift_tick(void) BANKED;             // each quiet pass while warp_rift.x
+void warp_rift_read_map(u8 enemies) BANKED;   // SELECT, on the way to the Compass
 u8 warp_rift_take(void) BANKED;               // on the open rift; 1: stay
 u8 warp_rift_echo_stays(void) BANKED;         // the Road Echo will not go near the way back
 

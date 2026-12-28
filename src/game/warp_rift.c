@@ -115,21 +115,17 @@ static u8 on_it(void) {
     return x < 2 && y < 2;
 }
 
-void warp_rift_tick(u8 enemies) BANKED {
+void warp_rift_tick(void) BANKED {
     if (warp_rift.state & WARP_RIFT_OPEN) {
         if (!on_it()) warp_rift.state &= (u8)~WARP_RIFT_DECLINED;
-        return;
-    }
-    if (enemies) {
-        warp_rift.state &= (u8)~WARP_RIFT_QUIET;
         return;
     }
     warp_rift.state |= WARP_RIFT_QUIET;
     if (!((u8)(++warp_rift.timer) & 31u)) upload();
 }
 
-void warp_rift_read_map(void) BANKED {
-    if ((warp_rift.state & (u8)~WARP_RIFT_BACK) == WARP_RIFT_QUIET && on_it()) warp_rift.state |= WARP_RIFT_READ;
+void warp_rift_read_map(u8 enemies) BANKED {
+    if (!enemies && (warp_rift.state & (u8)~WARP_RIFT_BACK) == WARP_RIFT_QUIET && on_it()) warp_rift.state |= WARP_RIFT_READ;
 }
 
 void warp_rift_resume(void) BANKED {

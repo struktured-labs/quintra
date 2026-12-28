@@ -1403,7 +1403,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     }
     if ((pressed & J_SELECT) && !hexa_fall_t) {
         if (!rush_active) {
-            if (warp_rift.x) warp_rift_read_map();   // #1926
+            if (warp_rift.x) warp_rift_read_map(hostiles_now);   // #1926
             return SCREEN_MAP;
         }
         rush_swap();   // one arena, no map: swap the B tool instead (#1758)
@@ -2204,6 +2204,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             run_state_record_room_clear();
             stage_perk_room_clear();   // +1 MP; Farfold relics (#256)
         }
+        // #1926: a rift's dial does nothing while enemies live, and a full room
+        // has no time to ask (test_fold_star_bloom).
+        if (!alive && warp_rift.x) warp_rift_tick();
         hostiles_now = alive;
         hostiles_prev = alive;
     }
@@ -2281,7 +2284,6 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // Drift lanes (trap_drift.c, #1381): bit 7 of one byte, which only
         // a room with lanes sets (trap_drift.h).
         if (drift_state & DRIFT_LIVE) trap_drift_tick(feet_tile);
-        if (warp_rift.x) warp_rift_tick(hostiles_now);
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);
