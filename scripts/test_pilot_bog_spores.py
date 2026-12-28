@@ -10,8 +10,11 @@ not at all. Among the pools that layer vetoed the step off the mark, and in
 Act IV the pilot stepped clear and walked back under it. Spores were nine of
 its ten hits, 1 to 2 a minute, and Sauran won 1 fight in 16.
 
-  * each act: marks fall, and at most one lands on the hero (bog_hurts[2],
-    the cart's own count);
+  * each act: marks fall, and at most one in eight lands on the hero
+    (bog_hurts[2], the cart's own count), over three starts a few frames
+    apart. One start alone judged luck: main's Act IV took 0 to 2 hits of
+    24 marks, 8 of 194 in eight starts, and 42 of 147 with a pilot whose
+    evade layer cannot see the marks;
   * control: a hero that stands still is struck;
   * the marks reach the pilot as hazards, with the cart's own box.
 
@@ -37,12 +40,15 @@ SYM = {m[1]: int(m[2], 16) for m in re.finditer(
 EN, PL, ACT = SYM["_entities"], SYM["_player"], SYM["_boss_act"]
 SPORE_HITS, SPORE_T = SYM["_bog_hurts"] + 2, SYM["_bog_sp_t"]
 FRAMES = 3600
+STARTS = (0, 7, 23)       # frames waited before the pilot takes over
 
 
-def fight(act, pilot):
+def fight(act, pilot, wait=0):
     """A minute of one act: (marks dropped, marks that hit the hero)."""
     env = QuintraPyBoyEnv(ROM)
     obs = env.load_state(STATE)
+    for _ in range(wait):
+        obs, *_ = env.step(0, 1)
     mem = env.pb.memory
     core = EN + mem[SYM["_large_boss_index"]] * 28
     rpc.reset_pilot()
@@ -81,8 +87,9 @@ def main():
     for act, name in ((2, "Act III"), (3, "Act IV")):
         drops, stood = fight(act, False)
         assert drops >= 5 and stood >= 3, f"{name}: control, {stood} hits of {drops} drops"
-        drops, hits = fight(act, True)
-        ok = drops >= 5 and hits <= 1
+        runs = [fight(act, True, wait) for wait in STARTS]
+        drops, hits = (sum(r[k] for r in runs) for k in (0, 1))
+        ok = min(r[0] for r in runs) >= 5 and hits * 8 <= drops
         bad += not ok
         print(f"[pilot-bog-spores] {'PASS' if ok else 'FAIL'} {name}: {hits} of {drops} spore "
               f"drops hit the pilot, {stood} a hero standing still")
