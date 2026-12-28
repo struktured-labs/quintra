@@ -33,7 +33,7 @@ SRC = ROOT / "assets" / "solmar" / "spark_a_frames.json"
 VIEWS = ROOT / "assets" / "solmar" / "views.json"
 OUT_C = ROOT / "src" / "render" / "solmar_art.c"
 OUT_H = ROOT / "src" / "render" / "solmar_art.h"
-BANK = 43
+BANK = 69
 # (pose, OBJ band, tiles, stride): the native-slot bands tiles.h defines.
 BANDS = (
     ("idle", "SPR_CLASS_BASE", 4, "SPR_CLASS_STRIDE"),
