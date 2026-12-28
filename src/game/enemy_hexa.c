@@ -166,8 +166,9 @@ static void warn_if_hidden(u8 i, u8 *timer) {
     if ((limb_warned & bit) || !off_view(limb_cx[i], limb_cy[i])) return;
     limb_warned |= bit;
     chirp(i);
-    (void)boss_arena_cue(limb_cx[i], limb_cy[i], (u8)(ARENA_CUE_MIN_WARN + 30), 0);
     if (*timer < ARENA_CUE_MIN_WARN) *timer = ARENA_CUE_MIN_WARN;
+    // The arrow goes with the strike: six limbs share two (#1914).
+    (void)boss_arena_cue(limb_cx[i], limb_cy[i], (u8)(*timer + 4), 0);
 }
 
 static void chirp(u8 limb) {
@@ -405,9 +406,9 @@ static void place_head(u8 i) {
 // with a gap on its own line. Kit bullets, far cheaper than her own shots, and
 // none under a curtain, whose lanes are proven without them.
 // The spotlit head's strong attack ends in an orb of its own.
-static u8 big_orb(u8 i) {
+static u8 big_orb(u8 i, u8 most) {
     u8 x = limb_cx[i], y = limb_cy[i];
-    if (hexa_curtain_on || kit_live > HEXA_BIG_LIVE || off_view(x, y) || !kit_ready()) return 0;
+    if (hexa_curtain_on || kit_live > most || off_view(x, y) || !kit_ready()) return 0;
     kit_damage = 1;
     big_a = kit_aim(x, y);
     kit_shot(x, y, big_a, KIT_ORB);
@@ -416,9 +417,8 @@ static u8 big_orb(u8 i) {
 
 static u8 big_volley(u8 i) {
     u8 x = limb_cx[i], y = limb_cy[i], a;
-    // Every other one in the first phase and on Easy, then every one.
-    if ((!hexa_phase || RUN_IS_EASY()) && (big_n ^= 1)) return 0;
-    if (!big_orb(i)) return 0;
+    if (RUN_IS_EASY() && (big_n ^= 1)) return 0;      // every other one
+    if (!big_orb(i, HEXA_BIG_LIVE)) return 0;
     a = big_a;
     if (hexa_phase && !RUN_IS_EASY()) {
         kit_shot(x, y, (u8)(a + 29u), KIT_DIAMOND);
@@ -658,7 +658,7 @@ static void limb_tick(u8 i) {
         return;
     }
     if (hexa_limb_state[i] == HEXA_LIMB_ACTIVE) {
-        if (limb_attack[i] && hexa_spotlight_limb == i) big_orb(i);
+        if (limb_attack[i] && hexa_spotlight_limb == i) big_orb(i, HEXA_ORB_LIVE);
         if (hexa_limb_breath[i]) {
             hexa_limb_breath[i] = 0;
         } else if (i == 4 && limb_attack[i] && limb_burst[i] < 6) {
@@ -715,7 +715,7 @@ static void converge_tick(void) {
 // rests shorten.
 static const u8 coil_rest[3] = { HEXA_AREA_REST_0, HEXA_AREA_REST_1, HEXA_AREA_REST_2 };
 static const u8 area_rot[3][5] = {
-    { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_SLAM, 0xFF },
+    { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_COIL, HEXA_AREA_SLAM },
     { HEXA_AREA_COIL, HEXA_AREA_TAIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, 0xFF },
     { HEXA_AREA_SHOCK, HEXA_AREA_TAIL, HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL },
 };

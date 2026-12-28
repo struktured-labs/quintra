@@ -23,7 +23,6 @@ static const beat_t beats[] = {
     // I: odd and even fans from the nearest head.
     { 30, NEAR, KIT_DIAMOND, 7, 0 }, { 54, NEAR, KIT_DIAMOND, 6, 0 },
     { 78, NEAR, KIT_DIAMOND, 7, 0 }, { 102, NEAR, KIT_DIAMOND, 6, 0 },
-    { 126, NEAR, KIT_ORB, 1, 0 },        // #1914: and a big one behind them
     { 150, 0, 0, 0, 0 },
     // I: two rings of stars from the heart, their gaps on either side.
     { 30, HEART, KIT_STAR, 16, 4 }, { 74, HEART, KIT_STAR, 16, 28 },
@@ -31,7 +30,6 @@ static const beat_t beats[] = {
     // II: two heads cross their fans.
     { 30, NEAR, KIT_BLADE, 5, 0 }, { 46, SECOND, KIT_DIAMOND, 5, 0 },
     { 78, NEAR, KIT_BLADE, 6, 0 }, { 94, SECOND, KIT_DIAMOND, 6, 0 },
-    { 118, NEAR, KIT_ORB, 1, 0 }, { 134, SECOND, KIT_ORB, 1, 0 },
     { 150, 0, 0, 0, 0 },
     // II: a double helix from the heart (streams[0]).
     { 30, HEART, 1, 0, 0 }, { 200, 0, 0, 0, 0 },
@@ -48,7 +46,7 @@ static const beat_t beats[] = {
     { 64, HEART, KIT_BLADE | KIT_PETAL, 16, 28 },
     { 98, HEART, KIT_BLADE | KIT_PETAL, 16, 4 }, { 170, 0, 0, 0, 0 },
 };
-static const u8 first[8] = { 0, 6, 9, 16, 18, 22, 26, 28 };
+static const u8 first[8] = { 0, 5, 8, 13, 15, 19, 23, 25 };
 u8 hexa_curtain_beat(u8 t) BANKED {
     u8 k;
     const beat_t *b;
