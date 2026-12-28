@@ -82,7 +82,7 @@ def state(m, stage, core):
         s.update({f"icicle{k}": int(m[addr("_wy_ic_t") + k] > 0) for k in range(3)})
         s["surface"] = int(m[addr("_wy_mode")] == WM_CRACK)
     elif stage == 5:                      # dusk_voids.c: cracks, then a black hole
-        for i in range(5):
+        for i in range(4):
             on = m[addr("_dv_spot") + i] < 12
             s[f"void{i}"] = m[addr("_dv_look") + i] if on else 0
     elif stage == 6:
