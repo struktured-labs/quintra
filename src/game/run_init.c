@@ -68,6 +68,7 @@ void run_init_enter(void) {
     u32 seed = (u32)loop_frame_counter ^ 0xA5A5A5A5UL;
     rng_seed(seed);
     run_state_init(seed ^ 0xDEADBEEFUL);
+    run_state.warp.solved = 0;   // #1926: no rifts known (bank 24 is full)
     run_init_difficulty();
     if (title_stage_warp < BOSSES_TO_WIN) {
         u8 stage = title_stage_warp;

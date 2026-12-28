@@ -25,10 +25,6 @@ static const u8 pairs[2][2] = { { 2, 3 }, { 4, 5 } };
 
 warp_zone_t warp_zone;
 u8 warp_zones_on;
-static u32 known_seed;
-static u8 solved;                // bit p: pair p of this seed is known
-static warp_zone_t zones[2];     // each pair's rift, in dungeon zone_bb
-static u8 zone_bb[2];
 
 // One word a room, in memory of its own (the queue's scratch bytes are also the
 // trap floor's map, scripts/check_queue_leases.py): its nine facts in bits
@@ -213,9 +209,9 @@ static u8 host_of(u8 pair, u8 back) {
 }
 
 static void store(u8 pair) {
-    warp_zone_t *z = &zones[pair];
+    warp_zone_t *z = &run_state.warp.zone[pair];
     u8 i;
-    zone_bb[pair] = found_bb;
+    run_state.warp.bb[pair] = found_bb;
     z->ahead = found_cell;
     z->back = found_back;
     for (i = 0; i < 3; ++i) z->hint[i] = found_hint[i];
@@ -231,7 +227,7 @@ static void store(u8 pair) {
 static void solve(u8 pair) {
     u8 i;
     u32 r;
-    if (solved & (u8)(1u << pair)) return;
+    if (run_state.warp.solved & (u8)(1u << pair)) return;
     r = run_state.run_seed ^ SALT;
     if (!r) r = 0xDEADBEEFUL;
     for (i = 0; i < 12; ++i) {
@@ -240,28 +236,24 @@ static void solve(u8 pair) {
         r ^= r << 5;
         b[i] = (u8)(r >> 8);
     }
-    zone_bb[pair] = WARP_NONE;
+    run_state.warp.bb[pair] = WARP_NONE;
     i = (b[11] & 15) < BACK_FIRST_IN_16;
     if (pair && i) {
         solve(0);
-        i = zone_bb[0] != WARP_NONE && zones[0].back != WARP_NONE;
+        i = run_state.warp.bb[0] != WARP_NONE && run_state.warp.zone[0].back != WARP_NONE;
     }
     if (host_of(pair, pair ? !i : i)) store(pair);
-    solved |= (u8)(1u << pair);
+    run_state.warp.solved |= (u8)(1u << pair);
 }
 
 static u8 mission[9];                    // mission_ready .. mission_deep_gate_cell
 
 void warp_plan_ensure(void) BANKED {
     u8 bb = run_state.bosses_beaten, pair, world;
-    if (known_seed != run_state.run_seed) {
-        known_seed = run_state.run_seed;
-        solved = 0;
-    }
     warp_zone.ahead = warp_zone.back = WARP_NONE;
     if (bb < 2 || bb > 5) return;
     pair = bb >= 4;
-    if (!(solved & (u8)(1u << pair))) {
+    if (!(run_state.warp.solved & (u8)(1u << pair))) {
         memcpy(mission, &run_state.mission_ready, sizeof(mission));
         world = run_state.world_mode;    // the gate asks from the Riftwild
         run_state.world_mode = 0;
@@ -274,7 +266,7 @@ void warp_plan_ensure(void) BANKED {
         mission_graph_ensure();
         law_lock_ensure();
     }
-    if (zone_bb[pair] == bb) warp_zone = zones[pair];
+    if (run_state.warp.bb[pair] == bb) warp_zone = run_state.warp.zone[pair];
 }
 
 // run_state's roles still describe the dungeon just cleared: put them back, as
@@ -286,4 +278,30 @@ void warp_plan_gate(void) BANKED {
     warp_plan_ensure();
     law_lock_ensure();
     memcpy(&run_state.mission_ready, roles, sizeof(roles));
+}
+
+// A suspend was loaded. An older one knows no rifts: the dungeon it stands in
+// gets none, for finding them out would be felt at its door. So does a record
+// whose bytes make no sense.
+void warp_plan_loaded(void) BANKED {
+    u8 p, bb = run_state.bosses_beaten;
+    warp_zone_t *z;
+    if (bb >= 2 && bb <= 5 && !run_state.world_mode
+        && !RUN_ROOM_IS_TOWN(run_state.room_counter)) {
+        p = bb >= 4;
+        if (!(run_state.warp.solved & (u8)(1u << p))) {
+            run_state.warp.solved |= (u8)(1u << p);
+            run_state.warp.bb[p] = WARP_NONE;
+        }
+    }
+    for (p = 0; p < 2; ++p) {
+        z = &run_state.warp.zone[p];
+        bb = run_state.warp.bb[p];
+        if ((bb != pairs[p][0] && bb != pairs[p][1]) || z->ahead >= LL_CELLS
+            || (z->back != WARP_NONE && z->back >= LL_CELLS)
+            || z->target <= bb || z->target > LAST_TARGET || z->back_target >= bb
+            || z->hint[0] >= WARP_KINDS || z->hint[1] >= WARP_KINDS
+            || z->hint[2] >= WARP_KINDS)
+            run_state.warp.bb[p] = WARP_NONE;
+    }
 }

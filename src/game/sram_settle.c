@@ -12,6 +12,7 @@
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/status.h"
+#include "game/warp_plan.h"
 #include "game/will.h"
 #include "game/will_levels.h"
 
@@ -112,4 +113,5 @@ void sram_settle_run(u8 saved_rs, u8 saved_pl) BANKED {
         }
     }
     projectile_sync_player_relics();
+    warp_plan_loaded();   // #1926
 }
