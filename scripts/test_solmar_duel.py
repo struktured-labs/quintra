@@ -30,7 +30,8 @@
   * equal hearts: the hero's go down to DUEL_HEARTS as he greets them and come back,
     won or lost; his row has as many an act and shows every hit;
   * a feather costs all five heroes the same heart; their cuts elsewhere are off
-    here and back on the title;
+    here and back on the title. Only Corvin's own feathers, in Act II, cost Corvin
+    half;
   * the arena keeps its colours and walls after any hero's MAX and after the Pack;
     SELECT opens no map;
   * from farther than DUEL_CLASH_NEAR a shot is a shot: blades meet only near;
@@ -691,7 +692,29 @@ def prices():
                 pb.tick()
             ok(m[SCREEN] == TITLE and not m[carry], f"the four buttons: screen {m[SCREEN]}, cuts {m[carry]:#x}")
         pb.stop(save=False)
-    ok(costs == [num("DUEL_HURT")] * 5, f"a feather costs the five heroes {costs}")
+    ok(costs == [num("DUEL_HURT")] * 5, f"in Act III a feather costs the five heroes {costs}")
+    # In Act II Corvin's own feathers cost Corvin half; Vespine pays in full.
+    own = []
+    for hero in (2, 4):
+        pb = d.enter(hero)
+        m = pb.memory
+        until(pb, WALK, 300)
+        finish_act(pb)
+        until(pb, WALK, 300)
+        lost = 0
+        for _ in range(4000):
+            if m[D["kit"]] != 2 and st(pb) == WALK:
+                m[D["kit"]] = 2
+            m[D["mp"]] = 0
+            flying = m[addr("_kit_live")]
+            m[IFRAMES], m[HP] = 0 if flying else 200, 10
+            pb.tick()
+            lost = max(lost, 10 - m[HP])
+            if lost:
+                break
+        own.append(lost)
+        pb.stop(save=False)
+    ok(own == [num("DUEL_HURT") // 2, num("DUEL_HURT")], f"in Act II a feather costs Corvin and Vespine {own}")
 
 
 def looks():

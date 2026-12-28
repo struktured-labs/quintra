@@ -749,7 +749,10 @@ static void throw_fan(void) {
     entity_t *o = entities;
     if (!kit_ready()) return;
     // Its price whatever the armour, as his sword's.
-    kit_damage = EASY ? 1 : (u8)(DUEL_HURT + status_player_effective_stat(QSTATUS_STAT_DEF));
+    // Corvin knows these feathers: in Act II, which is made of them, they cost
+    // Corvin half. (1 win in 13 at the average, before.)
+    k = !PLAYER_IS_SOLMAR && player.class_id == DK_FAN && duel_act < DUEL_ACTS - 1 ? DUEL_HURT / 2 : DUEL_HURT;
+    kit_damage = EASY ? 1 : (u8)(k + status_player_effective_stat(QSTATUS_STAT_DEF));
     kit_ring((u8)(duel_x + 8), (u8)(duel_y + 8), duel_fan, duel_step, sword_throws() ? DUEL_FEATHERS_III : DUEL_FEATHERS, KIT_BLADE);
     for (k = 0; k < MAX_ENTITIES; ++k, ++o)
         if (o->type == ENT_PROJECTILE && o->ai_data[6] == KIT_MARKER)

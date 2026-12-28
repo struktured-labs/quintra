@@ -83,7 +83,9 @@ The order is fixed, so it can be learned.
 five, one by one, and yours come back when it is over, won or lost. His row on
 the top wall has the same five in every act. Gear does not decide: no more
 hearts, and what gives a second life (Phoenix Thread, Last Light, the Crown)
-sleeps in the duel and is not spent. A hero's own healing art still works. The
+sleeps in the duel and is not spent. The cuts a hero has on hits elsewhere are off
+(Vespine paid half for a feather). One exception: Corvin knows their own feathers, and
+in Act II they cost Corvin half a heart. A hero's own healing art still works. The
 class select page says EQUAL HEARTS on the way to him.
 
 A clean hit takes a sixth of one of his hearts (Easy a third) whatever your
