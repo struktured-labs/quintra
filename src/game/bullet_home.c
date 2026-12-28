@@ -1,11 +1,14 @@
 #pragma bank 68   /* pinned: banks 1-63 are full (CLAUDE.md) */
-// A batted orb reaches a boss (#1904, #1910): one rule for every boss whose
+// A batted orb reaches its boss (#1904, #1910): one rule for every boss whose
 // guard it can break. See bullet_kit.h.
 #include <gb/gb.h>
 
 #include "game/bullet_kit.h"
 #include "game/golem_huge.h"
 #include "game/hydra_heads.h"
+#include "game/enemy_ai.h"
+#include "game/frost_wyrm.h"
+#include "game/wyrm_claws.h"
 #include "generated/enemies.h"
 
 // The boss's own answer, by skin: a boss adds its case here.
@@ -14,6 +17,9 @@ u8 kit_bat_answer(const entity_t *e) {
     switch (e->ai_data[2]) {
     case HYDRA_SKIN:                     // #1909: every head reels open, and it lands
         hydra_heads_reel();
+        return 0;
+    case WYRM_SKIN:
+        if (WYRM_LIVE()) wyrm_core_home();
         return 0;
     default:
         return 0;

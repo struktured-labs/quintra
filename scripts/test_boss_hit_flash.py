@@ -184,8 +184,13 @@ def one_boss(name, stage, slots):
         f.seen.update(hit=0, armour=0)
         assert f.strike(), f"{name}: no planted shot cost HP"
         f.clear_shots()
-        sparks = sum(m[EN + i * 28] == 4 and m[EN + i * 28 + 12] == IMPACT_TILE
-                     and m[EN + i * 28 + 13] & 7 == 5 for i in range(32))
+
+        def burst():
+            return sum(m[EN + i * 28] == 4 and m[EN + i * 28 + 12] == IMPACT_TILE
+                       and m[EN + i * 28 + 13] & 7 == 5 for i in range(32))
+        # PyBoy's frame can end inside fx_spawn, its slot taken and its tile
+        # not yet written: the next frame's look counts too (below).
+        sparks = burst()
         lit, best, shadows_ok = [], 0, True
         obj = f.obj
         for n in range(14):
@@ -198,6 +203,8 @@ def one_boss(name, stage, slots):
             if whites(img) > best:
                 best, white_img = whites(img), img
             f.tick(1)
+            if n == 0:
+                sparks = sparks or burst()
             f.clear_shots()
         runs = "".join("W" if v else "." for v in lit)
         assert f.seen["hit"] >= 1, f"{name}: no impact sound"

@@ -24,12 +24,6 @@ static u8 hazard_y[FADING_TILE_COUNT];
 static u8 hazard_timer;
 static u8 hazard_cursor;
 
-void stage_event_resolve_fall(void) BANKED {
-    if (player.class_id==2 || (player.waygear_owned&WAYGEAR_BIT(WAYGEAR_HOOK)))
-        room_stumble_off_hazard();
-    else player.hp=0;
-}
-
 static void hazard_set_raw(u8 x, u8 y, u8 tile) {
     if (y < ROOM_H) {
         if (x < ROOM_W) room_tilemap[y][x] = tile;
@@ -39,6 +33,8 @@ static void hazard_set_raw(u8 x, u8 y, u8 tile) {
 
 static void hazard_set_live(u8 x, u8 y, u8 tile, u8 attr) {
     hazard_set_raw(x, y, tile);
+    // #1929: a plate about to go, and the hole, wear the pits' red lip.
+    if (attr == BGA_PIT) tile = tile == BGT_VOID ? PIT_ART_PLATE : PIT_ART_WARN;
     wait_vbl_done();
     VBK_REG = 0;
     set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &tile);
@@ -199,7 +195,7 @@ static void tick_fading(void) {
             return;
         case 1:
             if (hazard_timer & 1) return;
-            tile = BGT_SWITCH; attr = BGPAL_DOOR;
+            tile = BGT_SWITCH; attr = BGA_PIT;
             break;
         case 2:
             // Gloam Lamp / Rime Skates lengthen the warning by 20 frames.
@@ -211,11 +207,11 @@ static void tick_fading(void) {
             return;
         case 3:
             if (hazard_timer & 1) return;
-            tile = BGT_VOID; attr = BGPAL_WALL;
+            tile = BGT_VOID; attr = BGA_PIT;
             if (hero_edge_on(hazard_x[hazard_cursor], hazard_y[hazard_cursor])
                 || !bodies_clear_of_drop(hazard_x[hazard_cursor],
                     hazard_y[hazard_cursor])) {
-                tile = BGT_SWITCH; attr = BGPAL_DOOR;
+                tile = BGT_SWITCH; attr = BGA_PIT;
             }
             break;
         case 4:

@@ -115,6 +115,10 @@ def main():
                 pb.memory[boss+2] = 4 if stage in (7, 8) else 3  # four-act finales (#318)
                 pb.memory[boss+5] = 240
                 pb.tick(4)
+                for _ in range(26):
+                    if stage not in (3, 4) or pb.memory[boss+14] != 1:
+                        break
+                    pb.tick()
                 # The Frost Wyrm (#1505) and Bogheart (#1575) regain phase HP
                 # as the act jumps to IV in that settle: put the one HP back.
                 pb.memory[boss+14] = 1
