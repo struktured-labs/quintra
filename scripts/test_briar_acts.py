@@ -205,6 +205,12 @@ def check_snag(f, hp):
     f.tick(hp=hp)
     assert f.mem(BLOOM) > 100, f"snag bloom {f.mem(BLOOM)}"
     assert f.mem(boss + 18) >= 30, f"the volley did not hold ({f.mem(boss + 18)})"
+    # The boss skips frames to lag: the snag can show a frame before it sets
+    # the wither count (#1972 moved the phase; any shift of 1-3 frames passed).
+    for _ in range(3):
+        if f.mem(WITHER) != 0xFF or f.mem(boss + 15) != SNAG:
+            break
+        f.tick(hp=hp)
     assert 13 <= f.mem(WITHER) < 48, f"snag withered from {f.mem(WITHER)}"
     hp0 = pb.memory[boss + 14]
     # 120 boss ticks; the boss skips some frames to lag, so wait on the state.
