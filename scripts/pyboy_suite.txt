@@ -33,6 +33,7 @@ scripts/test_boss_body_art.py
 scripts/test_boss_gallery_body_count.py
 scripts/test_boss_contact.py
 scripts/test_boss_defeat_art.py
+scripts/test_hud_gives_back.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
