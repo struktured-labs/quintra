@@ -10,7 +10,9 @@ hero at one heart or less shrugged it off forever. Now:
 * at one heart or less it is a killing blow: the normal death beat starts;
 * that killing blow goes through the usual revive path, so a Phoenix Thread
   answers it (the thread is spent, the hero stands at half HP);
-* on Easy the scythe still never kills: one heart stays one heart.
+* on Easy the scythe still never kills: one heart stays one heart;
+* on Easy one hit takes no more than on Normal (#1988): the same half-max cap,
+  so from full an Easy hero keeps half too, not one heart.
 
 Each case releases a real mortal cast from the return-leg Reaper and steers
 the hero into the scythe itself; the other lanes are retired and the Reaper is
@@ -130,15 +132,20 @@ def main():
           f'slot {slot:#04x}')
     assert hp == (HP_MAX + 1) >> 1 and not death and slot == 0xFF, \
         'the killing scythe did not go through the Phoenix Thread revive'
-    hp, death, _ = run((HP_MAX,), easy=1)
-    print(f'[scythe-lethal] Easy full hp {HP_MAX} -> hp {hp}, death_timer {death}')
-    assert (hp, death) == (2, 0), 'Easy changed: from full the scythe leaves one heart'
-    for start in (2, 1):
+    # #1988: Easy takes Normal's hit above one heart and spares at or below it.
+    want = {HP_MAX: HP_MAX >> 1, HP_MAX - 2: HP_MAX - 2 - (HP_MAX >> 1), 6: 2, 3: 2, 2: 2, 1: 1}
+    normal = {HP_MAX: HP_MAX >> 1, HP_MAX - 2: HP_MAX - 2 - (HP_MAX >> 1), 6: 2, 2: 0, 1: 0}
+    for start in (HP_MAX, HP_MAX - 2, 6, 3, 2, 1):
         hp, death, _ = run((start,), easy=1)
         print(f'[scythe-lethal] Easy hp {start} -> hp {hp}, death_timer {death}')
-        assert hp == start and not death, f'the scythe killed an Easy hero at hp {start}'
+        assert (hp, death) == (want[start], 0), f'Easy hp {start}: want {want[start]}'
+        if start in normal:
+            assert hp >= normal[start], f'Easy lost more than Normal from hp {start}'
+    hp, death, _ = run((3,))
+    print(f'[scythe-lethal] hp 3 -> hp {hp}, death_timer {death}')
+    assert (hp, death) == (2, 0), 'from hp 3 the Normal scythe must leave one heart'
     print('[scythe-lethal] PASS one heart from above, lethal at one heart or '
-          'less on Normal, at most half max HP a hit on Normal, never lethal on '
+          'less on Normal, at most half max HP a hit on both, never lethal on '
           'Easy, Phoenix Thread answers it')
 
 
