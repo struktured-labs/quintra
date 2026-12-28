@@ -131,14 +131,20 @@ static u8 pit_under(ppos_t x, ppos_t y) {
         && room_stage_event_kind == STAGE_EVENT_FADING_FLOOR);
 }
 
+// No step is clear while any of the hero's feet are on the hole a plate left.
+// The lane between the two rows of plates (rows 8 and 9) always is: put them
+// at its near side, clear of the plate.
+static void off_plate(void) {
+    player.y = (u8)((player.y + 12) >> 3) < 9 ? 56 : 64;
+}
+
 static void climb_out(u8 grace) {
     if (!pit_under(trap_safe_x, trap_safe_y)
         && room_player_position_clear(trap_safe_x, trap_safe_y)) {
         player.x = trap_safe_x;
         player.y = trap_safe_y;
     } else {
-        if (room_stage_event_kind == STAGE_EVENT_FADING_FLOOR)
-            room_stumble_off_hazard();
+        if (room_stage_event_kind == STAGE_EVENT_FADING_FLOOR) off_plate();
         else trap_holes_stumble_off();
         trap_safe_x = player.x;
         trap_safe_y = player.y;
@@ -219,7 +225,13 @@ void trap_fall_draw(void) BANKED {
 // The hero's feet are over a pit this tick. 1: they fell to their death.
 u8 trap_pit_step(void) BANKED {
     u8 g = TRAP_S->fall_grace;
-    if (TRAP_HERO_CROSSES_PITS()) return 0;
+    if (TRAP_HERO_CROSSES_PITS()) {
+        // Solmar may have swapped to one in the middle of it.
+        if (g >= TRAP_TEETER) TRAP_S->fall_grace = 0;
+        // They hang over a pit, but no hero can step on a plate's hole.
+        if (room_stage_event_kind == STAGE_EVENT_FADING_FLOOR) off_plate();
+        return 0;
+    }
     if (g >= TRAP_FALL) {
         // Falling: held over the hole, out of everything's reach.
         // The mark stays through a death, so the hero is not drawn again.
@@ -251,11 +263,8 @@ u8 trap_pit_step(void) BANKED {
         player.x = trap_safe_x;
         player.y = trap_safe_y;
     } else if (room_stage_event_kind == STAGE_EVENT_FADING_FLOOR) {
-        // No step is clear while the hero stands on the hole a plate left.
-        // The lane between the two rows of plates always is (rows 8 and 9).
-        u8 north = (u8)((player.y + 12) >> 3) < 9;
-        if (north && (input_keys & J_DOWN)) player.y++;
-        else if (!north && (input_keys & J_UP)) player.y--;
+        // Toward the lane they hop clear.
+        if (input_keys & ((u8)((player.y + 12) >> 3) < 9 ? J_DOWN : J_UP)) off_plate();
     }
     return 0;
 }

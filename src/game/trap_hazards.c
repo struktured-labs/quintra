@@ -17,6 +17,7 @@
 #include "game/boss_rush.h"
 #include "game/combat.h"
 #include "game/dungeon_director.h"
+#include "game/dungeon_law.h"
 #include "game/entity.h"
 #include "game/law_lock.h"
 #include "game/pickup.h"
@@ -1233,8 +1234,10 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     }
     // The last solid footing: a save climbs back out here. Floor spikes
     // (including a wall trap's) and the moving hole cells (#1379), which
-    // may open, never count as a place to land.
-    if (feet_tile != BGT_SPIKES
+    // may open, never count as a place to land. Nor does the hole itself: the
+    // teeter has put the hero back on this footing, the fall over the middle.
+    if (feet_tile != BGT_SPIKES && feet_tile != BGT_PIT && feet_tile != BGT_VOID
+        && TRAP_S->fall_grace < TRAP_FALL
         && (u8)(feet_tile - BGT_CRUMBLE) > (u8)(BGT_HATCH_WARN - BGT_CRUMBLE)) {
         trap_safe_x = player.x;
         trap_safe_y = player.y;
@@ -1259,6 +1262,10 @@ void trap_pit_flips(u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
             i = (u8)((u8)(p - rotate) & 31);
             *tp = column ? trap_pit_look(line, i, ap) : trap_pit_look(i, line, ap);
         } else if (plates && (t == BGT_VOID || t == BGT_SWITCH)) {
+            // A Law altar is a switch too, and stays one.
+            i = (u8)((u8)(p - rotate) & 31);
+            if (t == BGT_SWITCH && law_switch_x == (column ? line : i)
+                && law_switch_y == (column ? i : line)) continue;
             *tp = t == BGT_VOID ? PIT_ART_PLATE : PIT_ART_WARN;
             *ap = BGA_PIT;
         }

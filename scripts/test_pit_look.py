@@ -160,6 +160,19 @@ def plates():
         until(4)
         check(shown(pb, x, y) == (PLATE, 0x0F) and world_tile(pb, x, y) == VOID,
               f"a plate that went shows the hole {shown(pb, x, y)}")
+        until(2)
+        put16(pb, PL + 9, x * 8 - 4)
+        put16(pb, PL + 11, y * 8 - 8)
+        for _ in range(120):
+            m[PL] = 2                          # Corvin
+            clear_entities(pb)
+            m[PL + 15] = 0
+            pb.tick()
+            if world_tile(pb, x, y) == VOID:
+                break
+        pb.tick(4)
+        check(m[PL + 2] == 20 and m[PL + 11] == 56, f"Corvin is thrown clear of it (y {m[PL + 11]})")
+        m[PL] = 0
         # Standing on it as it goes: walk off and nothing happens, stay and
         # it is a fall.
         for leave in (True, False):
@@ -175,7 +188,14 @@ def plates():
                     continue
                 if leave:
                     pb.tick(8)
-                    pb.button("down", 14)
+                    pb.button_press("down")
+                    pb.tick(20)
+                    pb.button_release("down")
+                    at = m[PL + 11]
+                    pb.button_press("right")
+                    pb.tick(10)
+                    pb.button_release("right")
+                    check(at > y * 8 and m[PL + 9] > x * 8, f"they are on the lane, free to go ({m[PL + 9]}, {at})")
                     pb.tick(60)
                     break
                 sizes.add(0 if not m[0xFE00] else (m[0xFE05] - m[0xFE01]) & 255)

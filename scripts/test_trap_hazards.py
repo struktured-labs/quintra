@@ -115,7 +115,10 @@ def walk_into_pit(label, hero=0, gear=0, easy=0, phoenix=False):
             assert record["feet_tile"] != BGT_PIT, record
         elif easy:
             assert fell and hp == 18 and record["feet_tile"] != BGT_PIT, record
-        else:
+        if (easy or phoenix) and hero != 2 and not gear:
+            # Back on the side they came from, never across (#1929).
+            assert record["hero"][0] + 8 < px * 8, record
+        if not (hero == 2 or gear or phoenix or easy):
             assert fell and hp == 0, record
     generated_room(PIT_ROOM[0], seed=SEED, local_room=PIT_ROOM[1],
                    probe=probe)
