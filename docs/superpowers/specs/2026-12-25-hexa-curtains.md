@@ -29,6 +29,18 @@ one at once.
 
 Every bullet deals 1. The aim is taken as each beat fires, never after.
 
+## Big orbs between the curtains (#1914)
+
+In place of an ordinary volley, a head in view throws a 16x16 orb between a fan
+of diamonds: every other volley in phase I and on Easy, every one after that.
+The orb is slow, bursts into shards after a second and a half, and leaves its
+own line open. The spotlit head's strong attack ends in one, and two of the
+head-fired curtains (I and II) do too. None starts under a curtain, from a head
+out of view, or with more than three kit bullets out: her breath needs the room.
+
+The tail rests a third less, and its band sweeps from phase I on.
+`scripts/test_hexa_big_shots.py` counts both and checks that no shot is hidden.
+
 ## Budgets
 
 - 24 hostile shots at once on Normal (`KIT_CAP_HEXA`), 12 on Easy.
