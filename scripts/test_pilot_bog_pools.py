@@ -41,7 +41,10 @@ EN, PL, ACT = SYM["_entities"], SYM["_player"], SYM["_boss_act"]
 FRAMES, ACT_III = 5400, 2
 KIT_MARKER = 0xD1         # bullet_kit.h, ai_data[6]
 STARTS = (0, 19, 48)      # idle frames before the pilot takes over
-WANT = {"sauran": 110, "wolfkin": 130, "corvin": 205}
+# #1905: with the root web in the floods' place half the time. A pilot that
+# cannot route round a pool lands 82, 111 and 148 (Corvin shoots over them:
+# his is a floor only).
+WANT = {"sauran": 95, "wolfkin": 130, "corvin": 100}
 ROOM = (28, 17)
 BOG = {"vx": 111, "vy": 63, "foot": 68, "mode": 0, "open": False,
        "bladders": [], "spores": []}
@@ -142,7 +145,8 @@ def main():
     for hero, want in WANT.items():
         runs = [fight(hero, idle) for idle in STARTS]
         hits, lost = sum(r[0] for r in runs), sum(r[1] for r in runs)
-        assert min(r[2] for r in runs) > FRAMES // 2, "the flood hardly came"
+        # The flood takes turns with the root web (#1905): about half the act.
+        assert min(r[2] for r in runs) > FRAMES // 4, "the flood hardly came"
         ok = hits >= want and lost <= 9
         failed += not ok
         print(f"[pilot-bog-pools] {'PASS' if ok else 'FAIL'} {hero}: {hits} hits in three "

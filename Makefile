@@ -150,6 +150,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	@python3 scripts/check_cartridge.py $@
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
 	@python3 scripts/check_queue_leases.py $(OBJDIR) src
+	@python3 scripts/check_wram_owners.py $(OBJDIR) src
 	@python3 scripts/check_irq_nesting.py --selftest
 	@python3 scripts/check_irq_nesting.py $(OBJDIR)
 	@python3 scripts/check_puzzle_overlay.py $(OBJDIR) src
