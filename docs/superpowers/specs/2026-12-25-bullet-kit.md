@@ -197,8 +197,11 @@ pilot that walks the open floor under the kiln:
 ## The Unnamer (step 2, `finale_acts.c`)
 
 Each cycle is a World Collapse, then the act's curtains. A cycle lasts as long
-as before: with longer ones the hero ran to a corner less often and won more.
-Every bullet deals 3, as the old shots did (`UB_BULLET`).
+as before: with longer ones the hero ran to a corner less often and won more. On
+Normal, below half health, it is 18 ticks longer: the charge stays 132 (#1872).
+Every bullet deals 3, as the old shots did (`UB_BULLET`), and 1 in the Normal
+campaign's full fight (`UB_BULLET_FULL`, #1872). A Rift Lance never comes out of
+a rift within 56 px of the hero: a needle crosses that before anybody can move.
 
 | Act | Curtains between Collapses |
 |---|---|

@@ -6,6 +6,9 @@
 #include "game/bogheart.h"
 #include "game/hydra_huge.h"
 #include "game/boss_bar.h"
+#include "game/boss_doom.h"
+#include "game/procgen.h"
+#include "game/spawn_reach.h"
 #include "game/boss_wreck.h"
 #include <string.h>
 
@@ -18,6 +21,7 @@
 #include "game/hexa_boss.h"
 #include "game/late_miniboss.h"
 #include "game/picsean_vortex.h"
+#include "game/will_corvin.h"
 #include "game/will_maxfx.h"
 #include "game/will_levels.h"
 #include "game/cinder_big.h"
@@ -858,9 +862,34 @@ void picsean_vortex_tick(void) BANKED {
     if (!picsean_vortex_ticks) vortex_end();
 }
 
+// ---- the other champions' washes (will_maxfx.h) ------------------------------
+static u8 washed, wash_at;           // frames it may last (0 none), its start
+static u16 floor_was[4];             // the floor before (will_wash_bodies)
+
+void will_wash_note(void) BANKED {
+    memcpy(floor_was, palette_bg_shadow[BGPAL_FLOOR], sizeof(floor_was));
+}
+
+void will_wash_on(u8 frames) BANKED {
+    will_wash_bodies(floor_was);
+    washed = frames;
+    wash_at = (u8)sys_time;
+}
+
+void will_unwash(void) BANKED {
+    if (!washed) return;
+    will_wash_note();
+    palette_bg_defer = 1;
+    room_status_blind_visual(player_status_kind == QSTATUS_BLIND);
+    palette_bg_defer = 0;
+    will_wash_bodies(floor_was);
+    washed = 0;
+}
+
 void picsean_vortex_draw(void) BANKED {
     u8 oam, k;
     u8 *dst;
+    if (washed && (u8)((u8)sys_time - wash_at) >= washed) will_unwash();
     if (will_maxfx_live) {
         will_maxfx_draw();
         return;
@@ -896,6 +925,7 @@ void room_draw_overlays(void) BANKED {
     if (serpent_tail_active) serpent_draw();
     if (cinder_pack_active) cinder_draw();
     if (picsean_vortex_ticks) picsean_vortex_draw();
+    if (procgen_current_room_is_boss && DOOM_FLASH_ON) boss_doom_flash();
     if (late_mb_live) late_miniboss_draw();
     if (rush_active) rush_card_hold();   // Boss Rush title band (bank 35)
     // A huge boss's collapse (#1443). The step byte is a living boss's

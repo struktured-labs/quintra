@@ -909,7 +909,7 @@ mixed-speed pair fired from the tail tip keep the
 bullet-hell layer tied to the same visible creature throughout the cycle.
 
 The Void Lord now restores one HP roughly every six seconds, capped at its
-authored maximum. The deliberately slow recovery gives the finale pressure
+authored maximum (since #1872, on Normal, a share at each act instead). The deliberately slow recovery gives the finale pressure
 during a stalled fight without undoing decisive attacks. All nine Colossi
 retain an independent projectile pattern and a second movement/arena gimmick;
 World Collapse remains the finale's almost-room-wide positional attack.

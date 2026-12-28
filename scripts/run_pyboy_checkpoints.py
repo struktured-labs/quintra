@@ -439,10 +439,22 @@ def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
     steps off. HAZARD_FLOOR keeps the pilot from walking onto a patch but
     lets it stand on one it was standing on, so take the first step of the
     shortest walk (a patch up to 4 tiles across) to a cell outside every
-    patch."""
+    patch.
+
+    #1872: not into a boss's body while another way leads out. A mark under
+    a hero beside The Unnamer walked them into him, in plain view."""
     patches = obs.get("floor_patches")
     if not patches:
         return 0
+    shut = {bit for bit in DIR_ACTIONS
+            if onto_shut_body(obs, bit, SHUT_BODY_WALK, ("harkstone", "body"))
+            or onto_solid_body(obs, bit)}
+    return (_patch_exit(obs, walkable, patches, shut)
+            or (_patch_exit(obs, walkable, patches, set()) if shut else 0))
+
+
+def _patch_exit(obs: dict, walkable: set[int], patches, shut: set[int]) -> int:
+    """floor_patch_escape's walk, with no first step in `shut`."""
     cells = {(cx, cy) for tx, ty, w, h, _k in patches
              for cy in range(ty, ty + h) for cx in range(tx, tx + w)}
     fx, fy = obs["x"] + 8, obs["y"] + 12
@@ -460,6 +472,8 @@ def floor_patch_escape(obs: dict, walkable: set[int]) -> int:
             for bit, dx, dy in steps:
                 nx, ny = cx + dx, cy + dy
                 if (nx, ny) in seen or not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                if not first and bit in shut:
                     continue
                 seen.add((nx, ny))
                 tile = tiles[ny * width + nx]

@@ -2,8 +2,8 @@
 """The Unnamer's curtains (#1766, finale_acts.c), on the cart.
 
 - test_hydra_volley's fight(): each act's styles, a hero-sized box walks
-  through every curtain, the shot, slot, OBJ and frame budgets, damage 3
-  (what the old shots dealt), and bullets that stand off the floor;
+  through every curtain, the shot, slot, OBJ and frame budgets, damage 3 on Easy (one
+  half-heart a hit there) and 1 on Normal (#1872), and bullets that stand off the floor;
 - the blast's ring opens on the hero: it passes them by at every safe corner;
 - the Gravity Well's stars are born 40 px or more from the hero and leave a
   way out;
@@ -144,7 +144,7 @@ def omen():
 
 def main():
     for easy in (False, True):
-        hv.fight(easy, stage=8, force=FORCE, want=WANT, spots=((104, 96), (40, 88)), skip=(0, 2, 5, 7), deals=3)
+        hv.fight(easy, stage=8, force=FORCE, want=WANT, spots=((104, 96), (40, 88)), skip=(0, 2, 5, 7), deals=3 if easy else 1)
     charge()
     ring()
     well()
