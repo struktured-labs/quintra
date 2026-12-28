@@ -100,7 +100,6 @@ def main():
                         (hero * 40, (tier - 1) * 40))
             m[addr("_room_major_reward_pending")] = 0
             m[addr("_room_player_pose_locked")] = 0
-            pb.memory[0xFF4F] = 0
             for i, b in enumerate(stand):
                 pb.memory[0, 0x8000 + slot * 64 + i] = b
             pb.tick()

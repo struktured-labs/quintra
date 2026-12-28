@@ -588,10 +588,11 @@
 #define SPR_TOWN_ARTISAN_BIG  216 // 216..219: smith / gate and bell keepers
 #define SPR_TOWN_SAGE_BIG     220 // 220..223: apothecary / chart / lore
 #define SPR_TOWN_BIG_END      224
-// A two-beat 16x16 Road Echo follows through combat and peaceful fields.
+// The 16x16 Road Echo, a helper hero (render/hero_helper.c), follows through
+// combat and peaceful fields. It steps in place: its lower tiles are swapped.
 // Upper OBJ slots are safe: text screens hide sprites before loading fonts.
 #define SPR_COMPANION_WALK_A  224 // 224..227
-#define SPR_COMPANION_WALK_B  228 // 228..231
+#define SPR_HERO_CLONES_ICON  228 // 8x8, the hero in play; 229..231 are free
 #define SPR_BIG_ACTOR_END     232
 // High OBJ range used only while the room renderer is active. Text screens
 // hide OAM before replacing this VRAM, and room_enter restores it afterward.

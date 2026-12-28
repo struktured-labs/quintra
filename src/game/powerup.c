@@ -63,11 +63,11 @@ static const u8 pu_boss_duration[POWERUP_COUNT] = {
 static const u8 pu_tile[POWERUP_COUNT] = {
     0, SPR_ITEM_WARD_CHARM, SPR_ITEM_MANA_GEM, SPR_HEART,
     SPR_FX_SWING, SPR_SURGE_ORB, SPR_FX_SPEAR, SPR_ITEM_BLAST_SEED,
-    SPR_FX_IMPACT, SPR_COMPANION_WALK_A
+    SPR_FX_IMPACT, SPR_HERO_CLONES_ICON
 };
 // OBJ palettes per the spec colour table.
 static const u8 pu_pal[POWERUP_COUNT] = {
-    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01, 0x03
+    0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01, 0x01
 };
 static const u8 pu_name[POWERUP_COUNT] = {
     0, NW_AEGIS, NW_LIMIT, NW_MEND,

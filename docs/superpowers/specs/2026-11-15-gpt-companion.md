@@ -3,6 +3,9 @@
 Date: 2026-11-15. Follows the hero/Sentinel and monster passes (#80, #81, #83,
 #84, #90).
 
+**Replaced 2026-12-27 (#1927):** the Road Echo is one of the other heroes now, from
+their current art (`src/render/hero_helper.c`). The rest of this page is history.
+
 ## Scope
 
 The Road Echo follower (`sprite_companion_walk` in `src/render/tiles_town.c`)
