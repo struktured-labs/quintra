@@ -75,7 +75,10 @@ def main():
         seed = int(text, 16)
         os.environ["QUINTRA_KEEP_EXIT_CONFIRM"] = "0"
         pb, _ram, _room = boot_to_stage(ROM, addrs, bb, "normal", hero)
-        enter_cell(pb, addrs, bb, seed, reference(seed)[bb][0], 0, lambda p, _a: p.memory.__setitem__(ON, 1))
+
+        def plan_anew(p, _a):                    # the seed was changed under the run
+            p.memory[ON], p.memory[RS + 98] = 1, 0
+        enter_cell(pb, addrs, bb, seed, reference(seed)[bb][0], 0, plan_anew)
         os.environ["QUINTRA_KEEP_EXIT_CONFIRM"] = "1"
         m = pb.memory
         target, here = m[ZONE + 5], ((m[RIFT] - 1) * 8, m[RIFT + 1] * 8)
