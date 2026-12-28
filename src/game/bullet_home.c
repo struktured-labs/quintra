@@ -1,9 +1,12 @@
 #pragma bank 68   /* pinned: banks 1-63 are full (CLAUDE.md) */
-// A batted orb reaches a boss (#1904, #1910): one rule for every boss whose
+// A batted orb reaches its boss (#1904, #1910): one rule for every boss whose
 // guard it can break. See bullet_kit.h.
 #include <gb/gb.h>
 
 #include "game/bullet_kit.h"
+#include "game/enemy_ai.h"
+#include "game/frost_wyrm.h"
+#include "game/wyrm_claws.h"
 #include "game/unnamer_refuse.h"
 #include "generated/enemies.h"
 
@@ -11,6 +14,9 @@
 u8 kit_bat_answer(const entity_t *e) {
     if (e->ai_data[0] != ENEMY_STONE_SENTINEL || !(e->ai_data[3] & 1)) return 0;
     switch (e->ai_data[2]) {
+    case WYRM_SKIN:
+        if (WYRM_LIVE()) wyrm_core_home();
+        return 0;
     case 8: return unnamer_batted((entity_t *)e);     // #1910: the Refusal
     default:
         return 0;

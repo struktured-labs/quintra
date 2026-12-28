@@ -175,6 +175,10 @@ def measure(cid, phase=0):
         mem[PL + 15] = 60                      # i-frames, per pass
         if st["down"] is None and n > KILL_PASS and mem[LBI] == 255:
             st["down"] = n
+        # The square walk may reach the north door, open since the kill: the
+        # next room's passes are not the arena's (#1904).
+        if st["down"] is not None and mem[PL + 11] < 8 and not mem[PL + 12]:
+            mem[PL + 11] = 8
         if n >= KILL_PASS and mem[LBI] != 255 and mem[boss + 14] > 1:
             mem[boss + 14] = 1                 # the next hit kills it
         if n >= KILL_PASS and mem[LBI] != 255:

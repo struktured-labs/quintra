@@ -12,6 +12,7 @@ goes to builds/trap-pendulum-<rom sha>/.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from test_stage_archetypes import ROM, generated_room
@@ -28,10 +29,12 @@ SCREEN = addr("_loop_current_screen")
 SEED = 0xCAFE1234
 KIND_MASK, KIND_PEND = 0x30, 0x30
 PERIOD, AMP = 120, 24
-OAM_LO, TILE = 34, 30
+OAM_LO = 34
 Y_ROOM = (4, 9)     # stage 5 (index 4), cell 9: swings along y
 X_ROOM = (5, 6)     # stage 6 (index 5), cell 6: swings along x
 ART = Path(__file__).resolve().parent.parent / "src" / "render" / "pendulum_art.h"
+TILE = int(re.search(r"#define PEND_TILE +(\d+)", (
+    ART.parent.parent / "game" / "trap_pendulum.c").read_text())[1])
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path("builds") / f"trap-pendulum-{sha[:8]}"
@@ -287,6 +290,29 @@ def x_pendulum():
     assert seen["after_retire"] == dict(live=0, hp=20, cap=40, head_y=0), record
 
 
+def art_kept():
+    # #1938: a room's own fight must not write over the blade. Its tiles were
+    # 30..35 until the bullet kit's art (30..39) took them.
+    kit, kept = [], []
+    for stage, cell in ((4, 9), (5, 6), (6, 9), (7, 3), (8, 9)):
+        def probe(pb, _tiles):
+            m = pb.memory
+            assert m[PEND_SLOT], f"no pendulum in stage {stage + 1}, room {cell}"
+            for _ in range(700):
+                m[PL + 15] = 60
+                m[PL + 2] = m[PL + 1]
+                pb.tick()
+            assert m[PEND_SLOT], f"the pendulum of stage {stage + 1} retired: nothing to check"
+            now = [m[1, 0x8000 + TILE * 16 + i] for i in range(96)]
+            kept.append((stage + 1, now == art_bytes()))
+            kit.append(any(m[1, 0x8000 + 36 * 16 + i] for i in range(64)))
+        generated_room(stage, seed=SEED, local_room=cell, probe=probe)
+    record = dict(case="art-kept", stages=kept, kit_loaded=kit)
+    records.append(record)
+    assert any(kit), record                # CONTROL: patterned volleys were fired
+    assert all(ok for _, ok in kept), record
+
+
 def early_stages():
     # Before Frost Vault (stage index 3) no room carries a pendulum.
     found = []
@@ -304,11 +330,12 @@ def early_stages():
 try:
     y_pendulum()
     x_pendulum()
+    art_kept()
     early_stages()
     print("[trap-pendulum] PASS swings 2x24 px on a 120-frame beat, flashes at"
           " its reach, hits for a heart with knockback, a timed crossing is"
           " safe, Phoenix saves, a revisit rebuilds it, new monsters retire it,"
-          " none before Frost Vault")
+          " none before Frost Vault, and a room's volleys leave its art alone")
 finally:
     (out / "capture.json").write_text(json.dumps(
         dict(rom_sha256=sha, records=records), indent=2, default=str))

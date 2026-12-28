@@ -308,11 +308,19 @@
 // sources. Logical 5 is the half heart in bank 0, which only the HUD and
 // notices draw, never room terrain; bank-1 tile 5 belongs to the Riftwild
 // atlas alone, so tiles_load_dungeon_bg puts the hole back on every dungeon
-// room entry. One rimmed quarter: the four tiles of a 2x2 pit take X/Y
-// flips by cell parity (TRAP_PIT_ATTR). Outside room_tile_walkable, so
+// room entry. Outside room_tile_walkable, so
 // enemies, pickups and spawns treat it as solid; only the hero's own
 // collision lets the feet step onto it.
 #define BGT_PIT              HUD_HEART_HALF
+// #1929: what the map shows for it (trap_fall.c): tile 5 is the dark inside,
+// and these seven, bank 1 too, its edges: top, top-left, left, bottom-left,
+// bottom, then a collapsed plate and one about to go. On the HUD's palette,
+// the only true black: what kills looks like nothing else, in any stage.
+#define PIT_ART              14    // 14..20: free in every dungeon room
+#define PIT_ART_TILES        7
+#define PIT_ART_PLATE        (PIT_ART + 5)
+#define PIT_ART_WARN         (PIT_ART + 6)
+#define BGA_PIT              (7u | 0x08u)
 // Magma swells (trap_magma.c, #1374), drawn from VRAM bank 1 like the pit,
 // in the amber crack palette. Logical 4 and 6 are the full and empty
 // hearts in bank 0, which only the HUD and notices draw; bank-1 tiles 4 and
