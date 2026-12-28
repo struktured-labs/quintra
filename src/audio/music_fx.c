@@ -215,6 +215,10 @@ static u8 drum_piece;
 static u8 drum_step;
 
 static u8 song_env(u8 env);
+u8 music_duck;               // frames the song plays at half volume
+// The lead's last note, for a duck that starts in the middle of it.
+static u16 lead_note;
+static u8 lead_env, lead_age;       // its envelope (0 none), frames since
 #define HEART_TAIL  0x04     // start the owed beat when the running hit ends
 static u8 heart_due;         // the owed beat; the last lub's sixteenth above it
 static void heart_play(void);
@@ -535,7 +539,8 @@ static const u8 song_gain_vol[256] = {
 // that sounds keeps volume 1 in any bar whose gain is above 0: a quiet bar
 // plays its notes and hits quietly, it does not drop them (#1557).
 static u8 song_env(u8 env) {
-    u8 vol = song_gain_vol[(u8)((u8)(music_song_gain << 4) | (env >> 4))];
+    u8 gain = music_duck ? (u8)((music_song_gain + 1u) >> 1) : music_song_gain;
+    u8 vol = song_gain_vol[(u8)((u8)(gain << 4) | (env >> 4))];
     return vol ? (u8)((vol << 4) | (env & 0x0F)) : SONG_SILENT_ENV;
 }
 
@@ -545,6 +550,7 @@ static u8 song_env(u8 env) {
 // 300-440 a track). 0x08 alone would not do: without a trigger the channel
 // keeps its current volume. CH4 has always muted this way.
 static void song_ch2_mute(void) {
+    lead_env = 0;
     NR22_REG = SONG_SILENT_ENV;
     NR24_REG = 0x80;
 }
@@ -617,7 +623,36 @@ void song_wave_write(void) {
 
 // The wave level: the song's own, or off at gain 0.
 static u8 song_wave_level(void) {
-    return music_song_gain ? music_song_voice[SONG_WAVE_LEVEL] : 0;
+    u8 level = music_song_gain ? music_song_voice[SONG_WAVE_LEVEL] : 0;
+    // NR32: 0x20 full, 0x40 half, 0x60 a quarter.
+    if (music_duck && level && level < 0x60u) level += 0x20;
+    return level;
+}
+
+// A warning a small speaker loses under the music: the song at half volume for
+// this many frames. Notes and hits that start meanwhile start softer (song_env);
+// the lead and the bass already sounding are turned down here, as the lead can
+// hold one note for longer than a short cue lasts. Home themes play no song and
+// are left alone.
+void music_duck_for(u8 frames) BANKED {
+    u8 vol, pace, fell;
+    if (!(music_layers & LAYER_SONG) || !music_playing) return;
+    if (frames <= music_duck) return;
+    if (!music_duck) {
+        music_duck = frames;
+        if (NR32_REG & 0x60) NR32_REG = song_wave_level();
+        // Half of what is left of the note: its envelope has fallen since.
+        vol = lead_env >> 4;
+        pace = lead_env & 7;
+        fell = pace ? (u8)(lead_age / pace) : 0;
+        if (vol > fell + 1u) {
+            NR22_REG = (u8)(((u8)(vol - fell) >> 1 << 4) | (lead_env & 0x0F));
+            NR23_REG = (u8)(lead_note & 0xFF);
+            NR24_REG = (u8)(0x80 | (lead_note >> 8));
+        }
+        return;
+    }
+    music_duck = frames;
 }
 
 // Song-mode expressiveness state (Bank 48 code, 12 B WRAM): timed staccato
@@ -664,6 +699,7 @@ static void song_vib_depth(u16 d) {
 }
 
 void music_song_expr_reset(void) BANKED {
+    music_duck = lead_env = 0;
     song_lead_gate = 0;
     song_bass_gate = 0;
     song_vib_active = 0;
@@ -679,6 +715,8 @@ void music_song_expr_reset(void) BANKED {
 void music_song_expr_frame(void) {
     i8 d;
     u16 f;
+    if (music_duck) --music_duck;
+    if (lead_age != 0xFF) ++lead_age;
     if (song_lead_gate) {
         if (--song_lead_gate == 0) {
             song_ch2_mute();
@@ -813,7 +851,10 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
             }
             NR21_REG = duty;
             if (soft && (env >> 4) > 2u) env -= 0x20;
-            NR22_REG = song_env(env);
+            lead_env = song_env(env);
+            lead_note = song_scoop_timer ? song_scoop_target : note;
+            lead_age = 0;
+            NR22_REG = lead_env;
             NR23_REG = (u8)(note & 0xFF);
             NR24_REG = (u8)(0x80 | (note >> 8));
         }

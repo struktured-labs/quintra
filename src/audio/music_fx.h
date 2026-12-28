@@ -44,6 +44,9 @@ void music_fx_voices(u8 lead, u8 boss) BANKED;
 // a snare's body then crack, a hard cut). While one runs, music_drum_hold is
 // set and music_tick calls music_fx_drum_frame once a frame to advance it.
 extern u8 music_drum_hold;
+// The song at half volume for `frames`, under a warning (music_duck: frames left).
+extern u8 music_duck;
+void music_duck_for(u8 frames) BANKED;
 void music_fx_drum_frame(void) BANKED;
 // #1501: one row of the title, game over or victory cue's drum part.
 void music_fx_home_drums(void) BANKED;

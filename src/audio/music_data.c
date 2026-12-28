@@ -2,6 +2,7 @@
 #include <gb/gb.h>
 
 #include "audio/music_data.h"
+#include "audio/sfx.h"
 #include "audio/music_score.h"
 
 #define MUSIC_WAVE_COUNT 6
@@ -68,6 +69,8 @@ void music_read_variant(u8 stage, u8 boss, music_variant_t *out) BANKED {
 void music_load_wave(u8 shape) BANKED {
     u8 i;
     if (shape >= MUSIC_WAVE_COUNT) shape = 0;
+    // Every track starts here; a boss's song lifts it again (music_song_start.c).
+    sfx_tick_env = SFX_TICK_QUIET;
     NR30_REG = 0x00;
     for (i = 0; i < 16; ++i)
         *((volatile u8 *)(0xFF30 + i)) = wave_shape[shape][i];

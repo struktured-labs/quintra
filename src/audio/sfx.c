@@ -31,6 +31,7 @@
 #define PEND_GEAR_NOTE3 22
 
 u8 pend_kind;
+u8 sfx_tick_env = SFX_TICK_QUIET;      // music_song_start.c
 static u8 pend_timer;
 u8 sfx_ch1_busy;
 static u8 ch4_busy_frames;
@@ -191,12 +192,15 @@ void sfx_play(u8 id) {
         case SFX_LOWHP:
             // Soft, short C7 blip — quiet env (6,down,2) so it reads as
             // a heartbeat under combat, not an alarm over it.
+            // No louder, as it is high already: the song steps back for it
+            // (music_duck_for, room.c).
             ch1(0x00, 0x80, 0x62, 1985);
             break;
         case SFX_TICK:
-            // Quiet high metallic click (noise 15-bit, fast clock,
-            // env 5-down-1) — the boss cocking the hammer.
-            ch4(0x24, 0x51);
+            // Metallic click (noise 15-bit, fast clock) — the boss cocking
+            // the hammer, and many small things. Quiet, but twice as loud
+            // over a boss's song, where a small speaker lost it.
+            ch4(0x24, sfx_tick_env);
             break;
         case SFX_WEAK:
             // "Super effective" — bright crystal ping, duty 50%, high C7,
