@@ -32,8 +32,8 @@ slowest hero's 0.8 px a tick. Easy: half as long again.
 | Wolfkin and Corvin | Act III: the sword's swing throws 7 feathers, from any distance | the sword's dots, and a dot in each feather's way outside its reach | 48 | out of the reach, into a gap | 1 heart |
 | His own | Convergence, last act only: eight lanes, one missing | he glows in the middle, lanes dotted | 72 | the gap, or between two lanes | 1 heart |
 
-Past 44 px his feathers fly closer together (2 instead of 3 of 32 of a turn), so
-the gaps stay about as wide from afar. Not on Easy.
+His feathers fly closer together past 44 px and wider apart within 36 px (2 and 4
+instead of 3 of 32 of a turn), so the gaps stay about as wide. Not on Easy.
 
 After an attack he is **winded**: your turn. 24 ticks in Acts I and II, 10 in
 Act III, 60 on Easy. No hit costs more than one heart; on Easy each costs half.
@@ -52,7 +52,7 @@ meet break it. A yellow square is always a mark, never anything else.
 He never reads the buttons. He sees what a player sees, **21 ticks late**, and
 remembers only the last few exchanges. An answer always comes with its normal
 warning and never twice in a row. **An answer goes on:** two more attacks follow
-before he rests (four in Act III, where every attack does), each with its whole
+before he rests (six in Act III, where every attack does), each with its whole
 warning, one at a time.
 
 | You keep… | He answers… | And you can use it |
@@ -95,7 +95,13 @@ attack is, two at most between two of his attacks; the heart shows each one.
 | His hearts | 5 an act, short acts | 5 an act (30 hits) | 5 an act (15 hits) |
 
 **Targets (coordinator, Dec 28):** average 20 to 35% wins, skilled 60 to 80%, no
-hero below 1 in 10 at average, 2.5 to 4 minutes. MEASURED
+hero below 1 in 10 at average, 2.5 to 4 minutes.
+
+Measured by the balance pilot, 10 fights a hero on this version (Normal): average
+18 of 50, skilled 45 of 50, median win 3.9 and 4.1 minutes. **Two targets are not
+met:** skilled is too high, and average Wolfkin, Corvin and Picsean win 1 in 10
+where Sauran and Vespine win 7 or 8. Easy, on the version before: 40 of 40, about
+1.5 minutes.
 
 ## Who you face
 
