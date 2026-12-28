@@ -8,6 +8,7 @@
 #include "core/types.h"
 #include "game/boss_doom.h"
 #include "game/combat.h"
+#include "game/doom_tiles.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/player.h"
@@ -103,19 +104,6 @@ static u16 amber(u16 c, u8 step) {
     return (u16)(r | (g << 5) | (b << 10));
 }
 
-// The danger floor throbs (#1737): every 32 ticks it snaps to its amber and
-// sinks into red, deeper with each step. Under two snaps a second: this one
-// is the whole screen. The safe cells' breath is the opposite: no snap, cool.
-static u16 sink(u16 c, u8 h) {
-    u8 r = (u8)c & 31, g = (u8)(c >> 5) & 31, b = (u8)(c >> 10) & 31;
-    u8 k = (u8)(32 - h);
-    // Red burns up while green and blue fall away: a dark arena's floor glows
-    // like a coal instead of going out.
-    r = (u8)(r + (u8)(((u16)(u8)(31 - r) * h) >> 5));
-    return (u16)(r | ((u16)(((u16)g * k) >> 5) << 5)
-        | ((u16)(((u16)b * k) >> 5) << 10));
-}
-
 void boss_pal_step(u8 slot, const u16 *c) BANKED {
     u8 before = palette_bg_pending_commit, lock = palette_bg_lock;
     palette_bg_lock = 0;               // Hexa's sanctum locks its slots
@@ -129,12 +117,13 @@ void boss_pal_step(u8 slot, const u16 *c) BANKED {
 
 static void floor_blink(u8 step, u8 white) {
     u16 c[4];
-    u8 k, h = (u8)((u8)(D_LEN - D_T) >> 2) & 7;
-    h = (u8)(h * step);                  // 0..21 of 32
-    for (k = 0; k < 4; ++k) {
+    u8 k;
+    for (k = 0; k < 4; ++k)
         c[k] = white ? 0x7FFF : step ? amber(D_PAL[k], step) : D_PAL[k];
-        // Colour 3 holds still: floor_ours reads it.
-        if (h && !white && k < 3) c[k] = sink(c[k], h);
+    // Colour 3 holds still: floor_ours reads it.
+    if (step && !white) {
+        if (!hexa_boss_active) c[2] = amber(D_PAL[2], (u8)(step + 1));
+        doom_tiles_glow(c, (u8)(D_LEN - D_T));
     }
     boss_pal_step(floor_pal(), c);
 }
@@ -181,27 +170,15 @@ static void floor_check(void) {
 // own crystal colour is orange, which reads as lava). BG palette 2 is the
 // stage's crystal slot; room_reload_crystal_palette gives it back.
 //
-// Through the omen they breathe (#1737): cyan to soft white and back, a small
-// even step every 8 ticks, a breath a second. No blink and no hue change, so
-// it invites where the amber warns. Colour 3 holds still: a room draw that
-// took the slot shows there (boss_doom_tick).
-#define CALM_LEVELS 5
-#define CALM_TOP    BGR555(24, 31, 31)
-static const u16 calm[CALM_LEVELS][4] = {
-    { BGR555(3,  8, 12), BGR555( 6, 15, 20), BGR555(12, 23, 28), CALM_TOP },
-    { BGR555(3,  9, 13), BGR555( 8, 17, 21), BGR555(14, 25, 29), CALM_TOP },
-    { BGR555(4, 10, 14), BGR555( 9, 18, 23), BGR555(17, 26, 29), CALM_TOP },
-    { BGR555(5, 10, 14), BGR555(11, 20, 24), BGR555(19, 28, 30), CALM_TOP },
-    { BGR555(5, 11, 15), BGR555(13, 22, 26), BGR555(21, 29, 30), CALM_TOP }
-};
+// Through the omen they breathe: doom_tiles_calm.
 
 // The breath comes from the omen's own clock, so it picks up where it was
 // after the Pack. The write is left to the VBlank heal: a real CGB drops
 // colours written while a line is drawn (#1713).
 static void calm_load(void) {
-    u8 k = (u8)((u8)(D_LEN - D_T) >> 3) & 7;
-    if (k >= CALM_LEVELS) k = (u8)(8 - k);
-    boss_pal_step(SAFE_PAL, calm[k]);
+    u16 c[4];
+    doom_tiles_calm(c, (u8)(D_LEN - D_T));
+    boss_pal_step(SAFE_PAL, c);
 }
 
 /* Direct map writes with the usual non-busy STAT wait (cinder_big.c's):
@@ -230,13 +207,18 @@ static u8 vram_peek(u8 bank, u8 x, u8 y) {
     return v;
 }
 
-// One cell of the job: paint recolours what is drawn there (a boss's own
-// tiles on a safe cell, its pillars, keep their picture); restore puts the
-// room's own cell back.
+// One cell of the job: paint lays the ward over the floor, and recolours
+// anything else drawn there (a boss's own tiles on a safe cell, its pillars,
+// keep their picture); restore puts the room's own cell back.
 static void cell(u8 job, u8 cx, u8 cy) {
     u8 t, a;
     if (job == JOB_PAINT) {
         a = vram_peek(1, cx, cy);
+        t = vram_peek(0, cx, cy);
+        if (!(a & 8) && (t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3)) {
+            vram_poke(0, cx, cy, (u8)(DOOM_WARD_TILE + ((cx ^ cy) & 1)));
+            a = 8;
+        }
         vram_poke(1, cx, cy, (u8)((a & 0xF8) | SAFE_PAL));
         return;
     }
@@ -266,6 +248,8 @@ static void job_step(u8 budget) {
 }
 
 static void job_start(u8 job) {
+    // The cells go back to a floor that stands still.
+    if (job == JOB_RESTORE) doom_tiles_floor();
     SET_JOB(job);
     D_CUR = 0;
 }
@@ -327,6 +311,7 @@ void boss_doom_cancel(void) BANKED {
 
 void boss_doom_cancel_now(void) BANKED {
     if (D_STATE == DOOM_IDLE && !D_JOB) { D_N = 0; return; }
+    if (D_STATE == DOOM_OMEN) job_start(JOB_RESTORE);
     finish();
 }
 
@@ -361,9 +346,12 @@ u8 boss_doom_tick(void) BANKED {
         return D_STATE;
     }
     floor_check();
-    // The next step of the breath, or a room draw took the slot.
-    if (!((u8)(D_LEN - D_T) & 7) || palette_bg_shadow[SAFE_PAL][3] != CALM_TOP)
+    // A room draw (the Pack) took the slot, and the cells with it: not every
+    // boss calls boss_doom_repaint. Else the next step of the breath.
+    if (palette_bg_shadow[SAFE_PAL][3] != CALM_TOP) {
         calm_load();
+        job_start(JOB_PAINT);
+    } else if (!((u8)(D_LEN - D_T) & 7)) calm_load();
     third = (u8)(D_LEN / 3);
     // Three steps toward amber, a tick on each: the skull count-down.
     if (D_T == (u8)(third * 2) || D_T == third) {

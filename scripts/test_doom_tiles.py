@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""The Doom Strike's squares move, and nobody's face is on them (#1906).
+
+Each of the nine Colossi runs its own omen, and what is on the glass is read:
+  * the arena's floor is one flat tile before it (doom_tiles.c puts that back);
+  * every safe cell shows the ward, or a picture the boss put there, never the
+    floor's own tile; the ward has four different frames;
+  * the danger floor's tile marches (eight frames) and, on the screen, its
+    brightest moment is at least half as bright again as its darkest, in every
+    half second of the omen; the safe cells swing as far, slower;
+  * after it the floor's tile is flat and the cells are clear of the ward and
+    its blue.
+Then, at Duskharrow and the two bosses with no picture of their own to redraw
+(the Blood Hydra, The Unnamer), the Pack opened in the omen; an act change in
+Duskharrow's; and the Hydra killed in one (a win over The Unnamer leaves for
+the ending at once).
+
+usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
+       uv run --with pyboy --with pillow python scripts/test_doom_tiles.py
+"""
+import sys
+
+import test_briar_bar as briar
+from test_boss_identity import EN, PL, RS, addr, enter_boss
+from test_boss_menu_white import DOOM, DOOM_STATE, OMEN, menu, tick
+from test_huge_hydra import head
+
+WARD, FLOOR, FLOORS = 36, 1, (1, 19, 20)
+FLAT = bytes([0, 255] * 8)
+FAILS = []
+
+
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what, flush=True)
+    if not ok:
+        FAILS.append(what)
+
+
+def alive(pb, n=1):
+    for _ in range(n):
+        pb.memory[PL + 2] = pb.memory[PL + 1]
+        pb.memory[PL + 15] = 120
+        tick(pb)
+
+
+def art(pb, bank, tile):
+    return bytes(pb.memory[bank, 0x9000 + tile * 16:0x9010 + tile * 16])
+
+
+def cell(pb, x, y):
+    a = 0x9800 + (y & 31) * 32 + (x & 31)
+    return pb.memory[0, a], pb.memory[1, a]
+
+
+def rects(pb):
+    n = pb.memory[DOOM + 3]
+    return [tuple(pb.memory[DOOM + 4 + i * 4 + k] for k in range(4)) for i in range(n)]
+
+
+def safe_cells(pb):
+    return [(x + i, y + j) for x, y, w, h in rects(pb) for j in range(h) for i in range(w)]
+
+
+def light(pb, tile, pal):
+    """Mean brightness of a tile as palette RAM's shadow colours it."""
+    from test_doom_safe_pulse import pal as colours
+    c = [(v & 31) * 3 + (v >> 5 & 31) * 6 + (v >> 10 & 31) for v in colours(pb, pal)]
+    return sum(c[(lo >> b & 1) | (hi >> b & 1) << 1]
+               for lo, hi in zip(tile[::2], tile[1::2]) for b in range(8)) / 64
+
+
+def omen(stage, shares=(3 / 4, 1 / 2, 1 / 4)):
+    """The arena with its own omen just begun."""
+    if stage == 1:                            # hers ends a constrict
+        f = briar.Fight()
+        f.hero = (40, 100)
+        hp = f.set_act(1)
+        f.full_growth(hp)
+        f.hero = None
+        briar.hero_at_tile(f.pb, 4, 13)
+        briar.erupt(f, hp)
+        return f.pb, f.boss
+    pb, boss = enter_boss(stage, keep_open=True)
+    alive(pb, 90)
+    check(art(pb, 0, FLOOR) == FLAT, f"boss {stage + 1}: the floor is the flat tile")
+    hp = pb.memory[boss + 23]
+    for share in shares:
+        if pb.memory[boss + 14] >= hp * share:
+            pb.memory[boss + 14] = int(hp * share) - 1
+        for _ in range(1500):
+            alive(pb)
+            if pb.memory[DOOM_STATE] == OMEN:
+                return pb, boss
+    raise AssertionError(f"boss {stage + 1}: no omen")
+
+
+def swing(values, span):
+    """The least of max / min over every `span` ticks."""
+    return min(max(values[i:i + span]) / max(1, min(values[i:i + span]))
+               for i in range(len(values) - span))
+
+
+def stranded(pb, cells):
+    """Safe cells still in the ward or its blue."""
+    return [c for c in cells if cell(pb, *c)[0] in (WARD, WARD + 1) and cell(pb, *c)[1] & 8
+            or cell(pb, *c)[0] in FLOORS and cell(pb, *c)[1] & 7 == 2]
+
+
+def clean(pb, name, cells):
+    left = stranded(pb, cells)
+    check(art(pb, 0, FLOOR) == FLAT and not left, f"{name}: the floor is the room's again {left[:4]}")
+
+
+def fight(stage):
+    pb, _boss = omen(stage)
+    name = f"boss {stage + 1}"
+    cells = safe_cells(pb)
+    alive(pb, 24)                             # the cells are laid, 12 a tick
+    bare = [c for c in cells if cell(pb, *c)[0] in FLOORS and not cell(pb, *c)[1] & 8]
+    wards = [c for c in cells if cell(pb, *c)[0] in (WARD, WARD + 1) and cell(pb, *c)[1] == 10]
+    check(not bare, f"{name}: no floor tile in a safe cell {bare[:4]}")
+    check(len(wards) * 3 >= len(cells), f"{name}: the ward lies on {len(wards)} of {len(cells)}")
+    ward, floor, cool, hot = set(), set(), [], []
+    while pb.memory[DOOM_STATE] == OMEN:
+        ward.add(art(pb, 1, WARD))
+        floor.add(art(pb, 0, FLOOR))
+        cool.append(light(pb, art(pb, 1, WARD), 2))
+        hot.append(light(pb, art(pb, 0, FLOOR), 0))
+        alive(pb)
+    check(len(ward) >= 4, f"{name}: the ward has {len(ward)} frames")
+    check(len(floor) >= 8, f"{name}: the danger floor has {len(floor)} frames")
+    a, b = swing(hot, 40), swing(cool, 80)
+    check(a >= 1.5 and b >= 1.5, f"{name}: it pulses, danger x{a:.2f}, safe x{b:.2f}")
+    for _ in range(300):
+        alive(pb)
+        if not pb.memory[DOOM_STATE]:
+            break
+    alive(pb, 4)
+    clean(pb, name, cells)
+    pb.stop(save=False)
+
+
+def pack(stage):
+    name = f"boss {stage + 1}"
+    pb, _ = omen(stage)
+    cells = safe_cells(pb)
+    alive(pb, 24)
+    menu(pb)
+    alive(pb, 24)
+    check(pb.memory[DOOM_STATE] == OMEN, f"{name}: the omen outlives the Pack")
+    bare = [c for c in cells if cell(pb, *c)[0] in FLOORS and not cell(pb, *c)[1] & 8]
+    check(not bare and art(pb, 1, WARD) != bytes(16) and art(pb, 0, FLOOR) != FLAT,
+          f"{name}: ward and bars are back after the Pack {bare[:4]}")
+    pb.stop(save=False)
+
+
+def act_change():
+    pb, boss = omen(5)
+    cells = safe_cells(pb)
+    alive(pb, 40)
+    pb.memory[boss + 14] = pb.memory[boss + 23] // 4 - 1
+    for _ in range(60):
+        alive(pb)
+        if not pb.memory[DOOM_STATE]:
+            break
+    check(not pb.memory[DOOM_STATE], "an act change ends Duskharrow's omen")
+    alive(pb, 4)
+    clean(pb, "Duskharrow, a new act", cells)
+    pb.stop(save=False)
+
+
+def killed():
+    """The Hydra shot dead in her omen by combat.c, too weak for it to break."""
+    name = "boss 8, killed in the omen"
+    pb, boss = omen(7, (1 / 4,))              # the last act: no other cuts in
+    m = pb.memory
+    while m[DOOM_STATE]:
+        alive(pb)
+    m[boss + 14] = 20                         # under a tenth of her health
+    m[addr("_hb_force")] = 1
+    while m[DOOM_STATE] != OMEN:
+        alive(pb)
+    cells = safe_cells(pb)
+    alive(pb, 40)
+    slots = [EN + i * 28 for i in range(32)]
+    m[boss + 14] = 1
+    during = m[DOOM_STATE] == OMEN
+    for _ in range(60):
+        free = [s for s in slots if not m[s + 1] & 1]
+        for x, y, _state, _t in (head(pb, i) for i in range(3)):
+            if not free:
+                break
+            s = free.pop()
+            m[s], m[s + 1], m[s + 3], m[s + 7] = 1, 0x13, x + 4, y + 4
+            m[s + 10] = m[s + 11] = 0
+            m[s + 14], m[s + 16], m[s + 25], m[s + 26] = 1, 90, 0x77, 9
+        during = m[DOOM_STATE] == OMEN
+        alive(pb)
+        if m[RS + 11] == 8:                   # run_state.bosses_beaten
+            break
+    check(m[RS + 11] == 8 and during, f"{name}: she fell")
+    alive(pb, 8)
+    clean(pb, name, cells)
+    pb.stop(save=False)
+
+
+def main():
+    for stage in range(9):
+        fight(stage)
+    for stage in (5, 7, 8):
+        pack(stage)
+    act_change()
+    killed()
+    print(f"[doom-tiles] FAIL {len(FAILS)}" if FAILS else
+          "[doom-tiles] PASS nine omens: a ward that ripples, a floor that burns, and the room's floor after")
+    return bool(FAILS)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
