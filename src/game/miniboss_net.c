@@ -2,11 +2,21 @@
 // Mini-bosses that cannot be cheesed (#1928). See miniboss_net.h.
 #include <gb/gb.h>
 
+#include "audio/sfx.h"
 #include "core/types.h"
 #include "game/enemy_ai.h"
+#include "game/enemy_grid.h"
 #include "game/entity.h"
+#include "game/late_miniboss.h"
+#include "game/magic.h"
 #include "game/miniboss_net.h"
 #include "game/player.h"
+#include "game/projectile.h"
+#include "game/room.h"
+#include "game/run_state.h"
+#include "game/status.h"
+#include "game/trap_magma.h"
+#include "render/tiles.h"
 
 BANKREF(miniboss_chase)
 
@@ -75,4 +85,187 @@ void miniboss_chase(entity_t *e) BANKED {
     else if (step(e, (u8)(head - turn))) head -= turn;
     else if (step(e, (u8)(head + 2u))) head += 2u;
     e->state = (u8)((e->state & (u8)~W_HEAD) | (head & W_HEAD));
+}
+
+// ------------------------------------------------------------- the two nets
+
+static u8 net_room;              // magic_room_serial they are for
+static u8 net_x, net_y;          // where it last got anywhere
+static u8 net_t;                 // ticks it has got nowhere since
+static u8 net_hp, net_hurt;      // its health, and ticks since that fell
+u8 miniboss_warp_t;              // the warp's warning (tests read these)
+u8 miniboss_warp_x, miniboss_warp_y;
+static u8 net_rest;              // fours of a tick until another warp may come
+static u8 camp_x, camp_y, camp_t; // the hero's spot, and twos of a tick on it
+u8 miniboss_lob_t;               // the lob's warning
+u8 miniboss_lob_x, miniboss_lob_y;   // the middle of its ring
+
+#define EASY RUN_IS_EASY()
+
+static u8 apart(u8 a, u8 b) { return a > b ? (u8)(a - b) : (u8)(b - a); }
+
+// A ring that stands still: four sparks, `r` from the middle.
+static void ring(u8 x, u8 y, u8 r, u8 pal) {
+    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4 - r, (i16)y - 4, 9);
+    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4 + r, (i16)y - 4, 9);
+    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4, (i16)y - 4 - r, 9);
+    fx_spawn(SPR_SHIELD_AURA, pal, (i16)x - 4, (i16)y - 4 + r, 9);
+}
+
+// The body's 16 px box at (x, y): floor under all of it, no pit or magma, away
+// from the room's edge (so never in a doorway), and in view.
+static u8 lands(const entity_t *e, i16 x, i16 y) {
+    if (x < 24 || y < 24 || x > (i16)room_world_width - 40 || y > (i16)room_world_height - 40)
+        return 0;
+    if (x < (i16)room_camera_x + 4 || x > (i16)room_camera_x + ROOM_VIEW_W_PX - 20
+        || y < (i16)room_camera_y + 4 || y > (i16)room_camera_y + ROOM_VIEW_H_PX - 20) return 0;
+    if (!enemy_grid_clear((u8)x, (u8)y, 14, 14) || !room_player_position_clear(x, y)) return 0;
+    return !trap_monster_step_blocked(e, x, y);
+}
+
+// A flank of the hero, or the way they would run: beside them or behind, seen
+// from the body, with nothing between it and them. 1 and the spot, or 0.
+static u8 pick(const entity_t *e) {
+    static const i8 round[5] = { 2, -2, 0, 1, -1 };     // eighths off "behind"
+    static const u8 far[3] = { 52, 62, 44 };
+    i16 hx = (i16)player.x, hy = (i16)player.y;
+    i16 dx = hx - FIX8_TO_INT(e->x), dy = hy - FIX8_TO_INT(e->y);
+    u8 behind, k, n, d;
+    i16 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    behind = ax > (i16)(ay << 1) ? (dx < 0 ? 6u : 2u) : ay > (i16)(ax << 1) ? (dy < 0 ? 0u : 4u)
+        : dx < 0 ? (dy < 0 ? 7u : 5u) : (dy < 0 ? 1u : 3u);
+    for (k = 0; k < 15; ++k) {
+        i16 x, y;
+        n = k;
+        for (d = 0; n >= 5; n -= 5) ++d;
+        // The two flanks take turns.
+        n = (n < 2 && (entity_anim_counter & 1)) ? (u8)(n ^ 1u) : n;
+        n = (u8)((u8)(behind + round[n]) & 7u);
+        d = far[d];
+        if (n & 1u) d -= d >> 2;
+        x = hx + (i16)dir8_dx[n] * d;
+        y = hy + (i16)dir8_dy[n] * d;
+        if (!lands(e, x, y)) continue;
+        // It must be able to come from there.
+        if (!enemy_grid_clear((u8)((x + hx) >> 1), (u8)((y + hy) >> 1), 14, 14)) continue;
+        if (apart((u8)x, (u8)FIX8_TO_INT(e->x)) < 32 && apart((u8)y, (u8)FIX8_TO_INT(e->y)) < 32)
+            continue;
+        miniboss_warp_x = (u8)x;
+        miniboss_warp_y = (u8)y;
+        return 1;
+    }
+    return 0;
+}
+
+static void nowhere(const entity_t *e) {        // it got somewhere: start again
+    net_x = (u8)FIX8_TO_INT(e->x);
+    net_y = (u8)FIX8_TO_INT(e->y);
+    net_t = 0;
+}
+
+static u8 warp_tick(entity_t *e) {
+    --miniboss_warp_t;
+    e->ai_data[7] = (miniboss_warp_t & 4) ? 2 : 0;       // it blinks where it stands
+    if ((miniboss_warp_t & 7) == 0) ring(miniboss_warp_x + 8, miniboss_warp_y + 8, 12, 6);
+    if (miniboss_warp_t) return 1;
+    net_rest = NET_REST;
+    nowhere(e);
+    // The hero walked onto the mark: it stays, and may try again before long.
+    if (apart(miniboss_warp_x, (u8)player.x) < NET_CLEAR
+        && apart(miniboss_warp_y, (u8)player.y) < NET_CLEAR) {
+        net_rest = NET_RETRY;
+        return 0;
+    }
+    fx_spawn(SPR_FX_IMPACT, 2, FIX8_TO_INT(e->x) + 4, FIX8_TO_INT(e->y) + 4, 12);
+    e->x = FIX8(miniboss_warp_x);
+    e->y = FIX8(miniboss_warp_y);
+    e->state = 0;
+    nowhere(e);
+    entity_refresh_visibility_of(e);
+    if (e->ai_data[1] < NET_GRACE) e->ai_data[1] = NET_GRACE;   // no shot on arrival
+    fx_spawn(SPR_FX_IMPACT, 2, (i16)miniboss_warp_x + 4, (i16)miniboss_warp_y + 4, 12);
+    sfx_play(SFX_HIT);
+    return 1;
+}
+
+static void lob_tick(entity_t *e) {
+    u8 slot, fly = LOB_FLY;
+    if (--miniboss_lob_t == 0) {
+        // It lands as an ordinary hit: a ward, armour and i-frames all count.
+        slot = projectile_spawn_enemy_v((i16)miniboss_lob_x, (i16)miniboss_lob_y, 1, 0, e->damage);
+        if (slot != 0xFF) {
+            entity_t *s = &entities[slot];
+            s->x = (ppos_t)(miniboss_lob_x - LOB_R);
+            s->y = (ppos_t)(miniboss_lob_y - LOB_R);
+            s->vx = s->vy = 0;
+            s->hitbox = 0xEE;
+            s->state_timer = 3;
+        }
+        fx_spawn(SPR_FX_IMPACT, 4, (i16)miniboss_lob_x - 8, (i16)miniboss_lob_y - 8, 12);
+        fx_spawn(SPR_FX_IMPACT, 4, (i16)miniboss_lob_x, (i16)miniboss_lob_y, 12);
+        room_shake(1, 6);
+        sfx_play(SFX_HIT);
+        camp_t = LOB_AGAIN;              // stay, and the next one is sooner
+        return;
+    }
+    if ((miniboss_lob_t & 7) == 0) ring(miniboss_lob_x, miniboss_lob_y, LOB_R + 2, 4);
+    // The ball, over every wall: up from the body and down on the ring.
+    if (miniboss_lob_t <= fly && !(miniboss_lob_t & 1)) {
+        u8 t = (u8)(fly - miniboss_lob_t);           // 0..fly
+        i16 x0 = FIX8_TO_INT(e->x) + 4, y0 = FIX8_TO_INT(e->y) + 4;
+        i16 x = x0 + (i16)(((i16)miniboss_lob_x - 4 - x0) * (i16)t) / LOB_FLY;
+        i16 y = y0 + (i16)(((i16)miniboss_lob_y - 4 - y0) * (i16)t) / LOB_FLY;
+        y -= (i16)((u16)t * (u8)(fly - t)) >> 3;
+        if (y > (i16)room_camera_y) fx_spawn(SPR_BULLET_B, 4, x, y, 2);
+    }
+}
+
+u8 miniboss_net_tick(entity_t *e) BANKED {
+    u8 late = e->ai_data[2] & LATE_MB_TAG;
+    u8 x = (u8)FIX8_TO_INT(e->x), y = (u8)FIX8_TO_INT(e->y);
+    u8 dx = apart(x, (u8)player.x), dy = apart(y, (u8)player.y);
+    u8 close = dx < NET_CLOSE && dy < NET_CLOSE;
+    if (net_room != magic_room_serial) {
+        net_room = magic_room_serial;
+        miniboss_warp_t = miniboss_lob_t = camp_t = 0;
+        net_rest = NET_FIRST;
+        net_hp = e->hp;
+        net_hurt = 255;
+        nowhere(e);
+    }
+    if (miniboss_warp_t) return warp_tick(e);
+    if (net_rest && !(entity_anim_counter & 3)) --net_rest;
+    if (e->hp < net_hp) net_hurt = 0;
+    else if (net_hurt < 255) ++net_hurt;
+    net_hp = e->hp;
+
+    // ---- it cannot get to them, and it is being shot for it
+    if (!late || (e->ai_data[4] & 3) == LATE_MB_PHASE_REST) {
+        if (close || apart(x, net_x) > NET_BOX || apart(y, net_y) > NET_BOX) {
+            // Going round a wall for ever is no progress either.
+            if (close || !(e->state & W_ROUND)) nowhere(e);
+            else { net_x = x; net_y = y; }
+        } else if (net_t < 255) ++net_t;
+        if (net_t >= NET_STUCK && net_hurt < NET_HURT && !net_rest && !miniboss_lob_t && pick(e)) {
+            miniboss_warp_t = NET_WARN;
+            sfx_play(SFX_PORTAL);
+            return 1;
+        }
+    }
+
+    // ---- the hero stands in one place, out of its reach
+    if (miniboss_lob_t) { lob_tick(e); return 0; }
+    if (close || player_status_kind == QSTATUS_STOP || apart(camp_x, (u8)player.x) > CAMP_BOX
+        || apart(camp_y, (u8)player.y) > CAMP_BOX) {
+        camp_x = (u8)player.x;
+        camp_y = (u8)player.y;
+        camp_t = 0;
+    } else if ((entity_anim_counter & 1) && ++camp_t >= (EASY ? CAMP_T + CAMP_T / 2 : CAMP_T)) {
+        miniboss_lob_x = (u8)(player.x + 8);
+        miniboss_lob_y = (u8)(player.y + 10);
+        miniboss_lob_t = EASY ? LOB_WARN + LOB_WARN / 2 : LOB_WARN;
+        camp_t = 0;
+        sfx_play(SFX_TICK);
+    }
+    return 0;
 }
