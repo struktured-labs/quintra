@@ -4,7 +4,6 @@
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
-#include "audio/floor_sfx.h"
 
 // Deferred second-stage actions (two-note jingles, decay bumps)
 #define PEND_NONE       0
@@ -336,7 +335,6 @@ void sfx_tick(void) {
         melody_lock_frames--;
         if (!melody_lock_frames) melody_lock_priority = MELODY_PRIORITY_NONE;
     }
-    if (sfx_floor_left | sfx_floor_hold) sfx_floor_tick();
     // First: the only note that can be pending beside a Will figure is the
     // death bump, on CH4.
     if (sfx_will_active) sfx_tick_will();
