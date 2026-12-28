@@ -73,7 +73,7 @@ Average pilot, two sets of 80 fights on the same seeds (8101 to 8116 and 8201 to
 
 | None | 2, 3, 3 | 2, 2, 2 | 1, 2, 2 |
 |---|---|---|---|
-| 71 wins of 160 | 38 | 46 | 52 |
+| 71 wins of 160 | 38 | 46 | 52, and 55 as built (a lone hole stays its full time) |
 
 The first drawing (4, 5, 6) won 15 of 80 on the first set, against 37 without
 holes. The goal is about one in three, so 1, 2, 2 it is. The holes themselves
