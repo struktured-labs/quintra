@@ -14,7 +14,7 @@ Spec: docs/superpowers/specs/2026-12-18-bogheart-overhaul.md
     tears the roots out (no bladders) and shows the raw set;
   - the kill leaves the dried husk (its own tiles, not the floor), which
     survives a redraw and lets the hero through;
-  - Easy keeps 30% of the HP.
+  - Easy keeps BOG_EASY_HP_PCT of the HP.
 """
 import re
 from pathlib import Path
@@ -367,12 +367,14 @@ def main():
     assert not body_at(pb, MAPS[3], wreck=True), "the husk did not survive the redraw"
     pb.stop(save=False)
 
-    # 9. Easy keeps 30% of the HP.
+    # 9. Easy keeps BOG_EASY_HP_PCT of the HP.
     pb, boss = enter_boss(4, keep_open=True, easy=True)
     for _ in range(4):
         pb.tick()
     easy = pb.memory[boss + 14]
-    assert easy == max_hp * 30 // 100, f"Easy HP {easy}, want {max_hp * 30 // 100}"
+    share = int(re.search(r"#define BOG_EASY_HP_PCT +(\d+)u",
+                          (ROOT / "src/game/bogheart.h").read_text()).group(1))
+    assert easy == max_hp * share // 100, f"Easy HP {easy}, want {max_hp * share // 100}"
     assert pb.memory[boss + 23] == easy, "Easy max HP latch drifted"
     # Easy stretches the timers by half, clamped: a ripe glow, the gasp and
     # the flood must not wrap a u8 (180 -> 14, 240 -> 104, 260 -> 4).

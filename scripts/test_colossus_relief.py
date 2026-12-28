@@ -87,7 +87,7 @@ EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Eas
 OLD_CLASS_PCT = {4: (24, 56, 34, 40, 18), 6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75),
                  8: (100, 75, 75, 100, 75)}
 RUSH_CLASS_PCT = {8: (70, 52, 52, 70, 52)}       # #1910: The Unnamer's own in the rush
-EASY_HP = {6: 92, 8: 66}                        # 230 x 0.40 (#202), 220 x 0.30 (#1872)
+EASY_HP = {5: 142, 6: 133, 8: 99}               # Easy campaign: 102, 92 and 66 x 1.4, 1.45, 1.5 (colossus_spawn_hp)
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets

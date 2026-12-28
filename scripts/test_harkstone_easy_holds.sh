@@ -10,10 +10,11 @@
 # #1510's Easy Choir. The bot's Harkstone policy (hark_keys) waits beside the
 # well of the next breath landing and fires only while the core is open.
 #
-# The check is that Harkstone falls within the contract's 3600-frame stall
-# cap from the checkpoint, so no gap inside the fight can pass it (all twelve
-# holds fall in 1,384-2,586 frames; the old policy took up to 10,717). The run
-# stops at 6000 frames: what follows the fight is other rooms' business.
+# The check is that Harkstone falls and that no gap between two hits passes the
+# contract's 3600-frame stall cap (the bot's max_target_stall_frames). It used to
+# want the whole fight inside 3600 frames; Easy gives him 136 HP now, not 36, so
+# that a player sees his acts. The run stops at 12000 frames: what follows the
+# fight is other rooms' business.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -34,7 +35,7 @@ HOLDS=(${QUINTRA_HARKSTONE_HOLDS:-4 7 8})
 
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=11 QUINTRA_BALANCE_CLASSES=0 \
-  QUINTRA_BALANCE_FRAMES=6000 QUINTRA_BALANCE_HOST_TIMEOUT=900 \
+  QUINTRA_BALANCE_FRAMES=12000 QUINTRA_BALANCE_HOST_TIMEOUT=900 \
   bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$OUT" "${HOLDS[@]}"
 
 awk -F, -v want="${#HOLDS[@]}" '
@@ -42,11 +43,12 @@ awk -F, -v want="${#HOLDS[@]}" '
   {
     rows++
     h = $(col["hold"]); clear = $(col["boss_clear_frames"])
-    printf "[harkstone-holds] hold %s: Harkstone falls at frame %s, min HP %s\n",
-      h, clear, $(col["min_hp"])
+    stall = $(col["max_target_stall_frames"])
+    printf "[harkstone-holds] hold %s: Harkstone falls at frame %s, longest stall %s, min HP %s\n",
+      h, clear, stall, $(col["min_hp"])
     if (clear <= 0) { print "[harkstone-holds] hold " h " did not clear Harkstone" > "/dev/stderr"; bad = 1 }
-    else if (clear > 3600) {
-      print "[harkstone-holds] hold " h " took " clear " frames to clear Harkstone (cap 3600)" > "/dev/stderr"; bad = 1
+    else if (stall > 3600) {
+      print "[harkstone-holds] hold " h " went " stall " frames without a hit (cap 3600)" > "/dev/stderr"; bad = 1
     }
   }
   END {

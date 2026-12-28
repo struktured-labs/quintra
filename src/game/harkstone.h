@@ -84,11 +84,10 @@
 // took the average tier from 42 to 51 wins of 80, and 190 brought it to 43.
 #define HK_HP_NORMAL 190
 #endif
-// Easy keeps 19% (36 HP; #1657 had 38, and 22% of 170 was 37). #1657 gives Easy about four
-// times the open time (one landing in 2, windows half again as long), and
-// test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
-// stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
-#define HK_EASY_HP_PCT 19u
+// Easy keeps 72% (136 HP; 19% until Dec 28, a fight of 19 s that nobody saw).
+// #1657 gives Easy about four times the open time (one landing in 2, windows
+// half again as long): an average player now needs 64 s and won 40 of 40.
+#define HK_EASY_HP_PCT 72u
 // #1766: ticks from a guard landing to its curtain (harkstone_curtain).
 #define HK_CURTAIN 30
 // Neither is a multiple of the three wells, so the open well and the Lance's
