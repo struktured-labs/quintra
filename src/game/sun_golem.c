@@ -6,6 +6,7 @@
 
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
 #include "game/boss_doom.h"
@@ -263,7 +264,7 @@ static void grid_tick(void) {
         if (--S(SS_GRID_T)) return;
         if (S(SS_GRID) == 1) {
             grid_set(2, SG_GRID_BURN);
-            sfx_play(SFX_DEATH);
+            sfx_floor_strike_big();
             room_shake(1, 8);
             return;
         }
@@ -273,7 +274,7 @@ static void grid_tick(void) {
             S(SS_GRID_PAR) ^= 1;
             S(SS_SAFE_X) = 0;                 // the old safe squares burn now
             grid_set(1, EASY ? 90 : SG_GRID_WARN);
-            sfx_play(SFX_TICK);
+            sfx_floor_wind_big(S(SS_GRID_T));
             return;
         }
         grid_set(0, 0);
@@ -287,7 +288,7 @@ static void grid_tick(void) {
     S(SS_GRID_FLIP) = S(SS_ACT) >= 3;
     S(SS_SAFE_X) = 0;
     grid_set(1, EASY ? 90 : SG_GRID_WARN);
-    sfx_play(SFX_TICK);
+    sfx_floor_wind_big(S(SS_GRID_T));
 }
 
 // The grid at once: the floor back on every cell (the kill, an omen).

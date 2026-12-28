@@ -7,6 +7,7 @@
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
 #include "game/entity.h"
@@ -564,6 +565,9 @@ static void boss_tick(entity_t *e) {
     if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
     // The giant bit is set at spawn and never cleared here; read it once.
     giant = e->ai_data[3] & 1;
+    // The floor attacks' wind-up goes by the boss's own clock (#1903), and no
+    // other room pays for it.
+    if (giant && (sfx_floor_left | sfx_floor_hold)) sfx_floor_tick();
     if (e->ai_data[6] == 0) e->ai_data[6] = e->hp;
     if (!giant) miniboss_anim_tick(e);
     // Hexa Dragmar owns its limbs. The shared phase driver would freeze
@@ -638,7 +642,7 @@ static void boss_tick(entity_t *e) {
             static const u8 safe_y[4] = { 20, 20, 100, 100 };
             fx_spawn(SPR_FX_IMPACT, 1, safe_x[e->ai_data[5] & 3],
                 safe_y[e->ai_data[5] & 3], 10);
-            sfx_play(SFX_TICK);
+            sfx_floor_left = e->ai_data[1];      // the wind-up's own clock
         }
         // Telegraph: blink white + a quiet click ~8 frames before every
         // volley (reuses the hit-flash pathway) so patterns read as

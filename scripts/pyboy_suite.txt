@@ -451,6 +451,7 @@ scripts/test_will_bar_linear.py
 scripts/test_will_mastery_hud.py
 scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py
+scripts/test_floor_cues.py
 scripts/test_will_tiers.py
 scripts/test_wolfkin_forms.py
 scripts/test_wolfkin_stab_collider.py

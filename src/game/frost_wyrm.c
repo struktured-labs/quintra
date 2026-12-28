@@ -15,6 +15,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
@@ -773,8 +774,8 @@ static void mode_tick(entity_t *core) {
     case WM_CRACK:
         if ((t & 7) == 0)
             fx_spawn(SPR_FX_IMPACT, 1, (i16)wy_eye_x + 3, (i16)wy_eye_y + 12, 10);
-        if (t == 1) sfx_play(SFX_TICK);
-        if (t >= LONG(WY_CRACK_TICKS)) surface_at_eyes(1);
+        if (t == 1) sfx_floor_wind();
+        if (t >= LONG(WY_CRACK_TICKS)) { sfx_floor_strike(); surface_at_eyes(1); }
         break;
     }
 }

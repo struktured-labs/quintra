@@ -14,6 +14,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
@@ -478,6 +479,7 @@ static void flood(void) {
     for (k = 0; k < 8; ++k)
         cinder_fire_add(flood_x[p][k], flood_y[p][k], warn, ttl, 3);
     ++bog_flood_k;
+    cinder_fire_loud();
     room_shake(1, 12);
     boss_voice(BOG_SKIN, BOSS_VOICE_ATTACK);
 }

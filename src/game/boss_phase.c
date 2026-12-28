@@ -18,6 +18,7 @@
 #include "game/run_state.h"
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "render/reaper_anim.h"
@@ -128,6 +129,7 @@ static void area_tick(entity_t *e) {
         boss_area_x = player.x + 8;
         boss_area_y = player.y + 12;
         boss_area_armed = 1;
+        sfx_floor_wind();
         boss_voice(stage,BOSS_VOICE_ATTACK);
     }
     if (boss_area_armed && boss_phase_clock >= from && boss_phase_clock < 96 && !(boss_phase_clock & 7)) {
@@ -137,6 +139,7 @@ static void area_tick(entity_t *e) {
     }
     if (boss_phase_clock != 96 || !boss_area_armed) return;
     boss_area_armed = 0;
+    sfx_floor_strike();
     x = magnitude(player.x + 8 - boss_area_x);
     y = magnitude(player.y + 12 - boss_area_y);
     for (i=0;i<4;++i)
