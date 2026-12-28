@@ -136,7 +136,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // (Corvin 15, Picsean 14); she keeps 75% of her 3/4 share there.
 #define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
-#define CORVIN_FROST_PCT 62
+#define CORVIN_FROST_PCT 45    // #1904: was 62. 8 half-hearts against 10 or 12: he won 3 of 32 at average
 #define WOLFKIN_FROST_PCT 80   // #1904: 4 of 16 at average against 7 or 8; he deals a quarter less than the bows
 #define VESPINE_FROST_PCT 60   // #1823: was 85. She deals the least here, so the longer fight cost her most
 // #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a

@@ -14,8 +14,8 @@
 //             a tenth of its health, a stagger
 //   wisps     two Soul Wisps on a tether at Acts II and IV; each heals the
 //             reaper 1 HP a second until shot
-//   pools     from Act III, shadow pools (boss_floor BF_VOID) open on the
-//             hero's trail
+//   voids     from Act II, black holes open while the link keeps the hero
+//             from attacking, and linger (dusk_voids.h, #1907)
 //   Nightfall Act IV dims the room for good; lanterns light at its corners
 //   wreck     the empty robe and the planted scythe, BG tiles where it fell
 #include <gb/gb.h>
@@ -35,11 +35,6 @@
 #define DK_WISP_HP_EASY 4
 #define DK_WISP_R 28             // the tether's radius (px)
 #define DK_HEAL_TICKS 60         // a wisp heals 1 HP this often
-#define DK_POOL_TICKS 150        // Act III; Act IV: DK_POOL_TICKS_IV
-#define DK_POOL_TICKS_IV 100
-#define DK_POOL_WARN 40
-#define DK_POOL_LIVE 120
-#define DK_POOLS 2               // shadow pools open at once at most
 // The Harvest's arrival point (the reaper's top-left, px).
 #define DK_STALK        40     // px: inside this the reaper stops closing
 #define DK_VOLLEY_SLACK 150    // ticks added to every volley pause

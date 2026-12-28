@@ -14,8 +14,7 @@ Spec: docs/superpowers/specs/2026-12-19-duskharrow-overhaul.md
     a tenth of its health and open it (dk_open);
   - every floor cell of the arena is within 120 px of the lantern path, in
     each layout, and the path keeps off the reaper's arrival box;
-  - shadow pools (BF_VOID) open on the hero's trail from Act III, never
-    under the hero's feet;
+  - the black holes of the Soul Link have their own test, test_dusk_voids.py;
   - Nightfall: Act IV darkens the walls for good and lights four lanterns;
   - the kill leaves the wreck (its own tile shapes, bank 1) where it fell,
     the room's light back, and the wreck survives a Pack redraw.
@@ -58,7 +57,6 @@ DK = {n: addr(f"_dk_{n}") for n in ("mode", "act", "warps", "since", "night", "w
                                      "open", "dead", "layout", "hits", "wreck_tx", "wreck_ty")}
 BOSS_ACT, LINK = addr("_boss_act"), addr("_boss_link_active")
 DOOM = addr("_reach_queue") + 614
-BF = {n: addr(f"_bf_{n}") for n in ("kind", "tx", "ty", "painted")}
 PAL = addr("_palette_bg_shadow")
 LANTERN, WRECK = const("DK_LANTERN_TILE"), const("DK_WRECK_TILE")
 LANTERN_BLANK, WRECK_BLANK = gen_array("dk_lantern_blank"), gen_array("dk_wreck_blank")
@@ -332,38 +330,7 @@ def main():
     assert wall_light(pb) > 20, "the act change left the room dark"
     pb.stop(save=False)
 
-    # 5. Shadow pools on the trail (Act III), never under the hero's feet. The
-    # path stays where a hero can stand: feet column 26 is the last before the
-    # wall. From 27 (the old path's far end) a pool did open under them.
-    pb, boss = enter_boss(5, keep_open=True)
-    m = pb.memory
-    run(pb, 20, hold)
-    m[boss + HP] = 120
-    run(pb, 4, hold)
-    assert m[BOSS_ACT] == 2, f"no Act III at 50% ({m[BOSS_ACT]})"
-    seen, was = [], [False] * 4
-    path = [(40 + k * 6, 100) for k in range(30)] + [(212 - k * 6, 60) for k in range(30)]
-    # Every eleventh step they stand for 210 frames, until their oldest
-    # footprint is the cell they are on: only the rule keeps the pool away.
-    path = [at for k, at in enumerate(path) for _ in range(14 if k % 11 == 10 else 1)]
-    for t in range(2700):
-        no_harvest(pb)
-        m[boss + HP] = 120
-        fx, fy = path[(t // 15) % len(path)]
-        place_feet(pb, fx, fy)
-        pb.tick()
-        for s in range(4):
-            on = m[BF["kind"] + s] == 3
-            if on and not was[s]:          # a pool opened this frame
-                seen.append(((m[BF["tx"] + s], m[BF["ty"] + s]), (fx >> 3, fy >> 3)))
-            was[s] = on
-    assert len(seen) >= 3, f"only {len(seen)} shadow pools opened"
-    for (px, py), (hx, hy) in seen:
-        assert not (px <= hx <= px + 1 and py <= hy <= py + 1), (
-            f"a pool opened under the hero: {px},{py} / {hx},{hy}")
-    pb.stop(save=False)
-
-    # 6. Nightfall, then the kill: the wreck, the light back, a redraw.
+    # 5. Nightfall, then the kill: the wreck, the light back, a redraw.
     pb, boss = enter_boss(5, keep_open=True)
     m = pb.memory
     run(pb, 90, no_harvest)          # past the entry's palette veil
@@ -433,7 +400,7 @@ def main():
     assert not wreck_ok(), f"the wreck did not survive the redraw: {wreck_ok()[:4]}"
     pb.stop(save=False)
 
-    # 7. Easy never kills.
+    # 6. Easy never kills.
     pb, boss = enter_boss(5, keep_open=True, easy=True)
     m = pb.memory
     run(pb, 20, hold)
@@ -464,7 +431,7 @@ def main():
 
     print(f"[duskharrow] PASS acts + phase HP, link from Act II, wisps heal (+{healed}/2 s) "
           f"and stop, Harvest (dark, lanterns, struck to one heart, spared on the path), "
-          f"link reversal, shadow pools ({len(seen)}), Nightfall, wreck + redraw, "
+          f"link reversal, Nightfall, wreck + redraw, "
           f"Easy never kills; path within {worst:.0f} px")
 
 
