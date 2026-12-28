@@ -52,6 +52,7 @@ RANGES = {
     "FLOOR": (OFF["BOV_FLOOR_TX"], OFF["BOV_FLOOR_PAINTED"] + 4),
     "SERPENT": (0, SIZE),
     "BOG": (OFF["BOV_CINDER_TX"], OFF["BOV_CINDER_PAINTED"] + 8),
+    "ROOTS": (OFF["BOV_ROOTS_X"], OFF["BOV_ROOTS_YK"] + 140),
     None: (0, 0),
 }
 FLAGS = {
@@ -60,6 +61,7 @@ FLAGS = {
     "MIRE": addr("_mire_root_active"),
     "HARK": addr("_hk_dark"),
     "FLOOR": addr("_boss_floor_live"),
+    "ROOTS": addr("_br_stage"),
 }
 SCREEN = addr("_loop_current_screen")
 SCREEN_ROOM, SCREEN_INVENTORY = 5, 9
@@ -70,9 +72,9 @@ FRAMES = 3600
 # A fight may own more than one guest (Harkstone: its colours and the
 # FLOOR patches, which sit at separate offsets). Bogheart's "BOG" is the
 # CINDER range under no owner flag (#1607); its bog water (#1639) is the
-# FLOOR guest's.
+# FLOOR guest's, and his root web (#1905) the ROOTS guest's.
 FIGHTS = ((0, ("HARK", "FLOOR")), (1, ("SERPENT",)), (2, ("CINDER", "FLOOR")), (3, ("FLOOR",)),
-          (4, ("BOG", "FLOOR")))
+          (4, ("BOG", "FLOOR", "ROOTS")))
 
 
 def keep_alive(pb):
@@ -151,8 +153,9 @@ def fight(stage, owner):
                 f"stage {stage + 1}: {name} wrote boss_overlay bytes outside its range: "
                 f"{hit[:8]}{'...' if len(hit) > 8 else ''}")
         if bog:
-            assert seen <= {"FLOOR"}, f"stage 5: a foreign owner flag went live under Bogheart: {seen}"
+            assert seen <= {"FLOOR", "ROOTS"}, f"stage 5: a foreign owner flag went live under Bogheart: {seen}"
             assert "FLOOR" in seen, "stage 5: Bogheart's bog water never went live"
+            assert "ROOTS" in seen, "stage 5: Bogheart's root web never came up"
             assert [m[BLOCK + i] for i in range(*RANGES["BOG"])] != own[:RANGES["BOG"][1] - RANGES["BOG"][0]], (
                 "stage 5: Bogheart's flood never reached the pool tables")
         else:

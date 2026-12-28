@@ -4,6 +4,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
@@ -13,6 +14,8 @@
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
 #include "game/boss_phase.h"
+#include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
@@ -115,7 +118,9 @@ static void signature_warn(entity_t *e) {
         y = signature_y;
     } else if (stage == 6) {
         x = signature_x; y = signature_y;
-        distance = (i16)(8 + step * 6);
+        // Its marks go round, out to the edge of the blast.
+        step = (u8)((SG_SUNFALL_TELL - e->ai_data[1]) >> 3);
+        distance = (i16)(step < 3 ? 8 + (step << 3) : SG_SUNFALL_R);
         x += (i16)dir8_dx[(step & 3) << 1] * distance;
         y += (i16)dir8_dy[(step & 3) << 1] * distance;
     } else if (stage == 3) {
@@ -139,6 +144,12 @@ static void signature_warn(entity_t *e) {
     sfx_play(SFX_TICK);
 }
 
+// Event Horizon takes most of the arena; the others a lane, a row or a ring.
+static void signature_wind(entity_t *e) {
+    if (e->ai_data[2] == 8) sfx_floor_wind_big(e->ai_data[1]);
+    else sfx_floor_wind();
+}
+
 static void signature_fire(entity_t *e) {
     u8 stage = e->ai_data[2];
     u8 d;
@@ -149,6 +160,7 @@ static void signature_fire(entity_t *e) {
     i16 dx, dy;
 
     room_shake(3, 28);
+    if (stage == 8) sfx_floor_strike_big(); else sfx_floor_strike();
     e->ai_data[7] = 12;
     switch (stage) {
         case 0: // Crystal: three-wide Prism Lance
@@ -191,8 +203,8 @@ static void signature_fire(entity_t *e) {
         }
         case 6: // Golem: Sunfall at the announced ground point
             signature_ring(e, signature_x, signature_y, 2);
-            if (signature_abs(px - signature_x) < 36
-                && signature_abs(py - signature_y) < 36) signature_hurt(e);
+            if (signature_abs(px - signature_x) < SG_SUNFALL_R
+                && signature_abs(py - signature_y) < SG_SUNFALL_R) signature_hurt(e);
             break;
         case 7: // Hydra: five-wide Threefold Deluge
             signature_fat_lane(e, 5, 3, 19);
@@ -225,9 +237,10 @@ u8 colossus_signature_tick(entity_t *e) BANKED {
     if (!(e->ai_data[3] & 0x80)
         && e->hp <= (u8)(e->ai_data[6] >> 1)) {
         e->ai_data[3] |= 0xC0;
-        e->ai_data[1] = 48;
+        e->ai_data[1] = e->ai_data[2] == GOLEM_SKIN ? SG_SUNFALL_TELL : 48;
         e->ai_data[7] = 20;
         signature_arm(e);
+        signature_wind(e);
         room_shake(1, 16);
         boss_voice(e->ai_data[2], BOSS_VOICE_PHASE);
         return 1;
@@ -238,9 +251,10 @@ u8 colossus_signature_tick(entity_t *e) BANKED {
     if ((e->ai_data[3] & 0x80) && !(e->ai_data[3] & 0x20)
         && e->hp <= (u8)(e->ai_data[6] >> 2)) {
         e->ai_data[3] |= 0x60;
-        e->ai_data[1] = 36;
+        e->ai_data[1] = e->ai_data[2] == GOLEM_SKIN ? SG_SUNFALL_TELL : 36;
         e->ai_data[7] = 20;
         signature_arm(e);
+        signature_wind(e);
         room_shake(2, 18);
         boss_voice(e->ai_data[2], BOSS_VOICE_PHASE);
         return 1;

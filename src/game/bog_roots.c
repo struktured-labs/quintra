@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
+#include "audio/floor_sfx.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/bog_roots.h"
@@ -280,6 +281,7 @@ void bog_roots_cast(u8 act) BANKED {
     ember();
     art(0, ART_CRACK);
     begin(BR_CRACKS, warn(BR_CRACK));
+    sfx_floor_wind_big((u8)(warn(BR_CRACK) + warn(BR_SAP)));   // #1903
 }
 
 // The rest has withered: the slot is the room's again. `mine` keeps the
@@ -299,6 +301,7 @@ static u8 gone(u8 i) {
 void bog_roots_clear(void) BANKED {
     u8 i;
     if (!br_stage) return;
+    if (br_stage < BR_ROOTS) sfx_floor_stop();
     for (i = 0; i < br_n; ++i)
         if (!gone(i)) floor(i);
     withered(0);
@@ -352,13 +355,17 @@ u8 bog_roots_tick(void) BANKED {
             draw(br_drawn, br_stage == BR_FILLS);
         if (br_stage == BR_FILLS && !(web_t & 7))
             art(BR_SHAPES, (web_t & 8) ? ART_SAP : ART_SAP + 1);
-        if (--web_t) return 0;
+        --web_t;
+        // A held heart (Stop, a hit-stop) holds its pulses too.
+        sfx_floor_left = br_stage == BR_CRACKS ? (u8)(web_t + warn(BR_SAP)) : web_t;
+        if (web_t) return 0;
         if (br_stage == BR_CRACKS) {
             art(BR_SHAPES, ART_SAP);
             begin(BR_FILLS, warn(BR_SAP));
             return 0;
         }
         art(BR_SHAPES, ART_ROOT);
+        sfx_floor_strike_big();
         room_shake(1, 10);
         begin(BR_ROOTS, BR_LIVE);
         return 0;

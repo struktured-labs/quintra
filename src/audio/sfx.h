@@ -105,6 +105,7 @@ void sfx_arm_tone_miss_note2(void);
 void sfx_play_puzzle_after_note(void);
 void sfx_tick(void);      // per-frame: second notes / mid-sound bumps
 void sfx_claim_channels(u8 ch1_frames, u8 ch4_frames);
+extern u8 sfx_ch1_busy;      // frames CH1 is still claimed
 void sfx_lock_secret(u8 frames);
 // Long discovery/clear figures own the effect bus until their scheduled
 // notes resolve. Banked pickup and weapon voices use this to avoid replacing

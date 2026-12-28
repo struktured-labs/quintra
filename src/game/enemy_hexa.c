@@ -6,6 +6,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_arena.h"
 #include "game/boss_doom.h"
@@ -737,11 +738,13 @@ static void area_begin(u8 kind) {
         coil_timer = HEXA_SLAM_WARN_FRAMES;
     }
     hexa_coil_phase = HEXA_COIL_WARN;
-    sfx_play(SFX_TICK);
+    sfx_floor_wind();
     note_ch4();
 }
 
 static void area_land(void) {
+    sfx_floor_strike();
+    note_ch4();
     hexa_bg_coil_hot();
     hexa_coil_phase = HEXA_COIL_HOT;
     if (hexa_area_kind == HEXA_AREA_COIL) {
@@ -751,11 +754,9 @@ static void area_land(void) {
         coil_timer = HEXA_TAIL_HOT_FRAMES;
         want_pose(5, HEXA_POSE_ATTACK);
         room_shake(1, 10);
-        attack_noise(0);
     } else {
         coil_timer = HEXA_SLAM_HOT_FRAMES;
         room_shake(2, 10);
-        attack_noise(1);
         if (hexa_area_kind == HEXA_AREA_SHOCK) {
             i16 cx = (i16)(((hexa_area_box[0] + hexa_area_box[2] + 1) << 3) >> 1);
             i16 cy = (i16)(((hexa_area_box[1] + hexa_area_box[3] + 1) << 3) >> 1);

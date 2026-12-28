@@ -2288,8 +2288,11 @@ def bog_spore_step(marks, cx: int, cy: int, vx: int, foot_y: int) -> int:
     heart's foot or by a wall pinned the old four-way step in place)."""
     best, best_d = ACTION_DOWN, -1
     for act, ux, uy in _BOG_STEPS:
-        x, y = cx + 14 * ux, cy + 14 * uy
-        if not (BOG_CX[0] <= x <= BOG_CX[1] and BOG_CY[0] <= y <= BOG_CY[1]):
+        # As far as the wall lets them: a step cut short by it still counts.
+        # Dropped, it turned a hero at y 98 up and down on one mark (#1905).
+        x = max(BOG_CX[0], min(cx + 14 * ux, BOG_CX[1]))
+        y = max(BOG_CY[0], min(cy + 14 * uy, BOG_CY[1]))
+        if (x, y) == (cx, cy):
             continue
         if abs(x - vx) < BOG_HALF_W and y < foot_y + 12:
             continue
@@ -2481,14 +2484,17 @@ def bog_web_step(obs: dict, action: int | None) -> int | None:
 
 BOG_BACK = 16             # px south of the ring's safe row they shoot from
 BOG_BACK_DEPTH = 10       # and the depth of that firing band
+BOG_BACK_VESPINE = 2      # a shorter reach: just under the ring's rows
 BOG_SOUTH = 112           # the lowest hero y used: spare floor below it
 
 
-def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None) -> int:
+def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None,
+                   back: int = BOG_BACK) -> int:
     """bog_action for a room-range hero: shoot the valve and the ripe
     bladders from BOG_BACK px below the ring instead of from the heart's
     foot, where the curtains burst out on top of the hero. Corvin's
-    average tier won 3 of 64 fights at the foot and 49 of 64 from here."""
+    average tier won 3 of 64 fights at the foot and 49 of 64 from here.
+    Vespine's stings reach 48 px: BOG_BACK_VESPINE (#1905)."""
     cx, cy = px + 8, py + 12
     foot_y, safe_y = b["foot"], b["foot"] + 24
     marks = b.get("spores", ())
@@ -2502,15 +2508,15 @@ def bog_stand_back(b: dict, px: int, py: int, elapsed: int, way=None) -> int:
         # Any row from just south of it to a screen's depth below, and never
         # in the ring for one that hangs beside the heart.
         near = max(by + 18, safe_y if abs(bx - b["vx"] + 8) < 56 else 0)
-        return bx, near, max(near, min(by + 18 + BOG_BACK + 24, BOG_SOUTH))
+        return bx, near, max(near, min(by + 18 + back + 24, BOG_SOUTH))
 
     ripe = bog_ripe(b, px, py, spot, way)
     if ripe and b["mode"] != BOG_GASP:
         (gx, near, far), fire = spot(*ripe), True
     else:
         gx, fire = b["vx"] - 8, bool(b["open"])
-        far = min(safe_y + BOG_BACK + BOG_BACK_DEPTH, BOG_SOUTH)
-        near = min(safe_y + BOG_BACK, far - 2)
+        far = min(safe_y + back + BOG_BACK_DEPTH, BOG_SOUTH)
+        near = min(safe_y + back, far - 2)
         if way and way(gx, near, far)[0] is None:
             near = safe_y                     # pools on that band: from above
         if not b["open"] and b["mode"] != BOG_SWELL:
@@ -3018,6 +3024,10 @@ def pad_delta(action: int) -> tuple[int, int]:
     return dx, dy
 
 
+# sun_golem.h SG_SUNFALL_R: Sunfall strikes this far either way of its mark.
+SUNFALL_R = int(re.search(r"#define SG_SUNFALL_R\s+(\d+)", (
+    Path(__file__).resolve().parent.parent / "src/game/sun_golem.h").read_text())[1])
+
 # Signature strike geometry, rebuilt from the charge's first frame exactly
 # as colossus_signature.c's signature_arm records it: the hero's centre
 # (x+8, y+12) and the cardinal direction from the boss centre (x+12, y+12).
@@ -3071,7 +3081,7 @@ def signature_danger(obs: dict, px: int, py: int, margin: int = 4) -> bool:
     if stage == 5:
         return abs(hy - sy) < 16 + margin
     if stage == 6:
-        return abs(hx - sx) < 36 + margin and abs(hy - sy) < 36 + margin
+        return max(abs(hx - sx), abs(hy - sy)) < SUNFALL_R + margin
     return abs(hx - cx) < 96 + margin and abs(hy - cy) < 96 + margin
 
 
@@ -5196,10 +5206,14 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if action is not None:
                 return action
         elif enemy.get("bog_target"):
-            fight = bog_stand_back if class_id in ROOM_RANGE else bog_action
             bog = enemy["bog_target"]
-            action = fight(bog, px, py, elapsed,
-                           bog_dry_ways(obs, bog, BOG_LOW if class_id else 0))
+            ways = bog_dry_ways(obs, bog, BOG_LOW if class_id else 0)
+            if class_id in ROOM_RANGE:
+                action = bog_stand_back(bog, px, py, elapsed, ways)
+            elif class_id == 4:
+                action = bog_stand_back(bog, px, py, elapsed, ways, BOG_BACK_VESPINE)
+            else:
+                action = bog_action(bog, px, py, elapsed, ways)
             if action is not None:
                 return action
         elif enemy.get("hydra_target"):

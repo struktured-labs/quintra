@@ -5,6 +5,7 @@
 
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
 #include "game/boss_phase.h"
@@ -194,7 +195,7 @@ static void creep(void) {
         if (s != best && (next == 0xFF || dist[s] < dist[next])) next = s;
     creep_start(0, best);
     creep_start(1, next);
-    sfx_play(SFX_TICK);
+    sfx_floor_wind();
 }
 
 static u8 creep_odd;
@@ -222,7 +223,7 @@ static void creep_tick(void) {
         if (ph == BBC_WARN && !bb_t[k] && bb_cur[k] >= n) {
             bb_phase[k] = BBC_GROW;
             bb_cur[k] = 0;
-            sfx_play(SFX_TICK);      // SFX_WEAK is the crown opening, only
+            sfx_floor_strike();
         } else if (ph == BBC_GROW && bb_cur[k] >= n) {
             bb_phase[k] = BBC_HOLD;
             bb_t[k] = BB_CREEP_HOLD;

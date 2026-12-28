@@ -25,6 +25,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/companion.h"
 #include "game/run_init.h"
 #include "game/rush_build.h"
 #include "game/rush_gift.h"
@@ -396,6 +397,14 @@ u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED {
     return ramped < hp ? (u8)ramped : hp;
 }
 
+// #1925: one kit in eight brings the Road Echo along (companion.c). Read off
+// the seed itself and not drawn: a draw would shift every later gift, and a
+// seed's rush would no longer be the one it was.
+#define RUSH_ECHO_IN_64 8u
+static u8 seed_brings_echo(void) {
+    return ((u8)(R->seed >> 13) & 63u) < RUSH_ECHO_IN_64;
+}
+
 static void apply_kit(void) {
     u8 r = rnext();
     R->had = 0;      // a new kit is a new rush (#1735)
@@ -411,6 +420,7 @@ static void apply_kit(void) {
     if (player.atk < RUSH_ATK_BASE_MIN) player.atk = RUSH_ATK_BASE_MIN;
     player.hp = player.hp_max;
     player.mp = player.mp_max;
+    run_state.companion_cooldown = seed_brings_echo() ? COMPANION_DISCOVERED_BIT : 0;
 }
 
 static void new_seed(void) {
@@ -741,6 +751,10 @@ static void render_hero(void) {
     for (k = 0; k < INVENTORY_SLOTS && n < RUSH_KIT_ROWS; ++k)
         if (player.inventory[k] != 0xFF) kit[n++] = player.inventory[k];
     rush_build_hero(kit);
+    // The page comes up with the plain name on the panel; a reroll may have
+    // to put it back.
+    if (seed_brings_echo()) put_padded(2, 6, "KIT AND ECHO", 12);
+    else if (!palette_veil) put_padded(2, 6, "STARTING KIT", 12);
     for (k = 0; s[k]; ++k) {}
     n = (u8)(4u - (k >> 1));                 // centred in its eight cells
     for (k = 0; k < 8u; ++k) name[k] = ' ';

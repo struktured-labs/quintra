@@ -68,7 +68,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37
              3: (32, 32, 14, 27, 20),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%, Vespine 85% of 24
-             4: (22, 43, 34, 60, 15),            # Bogheart 40; #1823: Normal's own rows
+             4: (26, 52, 26, 52, 18),            # Bogheart 40; #1905: Normal's own rows
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
              7: (115, 100, 52, 80, 56),           # #1823: Wolfkin 115%, Picsean 80%, Corvin 70% and Vespine 75% of 3/4
@@ -86,13 +86,14 @@ EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Eas
 # and The Unnamer's whole hit, with #1260's 3/4 for Sauran.
 OLD_CLASS_PCT = {4: (24, 56, 34, 40, 18), 6: (68, 68, 43, 47, 51), 7: (100, 100, 75, 100, 75),
                  8: (100, 75, 75, 100, 75)}
+RUSH_CLASS_PCT = {8: (70, 52, 52, 70, 52)}       # #1910: The Unnamer's own in the rush
 EASY_HP = {6: 92, 8: 66}                        # 230 x 0.40 (#202), 220 x 0.30 (#1872)
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
-HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 22, 5: 42, 6: 72, 7: 115, 8: 53}
+HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 26, 5: 42, 6: 72, 7: 115, 8: 53}
 
 
 def put_fix8(pb, address, pixels):
@@ -228,6 +229,7 @@ def main():
             # Boss Rush on Normal keeps the old share too (#1369): its own
             # HP shares were tuned on the old fight.
             if stage in OLD_CLASS_PCT:
+                want = RUSH_CLASS_PCT.get(stage, OLD_CLASS_PCT[stage])[pb.memory[PL]]
                 pb.memory[RUSH_STATE] = RUSH_LIVE
                 raw, lost, carry = measure(pb)
                 pb.memory[RUSH_STATE] = 0

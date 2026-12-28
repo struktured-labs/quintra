@@ -6,6 +6,7 @@
 
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
 #include "game/boss_doom.h"
@@ -262,7 +263,7 @@ static void grid_tick(void) {
         if (--S(SS_GRID_T)) return;
         if (S(SS_GRID) == 1) {
             grid_set(2, SG_GRID_BURN);
-            sfx_play(SFX_DEATH);
+            sfx_floor_strike_big();
             room_shake(1, 8);
             return;
         }
@@ -272,7 +273,7 @@ static void grid_tick(void) {
             S(SS_GRID_PAR) ^= 1;
             S(SS_SAFE_X) = 0;                 // the old safe squares burn now
             grid_set(1, EASY ? 90 : SG_GRID_WARN);
-            sfx_play(SFX_TICK);
+            sfx_floor_wind_big(S(SS_GRID_T));
             return;
         }
         grid_set(0, 0);
@@ -286,7 +287,7 @@ static void grid_tick(void) {
     S(SS_GRID_FLIP) = S(SS_ACT) >= 3;
     S(SS_SAFE_X) = 0;
     grid_set(1, EASY ? 90 : SG_GRID_WARN);
-    sfx_play(SFX_TICK);
+    sfx_floor_wind_big(S(SS_GRID_T));
 }
 
 // The grid at once: the floor back on every cell (the kill, an omen).
@@ -794,17 +795,24 @@ void sun_fall(void) BANKED {
     boss_floor_live = 0;                  // the FLOOR guest is free again
 }
 
-// The sun-heart behind its stone takes a third of a hit (the remainder
-// carried to the next, so a 1-damage kit still lands every third shot);
-// open after a Solar Judgment, it takes double. Normal campaign only.
+// The sun-heart behind its stone takes a share of a hit, in 24ths by hero, the
+// remainder carried to the next; open after a Solar Judgment it takes double.
+// #1908: a third (8) for everyone let Picsean and Corvin beat him in 4 minutes
+// and Wolfkin in 5 and a half. Easy took the whole hit and fell in under one.
+// Boss Rush and the descent take it whole.
+static const u8 sun_share[5] = SG_SHARE;
+
 u8 sun_dealt(u8 j, u8 dmg) BANKED {
-    u8 sum, out = 0;
+    u16 sum;
+    u8 out = 0, share;
     if (!sg_live || !is_golem(&entities[j])) return dmg;
     if (sg_open) return dmg > 127 ? 255 : (u8)(dmg << 1);
-    if (!normal_campaign()) return dmg;
-    sum = (u8)(dmg + S(SS_CARRY));
-    if (sum < dmg) return 85;              // 255 + carry: no wrap
-    while (sum >= 3) { sum -= 3; ++out; }  // no u8 % / on SM83
-    S(SS_CARRY) = sum;
+    if (normal_campaign()) share = sun_share[player.class_id];
+    else if (EASY && !rush_active && run_state.bosses_beaten < BOSSES_TO_WIN) share = SG_SHARE_EASY;
+    else return dmg;
+    sum = S(SS_CARRY);
+    do sum += dmg; while (--share);         // at most 255 x 16 + 23
+    while (sum >= 24) { sum -= 24; ++out; } // no u16 / on SM83
+    S(SS_CARRY) = (u8)sum;
     return out;
 }

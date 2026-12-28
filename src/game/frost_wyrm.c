@@ -15,6 +15,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
@@ -367,6 +368,7 @@ static void icicles_drop(void) {
             ic_y[k] = (u8)(64 + (rng_next_u8() & 63));
         }
         ic_t[k] = LONG(WY_ICICLE_TICKS);
+        sfx_floor_wind();
     }
 }
 
@@ -378,7 +380,7 @@ static void icicles_tick(void) {
             fx_spawn(SPR_SHIELD_AURA, 2, (i16)ic_x[k] - 4, (i16)ic_y[k] - 4, 8);
         if (--ic_t[k]) continue;
         fx_spawn(SPR_FX_IMPACT, 2, (i16)ic_x[k] - 4, (i16)ic_y[k] - 4, 12);
-        sfx_play(SFX_TICK);
+        sfx_floor_strike();
         {
             i16 dx = (i16)player.x + 8 - ic_x[k], dy = (i16)player.y + 12 - ic_y[k];
             if (dx > -9 && dx < 9 && dy > -9 && dy < 9) hurt(EASY ? 1 : 2);
@@ -783,8 +785,8 @@ static void mode_tick(entity_t *core) {
     case WM_CRACK:
         if ((t & 7) == 0)
             fx_spawn(SPR_FX_IMPACT, 1, (i16)wy_eye_x + 3, (i16)wy_eye_y + 12, 10);
-        if (t == 1) sfx_play(SFX_TICK);
-        if (t >= LONG(WY_CRACK_TICKS)) surface_at_eyes(1);
+        if (t == 1) sfx_floor_wind();
+        if (t >= LONG(WY_CRACK_TICKS)) { sfx_floor_strike(); surface_at_eyes(1); }
         break;
     }
 }

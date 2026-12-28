@@ -4,6 +4,7 @@
 
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/fight_relief.h"
@@ -69,6 +70,7 @@ void boss_volley_tick(entity_t *e) BANKED {
     if (e->ai_data[2] == 4 && BOG_LIVE()) return;
     volley_stage = e->ai_data[2];
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
+    if (finale_volley(e)) return;         // The Unnamer's, with its own shout
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
     if (volley_stage == 5) {              // #1766: Duskharrow's bullet kit
         e->ai_data[1] = kit_dusk_volley(e);
@@ -82,7 +84,6 @@ void boss_volley_tick(entity_t *e) BANKED {
         e->ai_data[1] = hydra_volley(e);
         return;
     }
-    if (finale_volley(e)) return;
     // #1766: Harkstone's curtain, one a guard landing (harkstone.c re-arms).
     if (volley_stage == 0 && HK_LIVE() && !(rush_active && !RUN_IS_EASY())) {
         harkstone_curtain(e);
@@ -139,7 +140,7 @@ void boss_volley_tick(entity_t *e) BANKED {
                 }
                 if (unnamer_bar_owns_blast()) {
                     // The Doom Strike dealt it (or a broken Collapse).
-                } else if ((u16)(dx + dy) > 20 && !player.shield_timer) {
+                } else if (sfx_floor_strike_big(), (u16)(dx + dy) > 20 && !player.shield_timer) {
                     if (RUN_IS_EASY()) blast = 1;
                     blast = fight_colossus_soak(blast);   // #661
                     player.hp = player.hp > blast ? (u8)(player.hp - blast) : 0;
@@ -186,4 +187,5 @@ void boss_volley_tick(entity_t *e) BANKED {
         && !(cadence == 132 && e->ai_data[2] == 8 && unnamer_bullet() == UB_BULLET_FULL))
         cadence = (u8)(cadence - 18);
     e->ai_data[1] = cadence;
+    if (e->ai_data[2] == 8 && e->ai_data[4] == 1) sfx_floor_wind_big(cadence);
 }

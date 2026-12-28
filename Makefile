@@ -280,6 +280,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_corvin_max_will_pickup.py
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_will_sfx.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_floor_cues.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
 	$(PYBOY_RUN) scripts/test_will_ready_cue.py
 	$(PYBOY_RUN) scripts/test_pack_slots.py
@@ -457,6 +458,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_duskharrow.py
 	uv run --quiet python scripts/gen_sun_tiles.py --check
 	$(PYBOY_RUN) scripts/test_sun_golem.py
+	$(PYBOY_RUN) scripts/test_golem_sunfall.py
 	$(PYBOY_RUN) scripts/test_golem_fists.py
 	$(PYBOY_RUN) scripts/test_golem_sweep_warning.py
 	$(PYBOY_RUN) scripts/test_golem_volley.py

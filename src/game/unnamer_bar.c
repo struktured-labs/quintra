@@ -79,10 +79,10 @@ static void fresh(void) {
     ub_star_t = ub_rift_t = 0;
 }
 
-// #1872: the campaign's full fight on Normal. Easy, Boss Rush and the descent
-// keep their own health.
+// #1872: the full fight on Normal, and since #1910 Boss Rush's. Easy and the
+// descent keep their own.
 static u8 full_fight(void) {
-    return !EASY && !rush_active && run_state.bosses_beaten < BOSSES_TO_WIN;
+    return !EASY && run_state.bosses_beaten < BOSSES_TO_WIN;
 }
 
 u8 unnamer_bullet(void) BANKED {
@@ -92,7 +92,7 @@ u8 unnamer_bullet(void) BANKED {
 static void act_change(entity_t *e) {
     // As the Blood Hydra does (#1659).
     if (boss_act > ub_act && ub_force != 0xFF && full_fight()) {
-        u16 h = (u16)e->hp + UB_PHASE_HP;
+        u16 h = (u16)e->hp + (rush_active ? UB_PHASE_HP_RUSH : UB_PHASE_HP);
         u8 top = e->ai_data[6];
         e->hp = h > top ? top : (u8)h;
     }
@@ -127,7 +127,6 @@ static void rift(void) {
     if ((u8)(tx + 3) > (u8)(AT_W - 1)) tx = (u8)(AT_W - 4);
     if ((u8)(ty + 3) > (u8)(AT_H - 1)) ty = (u8)(AT_H - 4);
     boss_floor_add(BF_VOID, tx, ty, 3, 3, 56, 120);
-    sfx_play(SFX_TICK);
 }
 
 void unnamer_bar_tick(entity_t *e) BANKED {

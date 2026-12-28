@@ -116,8 +116,11 @@ void fight_stop_thaw(void) BANKED {
 #ifndef HARKSTONE_PCT
 #define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
-// #1872: The Unnamer on Normal, in his full fight. Easy and Boss Rush keep
-// his 100.
+// #1872: The Unnamer on Normal, in his full fight. Easy keeps his
+// 100; Boss Rush has its own (#1910).
+#ifndef UNNAMER_RUSH_PCT
+#define UNNAMER_RUSH_PCT 70          // #1910
+#endif
 #ifndef UNNAMER_NORMAL_PCT
 #define UNNAMER_NORMAL_PCT 53
 #endif
@@ -149,10 +152,11 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // #1823: Normal's Bogheart has its own rows (stage BOG_NORMAL); Easy and Boss
 // Rush keep the ones above.
 #define BOG_NORMAL 11
-#define WOLFKIN_BOG_NORMAL_PCT 55
-#define SAURAN_BOG_NORMAL_PCT 108
-#define PICSEAN_BOG_NORMAL_PCT 150
-#define VESPINE_BOG_NORMAL_PCT 52
+#define WOLFKIN_BOG_NORMAL_PCT 66
+#define SAURAN_BOG_NORMAL_PCT 130
+#define CORVIN_BOG_NORMAL_PCT 88
+#define PICSEAN_BOG_NORMAL_PCT 130
+#define VESPINE_BOG_NORMAL_PCT 62
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
@@ -191,7 +195,7 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { HYDRA_NORMAL, 4, VESPINE_HYDRA_PCT },
     { BOG_NORMAL, 0, WOLFKIN_BOG_NORMAL_PCT },   // #1823
     { BOG_NORMAL, 1, SAURAN_BOG_NORMAL_PCT },
-    { BOG_NORMAL, 2, CORVIN_BOG_PCT },
+    { BOG_NORMAL, 2, CORVIN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 3, PICSEAN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 4, VESPINE_BOG_NORMAL_PCT },
     { UNNAMER_NORMAL, 1, SAURAN_UNNAMER_PCT },
@@ -231,7 +235,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
-    if (stage == 8 && !RUN_IS_EASY() && !rush_active) v = UNNAMER_NORMAL_PCT;
+    if (stage == 8 && !RUN_IS_EASY())
+        v = rush_active ? UNNAMER_RUSH_PCT : UNNAMER_NORMAL_PCT;   // #1872, #1910
     if (stage == 0 && rush_active)                       // #1642
         v = RUSH_HARKSTONE_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;

@@ -1,5 +1,6 @@
 #pragma bank 15
 #include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "audio/sfx.h"
 #include "game/entity.h"
 
@@ -12,6 +13,9 @@ void boss_voice(u8 stage, u8 cue) BANKED {
     u8 volume, decay;
     u16 frequency;
     if (stage >= 9 || sfx_melody_locked()) return;
+    // A strike's boom is the sound of its shout (#1903).
+    if (cue == BOSS_VOICE_ATTACK && sfx_floor_hold) return;
+    if (cue == BOSS_VOICE_DEATH) sfx_floor_left = 0;
     if (has_voice && cue == BOSS_VOICE_DOOR && stage == last_stage
         && (u8)(entity_anim_counter-last_frame) < 180) return;
     if ((cue == BOSS_VOICE_ATTACK || cue == BOSS_VOICE_PAIN)

@@ -63,6 +63,8 @@ def fight(act, pilot, wait=0):
             last, begun = mem[SPORE_HITS], f
         obs, *_ = env.step(rpc.controller_action(obs, f) if pilot else 0, 1)
         now = [mem[SPORE_T + k] for k in range(3)]
+        if not pilot and 1 in now:       # the control: no root's i-frames in the way
+            mem[PL + 15] = 0
         if last is not None:
             drops += any(n > h for n, h in zip(now, held))
             if any(now):
