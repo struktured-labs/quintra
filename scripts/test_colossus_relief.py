@@ -31,7 +31,7 @@ his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51, on Easy and in Boss
 Rush; Normal has 120 (#1369) and its own rows (#1823): 72, 180, 76, 120, 90. #1095: Corvin
 keeps 80% of his stage-1 3/4 share and #1445 Sauran pays 130% of the
 stage-1 share, Wolfkin 70% (13, 24, 11, 19, 14); on stage 4 Corvin
-keeps 62% (70 in #1505) and Vespine 85% of theirs (32, 32, 14, 27, 20). #1260: at the Void Lord (stage 9) Sauran
+keeps 62% (70 in #1505), Vespine 60% (#1823) and Wolfkin 80% (#1904): (25, 32, 14, 27, 14). #1260: at the Void Lord (stage 9) Sauran
 joins Corvin and Vespine in the 3/4 share (100, 75, 75, 100, 75; #1253 left
 it the stage-9 outlier, 3 of 8 Normal deaths). Easy takes those same
 per-hero shares of its half-heart.
@@ -67,7 +67,7 @@ HP_PCT = {4: 255, 5: 255, 6: 230, 8: 176}      # stage index -> Normal HP (#1369
 CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 17); #1095: Corvin 80% of 14; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King 50; Sauran 150%, Vespine 75% of 37
-             3: (32, 32, 14, 27, 20),            # Wyrm 32 (#1505: 15); Corvin 62%, Picsean 85%, Vespine 85% of 24
+             3: (25, 32, 14, 27, 14),            # Wyrm 32 (#1505: 15); #1904: Wolfkin 80%; Corvin 62%, Picsean 85%; #1823: Vespine 60% of 24
              4: (22, 43, 34, 60, 15),            # Bogheart 40; #1823: Normal's own rows
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (72, 180, 76, 120, 90),           # #1369: 120; #1823: Wolfkin 60%, Sauran 150%, Corvin 85% of 3/4
@@ -75,7 +75,7 @@ CLASS_PCT = {0: (13, 24, 11, 19, 14),            # Wolfkin 70%; #1657: 19 (was 1
              8: (53, 51, 39, 53, 33)}             # #1872: 53; Sauran 133% and Vespine 85% of their 3/4
 EASY_CLASS_PCT = {0: {0: 13, 1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
-                  3: {2: 14, 3: 27, 4: 20},
+                  3: {0: 25, 2: 14, 3: 27, 4: 14},
                   4: {0: 24, 1: 56, 2: 34, 3: 40, 4: 18},  # #1575
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
                   6: {2: 43, 3: 47},
@@ -93,7 +93,7 @@ RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
-HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 32, 4: 22, 5: 42, 6: 72, 7: 115, 8: 53}
+HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 25, 4: 22, 5: 42, 6: 72, 7: 115, 8: 53}
 
 
 def put_fix8(pb, address, pixels):

@@ -38,7 +38,9 @@
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).
 // The 255 cap is a u8's; this is how its fight reaches 3-8 minutes.
-#define WY_PHASE_HP 80
+// #1823: 192, a full bar at every act and the most it can do. At 80 the average
+// tier won 55 of 80 fights in a median 2.8 minutes.
+#define WY_PHASE_HP 192
 #define WYRM_EASY_HP_PCT 30u
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
@@ -60,6 +62,7 @@
 #define WM_GLIDE   10            // only the eyes show
 #define WM_CRACK   11            // the surfacing bite's crack line
 #define WM_RECOVER 13            // pull the jaws clear of the south wall
+#define WM_SLAM    14            // a limb driven down: that side freezes (#1904)
 #define WM_DOOM    12            // Absolute Zero (#1581): the Doom Strike omen
 
 // Absolute Zero (#1581, boss bar v2): three ice pillars fall in front of
@@ -94,6 +97,10 @@
 #define WY_REAR_TICKS    32   // a human reaction plus a 24px step clear of the jaws
 #define WY_CRACK_TICKS   40
 #define WY_ICICLE_TICKS  40
+// Normal's ticks from one volley to the next in phase 2 (#1904; Easy and Acts I
+// and II keep 120 and 60, and 90). Their 40 ticks of warning never change.
+#define WY_ICE_EVERY_SUNK 100
+#define WY_ICE_EVERY_4    52
 #define WY_EYE_HITS      3
 
 extern u8 wy_mode;           // WM_* above
@@ -104,8 +111,10 @@ extern u8 wy_sunk;           // 1 while the body is under the ice
 extern u8 wy_set;            // 0 the standing set, 1 the cracked (Act IV)
 extern u8 wy_eye_x, wy_eye_y;// the left eye's world px (whiteout)
 extern u8 wy_eye_hits;
-extern u8 wy_ic_x[3], wy_ic_y[3], wy_ic_t[3];  // icicle marks: centre px, ticks to fall
+#define ICICLES 3
+extern u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];  // icicle marks: centre px, ticks to fall
 extern u8 wy_t;              // ticks in this mode
+extern u8 wy_act;            // the act the wyrm has set up
 
 // procgen, after HP: Easy's share, reset the fight.
 void wyrm_spawn(entity_t *core) BANKED;
@@ -126,9 +135,12 @@ void wyrm_fall(void) BANKED;
 // Will MAX and the hookshot clink off it like a shot.
 u8 wyrm_shut(u8 j) BANKED;
 
-// The act's ice curtain for this cycle (wyrm_volley.c). Call it every tick t
-// of an idle or a glide: it makes its bullets at 4..7 and 22..24, or 20..23 of
-// a glide.
+// A row of icicle marks; one tick of them, 1 if one fell on the hero (wyrm_icicles.c).
+void wyrm_icicles_drop(void) BANKED;
+u8 wyrm_icicles_tick(void) BANKED;
+
+// Acts I and II: the act's ice curtain for this cycle (wyrm_volley.c). Call it
+// every tick t once the limbs have spread: its bullets come at 4..7 and 22..24.
 void wyrm_volley(u8 t, u8 cycle) BANKED;
 
 #endif
