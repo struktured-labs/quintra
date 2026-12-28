@@ -43,6 +43,8 @@
 // (Normal only).
 #define BOG_HEAL 4
 #define BOG_ACT_HEAL 32          // the most the drains give back in one act
+#define BOG_ROOT_EARLY 2         // a root's raw damage, Acts I-II (#1905)
+#define BOG_ROOT_LATE 4          // and Acts III-IV
 #define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
 #define BOG_EASY_HP_PCT 30u
 // Swallow, the heart's Doom Strike (#1639, boss bar v2): once in each of
@@ -94,6 +96,7 @@ extern u8 bog_sp_x[BOG_SPORES], bog_sp_y[BOG_SPORES], bog_sp_t[BOG_SPORES];
 extern u8 bog_doom;              // 1 omen, 2 after it (recover / cancel), 0 none
 extern u8 bog_doom_burst;        // veins burst in this omen
 extern u8 bog_water_t;           // ticks until the flooded vein is drawn again (0 none)
+extern u8 bog_roots_due;         // a root web (bog_roots.h) waits for a dry floor
 extern const u8 bog_isle_x[BOG_ISLES], bog_isle_y[BOG_ISLES];
 
 void bog_spawn(entity_t *core) BANKED;
