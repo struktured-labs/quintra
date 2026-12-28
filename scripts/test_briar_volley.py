@@ -32,6 +32,16 @@ FEED, COIL, UNWIND, TELL, DASH, SNAG, LAST, DOOM = range(8)
 WANT = [{0, 5}, {0, 2, 3, 5}, {0, 2, 5, 6}, {0, 3, 5, 7}]
 
 
+def wreath(m, e):
+    # A frame can end between a shot of hers and its mark: its clock is full.
+    return m[e + 22] == 0xB2 or m[BLOOM] and m[e + 16] == 240 and m[e + 23] == 0xD1
+
+
+def plain(m):
+    """Her bullets but the wreath's (#1968, test_briar_wreath.py)."""
+    return {i: v for i, v in kit(m).items() if not wreath(m, EN + i * 28)}
+
+
 def rests():
     """Acts II to IV run by themselves, the hero moving about: when bullets are
     born, by the crown's state."""
@@ -51,7 +61,7 @@ def rests():
                 m[FORCE] = 1                       # this coil ends in the Doom
             st = m[core + STATE]
             pb.tick()
-            now = set(kit(m))
+            now = set(plain(m))
             big += any(kit(m)[i][2] in (6, 7) for i in now - held)
             if st == m[core + STATE]:              # not the frame it changed on
                 ticks[st] = ticks.get(st, 0) + 1
@@ -101,7 +111,8 @@ def wipe(m):
 
 
 def hostile(m):
-    return {i for i in range(32) if m[EN + i * 28] == 1 and m[EN + i * 28 + 1] & 0x11 == 1}
+    return {i for i in range(32) if m[EN + i * 28] == 1 and m[EN + i * 28 + 1] & 0x11 == 1
+            and not wreath(m, EN + i * 28)}
 
 
 def fire(m, step):
@@ -118,7 +129,7 @@ def fire(m, step):
 
 def openings():
     """She opens with a rosebud (Act III) or a carrier (IV) in the air: it
-    never bursts, and the next volley is skipped. Control: left shut, it does."""
+    never bursts, and she throws no volley beside her wreath (#1968). Control: left shut, it does."""
     for act, beat, name in ((2, 2, "orb"), (3, 2, "carrier")):
         for opens in (False, True):
             pb, m, core, step = stage(act, beat)
@@ -141,7 +152,7 @@ def openings():
                     step(1, clock=1, bloom=100)
                     step(7, clock=None, bloom=100)
                     beats.append((m[BEAT] - was) & 255)
-                check(beats == [0, 1], f"act {act + 1}: then a volley skipped, and one thrown ({beats})")
+                check(beats == [0, 0], f"act {act + 1}: and no volley while the wreath is up ({beats})")
             pb.stop(save=False)
 
 

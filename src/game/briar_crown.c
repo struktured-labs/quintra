@@ -29,6 +29,12 @@
 #include "render/tiles.h"
 #include "generated/enemies.h"
 #include "game/briar_tiles_gen.h"
+#ifndef WR_FULL_PACE
+#define WR_FULL_PACE 0
+#endif
+#ifndef WR_KEEP_VOLLEY
+#define WR_KEEP_VOLLEY 0
+#endif
 
 // Bud clock, in boss ticks (design doc §4).
 #define BUD_SWELL_T  32
@@ -752,8 +758,10 @@ void briar_motion(entity_t *e) BANKED {
     // could miss that phase forever (the crown then waited at full growth
     // for a tail that never filled: a 900-frame stall).
     // So does her open mouth (#1968): a hero at the heart can keep up.
-    if ((br_bloom || bud_ripe()) && (br_brace ^= 1)) { serpent_tail_update(e); return; }
-    n = briar_snake_steps(e);
+    if (((br_bloom && !WR_FULL_PACE) || bud_ripe()) && (br_brace ^= 1)) { serpent_tail_update(e); return; }
+    // Open, she does not burst either: her wreath stands where it was read.
+    if (br_bloom) { br_burst_t = 0; n = 1; }
+    else n = briar_snake_steps(e);
     if (!n) { serpent_tail_update(e); return; }
     corner = (u8)e->vy;
     do {
@@ -779,7 +787,7 @@ u8 briar_volley(entity_t *e) BANKED {
     // No thorns on top of the lunge, the snag or the Last Bloom.
     if (e->state >= ST_TELL) return 20;
     // Open, her wreath is the volley (briar_wreath.c).
-    if (br_bloom && WR_STATE(e)) return 20;
+    if (br_bloom && !WR_KEEP_VOLLEY && WR_STATE(e)) return 20;
     if (rest) { rest = 0; return 40; }
     // Nor a storm while she coils: its grains would fall into the tell.
     if (br_rose_dir == 2 && !br_pollen_t && e->state != 1 && ++br_volleys >= POLLEN_EVERY) {

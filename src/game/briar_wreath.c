@@ -22,7 +22,10 @@
 #define NEAR     56u             // a hero this close walks round her
 
 // Rests between two rounds, by act, and Easy's.
-static const u8 pause[4] = { 30, 14, 14, 4 };
+#ifndef WR_PAUSES
+#define WR_PAUSES 12, 9, 9, 9    // nine at least: eight looks for a pocket
+#endif
+static const u8 pause[4] = { WR_PAUSES };
 #define PAUSE_EASY 44
 #define FIRST 3                  // after she opens
 
@@ -130,11 +133,7 @@ static void fly(u8 style) {
         if (!ours(k)) continue;
         f = &entities[wr_fx[k]];
         kit_shot((u8)(f->x + 4), (u8)(f->y + 4), wr_ang[k], style);
-        // Act III: a slow petal in the same lane, behind each second thorn.
-        if (style == KIT_NEEDLE && boss_act == 2 && !EASY && (k & 1u))
-            kit_shot((u8)(f->x + 4), (u8)(f->y + 4), wr_ang[k], KIT_STAR);
     }
-    stand_drop();
     mark_new();
 }
 
@@ -178,6 +177,17 @@ static u8 spot_clear(entity_t *e, u8 g) {
     return 1;
 }
 
+// The cell map is drawn from the trail and can be a few ticks behind it, so the
+// place that is chosen asks the trail itself.
+static u8 trail_clear(entity_t *e, u8 g) {
+    u8 a = (u8)((g << 2) + 2u), k, n = serpent_tail_visible;
+    u8 x = (u8)(at_x(e, a, 32) + 10), y = (u8)(at_y(e, a, 31) + 10);
+    if (br_wither < n) n = br_wither;
+    for (k = 1; k < n; ++k)
+        if ((u8)(x - serpent_tail_x[k]) <= 20u && (u8)(y - serpent_tail_y[k]) <= 20u) return 0;
+    return 1;
+}
+
 static u8 bit(u8 g) { return (u8)(1u << (g & 7u)); }
 
 // Drop the places a close hero cannot walk round to: from the hero's own side,
@@ -205,7 +215,7 @@ static u8 pocket(entity_t *e) {
         g = way[k];
         if (boss_act >= 3 && wr_count % 3u == 2u) g = (u8)(8u - g);
         g = (u8)((wr_gap + g) & 7u);
-        if (wr_clear & bit(g)) return g;
+        if ((wr_clear & bit(g)) && spot_clear(e, g) && trail_clear(e, g)) return g;
     }
     return NONE;
 }
@@ -284,8 +294,19 @@ void briar_wreath_tick(entity_t *e) BANKED {
     }
     for (k = 0; k < wr_n; ++k) if (ours(k)) stand_place(e, k);
     if (--wr_t) return;
-    fly(wr_phase == WR_THORNS ? KIT_NEEDLE : KIT_BLADE);
-    briar_sound(BRS_SOFT);
+    if (wr_phase == WR_PETALS) fly(KIT_STAR);
+    else {
+        fly(wr_phase == WR_THORNS ? KIT_NEEDLE : KIT_BLADE);
+        briar_sound(BRS_SOFT);
+        // Act III: a slow petal down each lane, a tick behind its thorn: all
+        // twelve at once cost the game a frame or two.
+        if (wr_phase == WR_THORNS && boss_act == 2 && !EASY) {
+            wr_phase = WR_PETALS;
+            wr_t = 1;
+            return;
+        }
+    }
+    stand_drop();
     if (wr_blades && br_bloom > WR_STAND) { blades_up(e); return; }
     rest_for(EASY ? PAUSE_EASY : pause[boss_act & 3u]);
 }
