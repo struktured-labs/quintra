@@ -11,6 +11,7 @@
 #include "game/boss_rush.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
+#include "game/unnamer_sky.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -63,6 +64,7 @@ u8 room_apply_world_arena(void) BANKED {
     }
     if (cinder_pack_active) cinder_pack_retire();
     mire_roots_forget();    // #1499: the cells are boss_overlay bytes
+    sky_room = SKY_OFF;     // #1910: The Unnamer's floor ends with its room
     serpent_tail_active = 0;
     serpent_head_index = 0xFF;
     // Generation always returns to the one-screen contract first. The pack

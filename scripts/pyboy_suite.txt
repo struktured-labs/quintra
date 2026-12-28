@@ -602,3 +602,4 @@ scripts/test_continue_same_room.py
 scripts/test_enemy_grid.py
 scripts/test_boss_touch.py
 scripts/test_bot_void_collapse.py
+scripts/test_unnamer_sky.py
