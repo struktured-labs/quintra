@@ -126,9 +126,9 @@ void entity_refresh_visibility_of(entity_t *e) BANKED;
 // Exclusive end of the OAM window generic entities may write this frame.
 extern u8 entity_oam_high;   // the first cell the last build left free
 extern u8 entity_oam_cap;
-// #1990: shots stop short of entity_oam_cap by the cells last pass's on-screen
-// enemies took, so in a crowded frame bodies keep their cells and the shots
-// share what is left (an enemy that died leaves its cells idle one frame).
+// #1990: shots stop short of entity_oam_cap by the cells the on-screen enemies
+// still to come in this pass need (last pass's count, given back as the walk
+// reaches each one), so in a crowded frame a body keeps its cells.
 extern u8 entity_shot_cap;
 extern u8 entity_enemy_cells;   // cells this pass's on-screen enemies asked for
 // The cap outside Cinder Rex's fight: 40, or PEND_OAM_LO (34) while a

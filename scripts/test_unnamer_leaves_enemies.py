@@ -15,7 +15,7 @@ act's curtains to keep the frame over its cells. Over 600 frames the
 crawler must show in nearly every frame and never be missing for more than a
 hit-flash blink (main before the fix: 406 of 600 frames, 29 in a row
 unseen); the frame must really be full, and the planted bullets must still
-show in at least half the frames.
+show in nearly every frame.
 
   uv run --with pyboy python scripts/test_unnamer_leaves_enemies.py
 """
@@ -90,9 +90,7 @@ def main():
     assert full >= frames * 3 // 4, f"the frame was crowded in only {full} of {frames}"
     assert worst <= 2, f"the crawler went unseen for {worst} frames in a row"
     assert shown >= frames * 9 // 10, f"the crawler shows in {shown} of {frames} frames"
-    # The bullets now share what the bodies leave with his curtains: they
-    # blink more (main: 587 of 600 frames), but they still show.
-    assert shots_seen >= frames // 2, f"the bullets show in {shots_seen} of {frames}"
+    assert shots_seen >= frames * 9 // 10, f"the bullets show in {shots_seen} of {frames}"
     print("[unnamer-leaves-enemies] PASS")
 
 

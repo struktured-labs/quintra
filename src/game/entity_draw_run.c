@@ -219,16 +219,33 @@ void entity_draw_run(void) BANKED __naked {
         ld  h, a
         ld  b, (hl)
     11107$:
-        ; #1990: count the cells this body asks for (1 or 4): next pass
-        ; keeps them back from the shots (entity_enemy_cells).
+        ; #1990: this body gives back the n cells (1 or 4) kept for it, as
+        ; enemy_cells(): entity_enemy_cells += n and entity_shot_cap =
+        ; min(entity_shot_cap + n, entity_oam_cap). c is free here.
         pop af
+        push af
+        ld  c, #1
+        or  a, a
+        jr  z, 11109$
+        ld  c, #4
+    11109$:
         ld  hl, #_entity_enemy_cells
-        inc (hl)
+        ld  a, (hl)
+        add a, c
+        ld  (hl), a
+        ld  hl, #_entity_shot_cap
+        ld  a, (hl)
+        add a, c
+        ld  c, a
+        ld  a, (_entity_oam_cap)
+        cp  a, c
+        jr  c, 11112$               ; past the cap: the cap
+        ld  a, c
+    11112$:
+        ld  (hl), a
+        pop af                      ; a = draw kind
         or  a, a
         jr  z, 11135$               ; 8x8 body
-        inc (hl)
-        inc (hl)
-        inc (hl)
         cp  a, #5
         jr  nz, 11108$
         set 3, b                    ; odd body: VRAM bank 1
@@ -261,12 +278,7 @@ void entity_draw_run(void) BANKED __naked {
         ld  a, (hl)
         or  a, b
         ld  b, a                    ; b = prop
-        ld  a, (_entity_shot_cap)   ; #1990: shots stop at the shot cap
-        ld  l, a
-        ld  a, (_edr_oam)
-        cp  a, l
-        jr  nc, 11190$
-        jr  11131$                  ; shots never flash
+        jr  11130$                  ; shots never flash
     11135$:                         ; 8x8 enemy, b = prop
         ld  a, (_entity_oam_cap)
         ld  l, a
@@ -282,8 +294,8 @@ void entity_draw_run(void) BANKED __naked {
         bit 0, (hl)
         jr  nz, 11190$              ; odd: hidden this frame
         jr  11131$
-    11130$:                         ; emit, de = e, b = prop
-        ld  a, (_entity_oam_cap)
+    11130$:                         ; emit a shot, FX or pickup, de = e, b = prop
+        ld  a, (_entity_shot_cap)   ; #1990: they yield to bodies (<= oam cap)
         ld  l, a
         ld  a, (_edr_oam)
         cp  a, l
