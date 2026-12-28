@@ -26,10 +26,17 @@
 #define DU_CLASH  6              // the blades met: both step back
 #define DU_FALL   7
 #define DU_SWAP   8              // the next hero shows over him: nobody can be hurt
+#define DU_CAST   9              // his magic: marked spots, then they burst
+#define DU_WARD  10              // motes circle: a ward, as the hero's held B
+#define DU_GLOW  11              // his Convergence: the lanes are dotted
+#define DU_BURN  12              // and burn
 
 // Whom he borrows from: the hero's class_id.
 #define DK_SWORD  0              // Wolfkin: the Claw Sword
+#define DK_CHARGE 1              // Sauran: along his row or column to the wall
 #define DK_FAN    2              // Corvin: five feathers
+#define DK_BUBBLE 3              // Picsean: three bubbles that drift and hang
+#define DK_STING  4              // Vespine: three darts, each at your new place
 
 #define DUEL_BOW_TICKS   90
 #define DUEL_RAISE       48      // 21 to react, 17 px at the slowest 0.8 px a tick
@@ -49,6 +56,26 @@
 #define DUEL_FAN_EASY    54
 #define DUEL_FEATHERS     5
 #define DUEL_FAN_STEP     3      // of 32 a turn between two feathers
+#define DUEL_CHARGE      44      // Easy 66
+#define DUEL_CHARGE_EASY 66
+#define DUEL_CHARGE_PX    4      // a tick
+#define DUEL_BUBBLE      36      // Easy 54
+#define DUEL_BUBBLE_EASY 54
+#define DUEL_BUBBLES      3
+#define DUEL_BUBBLE_LIFE 150     // ticks, the first 48 of them drifting
+#define DUEL_STING       44      // each (Easy 66)
+#define DUEL_STING_EASY  66
+#define DUEL_STINGS       3
+#define DUEL_CAST        48      // Easy 72
+#define DUEL_CAST_EASY   72
+#define DUEL_MARK_AWAY   40      // px between the first spot and the others
+#define DUEL_CAST_EVERY   4      // of his attacks one is magic
+#define DUEL_MP           6      // an act; a spell 1, a ward 2
+#define DUEL_WARD_RAISE  24      // MAGIC_HOLD_FRAMES
+#define DUEL_WARD_TICKS  90
+#define DUEL_GLOW        72      // Easy 108
+#define DUEL_GLOW_EASY  108
+#define DUEL_GLOW_EVERY 1200     // at most one in 20 s, Act III
 #define DUEL_FREEZE       4      // frames, when blades meet
 #define DUEL_STAR_TICKS  20
 #define DUEL_STAR_BIG     9      // of them at 32x32
@@ -59,6 +86,14 @@ extern u8 duel_on;               // this run is the duel: no save, no other room
 // 1 E, 2 S, 3 W), where he stands (px), hits left.
 extern u8 duel_state, duel_t, duel_face, duel_x, duel_y, duel_hits;
 extern u8 duel_act, duel_kit;    // 0..2; DK_*, whom he borrows from now
+extern u8 duel_mp, duel_ward;    // his magic; ticks his ward stands
+// Where the next burst or dart strikes (px, the middle): duel_marks of them.
+extern u8 duel_marks, duel_mark_x[3], duel_mark_y[3];
+extern u8 duel_gap;              // the Convergence's missing lane (dir8, 0 north)
+extern u8 duel_spells, duel_warded;
+extern u16 duel_glow_cd;
+// His bubbles: middle (px) and ticks left, 0 none.
+extern u8 duel_bub_x[3], duel_bub_y[3], duel_bub_t[3];
 
 // run_init: the pending duel begins, or an ordinary run.
 void duel_run_init(void) BANKED;

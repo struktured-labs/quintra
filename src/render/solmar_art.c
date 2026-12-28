@@ -147,5 +147,6 @@ void solmar_rival_load(u8 tile) BANKED {
     set_sprite_data((u8)(tile + 28), 4, solmar_up_walk_a);
     set_sprite_data((u8)(tile + 32), 4, solmar_up_walk_b);
     set_sprite_data((u8)(tile + 36), 4, solmar_hurt);
+    set_sprite_data((u8)(tile + 57), 4, solmar_ascended);
     VBK_REG = 0;
 }

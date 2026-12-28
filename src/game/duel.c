@@ -23,6 +23,7 @@
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/status.h"
 #include "render/class_palettes.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
@@ -38,6 +39,15 @@ static u8 next_kit, attacks;          // the swap under way; attacks since the l
 static u8 backed;                     // he has tried to make room for a throw
 static u8 fan_a;                      // the feathers' middle, set as the wings spread
 static u8 star_x, star_y, star_t;     // where blades met
+u8 duel_mp, duel_ward;
+u8 duel_marks, duel_mark_x[3], duel_mark_y[3];
+u8 duel_gap;
+static u8 darts;                      // stings still to come
+u8 duel_spells;                       // attacks since his last magic
+u8 duel_warded;                       // this act's ward is spent
+u16 duel_glow_cd;
+u8 duel_bub_x[DUEL_BUBBLES], duel_bub_y[DUEL_BUBBLES], duel_bub_t[DUEL_BUBBLES];
+static i8 bub_dx[DUEL_BUBBLES], bub_dy[DUEL_BUBBLES];
 static u8 step_acc, dash_cd, taken;   // taken: hits since his last attack
 static i8 dash_dx, dash_dy;
 static u8 circle;                     // which way round the hero he walks
@@ -59,6 +69,10 @@ static u8 lit;                        // blink after a hit
 #define T_RAY    (T_BODY + 50)
 #define T_WING   (T_BODY + 51)
 #define T_BIG    (T_BODY + 52)                       // 4: a quarter of the big star
+#define T_BUBBLE (T_BODY + 56)                       // a quarter
+#define T_ASCEND (T_BODY + 57)                       // 4: his Convergence form
+#define T_SMALL  (T_BODY + 61)                       // a bubble on its way
+#define DRIFTING(k) (duel_bub_t[k] >= DUEL_BUBBLE_LIFE - 48)
 #define PAL_GHOST 5                                  // the borrowed hero's colours
 #define PAL_RIVAL 7
 #define PAL_BLADE 0
@@ -88,6 +102,15 @@ static const u16 dusk_pal[4] = {
 static const u16 star_pal[4] = {
     BGR555(0, 0, 0), BGR555(31, 31, 29), BGR555(20, 9, 3), BGR555(31, 25, 6)
 };
+// What he throws, by hero: a dark edge, the body, a light. Slot 5, once the
+// swap's ghost is gone.
+static const u16 kit_pal[5][4] = {
+    { BGR555(0, 0, 0), BGR555(9, 4, 2), BGR555(29, 18, 6), BGR555(31, 28, 16) },
+    { BGR555(0, 0, 0), BGR555(1, 7, 3), BGR555(5, 22, 8), BGR555(24, 30, 10) },
+    { BGR555(0, 0, 0), BGR555(5, 1, 11), BGR555(12, 5, 22), BGR555(21, 10, 30) },
+    { BGR555(0, 0, 0), BGR555(1, 5, 16), BGR555(8, 19, 31), BGR555(28, 31, 31) },
+    { BGR555(0, 0, 0), BGR555(13, 3, 1), BGR555(30, 13, 2), BGR555(31, 27, 6) },
+};
 static const u16 rival_dawn[4] = SOLMAR_OBJ_PALETTE;
 static const u16 rival_dusk[4] = {
     BGR555(0, 0, 0), BGR555(11, 6, 21), BGR555(3, 1, 8), BGR555(31, 22, 6)
@@ -96,12 +119,14 @@ static const u16 rival_dusk[4] = {
 static void art_load(void) {
     solmar_rival_load(T_BODY);
     VBK_REG = 1;
-    set_sprite_data(T_BLADE, 16, duel_blade_art);
+    set_sprite_data(T_BLADE, 17, duel_blade_art);
+    set_sprite_data(T_SMALL, 1, duel_blade_art + 17 * 16);
     VBK_REG = 0;
     palette_obj_load(PAL_STAR, star_pal);
     // His dusk twin when the hero is Solmar himself.
     palette_obj_load(PAL_RIVAL, PLAYER_IS_SOLMAR ? rival_dusk : rival_dawn);
-    class_palette_load_obj(PAL_GHOST, duel_state == DU_SWAP ? next_kit : duel_kit);
+    if (duel_state == DU_SWAP) class_palette_load_obj(PAL_GHOST, next_kit);
+    else palette_obj_load(PAL_GHOST, kit_pal[duel_kit]);
 }
 
 void duel_room_enter(void) BANKED {
@@ -141,6 +166,10 @@ void duel_room_enter(void) BANKED {
     duel_hits = EASY ? DUEL_HITS / 2 : DUEL_HITS;
     step_acc = dash_cd = taken = lit = star_t = 0;
     duel_act = duel_kit = attacks = backed = 0;
+    duel_ward = duel_marks = darts = duel_spells = duel_warded = 0;
+    duel_mp = DUEL_MP;
+    duel_glow_cd = 300;
+    for (x = 0; x < DUEL_BUBBLES; ++x) duel_bub_t[x] = 0;
     circle = rng_next_u8() & 1;
     idx = enemy_spawn(ENEMY_STONE_SENTINEL, 13, 7);
     if (idx == 0xFF) idx = entity_spawn(ENT_ENEMY);
@@ -230,12 +259,24 @@ static void quiet(void) {
     entity_t *o = entities;
     for (i = 0; i < MAX_ENTITIES; ++i, ++o)
         if (o->type == ENT_PROJECTILE && (o->flags & EF_ACTIVE)) entity_kill(i);
+    for (i = 0; i < DUEL_BUBBLES; ++i) duel_bub_t[i] = 0;
+    duel_marks = 0;
+}
+
+// Act II: the sword and the feathers in turn. Act III: all five.
+static const u8 round_iii[5] = { DK_CHARGE, DK_FAN, DK_BUBBLE, DK_SWORD, DK_STING };
+static u8 after(u8 kit) {
+    u8 k;
+    if (duel_act < DUEL_ACTS - 1) return kit == DK_SWORD ? DK_FAN : DK_SWORD;
+    for (k = 0; k < 5; ++k)
+        if (round_iii[k] == kit) return round_iii[k == 4 ? 0 : (u8)(k + 1)];
+    return DK_CHARGE;
 }
 
 // The next hero comes: shown over him for DUEL_SWAP_TICKS, all harmless.
 static void swap_to(u8 kit) {
     next_kit = kit;
-    attacks = backed = 0;
+    attacks = backed = duel_ward = 0;
     go(DU_SWAP, DUEL_SWAP_TICKS);
     class_palette_load_obj(PAL_GHOST, kit);
     sfx_play(SFX_PORTAL);
@@ -260,9 +301,10 @@ static u8 lose(u8 n) {
         // The act is won: a full row of hearts, and another hero's hand.
         ++duel_act;
         duel_hits = EASY ? DUEL_HITS / 2 : DUEL_HITS;
-        taken = 0;
+        taken = duel_warded = 0;
+        duel_mp = DUEL_MP;
         quiet();
-        swap_to(duel_kit == DK_SWORD ? DK_FAN : DK_SWORD);
+        swap_to(duel_act == DUEL_ACTS - 1 ? DK_CHARGE : DK_FAN);
     } else if (!duel_hits) {
         go(DU_FALL, 180);
         sfx_play(SFX_CLEAR);
@@ -300,6 +342,11 @@ u8 duel_shot(entity_t *shot, u8 i) BANKED {
     if (sx + w <= (i16)duel_x + 2 || sx >= (i16)duel_x + 14
         || sy + h <= (i16)duel_y + 2 || sy >= (i16)duel_y + 15) return 0;
     if (lit) return 0;                   // one blade, one hit
+    if (duel_ward && !PROJ_IS_WOLFKIN_BLADE(shot)) {
+        sfx_play_armour();               // his ward turns shots, not blades
+        entity_kill(i);
+        return 2;
+    }
     if (blade_is_out()) clash();
     else lose(1);
     // A blade in the hand stays; anything thrown is spent on him.
@@ -318,6 +365,147 @@ static u8 sword_reaches(void) {
     return (u16)(dx * dx + dy * dy) < (u16)DUEL_REACH * DUEL_REACH;
 }
 
+static const u8 tells[5][2] = {          // Normal, Easy
+    { DUEL_RAISE, DUEL_RAISE_EASY }, { DUEL_CHARGE, DUEL_CHARGE_EASY },
+    { DUEL_FAN, DUEL_FAN_EASY }, { DUEL_BUBBLE, DUEL_BUBBLE_EASY },
+    { DUEL_STING, DUEL_STING_EASY },
+};
+
+static u8 left_over(void) {
+    u8 i;
+    const entity_t *o = entities;
+    // kit_live is only counted while bullets move: after quiet() it stayed at 5,
+    // and he waited for them for good. So look at the air itself.
+    for (i = 0; kit_live && i < MAX_ENTITIES; ++i, ++o)
+        if (o->type == ENT_PROJECTILE && (o->flags & EF_ACTIVE) && o->ai_data[6] == KIT_MARKER) return 1;
+    return duel_bub_t[0] || duel_bub_t[1] || duel_bub_t[2];
+}
+
+// The first spot is where the hero stands, the others are anywhere inside.
+static void announce_marks(u8 n) {
+    u8 k;
+    for (k = 0; k < n; ++k) {
+        u8 tries = 12;
+        duel_mark_x[k] = (u8)((u8)player.x + 8);
+        duel_mark_y[k] = (u8)((u8)player.y + 10);
+        // The others anywhere inside, but never on the way out of the first.
+        while (k && tries--) {
+            duel_mark_x[k] = (u8)(20 + (rng_next_u8() & 127) - (rng_next_u8() & 7));
+            duel_mark_y[k] = (u8)(24 + (rng_next_u8() & 63) + (rng_next_u8() & 31));
+            if (duel_mark_x[k] > 144 || duel_mark_x[k] < 16) continue;
+            if (apart(duel_mark_x[k], duel_mark_x[0]) > DUEL_MARK_AWAY
+                || apart(duel_mark_y[k], duel_mark_y[0]) > DUEL_MARK_AWAY) break;
+        }
+        if (k && tries == 0xFF) { duel_marks = k; return; }
+    }
+    duel_marks = n;
+}
+
+static u8 hero_within(u8 x, u8 y, u8 r) {
+    return apart((u8)((u8)player.x + 8), x) < r && apart((u8)((u8)player.y + 12), y) < r;
+}
+
+#define MID_X 72
+#define MID_Y 60
+// His Convergence starts from the middle of the seal.
+static void to_middle(void) {
+    if (apart(duel_x, MID_X) < 3 && apart(duel_y, MID_Y) < 3) {
+        duel_x = MID_X;
+        duel_y = MID_Y;
+        duel_face = 2;
+        taken = 0;
+        duel_glow_cd = DUEL_GLOW_EVERY;
+        duel_gap = rng_next_u8() & 7;
+        go(DU_GLOW, EASY ? DUEL_GLOW_EASY : DUEL_GLOW);
+        sfx_play(SFX_ROAR);
+        return;
+    }
+    step(duel_x < MID_X ? 1 : duel_x > MID_X ? -1 : 0, duel_y < MID_Y ? 1 : duel_y > MID_Y ? -1 : 0);
+}
+
+// Where the bubbles will hang: on the hero, and one to each side. Marked from
+// the moment he fills his cheeks until they are there.
+static void announce_bubbles(void) {
+    static const i8 to_x[3] = { 0, -44, 44 }, to_y[3] = { 0, 26, -26 };
+    u8 k;
+    for (k = 0; k < DUEL_BUBBLES; ++k) {
+        i16 x = (i16)(u8)player.x + 8 + to_x[k], y = (i16)(u8)player.y + 10 + to_y[k];
+        duel_mark_x[k] = x < 20 ? 20 : x > 140 ? 140 : (u8)x;
+        duel_mark_y[k] = y < 22 ? 22 : y > 116 ? 116 : (u8)y;
+    }
+    duel_marks = DUEL_BUBBLES;
+}
+
+static void bubbles_blow(void) {
+    u8 k;
+    for (k = 0; k < DUEL_BUBBLES; ++k) {
+        duel_bub_x[k] = (u8)(duel_x + 8);
+        duel_bub_y[k] = (u8)(duel_y + 8);
+        duel_bub_t[k] = DUEL_BUBBLE_LIFE;
+        // To its mark in 48 ticks, by eighths of a pixel.
+        bub_dx[k] = (i8)(((i16)duel_mark_x[k] - (duel_x + 8)) / 6);
+        bub_dy[k] = (i8)(((i16)duel_mark_y[k] - (duel_y + 8)) / 6);
+    }
+}
+
+static i8 eighths(i8 v, u8 t) {          // v / 8 a tick, spread over eight ticks
+    i8 w = v >> 3;
+    return (i8)(w + ((u8)(v & 7) > (u8)(t & 7) ? 1 : 0));
+}
+
+static void bubbles_tick(void) {
+    u8 k, i;
+    entity_t *o;
+    for (k = 0; k < DUEL_BUBBLES; ++k) {
+        if (!duel_bub_t[k]) continue;
+        --duel_bub_t[k];
+        // On its way it is small and touches nobody: the marks are the truth.
+        if (DRIFTING(k)) {
+            u8 x = (u8)(duel_bub_x[k] + eighths(bub_dx[k], duel_bub_t[k])), y = (u8)(duel_bub_y[k] + eighths(bub_dy[k], duel_bub_t[k]));
+            if (x >= 16 && x <= 144) duel_bub_x[k] = x;
+            if (y >= 16 && y <= 120) duel_bub_y[k] = y;
+            continue;
+        }
+        if (hero_within(duel_bub_x[k], duel_bub_y[k], 10)) { hurt(1); duel_bub_t[k] = 0; }
+        // The hero's shots and blades pop them.
+        for (i = 0, o = entities; duel_bub_t[k] && i < MAX_ENTITIES; ++i, ++o)
+            if (o->type == ENT_PROJECTILE && (o->flags & EF_ACTIVE) && (o->flags & EF_PLAYER_PROJ)
+                && apart((u8)(o->x + 4), duel_bub_x[k]) < 11 && apart((u8)(o->y + 4), duel_bub_y[k]) < 11) {
+                duel_bub_t[k] = 0;
+                sfx_play(SFX_HIT);
+            }
+        if (!duel_bub_t[k]) fx_spawn(SPR_FX_IMPACT, 6, (i16)duel_bub_x[k] - 4, (i16)duel_bub_y[k] - 4, 6);
+    }
+}
+
+// Along his row or column to the wall; 1 when he is there.
+static u8 charge_on(void) {
+    u8 k, x = duel_x, y = duel_y;
+    for (k = 0; k < DUEL_CHARGE_PX; ++k)
+        step(duel_face == 1 ? 1 : duel_face == 3 ? -1 : 0, duel_face == 2 ? 1 : duel_face == 0 ? -1 : 0);
+    if (apart(duel_x, (u8)player.x) < 12 && apart(duel_y, (u8)player.y) < 12) hurt(DUEL_HURT);
+    return x == duel_x && y == duel_y;
+}
+
+// One dart: 8 px a tick to the mark; 1 when he is there.
+static u8 dart_on(void) {
+    u8 k, tx = (u8)(duel_mark_x[0] - 8), ty = (u8)(duel_mark_y[0] - 10), x = duel_x, y = duel_y;
+    for (k = 0; k < 8; ++k)
+        step(duel_x < tx ? 1 : duel_x > tx ? -1 : 0, duel_y < ty ? 1 : duel_y > ty ? -1 : 0);
+    if (x != duel_x || y != duel_y) return 0;
+    if (hero_within(duel_mark_x[0], (u8)(duel_mark_y[0] + 2), 12)) hurt(1);
+    return 1;
+}
+
+static void burn_lanes(void) {
+    u8 k;
+    if (!kit_ready()) return;
+    // Its price whatever the armour, as his sword's.
+    kit_damage = (u8)(DUEL_HURT + status_player_effective_stat(QSTATUS_STAT_DEF));
+    for (k = 0; k < 8; ++k)
+        if (k != duel_gap) kit_shot((u8)(duel_x + 8), (u8)(duel_y + 8), (u8)(k << 2), KIT_BOLT);
+}
+
 static void walk(void) {
     u8 hx = (u8)player.x, hy = (u8)player.y;
     u8 ax = apart(duel_x, hx), ay = apart(duel_y, hy);
@@ -326,28 +514,55 @@ static void walk(void) {
     face_hero();
     if (dash_cd) --dash_cd;
     if (duel_t) --duel_t;
-    // Rested, and nothing of the last attack left in the air: never two
-    // warnings at once.
-    if (!duel_t && !kit_live) {
-        u8 near = duel_kit == DK_FAN ? ax < 36 && ay < 36 : ax < 24 && ay < 24;
-        if (duel_kit == DK_FAN && near && !backed && !dash_cd) {
+    // Rested, and nothing of the last attack left, hanging bubbles included:
+    // never two warnings at once.
+    if (!duel_t && !left_over()) {
+        u8 near = duel_kit == DK_SWORD ? ax < 24 && ay < 24 : ax < 36 && ay < 36;
+        // Only now: a swap under hanging bubbles gave them the next hero's colours.
+        if (duel_act && attacks >= (duel_act == 1 ? DUEL_SWAP_II : DUEL_SWAP_III)) {
+            swap_to(after(duel_kit));
+            return;
+        }
+        if (duel_act == DUEL_ACTS - 1 && !duel_glow_cd) { to_middle(); return; }
+        // Half an act down he wards himself, once.
+        if (!duel_warded && duel_mp > 1 && duel_hits <= (EASY ? DUEL_HITS / 4 : DUEL_HITS / 2)) {
+            duel_warded = 1;
+            duel_mp -= 2;
+            go(DU_WARD, DUEL_WARD_RAISE);
+            sfx_play_cue(SFX_CUE_CONFIRM);
+            return;
+        }
+        if (duel_spells >= DUEL_CAST_EVERY - 1 && duel_mp) {
+            duel_spells = 0;
+            --duel_mp;
+            announce_marks(3);
+            taken = 0;
+            go(DU_CAST, EASY ? DUEL_CAST_EASY : DUEL_CAST);
+            sfx_play(SFX_TICK);
+            return;
+        }
+        if (duel_kit != DK_SWORD && near && !backed && !dash_cd) {
             backed = 1;                  // room for a throw, if there is any
             start_dash(-tx, -ty);
             return;
         }
-        if (duel_kit == DK_FAN ? (!near || backed) : near) {
+        if (duel_kit == DK_SWORD ? near
+            : duel_kit == DK_CHARGE ? (ax < 5 || ay < 5) && (!near || backed)
+            : (!near || backed)) {
             taken = backed = 0;
-            if (duel_kit == DK_FAN) {
+            ++duel_spells;
+            if (duel_kit == DK_FAN)
                 // One of 32 ways: kit_aim's 16 missed the hero by up to 10 px.
-                fan_a = aim32((i16)(u8)player.x + 8 - (duel_x + 8), (i16)(u8)player.y + 12 - (duel_y + 8));
-                go(DU_RAISE, EASY ? DUEL_FAN_EASY : DUEL_FAN);
-            } else go(DU_RAISE, EASY ? DUEL_RAISE_EASY : DUEL_RAISE);
+                fan_a = aim32((i16)(u8)player.x - duel_x, (i16)(u8)player.y + 4 - duel_y);
+            if (duel_kit == DK_STING) { darts = DUEL_STINGS; announce_marks(1); }
+            if (duel_kit == DK_BUBBLE) announce_bubbles();
+            go(DU_RAISE, tells[duel_kit][EASY ? 1 : 0]);
             sfx_play(SFX_TICK);
             return;
         }
     }
     // Far off he dashes in, as a hero would.
-    if (!duel_t && !dash_cd && (ax > 48 || ay > 48)) {
+    if (!duel_t && duel_kit == DK_SWORD && !dash_cd && (ax > 48 || ay > 48)) {
         start_dash(ax > 12 ? tx : 0, ay > 12 ? ty : 0);
         return;
     }
@@ -363,6 +578,13 @@ static void walk(void) {
         if (duel_y <= Y_MIN || duel_y >= Y_MAX || duel_x <= X_MIN || duel_x >= X_MAX) circle ^= 1;
         return;
     }
+    // Sauran's charge wants the hero's row or column: the nearer one.
+    if (duel_kit == DK_CHARGE) {
+        if (ax < 5 || ay < 5) step(ax < 5 ? 0 : -tx, ay < 5 ? 0 : -ty);
+        else if (ax >= ay) step(0, ty);
+        else step(tx, 0);
+        return;
+    }
     step(ax > 4 ? tx : 0, ay > 4 ? ty : 0);
 }
 
@@ -375,6 +597,10 @@ void duel_tick(entity_t *core) BANKED {
     if (core->hp < n && duel_hits && !lit) lose((u8)(n - core->hp) > 16u ? 2 : 1);
     if (lit) --lit;
     if (star_t) --star_t;
+    if (duel_ward) --duel_ward;
+    if (duel_glow_cd && duel_act == DUEL_ACTS - 1) --duel_glow_cd;
+    if (left_over()) bubbles_tick();
+    if (duel_bub_t[0] == DUEL_BUBBLE_LIFE - 49) duel_marks = 0;
     switch (duel_state) {
     case DU_BOW:
         player.iframes = 2;
@@ -391,30 +617,85 @@ void duel_tick(entity_t *core) BANKED {
         break;
     case DU_RAISE:
         if (--duel_t) break;
-        if (duel_kit == DK_FAN) {
+        switch (duel_kit) {
+        case DK_FAN:
             // One feather where the hero stood, two either side: a step from
             // there is a gap. Aimed as the wings spread, or nobody could tell.
             if (kit_ready()) {
-                u8 cx = (u8)(duel_x + 8), cy = (u8)(duel_y + 8);
+                entity_t *o = entities;
                 kit_damage = 1;
-                kit_ring(cx, cy, fan_a, DUEL_FAN_STEP, DUEL_FEATHERS, KIT_BLADE);
+                kit_ring((u8)(duel_x + 8), (u8)(duel_y + 8), fan_a, DUEL_FAN_STEP, DUEL_FEATHERS, KIT_BLADE);
+                for (k = 0; k < MAX_ENTITIES; ++k, ++o)      // Corvin's colours
+                    if (o->type == ENT_PROJECTILE && o->ai_data[6] == KIT_MARKER)
+                        o->palette = (u8)((o->palette & 0xF8) | PAL_GHOST);
             }
             go(DU_REST, rest_ticks());
             sfx_play(SFX_DASH);
             break;
+        case DK_BUBBLE:
+            bubbles_blow();
+            go(DU_REST, rest_ticks());
+            sfx_play(SFX_HEART);
+            break;
+        default:
+            go(DU_SWING, DUEL_SWING_TICKS);
+            sfx_play(duel_kit == DK_SWORD ? SFX_HIT : SFX_DASH);
         }
-        go(DU_SWING, DUEL_SWING_TICKS);
-        sfx_play(SFX_HIT);
         break;
     case DU_SWING:
+        if (duel_kit == DK_CHARGE) {
+            if (!charge_on()) break;
+            room_shake(1, 8);
+            sfx_play(SFX_HIT);
+            go(DU_REST, rest_ticks());
+            break;
+        }
+        if (duel_kit == DK_STING) {
+            if (!dart_on()) break;
+            duel_marks = 0;
+            if (--darts) {
+                announce_marks(1);
+                go(DU_RAISE, tells[DK_STING][EASY ? 1 : 0]);
+                sfx_play(SFX_TICK);
+            } else go(DU_REST, rest_ticks());
+            break;
+        }
         if (sword_reaches()) hurt(DUEL_HURT);
         if (!--duel_t) go(DU_REST, rest_ticks());
+        break;
+    case DU_CAST:
+        face_hero();
+        if (--duel_t) break;
+        for (k = 0; k < duel_marks; ++k) {
+            fx_spawn(SPR_FX_IMPACT, 5, (i16)duel_mark_x[k] - 4, (i16)duel_mark_y[k] - 4, 14);
+            if (hero_within(duel_mark_x[k], (u8)(duel_mark_y[k] + 2), 13)) hurt(1);
+        }
+        duel_marks = 0;
+        room_shake(1, 8);
+        sfx_play(SFX_DEATH);
+        go(DU_REST, rest_ticks());
+        break;
+    case DU_WARD:
+        if (--duel_t) break;
+        duel_ward = DUEL_WARD_TICKS;
+        go(DU_WALK, 30);
+        break;
+    case DU_GLOW:
+        if (--duel_t) break;
+        go(DU_BURN, 36);
+        sfx_play(SFX_DEATH);
+        room_shake(1, 16);
+        break;
+    case DU_BURN:                        // two bolts down each lane
+        if (duel_t == 36 || duel_t == 18) burn_lanes();
+        if (!--duel_t) go(DU_REST, DUEL_REST);
         break;
     case DU_SWAP:
         player.iframes = player.iframes < 2 ? 2 : player.iframes;
         face_hero();
         if (--duel_t) break;
         duel_kit = next_kit;
+        palette_obj_load(PAL_GHOST, kit_pal[duel_kit]);
         go(DU_WALK, 24);
         break;
     case DU_REST:
@@ -422,14 +703,11 @@ void duel_tick(entity_t *core) BANKED {
         if (--duel_t) break;
         circle ^= 1;
         ++attacks;
-        if (duel_act && attacks >= (duel_act == 1 ? DUEL_SWAP_II : DUEL_SWAP_III)) {
-            swap_to(duel_kit == DK_SWORD ? DK_FAN : DK_SWORD);
-            break;
-        }
         go(DU_WALK, (u8)(40 + (rng_next_u8() & 31)));
         break;
     default:                             // beaten: he bows, then the title
         player.iframes = 2;
+        if (duel_t == 170) palette_bg_load(BGPAL_DOOR, dawn_pal);    // the seal is one whole sun
         if (duel_t && !--duel_t) death_timer = 2;    // room.c: off to the title
         break;
     }
@@ -452,6 +730,44 @@ static u8 put(u8 oam, u8 x, u8 y, u8 tile, u8 prop) {
 static const i8 arc[7][2] = {
     { 0, -28 }, { 14, -24 }, { 24, -14 }, { 28, 0 }, { 24, 14 }, { 14, 24 }, { 0, 28 }
 };
+
+static u8 dot(u8 oam, u8 x, u8 y) { return put(oam, (u8)(x - 4), (u8)(y - 4), T_DOT, 4); }
+
+// Each marked spot: the corners of what it strikes.
+static u8 marks_draw(u8 oam) {
+    u8 k, c;
+    for (k = 0; k < duel_marks; ++k)
+        for (c = 0; c < 4; ++c)
+            oam = dot(oam, (u8)(duel_mark_x[k] + ((c & 1) ? 10 : -10)), (u8)(duel_mark_y[k] + ((c & 2) ? 10 : -10)));
+    return oam;
+}
+
+// Sauran's lane: a dot every 20 px to the wall.
+static u8 lane_draw(u8 oam) {
+    u8 x = (u8)(duel_x + 8), y = (u8)(duel_y + 8), k;
+    for (k = 0; k < 6; ++k) {
+        if (duel_face == 1) x += 20; else if (duel_face == 3) x -= 20;
+        else if (duel_face == 2) y += 20; else y -= 20;
+        if (x < 12 || x > 148 || y < 12 || y > 124) break;
+        oam = dot(oam, x, y);
+    }
+    return oam;
+}
+
+static u8 bubbles_draw(u8 oam) {
+    u8 k, c;
+    for (k = 0; k < DUEL_BUBBLES; ++k) {
+        if (!duel_bub_t[k] || (duel_bub_t[k] < 30 && (duel_bub_t[k] & 2))) continue;
+        if (DRIFTING(k)) {
+            oam = put(oam, (u8)(duel_bub_x[k] - 4), (u8)(duel_bub_y[k] - 4), T_SMALL, PAL_GHOST);
+            continue;
+        }
+        for (c = 0; c < 4; ++c)
+            oam = put(oam, (u8)(duel_bub_x[k] - 8 + ((c & 1) << 3)), (u8)(duel_bub_y[k] - 8 + ((c & 2) << 2)), T_BUBBLE,
+                      (u8)(PAL_GHOST | ((c & 1) ? S_FLIPX : 0) | ((c & 2) ? S_FLIPY : 0)));
+    }
+    return oam;
+}
 
 static u8 reach_draw(u8 oam) {
     u8 k;
@@ -519,6 +835,27 @@ static const i8 ring_x[32] = {
     0, 4, 7, 10, 13, 15, 17, 18, 18, 18, 17, 15, 13, 10, 7, 4, 0, -4, -7, -10, -13, -15, -17, -18, -18, -18, -17, -15, -13, -10, -7, -4
 };
 
+// The Convergence's lanes, three dots each; the missing one has none.
+static u8 lanes_draw(u8 oam) {
+    u8 k, d, a;
+    for (d = 0; d < 8; ++d) {
+        if (d == duel_gap) continue;
+        a = (u8)(d << 2);
+        for (k = 1; k < 4; ++k)
+            oam = dot(oam, (u8)(duel_x + 8 + ring_x[a] * (i8)k), (u8)(duel_y + 8 + ring_x[(a + 24) & 31] * (i8)k));
+    }
+    return oam;
+}
+
+// Four motes round him: his ward goes up, or stands.
+static u8 motes_draw(u8 oam) {
+    u8 k, a = (u8)(entity_anim_counter & 31);
+    for (k = 0; k < 4; ++k, a += 8)
+        oam = put(oam, (u8)(duel_x + 4 + (ring_x[a & 31] >> 1) + (ring_x[a & 31] >> 2)),
+                  (u8)(duel_y + 4 + (ring_x[(a + 24) & 31] >> 1) + (ring_x[(a + 24) & 31] >> 2)), T_DOT, PAL_GHOST);
+    return oam;
+}
+
 // Corvin's wings on him, beating faster as the feathers come, and a dot in
 // each feather's way.
 static u8 wings_draw(u8 oam) {
@@ -552,18 +889,30 @@ u8 duel_draw(u8 oam) BANKED {
     if (duel_state == DU_WALK) t += (entity_anim_counter & 8) ? 4 : 8;
     else if (duel_state == DU_DASH) t += 4;
     else if (duel_state == DU_FALL) { t = T_HURT; flip = 0; }
+    else if (duel_state == DU_GLOW || duel_state == DU_BURN) { t = T_ASCEND; flip = 0; y -= (duel_t >> 2) & 1; }
+    else if (duel_state == DU_RAISE && duel_kit == DK_CHARGE) y += 2;      // he crouches
+    else if (duel_state == DU_RAISE && duel_kit == DK_STING) y -= (duel_t >> 1) & 1;
     else if (duel_state == DU_REST || duel_state == DU_CLASH) y += (duel_t >> 3) & 1;   // he pants
     else if (duel_state == DU_BOW && duel_t > 30 && duel_t < 60) y += 2;
     if (lit && (lit & 2)) t = T_HURT, flip = 0;
     if (star_t) oam = star_draw(oam);
     if (duel_state == DU_SWAP) oam = ghost_draw(oam);
     if (duel_state == DU_RAISE && duel_kit == DK_FAN) oam = wings_draw(oam);
-    else if (duel_state == DU_RAISE || duel_state == DU_SWING) oam = blade_draw(oam);
+    else if (duel_kit == DK_SWORD && (duel_state == DU_RAISE || duel_state == DU_SWING)) oam = blade_draw(oam);
+    if (duel_state == DU_WARD || duel_ward) oam = motes_draw(oam);
     c = flip ? 1 : 0;
     oam = put(oam, duel_x, y, (u8)(t + c), (u8)(PAL_RIVAL | flip));
     oam = put(oam, (u8)(duel_x + 8), y, (u8)(t + (c ^ 1)), (u8)(PAL_RIVAL | flip));
     oam = put(oam, duel_x, (u8)(y + 8), (u8)(t + 2 + c), (u8)(PAL_RIVAL | flip));
     oam = put(oam, (u8)(duel_x + 8), (u8)(y + 8), (u8)(t + 2 + (c ^ 1)), (u8)(PAL_RIVAL | flip));
     if (duel_state == DU_RAISE && duel_kit == DK_SWORD) oam = reach_draw(oam);
+    if (duel_state == DU_RAISE && duel_kit == DK_CHARGE) oam = lane_draw(oam);
+    if (duel_marks) oam = marks_draw(oam);
+    // Picsean's cheeks: a bubble at his mouth, trembling as it fills.
+    if (duel_state == DU_RAISE && duel_kit == DK_BUBBLE)
+        oam = put(oam, (u8)(duel_face == 3 ? duel_x - 7 : duel_face == 1 ? duel_x + 15 : duel_x + 4),
+                  (u8)(duel_y + 3 + (duel_t < 14 ? (duel_t & 1) : 0)), T_BUBBLE, PAL_GHOST);
+    if (duel_state == DU_GLOW) oam = lanes_draw(oam);
+    oam = bubbles_draw(oam);
     return oam;
 }

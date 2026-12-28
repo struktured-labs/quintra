@@ -170,6 +170,7 @@ void solmar_rival_load(u8 tile) BANKED {{
     set_sprite_data((u8)(tile + 28), 4, solmar_up_walk_a);
     set_sprite_data((u8)(tile + 32), 4, solmar_up_walk_b);
     set_sprite_data((u8)(tile + 36), 4, solmar_hurt);
+    set_sprite_data((u8)(tile + 57), 4, solmar_ascended);
     VBK_REG = 0;
 }}
 """
@@ -196,7 +197,8 @@ void solmar_art_load(void) BANKED;
 // His idle pose at OBJ tiles tile..tile+3 (class select's preview).
 void solmar_preview_load(u8 tile) BANKED;
 // The duel's Solmar (#1915), 40 tiles of OBJ bank 1 from `tile`: idle and two
-// strides from the front, the side (facing right) and the back, then hurt.
+// strides from the front, the side (facing right) and the back, then hurt; his
+// Convergence form at tile + 57.
 void solmar_rival_load(u8 tile) BANKED;
 
 #endif
