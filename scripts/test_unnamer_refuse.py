@@ -25,8 +25,10 @@ SRC = (Path(__file__).resolve().parent.parent / "src/game/unnamer_refuse.h").rea
 C = {n: int(v) for n, v in re.findall(r"#define (RF_\w+) +(\d+)", SRC)}
 STATE, BYTES, ACT = addr("_rf_state"), addr("_rf_bytes"), addr("_boss_act")
 FORCE = addr("_ub_force")
+DOOM = addr("_reach_queue") + 614
 NEED, MISS = BYTES, BYTES + 1
 HP, FULL, X_PAD = 14, 23, 5
+HALO = int(re.search(r"#define ENEMY_VOID_HALO +(\d+)", (Path(__file__).resolve().parent.parent / "src/generated/enemies.h").read_text()).group(1))
 PEARL, KIT, BATTED = 8, 0xD1, 0xD2
 HEROES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 FAILS = []
@@ -199,6 +201,9 @@ def modes():
     check(f.m[STATE] and f.m[NEED] == 3, f"Act IV: three returns ({f.m[NEED]})")
     flights = f.rally()
     check(flights is not None and len(flights) == 3 and min(flights) >= 28, f"Act IV: broken by {flights}")
+    f.tick()
+    halos = [i for i in range(32) if f.m[EN + i * 28] == 2 and f.m[EN + i * 28 + 1] & 1 and EN + i * 28 != f.boss]
+    check(len(halos) >= 1, f"Act IV: his Halos come once the hero breaks it ({len(halos)})")
     f.pb.stop(save=False)
     f = Fight(2, 0, easy=True)
     check(f.m[STATE] and f.m[NEED] == 1, f"Easy: one return ({f.m[NEED]})")
@@ -208,12 +213,71 @@ def modes():
     f.pb.stop(save=False)
 
 
+def cut_short():
+    """The act turns with a Collapse late in its charge, then in a doom's omen."""
+    for doom in (False, True):
+        f = Fight(1, 0)
+        m, b = f.m, f.boss
+        what = "a doom's omen" if doom else "a Collapse 5 ticks from its blast"
+        if doom:
+            m[FORCE] = 1
+        for _ in range(1500):
+            f.tick()
+            if m[b + 21] == 1 and (m[DOOM] == 1 if doom else not m[DOOM]):
+                break
+        for _ in range(40):
+            f.tick()
+        if not doom:
+            m[b + 18] = 5
+        cells = [0x9800 + y * 32 + x for y in range(17) for x in range(32)] if doom else []
+        m[b + HP] = m[b + FULL] // 2 - 1
+        f.tick()
+        for _ in range(12):
+            f.tick()
+        blue = [a for a in cells if m[1, a] & 15 == 10 and m[0, a] in (36, 37)]
+        check(m[STATE] and not m[DOOM] and not blue, f"{what}: the ring shuts on a clean floor ({len(blue)} blue cells)")
+        adds = [i for i in range(32) if m[EN + i * 28] == 2 and m[EN + i * 28 + 1] & 1 and EN + i * 28 != b]
+        check(not adds, f"{what}: he is alone ({len(adds)} others)")
+        put16(f.pb, PL + 9, 100)
+        put16(f.pb, PL + 11, 104)
+        f.rally()
+        hp = m[PL + 2] = m[PL + 1]
+        for _ in range(C["RF_REEL_TICKS"] - 30):
+            m[PL + 15] = 0
+            f.pb.tick()
+        check(m[PL + 2] == hp, f"{what}: nothing falls on the opening ({hp} -> {m[PL + 2]})")
+        f.pb.stop(save=False)
+
+
+def rush():
+    f = Fight(2, 0)
+    m, b = f.m, f.boss
+    m[addr("_rush_state")] = 1
+    m[STATE] = C["RF_WAIT"]
+    esc, minion = addr("_rush_esc_state"), EN + 20 * 28
+    for _ in range(3):
+        for k in range(28):
+            m[minion + k] = 0
+        m[minion], m[minion + 1], m[minion + 14], m[minion + 17] = 2, 7, 8, HALO
+        m[minion + 3], m[minion + 7] = 30, 100
+        m[esc], m[esc + 3], m[esc + 7] = 1, 200, 21       # up, a Halo of its own alive
+        f.tick()
+    check(m[STATE] == C["RF_WAIT"], "Boss Rush: a rally's ward goes first")
+    m[minion] = m[minion + 1] = m[esc] = 0
+    f.tick()
+    f.tick()
+    check(m[STATE] == C["RF_GATHER"], "Boss Rush: then the ring")
+    f.pb.stop(save=False)
+
+
 def main():
     shut()
     every_hero()
     never_bats()
     crowded()
     modes()
+    cut_short()
+    rush()
     print(f"[unnamer-refuse] FAIL {len(FAILS)}" if FAILS else
           "[unnamer-refuse] PASS the ring holds, every hero can break it, and nobody is stuck behind it")
     return bool(FAILS)

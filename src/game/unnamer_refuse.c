@@ -5,6 +5,7 @@
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_doom.h"
 #include "game/boss_overlay.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
@@ -180,7 +181,7 @@ static void break_ring(entity_t *e, u8 reel) {
     static const i8 dx[4] = { -20, 20, 0, 0 }, dy[4] = { 0, 0, -20, 20 };
     for (k = 0; k < RF_SHARDS; ++k)
         if (is_shard(k)) entity_kill((u8)(rf_shard(k) - 1));
-    rf_state = RF_NONE;
+    rf_state = RF_DONE;
     e->palette = OWN_PAL;
     e->hp = rf_hp;
     e->x_pad = reel;                         // no jump, no volley: open
@@ -212,11 +213,16 @@ u8 unnamer_batted(entity_t *e) BANKED {
     return 0;
 }
 
+u8 unnamer_shut(u8 j) BANKED {
+    const entity_t *e = &entities[j];
+    return rf_state >= RF_GATHER && rf_state != RF_DONE
+        && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)
+        && e->ai_data[2] == 8;
+}
+
 u8 unnamer_reject(u8 i, u8 j) BANKED {
-    entity_t *s = &entities[i], *e = &entities[j];
-    if (rf_state < RF_GATHER || e->ai_data[0] != ENEMY_STONE_SENTINEL
-        || !(e->ai_data[3] & 1) || e->ai_data[2] != 8
-        || s->ai_data[6] == KIT_BATTED) return 0;
+    entity_t *s = &entities[i];
+    if (!unnamer_shut(j) || s->ai_data[6] == KIT_BATTED) return 0;
     if (!rf_clink) {
         rf_clink = 8;
         sfx_play(SFX_BLOCK);
@@ -229,13 +235,27 @@ u8 unnamer_reject(u8 i, u8 j) BANKED {
 
 u8 unnamer_refuse_tick(entity_t *e) BANKED {
     entity_t *o;
+    u8 i;
     if (!rf_state) return 0;
+    if (rf_state == RF_DONE) {               // whoever broke it, bat or time
+        rf_state = RF_NONE;
+        return 2;
+    }
     if (rf_state == RF_WAIT) {
         if (rush_active && rush_ward_slot1) return 0;    // the rally first
         rf_state = RF_GATHER;
         rf_t = 0;
         rf_hp = e->hp;
         finale_quiet();
+        boss_doom_cancel_now();              // an omen the act cut short
+        e->ai_data[4] = 0;                   // nor a Collapse half charged:
+        e->ai_data[1] = 60;                  // its blast came unannounced after
+        // His crawlers leave too: one on the way home ate a good return.
+        for (i = 0, o = entities; i < MAX_ENTITIES; ++i, ++o)
+            if (o->type == ENT_ENEMY && o != e && (o->flags & EF_ACTIVE)) {
+                fx_spawn(SPR_FX_IMPACT, 1, o->x, o->y, 10);
+                entity_kill(i);
+            }
         VBK_REG = 1;
         set_sprite_data(SHARD_TILE, 1, shard_art);
         VBK_REG = 0;
@@ -284,7 +304,7 @@ u8 unnamer_refuse_tick(entity_t *e) BANKED {
     // It hit the hero, was blocked or flew past.
     if (++rf_miss >= RF_GIVES_UP) {
         break_ring(e, 90);
-        return 2;
+        return 1;
     }
     if (rf_miss >= RF_MISSES) rf_need = 1;
     rf_speed = SPEED_FIRST;

@@ -15,6 +15,7 @@
 #define RF_GATHER 2              // the ring closes
 #define RF_TELL   3              // an orb is coming
 #define RF_ORB    4              // it flies, at the hero or home
+#define RF_DONE   5              // broken: open, and over on the next tick
 
 #define RF_GATHER_TICKS 48
 #define RF_TELL_TICKS   28
@@ -30,6 +31,8 @@ void unnamer_refuse_reset(void) BANKED;
 u8 unnamer_refuse_begin(entity_t *e) BANKED;
 // Every tick. 1 while it holds him; 2 on the tick it ends.
 u8 unnamer_refuse_tick(entity_t *e) BANKED;
+// 1 while his ring turns everything away.
+u8 unnamer_shut(u8 j) BANKED;
 // Shot i on him while the ring is shut: spent, with a clink. 1 if so. An orb
 // the hero batted passes.
 u8 unnamer_reject(u8 i, u8 j) BANKED;

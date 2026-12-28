@@ -168,6 +168,9 @@ void unnamer_bar_tick(entity_t *e) BANKED {
     boss_floor_tick();
     kit_stream_tick((u8)(e->x + 12), (u8)(e->y + 12));
     if (ub_force == 0xFF || !boss_act) return;
+    // #1910: the opening after the Refusal is the hero's: no new star or rift
+    // until its last second.
+    if (e->x_pad > DOOM_RECOVER_TICKS) return;
     if (++ub_star_t >= (boss_act >= 3 ? UB_STARS_EVERY - 40 : UB_STARS_EVERY)) {
         ub_star_t = 0;
         stars();
