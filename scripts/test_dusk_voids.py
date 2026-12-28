@@ -2,14 +2,17 @@
 """Live-ROM contract for Duskharrow's black holes (#1907, dusk_voids.c).
 
 Spec: docs/superpowers/specs/2026-12-27-duskharrow-black-holes.md
-  - none in Act I; from Act II spots crack as the Soul Link is announced (one in
-    Act II, two after),
-    for DV_WARN ticks at least, and hurt nobody until the hole is drawn;
+  - none in Act I; from Act II two spots crack as the Soul Link is announced, for
+    DV_WARN ticks at least, and hurt nobody until the hole is drawn;
+  - none cracks or opens within a step of the hero: a crack they walk onto waits
+    until they are off it (#1967);
   - an open hole costs one heart, then one a second; only its round shape
     bites; a hero one step outside never pays;
-  - at most 1 / 2 / 2 at once (Easy 1), the oldest closes first, and a hole
-    stays for more than one link; no spot of the four beside Nightfall's
-    lanterns in Act IV;
+  - 3 / 4 / 5 open at once (Easy 2), really open and drawn, not only cracked
+    (#1967); the oldest closes first, and a hole stays for more than one link; no
+    spot of the four beside Nightfall's lanterns in Act IV;
+  - with that many open the hero can still walk to both side walls;
+  - his volleys come slower while DV_MANY are open;
   - every floor cell can be reached with all twelve spots taken, on lanes two
     tiles wide;
   - none left in the Harvest's omen, after an act change or after the kill,
@@ -40,8 +43,48 @@ def table(name, src=SRC):
     return [int(v) for v in re.findall(r"\d+", re.search(rf"{name}\[4\] = \{{(.*?)\}}|{name}\[3\] = \{{(.*?)\}}", src).group(0).split("=")[1])]
 
 
+def step(fx, fy, spot):
+    """Feet at (fx, fy) are within a step of the spot."""
+    return abs(fx - COL[spot & 3] * 8 - 12) <= STEP and abs(fy - ROW[spot >> 2] * 8 - 12) <= STEP
+
+
+def both_sides(pb):
+    """The hero's two-tile body can walk to the west and the east wall."""
+    shut = {c for s, v in holes(pb).items() for c in cells(s)}
+    free = lambda x, y: all(1 <= x + i <= 26 and 1 <= y + j <= 15 and (x + i, y + j) not in shut
+                            for i in (0, 1) for j in (0, 1))
+    m = pb.memory
+    at = ((m[PL + 9] + 4) // 8, (m[PL + 11] + 8) // 8)
+    todo = [min(((x, y) for x in range(1, 26) for y in range(1, 15) if free(x, y)),
+                key=lambda c: abs(c[0] - at[0]) + abs(c[1] - at[1]))]
+    seen = set(todo)
+    while todo:
+        x, y = todo.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if n not in seen and free(*n):
+                seen.add(n)
+                todo.append(n)
+    return {1, 25} <= {x for x, _ in seen}
+
+
+def warned(pb, boss):
+    """Frames a fresh crack takes to open, the hero far from it."""
+    m = pb.memory
+    known = set(holes(pb))
+    keep = (boss + HP, 190)
+    assert until(pb, lambda: any(v == 1 and s not in known for s, v in holes(pb).items()), 900,
+                 lambda pb: away(pb, keep)), "no second pair"
+    spot = next(s for s, v in holes(pb).items() if v == 1 and s not in known)
+    n = 0
+    while holes(pb).get(spot) == 1 and n < 300:
+        away(pb, keep)
+        pb.tick()
+        n += 1
+    return n
+
+
 COL, ROW, CAP = table("col_x"), table("row_y"), table("cap")
-SLOTS, WARN, TILE = const("DV_SLOTS"), const("DV_WARN"), const("DV_TILE")
+SLOTS, WARN, TILE, STEP = const("DV_SLOTS"), const("DV_WARN"), const("DV_TILE"), const("DV_STEP")
 DV = {n: addr(f"_dv_{n}") for n in ("spot", "look", "rows", "warn")}
 CLOCK = addr("_boss_phase_clock")
 PAL = addr("_palette_bg_shadow")
@@ -60,7 +103,7 @@ def holes(pb):
 
 def drawn(pb, spot):
     i = next(i for i in range(SLOTS) if pb.memory[DV["spot"] + i] == spot)
-    return pb.memory[DV["rows"] + i] == 3
+    return pb.memory[DV["rows"] + i] >= 3
 
 
 def cells(spot):
@@ -153,8 +196,8 @@ def main():
     assert until(pb, lambda: holes(pb), 400, lambda pb: away(pb, keep)), "no hole in Act II's link"
     assert m[CLOCK] >= 96 and not m[LINK], "the cracks came before or after the link's warning"
     first = holes(pb)
-    assert len(first) == CAP[1] and set(first.values()) == {1}, f"not {CAP[1]} cracked: {first}"
-    near = min(range(12), key=lambda s: abs(9 * 8 - COL[s & 3] * 8 - 12) + abs(11 * 8 - ROW[s >> 2] * 8 - 12))
+    assert len(first) == 2 and set(first.values()) == {1}, f"not two cracked: {first}"
+    near = min((s for s in range(12) if not step(9 * 8, 11 * 8, s)), key=lambda s: abs(9 * 8 - COL[s & 3] * 8 - 12) + abs(11 * 8 - ROW[s >> 2] * 8 - 12))
     assert near in first, f"no crack nearest the hero: {first}, nearest {near}"
     shot(pb, "voids_marks")
     spot, frames = near, 0
@@ -177,13 +220,24 @@ def main():
         m[PL + 15] = 0
         place_feet(pb, fx, fy)
 
+    # Walked onto while it cracks: it waits, and opens once the hero is off it.
     m[PLAYER_HP] = 10
+    for _ in range(WARN * 3):
+        stand(pb, cx, cy)
+        pb.tick()
+        assert holes(pb).get(spot) == 1, "a hole opened under the hero"
+    for _ in range(3):
+        stand(pb, cx + STEP + 1 if cx < 110 else cx - STEP - 1, cy)
+        pb.tick()
+    assert holes(pb).get(spot) == 2, "the crack did not open once they were off it"
+    run(pb, 1, no_harvest)
     while holes(pb).get(spot) == 1:
         stand(pb, cx, cy)
         pb.tick()
         frames += 1
         assert m[PLAYER_HP] == 10, f"hurt {frames} frames into the warning"
         assert frames < 200, "the crack never opened"
+    frames = warned(pb, boss)
     assert frames >= WARN - 2, f"only {frames} frames of warning"
     while not drawn(pb, spot):
         stand(pb, cx, cy)
@@ -238,17 +292,27 @@ def main():
     pb.stop(save=False)
 
     # 4. The caps, the lanterns' corners, and the act change.
-    most, stays = {}, {}
+    most, stays, shots = {}, {}, set()
     for act in (1, 2, 3):
         pb, boss = enter_boss(5, keep_open=True)
         m = pb.memory
         hp = into_act(pb, boss, act)
         assert not holes(pb) and not painted(pb), f"act {act + 1} began with holes"
-        peak, spots, since, stay = 0, set(), {}, []
-        for _ in range(2100):
+        peak, spots, since, stay, wide, last = 0, set(), {}, [], 0, {}
+        for _ in range(2600):
             away(pb, (boss + HP, hp))
             pb.tick()
             peak = max(peak, len(holes(pb)))
+            real = [s for s, v in holes(pb).items() if v == 2 and drawn(pb, s)]
+            wide = max(wide, len(real))
+            for s, v in holes(pb).items():
+                assert v != 2 or last.get(s) == 2 or not step(9 * 8, 11 * 8, s), f"spot {s} opened within a step"
+            last = holes(pb)
+            if len(real) == CAP[act]:
+                assert both_sides(pb), f"act {act + 1}: shut in by {sorted(real)}"
+                if wide == CAP[act] and act not in shots:
+                    shots.add(act)
+                    shot(pb, f"voids_act{act + 1}")
             spots |= set(holes(pb))
             now = {s for s, v in holes(pb).items() if v == 2}
             for s in now:
@@ -256,6 +320,7 @@ def main():
             stay += [since.pop(s) for s in list(since) if s not in now]
         most[act] = peak
         assert peak == CAP[act], f"act {act + 1}: {peak} at once, not {CAP[act]}"
+        assert wide == CAP[act], f"act {act + 1}: {wide} open and drawn at once, not {CAP[act]}"
         stays[act] = sorted(stay)[len(stay) // 2]
         assert stays[act] >= 400, f"act {act + 1}: the holes stayed {stay} frames"
         if act == 3:
@@ -292,7 +357,7 @@ def main():
             assert not left, f"the floor is not the room's own again: {left[:4]}"
         pb.stop(save=False)
 
-    # 6. Easy: three at once, half the damage, a longer warning.
+    # 6. Easy: two at once, half the damage, a longer warning.
     pb, boss = enter_boss(5, keep_open=True, easy=True)
     m = pb.memory
     hp = into_act(pb, boss, 1)

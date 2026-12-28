@@ -408,7 +408,7 @@ class QuintraPyBoyEnv:
         # #1907: Duskharrow's black holes, cracked (1) or open (2), as pits.
         # Drawn on the floor like any patch, and gone with him.
         if "_dv_spot" in a and self.DUSK_SKIN in skins:
-            for i in range(4):                   # DV_SLOTS
+            for i in range(7):                   # DV_SLOTS
                 spot = mem[a["_dv_spot"] + i]
                 if spot < 12 and mem[a["_dv_look"] + i]:
                     out.append((self.VOID_COL[spot & 3], self.VOID_ROW[spot >> 2],

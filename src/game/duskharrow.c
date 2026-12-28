@@ -49,6 +49,7 @@ static u8 dk_heal_t, dk_orbit, dk_tether_t;
 u8 dk_night;             // Nightfall's step (0 none .. 4 full)
 static u8 dk_night_t;
 static u8 dk_slacked;           // this volley pause is already stretched
+static u8 dk_beat;              // the volley pause's lost ticks, in 256ths
 static u8 dk_warp_seen;         // this teleport is counted
 u8 dk_wreck_tx, dk_wreck_ty;
 static u16 dk_pal[2][4];        // the room's own floor and wall colours
@@ -491,6 +492,8 @@ void dusk_spawn(entity_t *e) BANKED {
     if (normal_campaign()) e->hp = e->ai_data[6] = DK_HP;
 }
 
+static const u8 hole_beat[4] = { 0xB7, 128, 0xE1, 0x3D };
+
 // The hunt keeps its distance (#1582 balance). The old reaper walked into
 // the hero between teleports and fired a three-shot burst every 88 ticks:
 // half of all hits were its body, and an average player lasted 30 seconds.
@@ -509,6 +512,13 @@ static void stalk(entity_t *e) {
             u16 c = (u16)e->ai_data[1] + DK_VOLLEY_SLACK;
             e->ai_data[1] = c > 250 ? 250 : (u8)c;
             dk_slacked = 1;
+        }
+        // #1967: with many holes open there is less room to dodge in, so the
+        // pause runs slower: this many 256ths of its ticks do not count.
+        if (dv_open >= DV_MANY) {
+            u8 was = dk_beat;
+            dk_beat = (u8)(was + hole_beat[1]);
+            if (dk_beat < was) e->ai_data[1]++;
         }
     } else dk_slacked = 0;
 }

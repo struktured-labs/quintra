@@ -67,7 +67,7 @@ def main():
                     if pb.memory[e] == 1 and pb.memory[e+1]&1 and not pb.memory[e+1]&16:
                         threats.append((pb.memory[e+3]+4,pb.memory[e+7]+4,12))
                 # His black holes (#1907), from the first crack: 3x3 tiles.
-                for i in range(4):
+                for i in range(7):
                     spot = pb.memory[a['_dv_spot']+i]
                     if spot < 12 and pb.memory[a['_dv_look']+i]:
                         threats.append((VOID_COL[spot&3]*8+12,VOID_ROW[spot>>2]*8+12,12))

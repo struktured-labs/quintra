@@ -1,7 +1,7 @@
 #ifndef QUINTRA_DUSK_VOIDS_H
 #define QUINTRA_DUSK_VOIDS_H
 // Duskharrow's black holes (#1907): while the Soul Link keeps the hero from
-// attacking, two spots of the floor crack, then open as 3x3-tile vortices
+// attacking, spots of the floor crack, two at a time, then open as 3x3-tile vortices
 // that stay for many seconds. BG tiles only: his scanlines have no room for
 // sprites (#1896). Spec:
 // docs/superpowers/specs/2026-12-27-duskharrow-black-holes.md
@@ -13,7 +13,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-#define DV_SLOTS     4       // two holes, two more while old ones close
+#define DV_SLOTS     7       // five holes, two more while old ones close
 #define DV_SPOTS     12
 #define DV_NONE      0xFF
 #define DV_CLOSING   0       // dv_look: the floor is going back
@@ -23,15 +23,28 @@
 #define DV_WARN_EASY 90
 #define DV_LIVE      840     // ticks a hole stays, unless a newer one needs room
 #define DV_IFRAMES   60      // so a hero who stays pays once a second
-#define DV_DAMAGE    2       // one heart (Easy 1)
-#define DV_CAP_EASY  1
-#define DV_TILE      100     // nine BG tiles, VRAM bank 1
+#define DV_DAMAGE    4       // two hearts (Easy 1): #1967, "pretty painful"
+// The pull (#1967). Beside an open hole the hero drifts toward its middle by a
+// share of their own walk: a pixel for every so many fifths of SPD. Walking makes
+// 1 for 5, so both are weaker than any hero's walk, slowed or not. Only the
+// nearest hole pulls.
+#define DV_PULL_R    28      // px from the middle: two tiles past the rim
+#define DV_PULL_NEAR 20      // inside this it is the strong one
+#define DV_PULL_FAR_ACC  14  // a third of a walk
+#define DV_PULL_NEAR_ACC 8   // five eighths
+#define DV_CAP_EASY  2
+#define DV_STEP      23      // px from its middle: a hole opens on nobody this near
+#define DV_MANY      3       // from this many open on, his volleys slow (duskharrow.c)
+#define DV_TILE      100     // nine BG tiles and four of dust, VRAM bank 1
+#define DV_DUST      109     // west far, near; north far, near
+#define DV_ROWS      5       // three of the hole, then its upright and level arms
 
 // For the tests and the pilot.
 extern u8 dv_spot[DV_SLOTS];     // 0..11, DV_NONE: free
 extern u8 dv_look[DV_SLOTS];
-extern u8 dv_rows[DV_SLOTS];     // rows drawn of that look (3: done)
+extern u8 dv_rows[DV_SLOTS];     // rows drawn of that look (3: the hole is; DV_ROWS: done)
 extern u8 dv_warn[DV_SLOTS];
+extern u8 dv_open;               // holes open now
 
 void voids_reset(void) BANKED;   // the fight's start: no hole; the tiles loaded
 // Every boss tick. `hunting`: not in a Harvest or an act change's stagger.
