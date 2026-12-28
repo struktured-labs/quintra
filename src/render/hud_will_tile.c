@@ -28,6 +28,7 @@ void hud_will_tile(u8 tier, u8 pips, u8 style) BANKED {
     // dark locked lane has a lavender color 2 for them instead (in a boss
     // room that is the body's shade, so they sit back until the lock ends).
     u8 locked = tier == HUD_WILL_LOCKED;
+    if (!hud_live) return;
     for (y = 0; y < 8; ++y) {
         if (style == TIER_HOP) {
             // One pixel up, over a glowing line where it stood.

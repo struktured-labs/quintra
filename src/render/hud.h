@@ -15,6 +15,11 @@
 void hud_init(void) BANKED;          // load tiles + position window + initial draw
 void hud_show(void) BANKED;          // SHOW_WIN
 void hud_hide(void) BANKED;          // HIDE_WIN
+// The room's HUD owns its tiles: from hud_init to hud_hide. A menu page keeps its
+// font in the same ones, and a hero dealt there runs the pickup code, whose
+// notices and digits wrote letters over the page's 0, 1, P and Q (#1900). Every
+// HUD tile writer asks first; hud_init draws the lot again for the next room.
+extern u8 hud_live;
 void hud_redraw_hp(void) BANKED;     // call when player.hp / hp_max changes
 void hud_redraw_mp(void) BANKED;     // call when player.mp changes (blue digits)
 // hud_lent.c: palettes 5 and 6 a boss's body wears in this room. The HUD

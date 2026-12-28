@@ -113,7 +113,7 @@ void hud_init(void) BANKED {
 }
 
 void hud_show(void) BANKED { SHOW_WIN; }
-void hud_hide(void) BANKED { HIDE_WIN; }
+void hud_hide(void) BANKED { HIDE_WIN; hud_live = 0; }
 
 void hud_redraw_hp(void) BANKED {
     u8 row[HUD_MAX_HEARTS];
