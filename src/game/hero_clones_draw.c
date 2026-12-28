@@ -19,8 +19,8 @@ extern u8 entity_oam_high;
 // Each clone shows on every other build, which reads as see-through and
 // halves the cost. They take the cells the entity pass left free and are
 // tagged OAM_CAP_LOW, so a full table or a crowded line loses clones first,
-// never a monster or a shot. Raising entity_oam_high (as the Glare Sentry
-// does) lets the next entity pass park the cells.
+// never a monster or a shot. Raising entity_oam_high (as the stone guardians
+// do) lets the next entity pass park the cells.
 void hero_clones_draw(void) BANKED {
     static const u8 face_of[8] = { FACE_N, FACE_E, FACE_E, FACE_E,
         FACE_S, FACE_W, FACE_W, FACE_W };

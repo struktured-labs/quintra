@@ -2773,7 +2773,7 @@ void room_draw(void) {
         } else {
             entity_draw_all();
         }
-        // Glare Sentry eyes (#1377), after every entity from entity_oam_high
+        // The stone guardians (#1377), after every entity from entity_oam_high
         // up, either renderer. A boss room never has traps (its arena shares
         // the trap bytes); sentries only live in these wide fields.
         if (!procgen_current_room_is_boss && trap_sentry_count)

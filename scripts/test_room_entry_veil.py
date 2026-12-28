@@ -23,7 +23,7 @@ the room fingerprint sweep in the PR (#1438) shows every hazard of 513
 generated rooms placed byte-for-byte as before.
 
 #1490: stage 5 (Toxic Mire, bosses_beaten 4), seed 0x2, local cell 8 (room
-95), a law-gated court with presses, a pivot floor, a Glare Sentry and a
+95), a law-gated court with presses, a pivot floor, a stone guardian and a
 thorn bloom. On main 7670e1183 its real door from room 89 held the screen
 black for 73 frames. Here the case pins the part after procgen:
   build   frames from trap_prepare_room (veil up) until the room shows.

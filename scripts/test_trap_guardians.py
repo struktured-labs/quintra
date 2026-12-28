@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The two stone guardians hurt, warn, and tell cover from no cover (#1923).
+"""The two stone guardians hurt, warn, and tell cover from no cover (#1923):
+Glarestone, the laser, and Cragmortar, the lobber (#1976).
 
 Carmelo asked for guardians that hurt much harder, in two kinds: a laser that a
 wall stops, and a lobber whose shot goes over walls. trap_sentry.c, live ROM, a
