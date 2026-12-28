@@ -1,0 +1,138 @@
+# The Solmar duel (#1915): approved Dec 28, in three drafts
+
+Picture: `duel.png` (eight moments at game size; Solmar and the heroes are the
+game's own art, arena and effects are my sketch). No code yet. 60 ticks = 1 s.
+
+## The idea
+
+**Solmar is the hero who borrows the others' attacks and magic, and he fights
+you with exactly that.** He is hero-sized, walks and dashes like you, and obeys
+your rules: the same 20 px dash with its cooldown, the same held B before a
+ward, magic points that run out. He has no gun and no giant body. You read him
+by the hero he is borrowing.
+
+## His moves
+
+Every warning lasts at least 21 ticks (to react) plus the step out at the
+slowest hero's 0.8 px a tick. Easy: half as long again.
+
+| Borrowed from | Move | What you see first | Warning | Way out | Costs |
+|---|---|---|---|---|---|
+| Wolfkin | Claw Sword, one arc in front of him | blade up, its reach dotted on the floor | 48 | back off, or behind him | 1 heart |
+| Sauran | Tail charge, a straight line to the wall | he crouches, the lane is dotted | 44 | 14 px sideways | 1 heart |
+| Corvin | Feather fan: 5 slow feathers, a gap on each side of you | wings spread | 36 | one step into a gap | half |
+| Picsean | 3 bubbles that drift and hang for 3 s | cheeks puff | 36 | walk round, or pop them | half |
+| Vespine | Three short stings, each at your new place | he hovers, a mark for each | 44 each | keep moving, never back | half each |
+| His magic | Moonfire, Thunder, Hex, Blizzard or Bramble: one per act | the hero's motes and colour | 48 | leave the mark, or outrun it | half |
+| His own | Convergence, last act only: eight lanes, one missing | he glows in the middle, lanes dotted | 72 | the gap, or between two lanes | 1 heart |
+
+After each attack he is **winded for 45 to 60 ticks**: your turn. No hit costs
+more than one heart; on Easy each costs half a heart, as everywhere.
+
+**Blades meet.** Swing while his blade comes down and both step back unhurt,
+with a bright clang. It's the moment people remember from Shadow Link, and it
+gives a brave player an answer with every hero's A.
+
+**His ward** (2 magic points, the motes circle for 24 ticks as they do for you)
+stops shots for 1.5 s, not blades. He has enough for one or two an act.
+
+## He learns your habits, fairly
+
+He never reads the buttons. He sees what a player sees, **21 ticks late**, and
+remembers only the last few exchanges. An answer always comes with its normal
+warning, never twice in a row, and he picks one in about every third exchange.
+
+| You keep… | He answers… | And you can use it |
+|---|---|---|
+| swinging as soon as he is near (3 in 2 s) | steps back, then the sword | bait him, wait, hit him winded |
+| dodging to the same side (3 of the last 4) | turns his head to that side while he warns, and aims there | go the other way |
+| standing far off and shooting | dashes in, or raises his ward | let him come |
+| standing still in a corner | bubbles, to drive you out | |
+
+On Easy he doesn't answer at all.
+
+## How it builds up
+
+- **Act I, one hero.** One attack, one spell. You learn his rhythm.
+- **Act II, he swaps** in the middle of the fight: the next hero shows above him
+  for 60 ticks, harmless. Two attacks, and he starts to answer habits.
+- **Act III, all of them.** He swaps after every second attack, pauses are 45
+  ticks instead of 60, and his Convergence comes, once every 20 s at most. **Never two warnings at once**: a new one
+  starts only when nothing of the last attack is left, hanging bubbles included.
+
+The order of heroes is fixed: Wolfkin, Corvin, then all. So it can be learned.
+
+## Health: hits, not damage
+
+He has hearts on the top line, like you, and **a clean hit takes half a heart**,
+whatever your attack is. Will strikes and spells take one; at most three halves
+in one opening. I measured the five heroes' A on a target that stands still: 2.0
+to 2.8 hits a second, so nobody has it much easier. With ATK his health would
+have to swing with the gear, and a full rush kit would melt him.
+
+| | Boss Rush | Secret duel | Easy |
+|---|---|---|---|
+| Acts | all three, short | three full ones | three |
+| His hearts | 12 (24 hits) | 12 an act (72 hits) | half |
+| Expected | 60 to 90 s | 2 to 4 min | half |
+
+This assumes an exchange of about 3 s and a little over one hit in each. It's an
+estimate; I set it from played fights, as for the Golem.
+
+## Who you face
+
+- **As one of the five:** Solmar himself, gold and rose.
+- **As Solmar:** his **dusk twin**, violet with amber eyes (picture 8). In Act I
+  he carries the attack and magic you picked, so it really is your mirror.
+
+## Where he waits
+
+`solmar_unlocked()` decides both, nothing else does.
+
+1. **Boss Rush, after Hexa Dragmar.** The next page says `NEXT  ? ? ?`.
+   START goes in, B stops there and keeps the cleared rush.
+2. **The secret duel: DOWN and B held for two seconds on the title**, as UP and
+   B for the Rift Index (#1817): short chords are unsafe on a Bluetooth pad, and B
+   alone starts Boss Rush. Then class select, all six
+   heroes, with the gear the Rift Index gives for stage 9 (#1925).
+
+**The hint.** Once he is unlocked a small gold spark blinks just below
+`B  BOSS RUSH` on the title, with a small arrow pointing down. No text says more. Records
+show an eleventh line `? ? ?` until you have beaten him.
+
+## What winning gives
+
+- **The twin spark**, a small mark beside Solmar's crown on class select and in
+  Records: silver on Easy, gold on Normal. And the best time of the duel.
+- He bows, and his arena's seal closes into one whole sun. No item, no power:
+  it's an honour.
+- **Saves:** a new block of its own behind Solmar's crown in SRAM bank 1 (from
+  byte 28, which no code uses today), with its own checksum. An old save reads
+  as "not beaten yet"; older versions never look there.
+
+**Records of a rush with him.** The ten fights are stored as a cleared rush
+before the duel starts, so losing to him, or switching off, takes nothing away.
+Beating him makes it 11 fights, which today's rule already ranks above 10 (more
+fights won first, then the time). The time of a ten-fight record never includes
+him. The results page gets an eleventh line, only when he was there.
+
+## What it takes
+
+- One room, no scrolling (20x17), so he is never off screen. His four sprites
+  replace a boss's 16 to 24: no missing bullets expected, and I'll count them.
+- His own art tiles, about 48 (three views, two strides, hurt, glow), in slots I
+  measure as free first. One new sprite palette.
+- Code in new banks (70 and up); his state in the bosses' shared block, no new
+  work RAM.
+- His voice and song: an existing theme at first. A song of his own later, if
+  you want one.
+- The balance pilot must see his marks, or his numbers say nothing.
+- Three PRs: the duel with its secret entry; the rush and its records; the
+  habits with the fine tuning.
+
+## Decided (coordinator, Dec 28)
+
+- The secret entry is on the title, a held DOWN and B, with an arrow by the spark.
+- The rush counts as cleared before he appears.
+- Hits, not damage. Gear still helps: hearts, defence, Will.
+- To check on the real cart: his violet twin against the violet floor.
