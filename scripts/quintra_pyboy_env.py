@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import re
 from importlib.metadata import version
@@ -113,7 +114,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
                  # #1693: a pendulum's wall slot + 1, 0 none (_pendulum_cells).
-                 "_trap_pend_live", "_trap_sink",
+                 "_trap_pend_live", "_trap_sink", "_trap_sentry_count",
                  # #1300 step 5: the area attack's floor mark.
                  "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
@@ -1649,7 +1650,41 @@ class QuintraPyBoyEnv:
             return []
         return (self._fault_cells(mem) + self._thorn_cells(mem)
                 + self._pendulum_cells(mem) + self._wheel_cells(mem)
-                + self._sink_cells(mem))
+                + self._sink_cells(mem) + self._guardian_cells(mem))
+
+    # #1923: trap_sentry.h. The state is two bytes a field, one a guardian: tile
+    # x, y, heading or mark x, phase, timer, line length or mark y.
+    GUARD_OFS, GUARD_LOCK, GUARD_FIRE = 627, 1, 3
+    GUARD_TELL, GUARD_TELL_EASY, GUARD_FLY, GUARD_RADIUS, GUARD_HALF = 40, 56, 32, 12, 8
+
+    def _guardian_cells(self, mem) -> list[dict[str, int]]:
+        """What a player sees coming: the laser's flashing line and its beam, the
+        lobber's ring. In hero-centre space, delay = frames until it hurts."""
+        a = self.addrs
+        if "_trap_sentry_count" not in a:
+            return []
+        q, run = a["_reach_queue"] + self.GUARD_OFS, a["_run_state"]
+        lob = mem[run + 11] >= 4 and mem[q] & 2
+        tell = self.GUARD_TELL_EASY if mem[run + 26] == 1 else self.GUARD_TELL
+        out = []
+        for i in range(min(mem[a["_trap_sentry_count"]], 2)):
+            x, y, head, phase, timer, aim = (mem[q + 2 * f + i] for f in range(6))
+            if phase not in (self.GUARD_LOCK, self.GUARD_FIRE):
+                continue
+            left = max(0, tell - timer) if phase == self.GUARD_LOCK else 0
+            if lob:
+                r = self.GUARD_RADIUS
+                left += self.GUARD_FLY if phase == self.GUARD_LOCK else self.GUARD_FLY - timer
+                out.append({"kind": "guardian", "x0": head - r, "y0": aim - r,
+                            "x1": head + r + 1, "y1": aim + r + 1, "delay": max(0, left)})
+                continue
+            turn = head * math.tau / 256
+            for d in range(8, aim + 5, 8):
+                cx, cy = (int(c * 8 + 8 + d * t) for c, t in ((x, math.cos(turn)), (y, math.sin(turn))))
+                r = self.GUARD_HALF
+                out.append({"kind": "guardian", "x0": cx - r, "y0": cy - r,
+                            "x1": cx + r + 1, "y1": cy + r + 1, "delay": left})
+        return out
 
     def _fault_cells(self, mem) -> list[dict[str, int]]:
         """A live fault lane, in hero-centre space (x+8, y+12).
