@@ -43,17 +43,16 @@ static const u8 beats[16][5] = {
 u8 hydra_volley(entity_t *e) BANKED {
     const u8 *b = beats[(u8)((u8)(boss_act << 2) | (e->ai_data[5] & 3u)) & 15u];
     u8 x = (u8)(e->x + 12), y = (u8)(e->y + 12), a, i;
-    static u8 wave, wave_a;              // a furious fan owes its second wave
     // Bloodtide's omen has no bullets.
     if (SCRATCH_DOOM[0] || hy_reel || !kit_ready()) {
-        wave = 0;
+        hy_wave = 0;
         return 30;
     }
-    if (wave) {
+    if (hy_wave) {
         // Through the gaps of the first, and so through whoever stayed in one.
         kit_damage = 1;
-        kit_ring(x, y, wave_a, b[3], (u8)(b[2] - 1u), b[1]);
-        wave = 0;
+        kit_ring(x, y, hy_wave_a, b[3], (u8)(b[2] - 1u), b[1]);
+        hy_wave = 0;
         e->ai_data[5]++;
         return 60;
     }
@@ -72,6 +71,8 @@ u8 hydra_volley(entity_t *e) BANKED {
         if (hydra_attack(HY_LANCE, boss_act >= 3)) return 70;
     }
     e->ai_data[5]++;
+    a = beats[(u8)((u8)(boss_act << 2) | (e->ai_data[5] & 3u)) & 15u][0];
+    hy_next = a & HEAD ? (u8)((a & 3u) + 1u) : 0;
     if (hy_fury && b[0] != (HEAD | HY_LANCE)) hy_answer = 1;
     kit_damage = 1;
     a = kit_aim(x, y);
@@ -86,8 +87,8 @@ u8 hydra_volley(entity_t *e) BANKED {
         // An even count leaves the hero on a gap.
         kit_ring(x, y, a, b[3], b[2], b[1]);
         if (hy_fury) {
-            wave = 1;
-            wave_a = a;
+            hy_wave = 1;
+            hy_wave_a = a;
             e->ai_data[5]--;             // the same beat again
             return HY_WAVE;
         }

@@ -12,6 +12,7 @@
 #include "game/entity.h"
 #include "game/boss_phase.h"
 #include "game/golem_huge.h"
+#include "game/miniboss_net.h"
 #include "game/bogheart.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -134,7 +135,7 @@ static void boss_bounce_tick(entity_t *e, u8 divider) {
 void boss_motion_tick(entity_t *e) BANKED {
     // Mini-bosses retain the simpler pursuit behavior; giant stages receive
     // the more theatrical movement language below.
-    if (!(e->ai_data[3] & 1)) { boss_chase_tick(e, 3); return; }
+    if (!(e->ai_data[3] & 1)) { miniboss_chase(e); return; }
     // #1306: the huge Golem's core is a statue; its fists move from
     // boss_tick (enemy_ai.c), which runs them through signatures too.
     if (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN) return;

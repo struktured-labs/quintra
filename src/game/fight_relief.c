@@ -104,11 +104,11 @@ void fight_stop_thaw(void) BANKED {
 // 83%, 4 of 24; Picsean 70%, Vespine 64% and Corvin 61%, 2 of 72 together.
 // These bring the three up to about Sauran's. Bites are not cut (boss_touch.c).
 #define HYDRA_NORMAL 10
-#define WOLFKIN_HYDRA_PCT 53
-#define SAURAN_HYDRA_PCT 84
-#define CORVIN_HYDRA_PCT 51
-#define PICSEAN_HYDRA_PCT 54
-#define VESPINE_HYDRA_PCT 52
+#define WOLFKIN_HYDRA_PCT 44
+#define SAURAN_HYDRA_PCT 58
+#define CORVIN_HYDRA_PCT 37
+#define PICSEAN_HYDRA_PCT 38
+#define VESPINE_HYDRA_PCT 39
 // #1872: and so does The Unnamer. Sauran's 3/4 (#1260, below) is from a fight of
 // half a minute and a weaker pilot: with it they won 13 of 16, Vespine 3.
 #define UNNAMER_NORMAL 12
@@ -135,7 +135,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // (Corvin 15, Picsean 14); she keeps 75% of her 3/4 share there.
 #define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
-#define CORVIN_FROST_PCT 62
+#define CORVIN_FROST_PCT 45    // #1904: was 62. 8 half-hearts against 10 or 12: he won 3 of 32 at average
 #define WOLFKIN_FROST_PCT 80   // #1904: 4 of 16 at average against 7 or 8; he deals a quarter less than the bows
 #define VESPINE_FROST_PCT 60   // #1823: was 85. She deals the least here, so the longer fight cost her most
 // #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a
@@ -154,10 +154,11 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // #1823: Normal's Bogheart has its own rows (stage BOG_NORMAL); Easy and Boss
 // Rush keep the ones above.
 #define BOG_NORMAL 11
-#define WOLFKIN_BOG_NORMAL_PCT 55
-#define SAURAN_BOG_NORMAL_PCT 108
-#define PICSEAN_BOG_NORMAL_PCT 150
-#define VESPINE_BOG_NORMAL_PCT 52
+#define WOLFKIN_BOG_NORMAL_PCT 66
+#define SAURAN_BOG_NORMAL_PCT 130
+#define CORVIN_BOG_NORMAL_PCT 88
+#define PICSEAN_BOG_NORMAL_PCT 130
+#define VESPINE_BOG_NORMAL_PCT 62
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
@@ -198,7 +199,7 @@ static const u8 hero_stage_cut[][3] = {
     { HYDRA_NORMAL, 4, VESPINE_HYDRA_PCT },
     { BOG_NORMAL, 0, WOLFKIN_BOG_NORMAL_PCT },   // #1823
     { BOG_NORMAL, 1, SAURAN_BOG_NORMAL_PCT },
-    { BOG_NORMAL, 2, CORVIN_BOG_PCT },
+    { BOG_NORMAL, 2, CORVIN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 3, PICSEAN_BOG_NORMAL_PCT },
     { BOG_NORMAL, 4, VESPINE_BOG_NORMAL_PCT },
     { UNNAMER_NORMAL, 1, SAURAN_UNNAMER_PCT },

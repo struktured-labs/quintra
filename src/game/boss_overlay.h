@@ -16,6 +16,8 @@
 //            Colossus but the host's two (never the serpent or Briar Crown).
 //   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
 //            (sun_golem.c, #1583), guarded by sg_live.
+//   ROOTS    Bogheart's root web (bog_roots.c, #1905, skin 4), guarded by
+//            br_stage.
 //
 // The guests sit at separate offsets, so they overlap only the host.
 // The names stay the ones the fight code and the PyBoy tests already use:
@@ -77,5 +79,53 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
+// ROOTS: 272..572: Bogheart's (#1905). His root web's two tables, read only
+// while br_stage, outside the block, is set; then the bytes his own fight keeps
+// from bog_spawn to its end, for work RAM is full.
+#define BOV_ROOTS_X         272     // web_x[128]
+#define BOV_ROOTS_YK        400     // web_yk[128]
+#define BOV_ROOTS_PAL       528     // br_pal[4] (u16)
+#define BOV_ROOTS_STAY      536     // br_stay
+#define BOV_ROOTS_PX        537     // bog_web_px
+#define BOV_ROOTS_PY        538     // bog_web_py
+#define BOV_ROOTS_FLOOD     539     // bog_flood_left
+#define BOV_ROOTS_RUN       540     // bog_floor_run
+#define BOV_ROOTS_DUE       541     // bog_roots_due
+#define BOV_ROOTS_CRACK     542     // bog_crack_pal[4] (u16)
+#define BOV_ROOTS_PULSE     550     // bog_pulse[4]
+#define BOV_ROOTS_BLT       554     // bog_bl_t[4]
+#define BOV_ROOTS_SPX       558     // bog_sp_x[3]
+#define BOV_ROOTS_SPY       561     // bog_sp_y[3]
+#define BOV_ROOTS_SPT       564     // bog_sp_t[3]
+#define BOV_ROOTS_HURTS     567     // bog_hurts[6]
+
+// HYDRA: 272..297: the Blood Hydra's heads and fury (hydra_heads.c, #1909),
+// from hydra_heads_spawn to his end. On ROOTS' bytes: Bogheart and the Hydra are
+// never in one arena (the gate's NEVER_TOGETHER).
+#define BOV_HY_FURY_T       272
+#define BOV_HY_ATT          274
+#define BOV_HY_T            275
+#define BOV_HY_WANTS        276
+#define BOV_HY_REEL         277
+#define BOV_HY_FURY         278
+#define BOV_HY_ANSWER       279
+#define BOV_HY_GUARD        280
+#define BOV_HY_TOOK         281
+#define BOV_HY_STREAK       282
+#define BOV_HY_HP           283
+#define BOV_HY_HERO         284
+#define BOV_HY_ORB_I        285
+#define BOV_HY_ORB_X        286
+#define BOV_HY_ORB_Y        287
+#define BOV_HY_ORB_A        288
+#define BOV_HY_ORB_T        289
+#define BOV_HY_RING_T       290
+#define BOV_HY_LEFT         291
+#define BOV_HY_MORE         292
+#define BOV_HY_ANG          293
+#define BOV_HY_AGAIN        294
+#define BOV_HY_WAVE         295
+#define BOV_HY_WAVE_A       296
+#define BOV_HY_NEXT         297
 
 #endif

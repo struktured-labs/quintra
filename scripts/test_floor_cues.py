@@ -40,12 +40,14 @@ NAMES = ["Harkstone", "Briar Crown", "Kiln King", "Frost Wyrm", "Bogheart", "Dus
 MUST = {
     0: ("landing", "ripple", "lance", "doom", "patch", "circle"), 1: ("creep",),
     2: ("stoke", "pool", "doom", "patch"), 3: ("icicle", "surface", "doom", "patch"),
-    4: ("patch", "pool", "doom"), 5: ("doom", "patch"), 6: ("grid", "doom", "patch", "signature"),
+    4: ("patch", "pool", "doom", "web"), 5: ("doom", "void"), 6: ("grid", "doom", "patch", "signature"),
     7: ("patch", "doom"), 8: ("collapse", "patch", "doom", "circle", "lance"), 9: ("area",)}
 DOOM = addr("_reach_queue") + 614
 SS_GRID = int(re.search(r"#define SS_GRID +(\d+)",
                         (ROOT / "src/game/sun_golem.c").read_text()).group(1))
 WM_CRACK = int(re.search(r"#define WM_CRACK +(\d+)",
+                         (ROOT / "src/game/frost_wyrm.h").read_text()).group(1))
+WY_CRACK = int(re.search(r"#define WY_CRACK_TICKS +(\d+)",
                          (ROOT / "src/game/frost_wyrm.h").read_text()).group(1))
 RIP_WARN = int(re.search(r"#define RIP_WARN +(\d+)",
                          (ROOT / "src/game/harkstone.c").read_text()).group(1))
@@ -75,12 +77,19 @@ def state(m, stage, core):
         for i in range(8):
             d, t = m[addr("_cinder_fire_delay") + i], m[addr("_cinder_fire_ttl") + i]
             s[f"pool{i}"] = 1 if t and d else 2 if t else 0
+        if stage == 4:                    # #1905: the root web, then its roots
+            s["web"] = (0, 1, 1, 2, 0, 0)[m[addr("_br_stage")]]
         if stage == 2:
             mode = m[addr("_kiln_mode")]
             s["stoke"] = 0 if mode != 1 else 2 if m[addr("_kiln_door")] else 1
     elif stage == 3:
         s.update({f"icicle{k}": int(m[addr("_wy_ic_t") + k] > 0) for k in range(3)})
         s["surface"] = int(m[addr("_wy_mode")] == WM_CRACK)
+        s["cracking"] = m[addr("_wy_t")] if s["surface"] else 0
+    elif stage == 5:                      # dusk_voids.c: cracks, then a black hole
+        for i in range(4):
+            on = m[addr("_dv_spot") + i] < 12
+            s[f"void{i}"] = m[addr("_dv_look") + i] if on else 0
     elif stage == 6:
         s["grid"] = m[addr("_sun_state") + SS_GRID]
     elif stage == 8:
@@ -95,12 +104,14 @@ def edges(f, stage, was, now):
     out = []
     for k, v in now.items():
         old, name = was[k], k.rstrip("0123456789")
-        if v == old or name in ("clock", "well", "act"):
+        if v == old or name in ("clock", "well", "act", "cracking"):
             continue
-        big = name in ("doom", "grid", "collapse") or (name == "signature" and stage == 8)
+        big = name in ("doom", "grid", "collapse", "web") or (name == "signature" and stage == 8)
         one_shot = name in ("lance", "icicle", "surface", "signature", "collapse", "circle")
         if name == "stoke" and old == 2:
             continue                      # the furnace door shuts
+        if name == "surface" and old == 1 and was["cracking"] < WY_CRACK - 2:
+            continue                      # called off: he rises without a bite
         if name == "circle" and old == 1 and now["clock"] != 96:
             continue                      # called off
         if v == 1:
@@ -148,7 +159,7 @@ def fight(stage):
             x = 16 if m[addr("_kiln_tx")] >= 10 else 184
             put16(pb, PL + 9, x)
             put16(pb, PL + 11, 64)
-        elif stage == 5 and f % 300 == 0: # and the void pools a hero who moves
+        elif stage == 5 and f % 300 == 0: # and the black holes a hero who moves
             put16(pb, PL + 9, 24 if f % 600 else 184)
             put16(pb, PL + 11, 100)
         pb.tick()
@@ -382,11 +393,48 @@ def sounds():
     return fails
 
 
+def crack_called_off():
+    """A new act lifts Rimeweaver out while the ice only begins to crack: no
+    strike comes, so its wind-up must not play on (#1950)."""
+    pb, core = enter_boss(3, keep_open=True)
+    m, calls = pb.memory, []
+    for n in CALLS:
+        a = addr(f"_sfx_floor_{n}")
+        pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, n=n: calls.append(n), None)
+    top, act, left = m[core + 23], addr("_boss_act"), addr("_sfx_floor_left")
+    for f in range(4000):
+        m[PL + 15] = 60
+        m[PL + 2] = m[PL + 1] = 20
+        m[core + 14] = max(1, top * 45 // 100)
+        for k in range(3):                # an icicle would share the sound
+            m[addr("_wy_ic_t") + k] = 0
+        pb.tick()
+        if m[act] == 2 and m[addr("_wy_mode")] == WM_CRACK and m[addr("_wy_t")] == 6:
+            break
+    else:
+        return ["Frost Wyrm: he never cracked the ice"]
+    before = m[left]
+    m[core + 14] = max(1, top * 20 // 100)
+    at = len(calls)
+    for _ in range(4):
+        pb.tick()
+    sunk = m[addr("_wy_sunk")]
+    pb.stop(save=False)
+    if sunk or not before or "stop" not in calls[at:] or "strike" in calls[at:] or m[left]:
+        return [f"Frost Wyrm: called off in the crack, sunk {sunk}, wind-up {before} -> {m[left]}, "
+                f"calls {calls[at:]}"]
+    return []
+
+
 def main():
     stages = [int(a) for a in sys.argv[1:]] or list(range(10))
     fails = []
     if len(stages) == 10:
         fails += sounds() + broken_off("changes act") + broken_off("dies")
+    if 3 in stages:
+        bad = crack_called_off()
+        print("ok  " if not bad else "FAIL", "Frost Wyrm: a crack called off falls silent", *bad)
+        fails += bad
     with ProcessPoolExecutor(3) as pool:
         for name, seen, n, bad in pool.map(fight, stages):
             print("ok  " if not bad else "FAIL", f"{name}: {n} calls, strikes seen {seen}", flush=True)

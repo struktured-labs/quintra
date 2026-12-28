@@ -174,14 +174,24 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    assert set(EASY) == {1} and NORMAL == [2, 1, 1] + [2] * 7, (NORMAL, EASY)   # Briar, the Kiln King
+    assert set(EASY) == {1} and NORMAL == [2, 1, 1, 2, 2, 2, 2, 1, 2, 2], \
+        (NORMAL, EASY)                          # Briar, the Kiln King, the Hydra
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)
                 for h, e, w in ((CORVIN, False, False), (WOLFKIN, False, False),
                                 (CORVIN, True, False), (WOLFKIN, False, True))]
         for (s, h, e, w), f in [(t, pool.submit(held, t)) for t in runs]:
-            for part, hits, low, high, thrown in f.result():
+            seen = f.result()
+            # A body that hurts only now and then can miss a 5 s window by a
+            # frame (the Kiln King on Easy did, on a cart whose timing moved
+            # by one). Look three times as long before calling it harmless.
+            quiet = {r[0] for r in seen if not w and not r[1] and (s, r[0]) not in STRIKES}
+            if quiet:
+                longer = pool.submit(held, (s, h, e, w), audit.FRAMES * 3).result()
+                seen = [b if b[0] in quiet else a for a, b in zip(seen, longer)]
+            for part, hits, low, high, thrown in seen:
+                frames = audit.FRAMES * (3 if part in quiet else 1)
                 who = f"{audit.NAMES[s]} {part}, {audit.HEROES[h]}, {'Easy' if e else 'Normal'}"
                 want = touch_cost(s, e)
                 graze = (s, part) in GRAZES
@@ -190,7 +200,7 @@ def main():
                     if hits:
                         bad.append(f"{who}: {hits} hits through the ward")
                     continue
-                print(f"  {who}: {hits} touches in 5 s, {low}-{high} each (table {want}), "
+                print(f"  {who}: {hits} touches in {frames // 60} s, {low}-{high} each (table {want}), "
                       f"thrown {thrown} px")
                 if (s, part) in STRIKES:             # a strike comes in its own time
                     struck.add((s, part)) if hits else None
@@ -206,8 +216,8 @@ def main():
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")
                 if thrown < 8 and (s, part) not in (PACK, (2, "body")):
                     bad.append(f"{who}: thrown {thrown} px")
-                if hits > audit.FRAMES // touch_iframes(e) + 1:
-                    bad.append(f"{who}: {hits} touches in {audit.FRAMES} frames")
+                if hits > frames // touch_iframes(e) + 1:
+                    bad.append(f"{who}: {hits} touches in {frames} frames")
         for s, f in [(s, pool.submit(corners, s)) for s in (3, 4, 5, 6, 8)]:
             got = f.result()
             print(f"  {audit.NAMES[s]}: the empty corners cost {got}")

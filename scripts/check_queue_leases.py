@@ -14,7 +14,7 @@ assumption fails the link instead of corrupting a room:
      lease from byte 608). The modules that own those bytes still reference only them.
   3. Everything ll_generate and ll_route_first can call is in
      law_lock_gen.c, so the generator cannot start another borrower.
-  4. Only SCREEN_ROOM and SCREEN_MAP can reach the generator, and no
+  4. Only SCREEN_ROOM, SCREEN_MAP and SCREEN_RUN_INIT can reach the generator, and no
      single-call borrower (the flood, a reward snap, the Riftwild fit maps,
      the shot sweep, the Mire escape search, a boss volley) or interrupt
      handler can.
@@ -112,7 +112,10 @@ LAW_LEASES = {"DIST": 60, "FROM": 60, "QUEUE": 60, "BLOCK": 60,
               "PAR": 30, "PATH": 30, "CAND": 30, "COMP": 30}
 LAW_ENTRIES = ("ll_generate", "ll_route_first")
 LAW_MODULE = "game/law_lock_gen"
-LAW_SCREENS = {"SCREEN_ROOM", "SCREEN_MAP"}
+# SCREEN_RUN_INIT (#1926): the Rift Index's gear page plans the run's rifts while
+# it is up. Class select, before it, is done with its bytes; the room, after it,
+# solves its own maze over them first. A demo or a Boss Rush has no such page.
+LAW_SCREENS = {"SCREEN_ROOM", "SCREEN_MAP", "SCREEN_RUN_INIT"}
 # Leases law_lock_gen.c shares between two of its own arrays: (the user
 # that lays its array over the lease, the lease's own users). Neither side
 # may reach the other (rule 9).

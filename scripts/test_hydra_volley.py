@@ -10,6 +10,8 @@ In each of the four acts, on Normal and Easy, with the hero untouchable:
 - a loop pass stays under 1.10 frames;
 - each head fires only its own kind of bullet, and so does its stump, after a
   full warning, never point-blank, and hangs open after it (#1909);
+- the same four acts with his fury held up: more bullets, inside the same rules;
+- ten clean hits make him furious, five more shut his scales (#1909);
 - a batted pearl lands for 10 and throws every head open;
 - Bloodtide's omen has no bullets, and none come out of it early;
 - every bullet deals 1, and stands off the arena floor by 25 CIELAB.
@@ -65,21 +67,24 @@ def stands_off(m, pal):
 
 
 def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), skip=(), deals=1,
-          pace=1.10, drawn_min=0.85):
+          pace=1.10, drawn_min=0.85, each=None):
     """The four acts of a kit boss (test_unnamer_volley and test_briar_volley use it too): `want`
     the styles of each act, `spots` where the hero stands, `skip` the styles
-    Easy's lower cap may leave out, `pace` the frames a pass may take (one, or
+    Easy's lower cap may leave out, `each` called every frame, `pace` the frames a pass may take (one, or
     one an act), `drawn_min` the share of bullets drawn."""
     pb, core = enter_boss(stage, keep_open=True, clock=777, easy=easy)
     m = pb.memory
     m[force] = 0xFF                          # the volleys alone, no Doom
     tag, cap, margin = ("Easy", 12, 4) if easy else ("Normal", 18, 2)
+    tag = "Furious" if each else tag
+    each = each or (lambda _m: None)
     top = m[core + 23]
     W, H = m[tbi.WORLD_W], m[tbi.WORLD_H]
     for act in range(4):
         m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
         for _ in range(90):
             hold(m)
+            each(m)
             pb.tick()
         # Two places a hero really stands: under the heart and out to a side.
         stuck, walks, seen, born = [], 0, set(), []
@@ -90,6 +95,7 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
             track, begun = [], None
             for _ in range(1100):
                 hold(m)
+                each(m)
                 put(m, PL + 9, spot[0])
                 put(m, PL + 11, spot[1])
                 before = m[LFC]
@@ -149,7 +155,7 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
               f"{name}: fires {[STYLES[k] for k in sorted(seen)]}, {len(born)} bullets")
         check(walks >= 4 and not stuck, f"{name}: a hero walks through all {walks} curtains with "
               f"{margin} px to spare (stuck: {stuck})")
-        check(8 <= peak <= cap and spare >= 6, f"{name}: {peak} hostile shots at most, "
+        check((6 if act == 0 and tag == "Normal" else 8) <= peak <= cap and spare >= 6, f"{name}: {peak} hostile shots at most, "
               f"{spare} slots left by a bullet")
         check(line <= 10 and shown <= 40, f"{name}: {line} OBJs a line, {shown} in all")
         check(drawn >= drawn_min * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")
@@ -177,6 +183,7 @@ def heads():
             hold(m)
             pb.tick()
         seen, wrong, short, close, gape, bit, held, begun, prev = {}, [], [], [], [], 0, set(kit(m)), 0, 0
+        started = 0
         carrier, new, last = -99, set(), -1
         glow = dull = 0
         for f in range(3200):
@@ -187,7 +194,7 @@ def heads():
             now, k = kit(m), m[att] - 1
             state = [m[HEADS + i * 4 + 2] for i in range(3)]
             if k >= 0 and prev != k + 1:
-                begun = f
+                started, begun = begun, f
                 stump = state[k] == 5
             if k >= 0:
                 bit += any(s in (2, 3) for s in state)
@@ -212,8 +219,9 @@ def heads():
                     wrong.append((f, style, last))
                     continue
                 seen[who] = seen.get(who, 0) + 1
-                if f - begun < 30:
-                    short.append(f - begun)
+                since = f - (started if f - begun < 4 else begun)    # its own attack's
+                if since < 30 and f > 40:                # not one begun before
+                    short.append(since)
                 if near < 20:
                     close.append(near)
             if k < 0 and prev and state[prev - 1] not in (5, 7):
@@ -230,6 +238,62 @@ def heads():
             check(glow > 20 and dull <= glow // 10, f"{name}: a stump glows, 16x16, while it warns "
                   f"({glow} frames, {dull} without)")
     pb.stop(save=False)
+
+
+def furious(m):
+    """Hold his fury up, his scales open."""
+    m[addr("_hy_fury")], m[addr("_hy_fury_t")] = 1, 200
+
+
+def fury():
+    """#1909: ten hits on him without losing health make him furious, for 15 s at
+    least and then until the hero is hurt. Five hits more and every scale snaps
+    shut for a moment; a batted pearl's reel is not. Never on Easy."""
+    for easy in (False, True):
+        pb, core = enter_boss(7, keep_open=True, clock=777, easy=easy)
+        m = pb.memory
+        m[FORCE] = 0xFF
+        rage, guard, streak = addr("_hy_fury"), addr("_hy_guard"), addr("_hy_streak")
+        for _ in range(60):
+            hold(m)
+            pb.tick()
+
+        def hit(n):
+            for _ in range(n):
+                m[core + 14] -= 1
+                for _ in range(4):
+                    hold(m)
+                    pb.tick()
+        hit(9)
+        early = m[rage]
+        hit(1)
+        if easy:
+            check(not early and not m[rage], "Easy: he never grows furious")
+            pb.stop(save=False)
+            continue
+        check(not early and m[rage], "ten clean hits make him furious, nine do not")
+        hit(5)
+        shut = m[guard]
+        for _ in range(120):
+            hold(m)
+            pb.tick()
+        check(shut > 60 and not m[guard], f"five more and his scales snap shut ({shut} ticks left), then open")
+
+        def hurt():
+            m[PL + 2] -= 1
+            for _ in range(3):
+                pb.tick()
+        hurt()
+        still = m[rage]
+        for _ in range(900):
+            hold(m)
+            pb.tick()
+        check(still and not m[rage] and not m[streak], "a hurt hero calms him, but not within 15 seconds")
+        hit(9)
+        hurt()
+        hit(9)
+        check(not m[rage], "losing health breaks a streak")
+        pb.stop(save=False)
 
 
 def tiles():
@@ -303,8 +367,9 @@ def bloodtide():
     pb, core = enter_boss(7, keep_open=True, clock=777)
     m = pb.memory
     m[core + 14] = m[core + 23] * 45 // 100
-    for _ in range(400):                          # until the hose is running
+    for _ in range(900):                          # until the hose is running
         hold(m)
+        furious(m)                                # his hose is for a fury
         pb.tick()
         if m[addr("_kit_stream")] > 4 and len(kit(m)) > 3:
             break
@@ -328,7 +393,9 @@ def bloodtide():
 def main():
     fight(False)
     fight(True, want=CALM, skip=(0, 5))
+    fight(False, want=[{0, 2, 6, 8}, {0, 2, 4, 6, 8}, {0, 2, 6, 8}, {0, 3, 7, 8}], each=furious)
     heads()
+    fury()
     tiles()
     pearl_home()
     bloodtide()

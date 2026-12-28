@@ -64,6 +64,8 @@ extern u8 hy_t;                  // ticks to its next shot
 extern u8 hy_wants;              // a volley waits for a bite to end
 extern u8 hy_fury;               // greed has made him furious
 extern u8 hy_guard;              // ticks his scales stay shut
+extern u8 hy_wave, hy_wave_a;    // a furious fan owes its second wave, there
+extern u8 hy_next;               // the head whose beat is next + 1: it does not bite
 extern u8 hy_answer;             // the Lance owes a batted pearl its answer
 extern u8 hy_reel;               // ticks since a pearl came home, counting down
 

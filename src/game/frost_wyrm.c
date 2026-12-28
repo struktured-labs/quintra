@@ -375,6 +375,10 @@ static void breath(entity_t *core) {
 // ------------------------------------------------------------ the acts
 
 static void surface(u8 tx, u8 ty, u8 bite) {
+    // Brought up early (a new act, his eyes hit, a batted core): no strike comes,
+    // so the crack's wind-up stops too, unless an icicle shares it.
+    if (!bite && wy_mode == WM_CRACK && wy_t < FLOOR_SMALL_FRAMES
+        && !(ic_t[0] | ic_t[1] | ic_t[2])) sfx_floor_stop();
     boss_floor_clear_all();              // the ice closes as it breaks out
     wy_sunk = 0;
     wy_tx = tx;
@@ -465,9 +469,9 @@ static void act_begin(u8 act) {
         wy_set = 1;
         upload(1);
         wy_open = 0;
-        begin(WM_IDLE);
         if (wy_sunk) surface(post_tx[1], WYRM_REST_TY, 0);
         else draw_body();
+        begin(WM_IDLE);                  // after it: surface asks if he was cracking
         if (wy_ty > WYRM_REST_TY) begin(WM_RETRACT);
     }
 }

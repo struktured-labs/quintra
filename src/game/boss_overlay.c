@@ -22,6 +22,13 @@ __asm
     .globl _hk_bright
     .globl _bf_tx, _bf_ty, _bf_w, _bf_h, _bf_kind, _bf_warn, _bf_live, _bf_painted
     .globl _sun_state
+    .globl _hy_fury_t, _hy_att, _hy_t, _hy_wants, _hy_reel, _hy_fury
+    .globl _hy_answer, _hy_guard, _hy_took, _hy_streak, _hy_hp, _hy_hero
+    .globl _hy_orb_i, _hy_orb_x, _hy_orb_y, _hy_orb_a, _hy_orb_t, _hy_ring_t
+    .globl _hy_left, _hy_more, _hy_ang, _hy_again, _hy_wave, _hy_wave_a, _hy_next
+    .globl _web_x, _web_yk, _br_pal, _br_stay, _bog_web_px, _bog_web_py
+    .globl _bog_flood_left, _bog_floor_run, _bog_roots_due, _bog_crack_pal
+    .globl _bog_pulse, _bog_bl_t, _bog_sp_x, _bog_sp_y, _bog_sp_t, _bog_hurts
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
 _serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
 _serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
@@ -51,6 +58,47 @@ _bf_warn              == _boss_overlay + BOV_FLOOR_WARN
 _bf_live              == _boss_overlay + BOV_FLOOR_LIVE
 _bf_painted           == _boss_overlay + BOV_FLOOR_PAINTED
 _sun_state            == _boss_overlay + BOV_SUN
+_web_x                 == _boss_overlay + BOV_ROOTS_X
+_web_yk                == _boss_overlay + BOV_ROOTS_YK
+_br_pal                == _boss_overlay + BOV_ROOTS_PAL
+_br_stay               == _boss_overlay + BOV_ROOTS_STAY
+_bog_web_px            == _boss_overlay + BOV_ROOTS_PX
+_bog_web_py            == _boss_overlay + BOV_ROOTS_PY
+_bog_flood_left        == _boss_overlay + BOV_ROOTS_FLOOD
+_bog_floor_run         == _boss_overlay + BOV_ROOTS_RUN
+_bog_roots_due         == _boss_overlay + BOV_ROOTS_DUE
+_bog_crack_pal         == _boss_overlay + BOV_ROOTS_CRACK
+_bog_pulse             == _boss_overlay + BOV_ROOTS_PULSE
+_bog_bl_t              == _boss_overlay + BOV_ROOTS_BLT
+_bog_sp_x              == _boss_overlay + BOV_ROOTS_SPX
+_bog_sp_y              == _boss_overlay + BOV_ROOTS_SPY
+_bog_sp_t              == _boss_overlay + BOV_ROOTS_SPT
+_bog_hurts             == _boss_overlay + BOV_ROOTS_HURTS
+_hy_fury_t             == _boss_overlay + BOV_HY_FURY_T
+_hy_att                == _boss_overlay + BOV_HY_ATT
+_hy_t                  == _boss_overlay + BOV_HY_T
+_hy_wants              == _boss_overlay + BOV_HY_WANTS
+_hy_reel               == _boss_overlay + BOV_HY_REEL
+_hy_fury               == _boss_overlay + BOV_HY_FURY
+_hy_answer             == _boss_overlay + BOV_HY_ANSWER
+_hy_guard              == _boss_overlay + BOV_HY_GUARD
+_hy_took               == _boss_overlay + BOV_HY_TOOK
+_hy_streak             == _boss_overlay + BOV_HY_STREAK
+_hy_hp                 == _boss_overlay + BOV_HY_HP
+_hy_hero               == _boss_overlay + BOV_HY_HERO
+_hy_orb_i              == _boss_overlay + BOV_HY_ORB_I
+_hy_orb_x              == _boss_overlay + BOV_HY_ORB_X
+_hy_orb_y              == _boss_overlay + BOV_HY_ORB_Y
+_hy_orb_a              == _boss_overlay + BOV_HY_ORB_A
+_hy_orb_t              == _boss_overlay + BOV_HY_ORB_T
+_hy_ring_t             == _boss_overlay + BOV_HY_RING_T
+_hy_left               == _boss_overlay + BOV_HY_LEFT
+_hy_more               == _boss_overlay + BOV_HY_MORE
+_hy_ang                == _boss_overlay + BOV_HY_ANG
+_hy_again              == _boss_overlay + BOV_HY_AGAIN
+_hy_wave               == _boss_overlay + BOV_HY_WAVE
+_hy_wave_a             == _boss_overlay + BOV_HY_WAVE_A
+_hy_next               == _boss_overlay + BOV_HY_NEXT
     ret
 __endasm;
 }

@@ -214,7 +214,7 @@ static void head_tick(u8 i, u8 busy) {
         if (h[HH_HT] > 1) { --h[HH_HT]; return; }
         // #1909: a volley that waited for the last bite goes first, and no
         // head bites while another (or a stump) warns of its attack.
-        if (busy || busy_head() || (!hy_fury && (hy_wants || hy_att))) return;
+        if (busy || busy_head() || (hy_fury ? hy_next == (u8)(i + 1) : hy_wants || hy_att)) return;
         h[HH_HS] = HH_AIM;
         // A side head rests 16 px further in than before #1330: 8 more
         // frames of aim (at the same 2 px a frame) carry it as far out as
