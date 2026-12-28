@@ -202,6 +202,9 @@ def rushes():
                 12: f"RUSHES{65535 if big else k + 1:>12}", 13: f"CLEARS{65535 if big else k // 10:>12}"}
         if not big:
             want[4] = BOSSES[k]
+            # The name stands clear of the portrait and the frame (#1912).
+            if (text(m, 4, 6, 1), text(m, 4, 7, 12).rstrip(), text(m, 4, 19, 1)) != (" ", BOSSES[k], "#"):
+                wrong.append((k, "name", text(m, 4)))
         for y, s in want.items():
             if s not in text(m, y, 1, 18):
                 wrong.append((k, y, text(m, y, 1, 18), s))
