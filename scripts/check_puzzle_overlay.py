@@ -129,7 +129,8 @@ def load(objdir):
                 for g in GLOBL.findall(code):
                     globls[mod].add(g)
                 tables[mod].update(TABLE.findall(code))
-                if ".globl" in code or ".ds" in code:
+                # ... == _boss_overlay + n gives the map its place (boss_overlay.c).
+                if ".globl" in code or ".ds" in code or "==" in code:
                     continue
                 for m in PREF.finditer(code):
                     prefs[mod].add(int(m.group(1), 0) if m.group(1) else 0)

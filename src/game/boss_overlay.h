@@ -2,7 +2,7 @@
 #define QUINTRA_BOSS_OVERLAY_H
 // Per-fight boss state overlay (#1499 part 3).
 //
-// Four Colossus fights keep tables only while their own fight runs, and an
+// The Colossus fights keep tables only while their own fight runs, and an
 // arena holds one Colossus (procgen picks it by stage, ai_data[2]). So their
 // tables share one WRAM block, boss_overlay, instead of each owning its own:
 //
@@ -18,8 +18,25 @@
 //            (sun_golem.c, #1583), guarded by sg_live.
 //   ROOTS    Bogheart's root web (bog_roots.c, #1905, skin 4), guarded by
 //            br_stage.
+//   BROOD    Hexa Dragmar's hatchlings, health seen and hurt face, one byte
+//            an entity (hexa_brood_art.c): written at each summon, read only
+//            for a live brood.
 //
-// The guests sit at separate offsets, so they overlap only the host.
+// Two puzzle rooms lodge here as well: no arena is ever a puzzle room.
+//   PRISM    the Prism Toggle's class map, which also holds the Sun Lattice's
+//            three scratch bitmaps (sun_lattice.h; check_puzzle_overlay.py).
+//   LATTICE  the Sun Lattice's beams.
+// Both are rebuilt by their prepare on every entry to their room, and read only
+// behind room_puzzle_kind. The host writes only while its arena is built or
+// serpent_tail_active is up, and room_apply_world_arena, which starts every
+// room build before the puzzles prepare, takes that down.
+//
+// The guests sit at separate offsets, so they overlap only the host, with one
+// exception the gate names (SHARES): ROOTS spans the bytes of PRISM, LATTICE
+// and BROOD. Bogheart's web lives in his own arena, never a puzzle room or
+// Hexa's sanctum. bog_spawn writes all of it before anything reads it, and a dead
+// heart's arena is redrawn without it (bog_stamp), so a hero may walk from
+// his wreck into a Prism room and back.
 // The names stay the ones the fight code and the PyBoy tests already use:
 // boss_overlay.c defines each as an assembler alias into the block, and the
 // owner modules declare them extern (their old definitions are gone).
@@ -79,7 +96,7 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
-// ROOTS: 272..572: Bogheart's (#1905). His root web's two tables, read only
+// ROOTS: 272..572: Bogheart's (#1905), over the three below. His root web's two tables, read only
 // while br_stage, outside the block, is set; then the bytes his own fight keeps
 // from bog_spawn to its end, for work RAM is full.
 #define BOV_ROOTS_X         272     // web_x[128]
@@ -98,10 +115,18 @@
 #define BOV_ROOTS_SPY       561     // bog_sp_y[3]
 #define BOV_ROOTS_SPT       564     // bog_sp_t[3]
 #define BOV_ROOTS_HURTS     567     // bog_hurts[6]
+// PRISM: 272..403.
+#define BOV_PRISM_CLASS     272     // prism_class[11][12]
+// LATTICE: 404..489.
+#define BOV_LATTICE_H       404     // sl_beam_h[43]
+#define BOV_LATTICE_V       447     // sl_beam_v[43]
+// BROOD: 490..553.
+#define BOV_BROOD_HP        490     // brood_hp_seen[32]
+#define BOV_BROOD_HURT      522     // brood_hurt_left[32]
 
 // HYDRA: 272..297: the Blood Hydra's heads and fury (hydra_heads.c, #1909),
-// from hydra_heads_spawn to his end. On ROOTS' bytes: Bogheart and the Hydra are
-// never in one arena (the gate's NEVER_TOGETHER).
+// from hydra_heads_spawn to his end. On the bytes of ROOTS and PRISM: never
+// live together (the gate's SHARES).
 #define BOV_HY_FURY_T       272
 #define BOV_HY_ATT          274
 #define BOV_HY_T            275

@@ -103,11 +103,22 @@ MEMBERS = {
     "hy_wave":              ("BOV_HY_WAVE", 1, "HYDRA"),
     "hy_wave_a":            ("BOV_HY_WAVE_A", 1, "HYDRA"),
     "hy_next":              ("BOV_HY_NEXT", 1, "HYDRA"),
+    "prism_class":          ("BOV_PRISM_CLASS", 132, "PRISM"),
+    "sl_beam_h":            ("BOV_LATTICE_H", 43, "LATTICE"),
+    "sl_beam_v":            ("BOV_LATTICE_V", 43, "LATTICE"),
+    "brood_hp_seen":        ("BOV_BROOD_HP", 32, "BROOD"),
+    "brood_hurt_left":      ("BOV_BROOD_HURT", 32, "BROOD"),
 }
 HOST = "SERPENT"
-# Guests that may share bytes: an arena holds one Colossus, these two are never
-# the same one, and each sets all of its bytes as its fight starts.
-NEVER_TOGETHER = {frozenset(("ROOTS", "HYDRA"))}
+# Guests that may overlap, and why they are never live together. Every other
+# pair must be disjoint.
+SHARES = {
+    frozenset(("ROOTS", "PRISM")): "Bogheart's arena is no puzzle room; a dead heart's redraw reads none of it",
+    frozenset(("ROOTS", "LATTICE")): "the same",
+    frozenset(("ROOTS", "BROOD")): "Bogheart and Hexa Dragmar have an arena each",
+    frozenset(("ROOTS", "HYDRA")): "Bogheart and the Blood Hydra have an arena each",
+    frozenset(("PRISM", "HYDRA")): "the Hydra's arena is no puzzle room, and his spawn sets every byte",
+}
 
 # The modules each owner's names may be referenced from. Every one runs its
 # access behind that owner's live flag (boss_overlay.h rule 4; #1499 audit).
@@ -130,9 +141,14 @@ OWNERS = {
     # #1905: Bogheart's root web, only while br_stage is set, and the bytes his
     # own fight keeps beside it.
     "ROOTS": ("game/bog_roots", "game/bogheart"),
-    # #1909: the Hydra's heads, reached only from his own tick, draw, volley and
-    # shot tests (skin 7).
-    "HYDRA": ("game/hydra_heads", "game/hydra_huge", "game/hydra_volley", "game/hydra_bar"),
+    # Puzzle rooms, never an arena. check_puzzle_overlay.py proves that each of
+    # these reads prism_class behind room_puzzle_kind.
+    "PRISM": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor", "game/prism_spawner",
+              "game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art",
+              "game/fold_bloom", "game/fold_laser", "game/room_render", "render/tiles_area",
+              "game/room_breakables", "game/sword_touch_tiles"),
+    "LATTICE": ("game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art"),
+    "BROOD": ("game/hexa_brood_art",),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
@@ -150,6 +166,7 @@ INSN = re.compile(r"^\s+[0-9A-F]{8}\s+(?:[0-9A-F]{2}\s+)*\[\s*\d+\]\s+\d+\s+([^;
 DS = re.compile(r"^\s*[0-9A-F]+\s+\d+\s+(?:_(\w+)::?)?\s*$")
 
 failures = []
+OFFSETS = {}
 
 
 def fail(msg):
@@ -198,6 +215,7 @@ def main():
     srcdir = sys.argv[3] if len(sys.argv) > 3 else "src"
     off = offsets(os.path.join(srcdir, "game/boss_overlay.h"))
     size = off.get("BOV_SIZE")
+    OFFSETS.update(off)
     syms = noi_symbols(noi)
     if BLOCK not in syms:
         fail("_boss_overlay is not in the symbol map")
@@ -230,15 +248,19 @@ def main():
         if off[macro] + nbytes > size:
             fail(f"{name} ({off[macro]}+{nbytes}) runs past the {size}-byte block")
         spans[name] = (off[macro], off[macro] + nbytes, owner)
-    names = sorted(spans, key=lambda n: spans[n][0])
+    names, met = sorted(spans, key=lambda n: spans[n][0]), set()
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             a0, a1, ao = spans[a]
             b0, b1, bo = spans[b]
-            if frozenset((ao, bo)) in NEVER_TOGETHER:
+            if not (a0 < b1 and b0 < a1):
                 continue
-            if a0 < b1 and b0 < a1 and HOST not in (ao, bo) or (a0 < b1 and b0 < a1 and ao == bo):
+            if frozenset((ao, bo)) in SHARES:
+                met.add(frozenset((ao, bo)))
+            elif HOST not in (ao, bo) or ao == bo:
                 fail(f"{a} ({ao} {a0}..{a1 - 1}) overlaps {b} ({bo} {b0}..{b1 - 1})")
+    for pair in set(SHARES) - met:
+        fail(f"{' and '.join(sorted(pair))} no longer overlap: drop the pair from SHARES")
     host_bytes = sum(e - s for s, e, o in spans.values() if o == HOST)
     if host_bytes != size:
         fail(f"the host's members cover {host_bytes} bytes, not the whole {size}-byte block")
@@ -307,7 +329,13 @@ def report(size=None, base=None):
             print(f"[boss-overlay] FAIL {f}")
         return 1
     print(f"[boss-overlay] OK: {len(MEMBERS)} names in the {size}-byte block at "
-          f"0x{base:04X}, four owners, guests disjoint, flags outside")
+          f"0x{base:04X}, guests disjoint but for {len(SHARES)} named pairs, flags outside")
+    span = {}
+    for name, (macro, nbytes, owner) in MEMBERS.items():
+        lo, hi = span.get(owner, (size, 0))
+        span[owner] = min(lo, OFFSETS[macro]), max(hi, OFFSETS[macro] + nbytes)
+    for owner, (lo, hi) in sorted(span.items(), key=lambda s: (s[1], s[0])):
+        print(f"[boss-overlay]   {lo:3}..{hi - 1:3}  {owner}")
     return 0
 
 
