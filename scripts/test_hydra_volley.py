@@ -161,7 +161,7 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
 
 def heads():
     """Every attack comes out of its own head, or of its stump, after a full
-    warning with the head (or the glow) showing, never within 40 px of the hero,
+    warning with the head (or the glow) showing, never within 24 px of the hero,
     and leaves a living head hanging open. No bite is marked meanwhile."""
     pb, core = enter_boss(7, keep_open=True, clock=777)
     m = pb.memory
@@ -213,7 +213,7 @@ def heads():
                 seen[who] = seen.get(who, 0) + 1
                 if f - begun < 30:
                     short.append(f - begun)
-                if near < 34:
+                if near < 20:
                     close.append(near)
             if k < 0 and prev and state[prev - 1] not in (5, 7):
                 gape.append((prev - 1, state[prev - 1]))
@@ -228,6 +228,43 @@ def heads():
         if act:
             check(glow > 20 and dull <= glow // 10, f"{name}: a stump glows, 16x16, while it warns "
                   f"({glow} frames, {dull} without)")
+    pb.stop(save=False)
+
+
+def tiles():
+    """The heads' and stumps' 28 tiles stay whole through all four acts, a
+    Bloodtide and the Pack, which borrows sprite memory."""
+    import gen_hydra_heads as gen
+    check(gen.OUT.read_text() == gen.header(), "the tiles are scripts/gen_hydra_heads.py's")
+    art = sum((gen.head(k, p) for k in gen.HEADS for p in (0, 1)), [])
+    stump = gen.small(gen.CAP) + gen.small(gen.STAR) + gen.small(gen.DISC)
+    pb, core = enter_boss(7, keep_open=True, clock=777)
+    m = pb.memory
+
+    def whole():
+        return m[1, 0x8000 + 40 * 16:0x8000 + 64 * 16] == art \
+            and m[1, 0x8000 + 65 * 16:0x8000 + 68 * 16] == stump
+    top, bad = m[core + 23], 0
+    for f in range(4000):
+        m[core + 14] = max(1, top * (100, 70, 45, 20)[f // 1000] // 100)
+        hold(m)
+        pb.tick()
+        bad += not whole()
+    check(not bad, f"nothing else writes the heads' tiles in 4000 frames ({bad})")
+    pb.button("start")
+    pb.tick(80)
+    opened = m[addr("_loop_current_screen")] != 5
+    pb.button("start")
+    torn = shown = 0
+    for _ in range(240):
+        hold(m)
+        pb.tick()
+        if m[addr("_loop_current_screen")] == 5 and not m[addr("_palette_veil")] \
+                and m[0xFF40] & 0x80 and any(40 <= m[0xFE02 + i * 4] < 68 and m[0xFE03 + i * 4] & 8
+                                             and 0 < m[0xFE00 + i * 4] < 160 for i in range(40)):
+            shown += 1
+            torn += not whole()
+    check(opened and shown > 60 and not torn, f"nor does the Pack leave them torn ({torn} of {shown} frames)")
     pb.stop(save=False)
 
 
@@ -287,6 +324,7 @@ def main():
     fight(False)
     fight(True, want=[WANT[0], WANT[1], WANT[2], {0, 3, 6, 8}], skip=(0, 5))
     heads()
+    tiles()
     pearl_home()
     bloodtide()
     if FAILS:

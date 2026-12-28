@@ -22,8 +22,9 @@
 // A head rears up to here while it warns (its top, px): off the hero, so the
 // lowest head can attack a hero right below it.
 #define HY_REAR_Y ((u8)(HH_PX_Y + HH_PX_H + 6))
+#define HY_NEAR  24
 #define HY_GAPE  40              // a head hangs open after its attack
-#define HY_REEL  90              // and every head after a batted pearl
+#define HY_REEL  60              // and every head after a batted pearl
 #define HY_LANCE_GAP 8
 #define HY_PEARL_GAP 40
 
@@ -45,7 +46,9 @@ extern u8 hy_reel;               // ticks since a pearl came home, counting down
 
 void hydra_heads_reset(void) BANKED;     // spawn, an act change, Bloodtide
 // Head (or stump) k attacks; `more` is the act's stronger form. 0 when the
-// hero is within 40 px of its mouth: nothing is spat point-blank.
+// hero is within HY_NEAR px of its mouth: nothing is spat point-blank. The
+// unwarned spit kept 40; after HY_WARN ticks a lance from 24 lands on tick 42,
+// and an average player and the slowest hero need 36 to be off its line.
 u8 hydra_attack(u8 k, u8 more) BANKED;
 void hydra_heads_tick(void) BANKED;
 void hydra_heads_reel(void) BANKED;      // a batted pearl came home

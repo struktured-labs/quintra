@@ -47,9 +47,9 @@
 // #1659: the punish window. A head that has bitten stays in the ground,
 // open and harmless (only the lunge and bite hurt), before it draws back.
 #ifndef HH_STUCK
-#define HH_STUCK      48
+#define HH_STUCK      36
 #endif
-#define HH_STUCK_RAGE 32
+#define HH_STUCK_RAGE 24
 u8 hh_depth[3];                  // the strike's depth, locked as the tell starts (pilot reads it)
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
@@ -268,7 +268,9 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HX] = toward(h[HH_HX], (u8)(root_x[i] - 4), (u8)(i == 1 ? 2 : 3));
         if (h[HH_HY] != rest_y[i] || h[HH_HX] != (u8)(root_x[i] - 4)) return;
         h[HH_HS] = HH_IDLE;
-        h[HH_HT] = rage ? 36 : 100;     // #1823: was 24 and 70; the length knob
+        // #1823: was 24 and 70, then 36 and 100; the length knob. #1909: two
+        // thirds of his health went while a head bit, now his heads shoot more.
+        h[HH_HT] = rage ? 130 : 250;
         return;
     }
 }

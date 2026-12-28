@@ -52,7 +52,7 @@ u8 hydra_attack(u8 k, u8 more) BANKED {
     mouth(k);
     dx = (i16)mouth_x - ((i16)player.x + 8);
     dy = (i16)mouth_y - ((i16)player.y + 12);
-    if (dx > -40 && dx < 40 && dy > -40 && dy < 40) return 0;
+    if (dx > -HY_NEAR && dx < HY_NEAR && dy > -HY_NEAR && dy < HY_NEAR) return 0;
     hy_att = (u8)(k + 1);
     hy_more = more;
     hy_t = RUN_IS_EASY() ? HY_WARN + HY_WARN / 2 : HY_WARN;
