@@ -4,8 +4,8 @@
 In every dungeon of the seeds that has one:
 
 - its dial looks like the other, and its hand goes the other way round;
-- it opens the same way, the prompt names an earlier dungeon, and two A presses
-  lead to that dungeon's entrance;
+- it opens the same way; its prompt says "A RIFT", as the way ahead's does
+  (RIFT_SAYS_WHERE), and two A presses lead to an earlier dungeon's entrance;
 - the hero keeps all he had, to the byte: hearts, stats, coins, Pack, Waygear,
   arts (after a Continue too). The keys from there on are gone, so the dungeon
   is the one a Riftwild gate leads to, not one half done;
@@ -20,6 +20,7 @@ In every dungeon of the seeds that has one:
 """
 import io
 import os
+import re
 import subprocess
 
 from make_stage_states import advance_to_boss, advance_to_riftwild, advance_to_sanctuary, boot_to_stage, select_rom_topology, symbol_addresses
@@ -39,6 +40,7 @@ from test_warp_words import page as words
 
 SEEDS = os.environ.get("QUINTRA_RIFT_SEEDS", "CAFE1234,00C0FFEE,1A2B3C4D,73CF256D,51A70031").split(",")
 BACK, USED_BACK, WARP = 16, 16, 98
+SAYS_WHERE = int(re.search(r"#define RIFT_SAYS_WHERE +(\d)", (ROOT / "src/game/exit_confirm.c").read_text())[1])
 PAID = WARP + 23
 ITEM, COIN_5, WAYFARER, LOREKEEPER, COMPANION = 3, 1, 21, 17, 23
 
@@ -186,12 +188,13 @@ def go_back(seed, bb, plan):
     assert m[RIFT + 2] & OPEN, f"{what}: the Compass did not open it"
     run(pb, 6, held=here)
     shot(pb, f"back-{seed}-{bb}")
-    assert on_screen(pb, NAMES[to]) and on_screen(pb, "A TWICE"), f"{what}: the prompt is not all on the screen"
+    assert on_screen(pb, NAMES[to] if SAYS_WHERE else "A RIFT") and on_screen(pb, "A TWICE"), f"{what}: the prompt is not all on the screen"
+    assert SAYS_WHERE or not on_screen(pb, NAMES[to]), f"{what}: the prompt gives it away"
     before = bytes(m[PL + i] for i in range(53))
     tap(pb, "a", 10)
     assert phase(pb) == 2 and m[RS + 11] == bb
     shot(pb, f"back-sure-{seed}-{bb}")
-    assert on_screen(pb, "YOU KEEP YOUR GEAR") and on_screen(pb, "A AGAIN"), f"{what}: the second line"
+    assert on_screen(pb, "YOU KEEP YOUR GEAR" if SAYS_WHERE else "A RIFT") and on_screen(pb, "A AGAIN"), f"{what}: the second line"
     pb.button_press("a")
     run(pb, 5)
     pb.button_release("a")
@@ -292,8 +295,11 @@ def main():
                 m[RS + PAID] = plan2[1]
                 here = ((m[RIFT] - 1) * 8, m[RIFT + 1] * 8)
                 run(pb, 40)
+                run(pb, 90, held=here)           # the camera follows him there
                 page(pb, "select", held=here)
                 run(pb, 6, held=here)
+                if not SAYS_WHERE:
+                    assert on_screen(pb, "A RIFT") and not on_screen(pb, NAMES[plan2[1]]), f"{seed2}: the way ahead's prompt differs"
                 before = bytes(m[PL + i] for i in range(53))
                 tap(pb, "a", 10)
                 tap(pb, "a", 4)

@@ -22,9 +22,10 @@
 #include "render/tiles.h"
 #include "stages.h"
 
-// Provisional (Carmelo): a rift's prompt names the dungeon it leads to, so a
-// careful reader sees the way back for what it is. 0: both only say "A RIFT".
-#define RIFT_SAYS_WHERE  1
+// Provisional (Carmelo): 0, both rifts only say "A RIFT", and what the hero heard
+// of the clock is all that tells the way back. 1: the prompt names the dungeon it
+// leads to, and what the trip costs.
+#define RIFT_SAYS_WHERE  0
 
 #define PROMPT_ROW_NAME  3
 #define PROMPT_ROW_HINT  4
