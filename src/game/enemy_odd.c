@@ -46,6 +46,7 @@ BANKREF(odd_monster_update)
 
 extern u8 entity_anim_counter;
 extern u8 entity_oam_cap;
+extern u8 entity_shot_cap;
 
 #define TIMER e->ai_data[1]
 #define PHASE e->ai_data[2]
@@ -909,7 +910,7 @@ u8 odd_shot_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED {
     u8 kind = e->ai_data[0];
     u8 x0 = (u8)(x - 2), y0 = (u8)(y - 2), x1 = (u8)(x + 6), y1 = (u8)(y + 6);
     u8 t0, t1, t2, t3, p0, p1, p2, p3;
-    if (oam + 4 > entity_oam_cap) return oam;
+    if (oam + 4 > entity_shot_cap) return oam;   /* a shot (#1990) */
     it = &shadow_OAM[oam];
     if ((kind == ODD_SHOT_ORB && (e->ai_data[7] & 2))
         || (kind == ODD_SHOT_MINE && e->ai_data[1] >= 50

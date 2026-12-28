@@ -9,6 +9,10 @@ entity_anim_counter++;
 // a boss edge, never a shot. Every generic writer respects this cap.
 // entity_oam_top is 40, or 34 while a pendulum blade (#1375) owns 34..39.
 entity_oam_cap = cinder_pack_active ? cinder_oam_limit : entity_oam_top;
+// #1990: shots may not use the cells last pass's on-screen enemies took.
+entity_shot_cap = entity_oam_cap > entity_enemy_cells
+    ? (u8)(entity_oam_cap - entity_enemy_cells) : 0;
+entity_enemy_cells = 0;
 // Two-frame enemy animation replaces the old whole-sprite X flip: on each
 // 16-frame beat the present enemy types stream their frame into OBJ VRAM.
 // Rooms with no hostiles (shops, towns) and the Hexa sanctum, which runs on a
@@ -95,6 +99,7 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
         tile = side == 3 ? SPR_BOSS_BIG : e->sprite_tile;
         if (side == 3) { sx -= 4; sy -= 8; }
         if (flash) e->ai_data[7]--;
+        entity_enemy_cells += side == 3 ? 9 : 16;
         if (oam + (side == 3 ? 9 : 16) > entity_oam_cap) continue;
         oam_cap_boss_lo = oam;
         oam = colossus_oam_draw(oam, sx, sy, tile, pal, side, e,
@@ -122,6 +127,7 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
             bx = (u8)(bx - 4);
             by = (u8)(by - 4);
         }
+        if (e->type == ENT_ENEMY) entity_enemy_cells += 4;
         if (oam + 4 > entity_oam_cap) continue;
         if (e->type == ENT_ENEMY && e->ai_data[0] == ENEMY_FACET_RAM) {
             facet_ram_draw(e, oam, bx, by, pal);
@@ -150,7 +156,8 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     }
 
     // 8x8 — everything else (small enemies, projectiles, pickups, fx)
-    if (oam >= entity_oam_cap) continue;
+    if (e->type == ENT_ENEMY) entity_enemy_cells++;
+    if (oam >= (e->type == ENT_PROJECTILE ? entity_shot_cap : entity_oam_cap)) continue;
     if (flash) {
         e->ai_data[7]--;
         if (e->ai_data[7] & 0x01) continue;

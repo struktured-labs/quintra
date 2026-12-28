@@ -228,7 +228,7 @@ u8 hookshot_draw(entity_t *e,u8 oam,u8 x,u8 y) BANKED {
     i16 sx,sy;
     x; y;
     links=hook_chain[e->ai_data[1] & 3];
-    for (n=0; n<links && oam<entity_oam_cap; ++n) {
+    for (n=0; n<links && oam<entity_shot_cap; ++n) {
         sx=e->x-room_camera_x+8+dx*n;
         sy=e->y-room_camera_y+16+dy*n;
         set_sprite_tile(oam,n ? SPR_BULLET : e->sprite_tile);

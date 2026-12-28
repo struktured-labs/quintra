@@ -219,9 +219,16 @@ void entity_draw_run(void) BANKED __naked {
         ld  h, a
         ld  b, (hl)
     11107$:
+        ; #1990: count the cells this body asks for (1 or 4): next pass
+        ; keeps them back from the shots (entity_enemy_cells).
         pop af
+        ld  hl, #_entity_enemy_cells
+        inc (hl)
         or  a, a
         jr  z, 11135$               ; 8x8 body
+        inc (hl)
+        inc (hl)
+        inc (hl)
         cp  a, #5
         jr  nz, 11108$
         set 3, b                    ; odd body: VRAM bank 1
@@ -254,7 +261,12 @@ void entity_draw_run(void) BANKED __naked {
         ld  a, (hl)
         or  a, b
         ld  b, a                    ; b = prop
-        jr  11130$                  ; shots never flash
+        ld  a, (_entity_shot_cap)   ; #1990: shots stop at the shot cap
+        ld  l, a
+        ld  a, (_edr_oam)
+        cp  a, l
+        jr  nc, 11190$
+        jr  11131$                  ; shots never flash
     11135$:                         ; 8x8 enemy, b = prop
         ld  a, (_entity_oam_cap)
         ld  l, a
