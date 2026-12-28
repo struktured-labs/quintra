@@ -3,7 +3,7 @@
 
 boss_overlay (boss_overlay.c) is one WRAM block shared by four Colossus
 fights' tables: the SERPENT host (the serpent Colossus and Briar Crown) and
-guests (MIRE, CINDER, HARK, FLOOR, SUN) at separate offsets inside it. Each name is
+guests (MIRE, CINDER, HARK, FLOOR, SUN, ROOTS) at separate offsets inside it. Each name is
 an assembler alias into the block, so the fight code is unchanged. This
 checks the build just linked, so a change that breaks an assumption fails
 the link instead of corrupting a fight:
@@ -62,6 +62,22 @@ MEMBERS = {
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
     "sun_state":            ("BOV_SUN", 72, "SUN"),
+    "web_x":                ("BOV_ROOTS_X", 128, "ROOTS"),
+    "web_yk":               ("BOV_ROOTS_YK", 128, "ROOTS"),
+    "br_pal":               ("BOV_ROOTS_PAL", 8, "ROOTS"),
+    "br_stay":              ("BOV_ROOTS_STAY", 1, "ROOTS"),
+    "bog_web_px":           ("BOV_ROOTS_PX", 1, "ROOTS"),
+    "bog_web_py":           ("BOV_ROOTS_PY", 1, "ROOTS"),
+    "bog_flood_left":       ("BOV_ROOTS_FLOOD", 1, "ROOTS"),
+    "bog_floor_run":        ("BOV_ROOTS_RUN", 1, "ROOTS"),
+    "bog_roots_due":        ("BOV_ROOTS_DUE", 1, "ROOTS"),
+    "bog_crack_pal":        ("BOV_ROOTS_CRACK", 8, "ROOTS"),
+    "bog_pulse":            ("BOV_ROOTS_PULSE", 4, "ROOTS"),
+    "bog_bl_t":             ("BOV_ROOTS_BLT", 4, "ROOTS"),
+    "bog_sp_x":             ("BOV_ROOTS_SPX", 3, "ROOTS"),
+    "bog_sp_y":             ("BOV_ROOTS_SPY", 3, "ROOTS"),
+    "bog_sp_t":             ("BOV_ROOTS_SPT", 3, "ROOTS"),
+    "bog_hurts":            ("BOV_ROOTS_HURTS", 6, "ROOTS"),
     "prism_class":          ("BOV_PRISM_CLASS", 132, "PRISM"),
     "sl_beam_h":            ("BOV_LATTICE_H", 43, "LATTICE"),
     "sl_beam_v":            ("BOV_LATTICE_V", 43, "LATTICE"),
@@ -74,6 +90,13 @@ MEMBERS = {
     "duel_bub_dy":          ("BOV_DUEL_BUB_DY", 3, "DUEL"),
 }
 HOST = "SERPENT"
+# Guests that may overlap, and why they are never live together. Every other
+# pair must be disjoint.
+SHARES = {
+    frozenset(("ROOTS", "PRISM")): "Bogheart's arena is no puzzle room; a dead heart's redraw reads none of it",
+    frozenset(("ROOTS", "LATTICE")): "the same",
+    frozenset(("ROOTS", "BROOD")): "Bogheart and Hexa Dragmar have an arena each",
+}
 
 # The modules each owner's names may be referenced from. Every one runs its
 # access behind that owner's live flag (boss_overlay.h rule 4; #1499 audit).
@@ -93,6 +116,9 @@ OWNERS = {
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
             "game/golem_volley", "game/golem_bears"),
+    # #1905: Bogheart's root web, only while br_stage is set, and the bytes his
+    # own fight keeps beside it.
+    "ROOTS": ("game/bog_roots", "game/bogheart"),
     # Puzzle rooms, never an arena. check_puzzle_overlay.py proves that each of
     # these reads prism_class behind room_puzzle_kind.
     "PRISM": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor", "game/prism_spawner",
@@ -202,13 +228,19 @@ def main():
         if off[macro] + nbytes > size:
             fail(f"{name} ({off[macro]}+{nbytes}) runs past the {size}-byte block")
         spans[name] = (off[macro], off[macro] + nbytes, owner)
-    names = sorted(spans, key=lambda n: spans[n][0])
+    names, met = sorted(spans, key=lambda n: spans[n][0]), set()
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             a0, a1, ao = spans[a]
             b0, b1, bo = spans[b]
-            if a0 < b1 and b0 < a1 and HOST not in (ao, bo) or (a0 < b1 and b0 < a1 and ao == bo):
+            if not (a0 < b1 and b0 < a1):
+                continue
+            if frozenset((ao, bo)) in SHARES:
+                met.add(frozenset((ao, bo)))
+            elif HOST not in (ao, bo) or ao == bo:
                 fail(f"{a} ({ao} {a0}..{a1 - 1}) overlaps {b} ({bo} {b0}..{b1 - 1})")
+    for pair in set(SHARES) - met:
+        fail(f"{' and '.join(sorted(pair))} no longer overlap: drop the pair from SHARES")
     host_bytes = sum(e - s for s, e, o in spans.values() if o == HOST)
     if host_bytes != size:
         fail(f"the host's members cover {host_bytes} bytes, not the whole {size}-byte block")
@@ -277,7 +309,7 @@ def report(size=None, base=None):
             print(f"[boss-overlay] FAIL {f}")
         return 1
     print(f"[boss-overlay] OK: {len(MEMBERS)} names in the {size}-byte block at "
-          f"0x{base:04X}, guests disjoint, flags outside")
+          f"0x{base:04X}, guests disjoint but for {len(SHARES)} named pairs, flags outside")
     span = {}
     for name, (macro, nbytes, owner) in MEMBERS.items():
         lo, hi = span.get(owner, (size, 0))

@@ -40,7 +40,7 @@ NAMES = ["Harkstone", "Briar Crown", "Kiln King", "Frost Wyrm", "Bogheart", "Dus
 MUST = {
     0: ("landing", "ripple", "lance", "doom", "patch", "circle"), 1: ("creep",),
     2: ("stoke", "pool", "doom", "patch"), 3: ("icicle", "surface", "doom", "patch"),
-    4: ("patch", "pool", "doom"), 5: ("doom", "void"), 6: ("grid", "doom", "patch", "signature"),
+    4: ("patch", "pool", "doom", "web"), 5: ("doom", "void"), 6: ("grid", "doom", "patch", "signature"),
     7: ("patch", "doom"), 8: ("collapse", "patch", "doom", "circle", "lance"), 9: ("area",)}
 DOOM = addr("_reach_queue") + 614
 SS_GRID = int(re.search(r"#define SS_GRID +(\d+)",
@@ -77,6 +77,8 @@ def state(m, stage, core):
         for i in range(8):
             d, t = m[addr("_cinder_fire_delay") + i], m[addr("_cinder_fire_ttl") + i]
             s[f"pool{i}"] = 1 if t and d else 2 if t else 0
+        if stage == 4:                    # #1905: the root web, then its roots
+            s["web"] = (0, 1, 1, 2, 0, 0)[m[addr("_br_stage")]]
         if stage == 2:
             mode = m[addr("_kiln_mode")]
             s["stoke"] = 0 if mode != 1 else 2 if m[addr("_kiln_door")] else 1
@@ -104,7 +106,7 @@ def edges(f, stage, was, now):
         old, name = was[k], k.rstrip("0123456789")
         if v == old or name in ("clock", "well", "act", "cracking"):
             continue
-        big = name in ("doom", "grid", "collapse") or (name == "signature" and stage == 8)
+        big = name in ("doom", "grid", "collapse", "web") or (name == "signature" and stage == 8)
         one_shot = name in ("lance", "icicle", "surface", "signature", "collapse", "circle")
         if name == "stoke" and old == 2:
             continue                      # the furnace door shuts

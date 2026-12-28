@@ -131,6 +131,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1575: Bogheart's beat, valve, bladders and spores.
                  "_bog_mode", "_bog_open", "_bog_dead", "_large_boss_index", "_bog_bl", "_bog_bl_x",
                  "_bog_bl_y", "_bog_sp_x", "_bog_sp_y", "_bog_sp_t",
+                 # #1905: his root web (bog_roots.h).
+                 "_br_stage", "_web_t", "_br_n", "_br_drawn", "_web_x", "_web_yk",
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
@@ -733,6 +735,7 @@ class QuintraPyBoyEnv:
             "pickups": pickups,
             "hazards": (self._hazards(mem) + self._wyrm_icicles(hostiles)
                         + self._bog_spores(hostiles)
+                        + self._bog_web(mem, hostiles)
                         + self._harkstone(mem, hostiles)
                         + self._solid_body(mem, hostiles)
                         + self._sprite_body(mem, hostiles)
@@ -1419,6 +1422,39 @@ class QuintraPyBoyEnv:
         return [{"kind": "spore", "x0": mx - 9, "y0": my - 9, "x1": mx + 10,
                  "y1": my + 10, "delay": t - 1}
                 for mx, my, t in core["bog_target"]["spore_ticks"]]
+
+    # bog_roots.h: the ticks of warning after the cracks' stage, and how near
+    # the hero a strand is listed (px; the rest cannot be reached in time).
+    BOG_SAP, BOG_SAP_EASY, WEB_NEAR = 32, 48, 48
+
+    def _bog_web(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1905: the strands of Bogheart's root web near the hero, as boxes
+        for the hero's centre (bog_roots.c touch: feet x + 5..x + 10, y + 10..
+        y + 13), and the ticks until they burst. As a player sees it: a crack
+        only once it is drawn, and once the web withers only the strand that
+        stays (bit 7 of its x)."""
+        a = self.addrs
+        core = next((h for h in hostiles if h.get("bog_target")), None)
+        stage = mem[a["_br_stage"]] if "_br_stage" in a else 0
+        if core is None or not stage:
+            return []
+        left = mem[a["_web_t"]]
+        easy = mem[a["_run_state"] + 26] if "_run_state" in a else 0
+        delay = 0 if stage >= 3 else left + (0 if stage == 2 else
+                                             self.BOG_SAP_EASY if easy else self.BOG_SAP)
+        n = mem[a["_br_drawn"]] if stage == 1 else mem[a["_br_n"]]
+        px = mem[a["_player"] + 9] + 8
+        py = mem[a["_player"] + 11] + 12
+        out = []
+        for i in range(n):
+            x = mem[a["_web_x"] + i]
+            if stage > 3 and not x & 128:
+                continue
+            x, y = (x & 31) * 8, (mem[a["_web_yk"] + i] & 15) * 8
+            if abs(x + 4 - px) <= self.WEB_NEAR and abs(y + 4 - py) <= self.WEB_NEAR:
+                out.append({"kind": "root", "x0": x - 2, "y0": y - 1, "x1": x + 11,
+                            "y1": y + 10, "delay": delay})
+        return out
 
     BOG_SKIN = 4
 
