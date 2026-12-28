@@ -233,7 +233,12 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
         net_hurt = 255;
         nowhere(e);
     }
-    if (miniboss_warp_t) return warp_tick(e);
+    if (miniboss_warp_t) {
+        // A hit may start its enraged phase, warp or not.
+        u8 hit = late && e->hp < net_hp;
+        net_hp = e->hp;
+        return warp_tick(e) && !hit;
+    }
     if (net_rest && !(entity_anim_counter & 3)) --net_rest;
     if (e->hp < net_hp) net_hurt = 0;
     else if (net_hurt < 255) ++net_hurt;
@@ -242,11 +247,14 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
     // ---- it cannot get to them, and it is being shot for it
     if (!late || (e->ai_data[4] & 3) == LATE_MB_PHASE_REST) {
         if (close || apart(x, net_x) > NET_BOX || apart(y, net_y) > NET_BOX) {
-            // Going round a wall for ever is no progress either.
-            if (close || !(e->state & W_ROUND)) nowhere(e);
-            else { net_x = x; net_y = y; }
+            // Along a wall it earns half its time back: a way round is no
+            // reason to warp, going round for ever is.
+            u8 t = (!close && (e->state & W_ROUND) && net_t > NET_BOX * 3u / 2u)
+                ? (u8)(net_t - NET_BOX * 3u / 2u) : 0;
+            nowhere(e);
+            net_t = t;
         } else if (net_t < 255) ++net_t;
-        if (net_t >= NET_STUCK && net_hurt < NET_HURT && !net_rest && !miniboss_lob_t && pick(e)) {
+        if (net_t >= NET_STUCK && net_hurt && net_hurt < NET_HURT && !net_rest && !miniboss_lob_t && pick(e)) {
             miniboss_warp_t = NET_WARN;
             sfx_play(SFX_PORTAL);
             return 1;

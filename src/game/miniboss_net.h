@@ -16,7 +16,7 @@
 #include "game/entity.h"
 
 #define NET_STUCK 150u     // ticks without getting anywhere
-#define NET_BOX   16u      // px that count as getting somewhere
+#define NET_BOX   10u      // px that count as getting somewhere
 #define NET_HURT  90u      // ticks since its health last fell
 #define NET_CLOSE 36u      // px on both axes: a close fight
 #define NET_CLEAR 28u      // it never lands nearer the hero than this
