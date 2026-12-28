@@ -12,6 +12,7 @@
 #include "game/boss_doom.h"
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
+#include "game/bullet_kit.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
@@ -57,6 +58,8 @@ static u8 limb_cycle[5];
 u8 hexa_limb_flash[5];
 static u8 limb_burst[5];
 u8 hexa_limb_breath[5];
+static u8 big_n;              // the last ordinary volley was not a big one
+static u8 big_a;              // the last orb's heading
 static u8 breath_retry[5];    // beats a starved breath may still wait  // #1300 step 5: the head is breathing a sweep (test-visible)
 u8 hexa_area_kind;
 u8 hexa_area_box[6];
@@ -397,6 +400,35 @@ static void place_head(u8 i) {
                  : (st == HEXA_LIMB_ACTIVE) ? HEXA_POSE_ATTACK : HEXA_POSE_IDLE);
 }
 
+// #1914: in place of an ordinary volley a head in view throws a big orb (16x16)
+// between a fan of diamonds. The orb is slow and bursts into shards,
+// with a gap on its own line. Kit bullets, far cheaper than her own shots, and
+// none under a curtain, whose lanes are proven without them.
+// The spotlit head's strong attack ends in an orb of its own.
+static u8 big_orb(u8 i) {
+    u8 x = limb_cx[i], y = limb_cy[i];
+    if (hexa_curtain_on || kit_live > HEXA_BIG_LIVE || off_view(x, y) || !kit_ready()) return 0;
+    kit_damage = 1;
+    big_a = kit_aim(x, y);
+    kit_shot(x, y, big_a, KIT_ORB);
+    return 1;
+}
+
+static u8 big_volley(u8 i) {
+    u8 x = limb_cx[i], y = limb_cy[i], a;
+    // Every other one in the first phase and on Easy, then every one.
+    if ((!hexa_phase || RUN_IS_EASY()) && (big_n ^= 1)) return 0;
+    if (!big_orb(i)) return 0;
+    a = big_a;
+    if (hexa_phase && !RUN_IS_EASY()) {
+        kit_shot(x, y, (u8)(a + 29u), KIT_DIAMOND);
+        kit_shot(x, y, (u8)(a + 3u), KIT_DIAMOND);
+    }
+    kit_shot(x, y, (u8)(a + 26u), KIT_DIAMOND);
+    kit_shot(x, y, (u8)(a + 6u), KIT_DIAMOND);
+    return 1;
+}
+
 static void fire_open(u8 i) {
     u8 d = limb_aim[i] & 7;
     i16 x = (i16)limb_cx[i];
@@ -415,7 +447,9 @@ static void fire_open(u8 i) {
         attack_noise(1);
         return;
     }
-    if (!limb_attack[i]) {
+    if (!limb_attack[i] && big_volley(i)) {
+        limb_burst[i] = 0xFF;             // no second half (fire_sustain)
+    } else if (!limb_attack[i]) {
         if (i == 0) {
             spawn_at(x, y, d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
             spawn_at((i16)(x + px), (i16)(y + py), d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
@@ -624,6 +658,7 @@ static void limb_tick(u8 i) {
         return;
     }
     if (hexa_limb_state[i] == HEXA_LIMB_ACTIVE) {
+        if (limb_attack[i] && hexa_spotlight_limb == i) big_orb(i);
         if (hexa_limb_breath[i]) {
             hexa_limb_breath[i] = 0;
         } else if (i == 4 && limb_attack[i] && limb_burst[i] < 6) {
@@ -675,13 +710,13 @@ static void converge_tick(void) {
 
 // Area attacks (#1300 steps 4-5), one at a time: each warns (flashing
 // body/hot on palette 4), burns, then rests. The kinds rotate per phase:
-// coil waves and slams first, the tail's sweep from the second phase, the
+// the tail sweeps in every phase, half the time from the second (#1914), the
 // shockwave in the last. More coil segments light in later phases, and the
 // rests shorten.
 static const u8 coil_rest[3] = { HEXA_AREA_REST_0, HEXA_AREA_REST_1, HEXA_AREA_REST_2 };
 static const u8 area_rot[3][5] = {
-    { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_COIL, HEXA_AREA_SLAM, 0xFF },
     { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_SLAM, 0xFF },
+    { HEXA_AREA_COIL, HEXA_AREA_TAIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, 0xFF },
     { HEXA_AREA_SHOCK, HEXA_AREA_TAIL, HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL },
 };
 static u8 coil_rng;
@@ -799,7 +834,7 @@ static void coil_tick(void) {
 
 // The tail (limb 5): it coils back (telegraph, with the off-screen cue and
 // a low chirp), then sweeps, throwing a fan of slow waves at the hero.
-static const u8 tail_rest[3] = { 220, 170, 120 };
+static const u8 tail_rest[3] = { 150, 115, 85 };   // #1914: was 220, 170, 120
 
 static void tail_tick(void) {
     i16 x = limb_cx[5], y = limb_cy[5];

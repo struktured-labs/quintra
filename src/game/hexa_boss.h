@@ -55,6 +55,7 @@
 #define HEXA_AREA_REST_1 154
 #define HEXA_AREA_REST_2 115
 #define HEXA_RELOAD_PAD 10
+#define HEXA_BIG_LIVE 3           // kit bullets out: no big volley over this, or her breath stalls
 #define HEXA_LIMB_IDLE 0
 #define HEXA_LIMB_TELEGRAPH 1
 #define HEXA_LIMB_ACTIVE 2
