@@ -1,4 +1,4 @@
-#pragma bank 45   // new files pin to bank 32 and up (Makefile); 44 is the trap framework's
+#pragma bank 64   // with its art; 45, where it began, is full (#1923)
 // Glare Sentry (#1377): sweep, look, lock on, fire, rest. Placement lives
 // with the other room traps (trap_hazards.c, trap_prepare_room); this file
 // runs the sentries a room already has and draws their eyes.
@@ -13,6 +13,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/room.h"
+#include "game/run_state.h"
 #include "game/status.h"
 #include "game/trap_sentry.h"
 #include "render/tiles.h"
@@ -84,119 +85,112 @@ static u8 clear_sight(u8 cx, u8 cy, i16 dx, i16 dy) {
     return 1;
 }
 
-#define BOLT_SPEED 3
-#define BOLT_STEER_FRAMES 40   // past the 56 px range at 3 px a frame
-
-// Pixels along one axis after t frames of flight: c is that axis's cosine
-// (x32), rounded half away from zero.
-static i16 line_off(i8 c, u8 t) {
-    i16 p = (i16)c * (i16)(BOLT_SPEED * t);
-    return p >= 0 ? (i16)((p + 16) >> 5) : (i16)-((16 - p) >> 5);
+u8 sentry_damage(void) BANKED {
+    u8 cost = run_state.bosses_beaten >= 5 ? SENTRY_COST_LATE : SENTRY_COST;
+    return (u8)(cost + status_player_effective_stat(QSTATUS_STAT_DEF));
 }
 
-static void fire(u8 i) {
+// The hit is an enemy shot put on the hero, so a ward, a reflect and a Phoenix
+// answer it as they do any other.
+static void strike(u8 i, u8 damage) {
     u8 actor = status_enemy_actor;
-    u8 h = SENTRY_S->head[i];
-    i8 vx = scale32(COS(h), BOLT_SPEED), vy = scale32(SIN(h), BOLT_SPEED);
-    // The eye is the dome's middle; an 8x8 shot centred there.
-    i16 px = (i16)((u16)SENTRY_S->x[i] << 3) + 4;
-    i16 py = (i16)((u16)SENTRY_S->y[i] << 3) + 4;
+    SENTRY_S->spent[i] = 1;
     // Not an enemy's shot: no status payload, no Mute or Blind roll.
     status_enemy_actor = 0xFF;
-    SENTRY_S->bolt[i] = projectile_spawn_enemy_v(px, py, vx, vy,
-        SENTRY_BOLT_DAMAGE);
-    SENTRY_S->bolt_t[i] = 0;
+    projectile_spawn_enemy_v((i16)player.x + 5, (i16)player.y + 9, 0, 1, damage);
     status_enemy_actor = actor;
-    sfx_play(SFX_FIRE);
 }
 
-// A shot moves whole pixels a frame, so a fixed (vx, vy) of length 3 can
-// only point in a few directions: up to 9 degrees off the aim, which misses
-// a hero standing still near the edge of the range. While the bolt flies
-// the sentry sets its step each frame so it stays on the exact line it
-// froze at lock: never toward where the hero is now, so a step aside still
-// dodges it. It lets go once the slot holds anything else (a hit or a wall
-// ended the bolt, a reflect made it the hero's, or another shot took it).
-static void steer(u8 i) {
-    u8 k = SENTRY_S->bolt[i], t, h;
-    entity_t *e;
-    i16 tx, ty;
-    if (k >= MAX_ENTITIES) return;
-    e = &entities[k];
-    t = ++SENTRY_S->bolt_t[i];
-    if (t > BOLT_STEER_FRAMES || !(e->flags & EF_ACTIVE)
-        || e->type != ENT_PROJECTILE || (e->flags & EF_PLAYER_PROJ)
-        || e->damage != SENTRY_BOLT_DAMAGE || e->ai_data[5]) {
-        SENTRY_S->bolt[i] = 0xFF;
-        return;
-    }
-    h = SENTRY_S->head[i];
-    tx = (i16)((u16)SENTRY_S->x[i] << 3) + 4 + line_off(COS(h), t);
-    ty = (i16)((u16)SENTRY_S->y[i] << 3) + 4 + line_off(SIN(h), t);
-    tx -= e->x;
-    ty -= e->y;
-    // Its own bolt is never more than a step off the line; anything further
-    // is another shot that took the slot (the shot's tile is no tell: the
-    // shot shapes of #508 replace it in flight).
-    if (tx > 5 || tx < -5 || ty > 5 || ty < -5) {
-        SENTRY_S->bolt[i] = 0xFF;
-        return;
-    }
-    if (!tx && !ty) return;   // a zero step would read as a dead shot
-    e->vx = (i8)tx;
-    e->vy = (i8)ty;
+// px from the eye along heading h to the first wall, at most the range.
+static u8 line_length(u8 cx, u8 cy, u8 h) {
+    u8 d;
+    for (d = 12; d < SENTRY_RANGE_PX; d += 4)
+        if (sight_blocker(room_tile_at_px((i16)cx + scale32(COS(h), d),
+                                          (i16)cy + scale32(SIN(h), d)))) break;
+    return d;
+}
+
+// The hero's middle is on the burning line: along it and across it, in 32nds.
+static u8 on_beam(u8 i, i16 dx, i16 dy) {
+    u8 h = SENTRY_S->head[i];
+    i16 along = (dx * COS(h) + dy * SIN(h)) >> 5;
+    i16 across = (dy * COS(h) - dx * SIN(h)) >> 5;
+    return along > 0 && along <= (i16)SENTRY_S->aim[i] + 4
+        && across <= SENTRY_BEAM_HALF && across >= -SENTRY_BEAM_HALF;
 }
 
 void trap_sentry_tick(void) BANKED {
-    u8 i;
-    // A Basilisk's or Fuse Hurler's blast art (bank-1 OBJ 26..39) overwrote
-    // the eye: placement skips their rooms, but a wave can bring one. The
-    // sentry then sleeps for the rest of the visit, a plain dome.
+    u8 i, lob;
+    u8 lock = RUN_IS_EASY() ? SENTRY_LOCK_EASY : SENTRY_LOCK_FRAMES;
+    // A wave brought a Basilisk or a Fuse Hurler (placement skips their rooms):
+    // the guardian sleeps for the rest of the visit, a plain block. One of them
+    // is enough. (Its art used to be lost to theirs as well.)
     if (bas_art_have) return;
+    lob = SENTRY_IS_LOBBER();
     for (i = 0; i < trap_sentry_count; ++i) {
-        // The bolt's middle at launch (fire: an 8x8 shot at +4, a 6x6 box
-        // whose middle is +3 on that), so a hero who stands still is hit.
-        u8 cx = (u8)((SENTRY_S->x[i] << 3) + 7);
-        u8 cy = (u8)((SENTRY_S->y[i] << 3) + 7);
+        u8 cx = (u8)((SENTRY_S->x[i] << 3) + 8);
+        u8 cy = (u8)((SENTRY_S->y[i] << 3) + 8);
+        // The hero's hurtbox middle (aabb_overlap_player: +5..+11 across,
+        // +9..+15 down), not the sprite's.
+        i16 dx = (i16)(player.x + 8) - cx, dy = (i16)(player.y + 12) - cy;
         u8 phase = SENTRY_S->phase[i];
         if (phase == SENTRY_PHASE_SWEEP) {
-            i16 dx, dy;
-            u8 h;
-            SENTRY_S->head[i] = (u8)(SENTRY_S->head[i] + SENTRY_SWEEP_STEP);
+            u8 h, range = lob ? LOBBER_RANGE_PX : SENTRY_RANGE_PX;
+            if (!lob) SENTRY_S->head[i] = (u8)(SENTRY_S->head[i] + SENTRY_SWEEP_STEP);
             // Look every fourth frame, the two sentries on different frames.
             if (((u8)sys_time + i) & 3) continue;
-            // The hero's hurtbox middle (aabb_overlap_player: +5..+11 across,
-            // +9..+15 down), not the sprite's.
-            dx = (i16)(player.x + 8) - cx;
-            dy = (i16)(player.y + 12) - cy;
-            if (dx > SENTRY_RANGE_PX || dx < -SENTRY_RANGE_PX
-                || dy > SENTRY_RANGE_PX || dy < -SENTRY_RANGE_PX) continue;
-            if ((u16)(dx * dx + dy * dy)
-                > (u16)SENTRY_RANGE_PX * SENTRY_RANGE_PX) continue;
-            h = heading_of(dx, dy);
-            {
-                i8 off = (i8)(u8)(h - SENTRY_S->head[i]);
+            if (dx > range || dx < -(i16)range || dy > range || dy < -(i16)range) continue;
+            if (lob) {
+                // The mark is where they stand, so it is always in the room.
+                SENTRY_S->head[i] = (u8)(player.x + 8);
+                SENTRY_S->aim[i] = (u8)(player.y + 12);
+            } else {
+                i8 off;
+                if ((u16)(dx * dx + dy * dy)
+                    > (u16)SENTRY_RANGE_PX * SENTRY_RANGE_PX) continue;
+                h = heading_of(dx, dy);
+                off = (i8)(u8)(h - SENTRY_S->head[i]);
                 if (off > SENTRY_HALF_CONE || off < -SENTRY_HALF_CONE) continue;
+                if (!clear_sight(cx, cy, dx, dy)) continue;
+                // Lock: the eye snaps to the hero and the aim freezes there.
+                SENTRY_S->head[i] = h;
+                SENTRY_S->aim[i] = line_length(cx, cy, h);
             }
-            if (!clear_sight(cx, cy, dx, dy)) continue;
-            // Lock: the eye snaps to the hero and the aim freezes there.
-            SENTRY_S->head[i] = h;
             SENTRY_S->phase[i] = SENTRY_PHASE_LOCK;
             SENTRY_S->timer[i] = 0;
+            SENTRY_S->spent[i] = 0;
             sfx_play(SFX_TICK);
         } else if (phase == SENTRY_PHASE_LOCK) {
-            if (++SENTRY_S->timer[i] < SENTRY_LOCK_FRAMES) {
+            if (++SENTRY_S->timer[i] < lock) {
                 // A second, higher tick halfway: the cue rises to the shot.
-                if (SENTRY_S->timer[i] == (SENTRY_LOCK_FRAMES >> 1))
-                    sfx_play(SFX_TICK);
+                if (SENTRY_S->timer[i] == (lock >> 1)) sfx_play(SFX_TICK);
                 continue;
             }
-            fire(i);
+            // A wall raised since the lock stops the beam too.
+            if (!lob) SENTRY_S->aim[i] = line_length(cx, cy, SENTRY_S->head[i]);
+            SENTRY_S->phase[i] = SENTRY_PHASE_FIRE;
+            SENTRY_S->timer[i] = 0;
+            sfx_play(SFX_FIRE);
+        } else if (phase == SENTRY_PHASE_FIRE) {
+            u8 t = ++SENTRY_S->timer[i];
+            if (lob) {
+                i16 mx = (i16)(player.x + 8) - SENTRY_S->head[i];
+                i16 my = (i16)(player.y + 12) - SENTRY_S->aim[i];
+                if (t < LOBBER_FLY_FRAMES) continue;
+                fx_spawn(SPR_FX_IMPACT, 4, (i16)SENTRY_S->head[i] - 4,
+                         (i16)SENTRY_S->aim[i] - 4, 14);
+                sfx_play(SFX_HIT);
+                if (mx <= LOBBER_RADIUS && mx >= -LOBBER_RADIUS
+                    && my <= LOBBER_RADIUS && my >= -LOBBER_RADIUS)
+                    strike(i, (u8)(sentry_damage() + LOBBER_COST_EXTRA));
+            } else {
+                if (!SENTRY_S->spent[i] && !player.iframes && on_beam(i, dx, dy))
+                    strike(i, sentry_damage());
+                if (t < SENTRY_BEAM_FRAMES) continue;
+            }
             SENTRY_S->phase[i] = SENTRY_PHASE_REST;
             SENTRY_S->timer[i] = 0;
-        } else {
-            steer(i);
-            if (++SENTRY_S->timer[i] < SENTRY_REST_FRAMES) continue;
+        } else if (++SENTRY_S->timer[i] >= (lob ? LOBBER_REST_FRAMES : SENTRY_REST_FRAMES)) {
             SENTRY_S->phase[i] = SENTRY_PHASE_SWEEP;
             SENTRY_S->timer[i] = 0;
         }
@@ -218,51 +212,86 @@ static u8 put(u8 oam, u8 sx, u8 sy, u8 tile, u8 prop) {
 static const u8 dot_dist[SENTRY_DOTS] = { 20, 36, 36, 52 };
 static const i8 dot_turn[SENTRY_DOTS] = { 0, -SENTRY_HALF_CONE, SENTRY_HALF_CONE, 0 };
 
+// One OBJ at the world pixel (x, y) of its middle, if it is on screen.
+static u8 put_world(u8 oam, i16 x, i16 y, u8 tile, u8 prop) {
+    x -= room_camera_x;
+    y -= room_camera_y;
+    if (x < -4 || x > 164 || y < -4 || y > 148 || oam >= entity_oam_cap) return oam;
+    return put(oam, (u8)(x + 4), (u8)(y + 12), tile, prop);
+}
+
+static u8 lobber_draw(u8 i, u8 oam, i16 cx, i16 cy, u8 hot) {
+    i16 mx = SENTRY_S->head[i], my = SENTRY_S->aim[i];
+    u8 k, t = SENTRY_S->timer[i], phase = SENTRY_S->phase[i];
+    // The mark's ring: its corners are the edge of the strike. Never dropped
+    // (no OAM_CAP_LOW): it is the only thing to read.
+    for (k = 0; k < 4; ++k)
+        oam = put_world(oam, mx + ((k & 1) ? LOBBER_RADIUS : -LOBBER_RADIUS),
+                        my + ((k & 2) ? LOBBER_RADIUS : -LOBBER_RADIUS),
+                        LOBBER_OBJ_RING, SENTRY_PAL_HOT);
+    if (phase == SENTRY_PHASE_LOCK)
+        return put_world(oam, cx, cy, LOBBER_OBJ_BALL, hot);
+    // In flight: the shadow crosses the floor, the shot rises and falls over it.
+    cx += ((mx - cx) * t) >> 5;                // LOBBER_FLY_FRAMES 32
+    cy += ((my - cy) * t) >> 5;
+    oam = put_world(oam, cx, cy - (((u16)t * (u8)(LOBBER_FLY_FRAMES - t) * 3u) >> 4),
+                    LOBBER_OBJ_BALL, SENTRY_PAL_HOT);
+    return put_world(oam, cx, cy, LOBBER_OBJ_SHADOW, SENTRY_PAL_HOT);
+}
+
 void trap_sentry_draw(void) BANKED {
-    u8 i, k, oam = entity_oam_high;
+    u8 i, k, lob, oam = entity_oam_high;
     if (bas_art_have) return;   // asleep: see trap_sentry_tick
+    lob = SENTRY_IS_LOBBER();
     // Above the new monsters' extras too, which never raise entity_oam_high.
     if (nm_xo_hi > oam) oam = nm_xo_hi;
     for (i = 0; i < trap_sentry_count; ++i) {
-        // World middle of the dome, then screen space (OAM is +8, +16).
-        i16 mx = (i16)((u16)SENTRY_S->x[i] << 3) + 8 - room_camera_x;
-        i16 my = (i16)((u16)SENTRY_S->y[i] << 3) + 8 - room_camera_y;
+        i16 cx = (i16)((u16)SENTRY_S->x[i] << 3) + 8;
+        i16 cy = (i16)((u16)SENTRY_S->y[i] << 3) + 8;
         u8 h = SENTRY_S->head[i], phase = SENTRY_S->phase[i];
         u8 pal = SENTRY_PAL_CALM;
-        if (mx < -48 || mx > 160 + 48 || my < -48 || my > 144 + 48) continue;
-        if (phase == SENTRY_PHASE_LOCK
-            && (SENTRY_S->timer[i] >= SENTRY_LOCK_FRAMES - 12
-                || (SENTRY_S->timer[i] & 4))) pal = SENTRY_PAL_HOT;
-        if (mx >= -4 && mx <= 164 && my >= -4 && my <= 148) {
-            // The pupil looks along the heading; resting, it stays centred.
-            i8 px = phase == SENTRY_PHASE_REST ? 0 : scale32(COS(h), 2);
-            i8 py = phase == SENTRY_PHASE_REST ? 0 : scale32(SIN(h), 2);
-            if (oam + 2 > entity_oam_cap) break;
-            oam = put(oam, (u8)(mx + 4 + px), (u8)(my + 12 + py),
-                SENTRY_OBJ_PUPIL, pal);
-            oam = put(oam, (u8)(mx + 4), (u8)(my + 12), SENTRY_OBJ_EYE, pal);
+        if (phase == SENTRY_PHASE_FIRE
+            || (phase == SENTRY_PHASE_LOCK
+                && (SENTRY_S->timer[i] >= SENTRY_LOCK_FRAMES - 12
+                    || (SENTRY_S->timer[i] & 4)))) pal = SENTRY_PAL_HOT;
+        if (lob) {
+            // Waiting or resting: an empty mouth.
+            if (phase & 1) oam = lobber_draw(i, oam, cx, cy, pal);
+            continue;
         }
+        // The pupil looks along the heading; resting, it stays centred.
+        if (phase == SENTRY_PHASE_REST)
+            oam = put_world(oam, cx, cy, SENTRY_OBJ_PUPIL, pal);
+        else oam = put_world(oam, cx + scale32(COS(h), 2), cy + scale32(SIN(h), 2),
+                             SENTRY_OBJ_PUPIL, pal);
+        oam = put_world(oam, cx, cy, SENTRY_OBJ_EYE, pal);
         // Resting: no cone, so the safe window reads at a glance.
         if (phase == SENTRY_PHASE_REST) continue;
-        for (k = 0; k < SENTRY_DOTS; ++k) {
-            u8 hk = (u8)(h + dot_turn[k]);
-            i16 dx = mx + scale32(COS(hk), dot_dist[k]);
-            i16 dy = my + scale32(SIN(hk), dot_dist[k]);
-            if (dx < -4 || dx > 164 || dy < -4 || dy > 148) continue;
-            if (oam >= entity_oam_cap) break;
-            // Dots may flicker on a crowded line; the eye never does.
-            oam = put(oam, (u8)(dx + 4), (u8)(dy + 12), SENTRY_OBJ_DOT,
-                (u8)(pal | OAM_CAP_LOW));
+        if (phase == SENTRY_PHASE_SWEEP) {
+            for (k = 0; k < SENTRY_DOTS; ++k) {
+                u8 hk = (u8)(h + dot_turn[k]);
+                // Dots may flicker on a crowded line; the eye never does.
+                oam = put_world(oam, cx + scale32(COS(hk), dot_dist[k]),
+                                cy + scale32(SIN(hk), dot_dist[k]),
+                                SENTRY_OBJ_DOT, (u8)(pal | OAM_CAP_LOW));
+            }
+            continue;
         }
+        // Locked: the line it will burn, to where it ends. Then the beam.
+        for (k = 15; k < SENTRY_S->aim[i]; k += phase == SENTRY_PHASE_FIRE ? 7 : 10)
+            oam = put_world(oam, cx + scale32(COS(h), k), cy + scale32(SIN(h), k),
+                            phase == SENTRY_PHASE_FIRE ? SENTRY_OBJ_BEAM : SENTRY_OBJ_DOT,
+                            pal);
     }
     entity_oam_high = oam;
 }
 
 void trap_sentry_load_art(void) BANKED {
+    u8 lob = SENTRY_IS_LOBBER();
     CRITICAL {
         VBK_REG = 1;
-        set_bkg_data(BGT_SENTRY, 1, sentry_body_quarter);
-        set_sprite_data(SENTRY_OBJ_EYE, 3, sentry_obj_tiles);
+        set_bkg_data(BGT_SENTRY, 1, sentry_body_quarter + (lob ? 16 : 0));
+        set_sprite_data(SENTRY_OBJ, 4, sentry_obj_tiles + (lob ? 64 : 0));
         VBK_REG = 0;
     }
 }

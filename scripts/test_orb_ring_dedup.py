@@ -32,7 +32,7 @@ from test_enemy_shot_shapes import Caller  # noqa: E402
 
 STAGE = 3                    # its own attacks fire no orbs; quiet() stops the rest
 WY_MODE, WY_T = addr("_wy_mode"), addr("_wy_t")
-WM_IDLE, QUIET_TICK = 0, 30  # wyrm_volley makes its last bullet at tick 24
+WM_IDLE, QUIET_TICK = 0, 10  # his limbs stand spread: no bullet before tick 28
 SPIRAL = 3                   # BOSS_SHOT_SPIRAL: an orb
 ORB_TILES = {209}            # BOSS_SHAPE_ORB; its flash frame is SPR_FX_IMPACT
 NEAR = 2

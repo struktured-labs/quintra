@@ -273,7 +273,9 @@ def in_step(e):
     shown = [{(k, run[t][3][k:k + 8]) for t in run if t - 1 in run
               for k in range(0, 128, 8)
               if run[t][3][k:k + 8] == run[t - 1][3][k:k + 8]} for run in ends]
-    check(not shown[1] - shown[0], "and no palette appears that the fight "
+    # What holds for two ticks in one run may show for one in the other.
+    ever = {(k, v[3][k:k + 8]) for v in ends[0].values() for k in range(0, 128, 8)}
+    check(not shown[1] - ever, "and no palette appears that the fight "
           f"does not make itself: {shown[1] - shown[0]}")
 
 

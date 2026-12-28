@@ -8,6 +8,7 @@
 
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "content.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
@@ -223,6 +224,8 @@ static void pack_state(entity_t *e) {
 }
 
 static void accept(entity_t *e, u8 variant) {
+    boss_voice(4, BOSS_VOICE_ATTACK);
+    sfx_floor_wind();
     root_variant = (u8)(variant & 3);
     mire_root_active = 1;
     draw_stamp = 0xFF;
@@ -238,8 +241,6 @@ static void try_begin(entity_t *e) {
         u8 variant = (u8)((base + r) & 3);
         if (build(e, variant, 0) >= 2 && escape_ok()) {
             accept(e, variant);
-            boss_voice(4, BOSS_VOICE_ATTACK);
-            sfx_play(SFX_TICK);
             return;
         }
     }
@@ -248,8 +249,6 @@ static void try_begin(entity_t *e) {
         for (b = 0; b < 4; ++b) {
             if (build(e, variant, (u8)(1 << b)) >= 2 && escape_ok()) {
                 accept(e, variant);
-                boss_voice(4, BOSS_VOICE_ATTACK);
-                sfx_play(SFX_TICK);
                 return;
             }
         }
@@ -452,7 +451,7 @@ u8 mire_roots_service(entity_t *e) BANKED {
         mire_root_u = (u8)(boss_phase_clock - 1);
     mire_root_windup = (mire_root_u < 48) ? 1 : 0;
     pack_state(e);
-    if (mire_root_u == 48 || mire_root_u == 60) sfx_play(SFX_TICK);
+    if (mire_root_u == 48 || mire_root_u == 60) sfx_floor_strike();
     stamp = paint_stamp();
     if (stamp != draw_stamp) {
         draw_stamp = stamp;

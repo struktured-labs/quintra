@@ -58,7 +58,6 @@ void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED;
 void magic_input(u8 keys, u8 pressed, u8 damage) BANKED;
 void magic_convergence(u8 raw) BANKED;
 void secondary_cooldown_tick(void) BANKED;
-void stage_event_resolve_fall(void) BANKED;
 #include "game/puzzle.h"
 #include "game/puzzle_spawner.h"
 #include "game/bomb_wall.h"
@@ -2358,19 +2357,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             // First Riftwild / dungeon entry: vignette, else stage card.
             return vignette_arrival(portal_from_world, room_stage());
         }
-        else if (feet_tile == BGT_VOID
-            && room_stage_event_kind == STAGE_EVENT_FADING_FLOOR
-            && !RUN_IS_EASY()) {
-            stage_event_resolve_fall();
-            if (!player.hp) {
-                room_start_death();
-                return SCREEN_SELF;
-            }
-        }
-        // Easy retains recoverable falls; spikes keep their normal damage.
-        else if ((feet_tile == BGT_SPIKES
-                || (feet_tile == BGT_VOID
-                    && room_stage_event_kind == STAGE_EVENT_FADING_FLOOR))
+        else if (feet_tile == BGT_SPIKES
             && !(feet_tile == BGT_SPIKES
                 && player.class_id == 3 && room_stage() == 4)
             && player.iframes == 0) {

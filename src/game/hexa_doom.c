@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_arena.h"
 #include "game/boss_doom.h"
@@ -41,7 +42,6 @@ u8 hexa_doom_tick(void) BANKED {
             }
             hexa_lane_hp = 0;
             hexa_bg_coil_end();
-            sfx_play(SFX_ROAR);
         } else if (k == DOOM_OMEN) {
             // Out of view, an arrow points at the loop.
             k = SCRATCH_DOOM[1];
