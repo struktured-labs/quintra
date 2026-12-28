@@ -1,6 +1,7 @@
 #pragma bank 3
 #include <stddef.h>
 #include "audio/sfx.h"
+#include "game/boss_doom.h"
 #include "game/bomber_burst.h"
 #include "game/briar_crown.h"
 #include "game/powerup.h"
@@ -217,6 +218,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             else if (entities[j].ai_data[2] == DUSK_SKIN) dusk_fall(j);
             // #1583: the Sun Golem's temple goes quiet (grid, idols, pillars).
             else if (entities[j].ai_data[2] == GOLEM_SKIN) sun_fall();
+            // The others have no fall of their own: a kill in the omen still
+            // puts the floor and the safe cells back (#1906).
+            else boss_doom_cancel_now();
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;

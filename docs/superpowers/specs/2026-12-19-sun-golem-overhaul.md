@@ -23,7 +23,9 @@ Since #1742 the fists grow in number by act and fuse in Act IV:
   Contact hurts when just landed or sliding. #1874: not on the way down, and a
   sweep first holds still, trembling, at the screen's edge on the hero's row
   for 40 ticks (Easy 60).
-- **Sunfall:** the signature's 36 px blast at an announced ground point.
+- **Sunfall:** the signature's blast at an announced ground point, 24 px either
+  way (36 until #1908: wider than the strip beside his body), 72 ticks after its
+  first mark.
 - **The glow:** the sun-heart and eyes pulse (palette 6).
 
 ## Acts
@@ -253,8 +255,10 @@ How it got there. The first build was the baseline's sprint again (wins in
 about 1 minute). The length came from windows, not hero damage (#1444):
 
 - **The heart's stone:** outside the open window the sun-heart takes a
-  third of a hit, the remainder carried (`sun_dealt`, `SS_CARRY`), so a
-  1-damage kit lands every third shot; open, it takes double. Normal only.
+  share of a hit, the remainder carried (`sun_dealt`, `SS_CARRY`); open, it
+  takes double. The share is a third for Wolfkin and a quarter for the others
+  on Normal, a third on Easy (`SG_SHARE`, #1908; a third for all and the whole
+  hit before). Boss Rush and the descent take it whole.
 - **Phase HP 120** an act (was 40 in the plan).
 
 **#1823, December 27.** With the safe place beside his body gone (#1879) and a

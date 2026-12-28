@@ -25,6 +25,9 @@
 #ifndef UB_PHASE_HP
 #define UB_PHASE_HP 56
 #endif
+#ifndef UB_PHASE_HP_RUSH
+#define UB_PHASE_HP_RUSH 8       // #1910
+#endif
 #define UB_ADDS 2                // Void Halos alive at once
 
 extern u8 ub_force;              // tests: 1 the next Collapse is the doom; 0xFF none, no tiles, adds or act health

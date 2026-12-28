@@ -169,9 +169,13 @@ def rally(e, slot, b, kind, frac, label, kill_minions):
     hmax = e.m[b + 23]
     target = hmax - hmax // 3 if frac == 1 else hmax // 3
     put_hero(e, 104, 64)
-    e.m[b + 14] = target
     # The act turns first (one boss tick), then the rally; a lag frame or two.
-    e.until(lambda: e.m[WARD], 8)
+    # Held there: The Unnamer takes health back at an act (#1910).
+    for _ in range(8):
+        e.m[b + 14] = target
+        e.tick()
+        if e.m[WARD]:
+            break
     check(e.m[WARD] == slot + 1, f"{label}: rally {frac} wards the boss (ward={e.m[WARD]})")
     ward_hp = e.m[b + 14]
     e.m[b + 14] = 1
@@ -287,8 +291,12 @@ def doom_under_ward(e, slot, b, label, begin, breaks):
     """A Doom comes due while a rally's ward is up and its minions live."""
     hmax = e.m[b + 23]
     put_hero(e, 104, 64)
-    e.m[b + 14] = hmax - hmax // 3
-    e.until(lambda: e.m[WARD] and len(rally_slots(e)) >= 2, 120)
+    # Held there: The Unnamer takes health back at an act (#1910).
+    for _ in range(120):
+        e.m[b + 14] = hmax - hmax // 3
+        e.tick()
+        if e.m[WARD] and len(rally_slots(e)) >= 2:
+            break
     mine = rally_slots(e)
     check(e.m[WARD] == slot + 1 and len(mine) >= 2, f"{label}: warded, {len(mine)} minions up")
     hp = e.m[b + 14]
@@ -433,8 +441,12 @@ def unnamer():
     rally(e, slot, b, VOID_HALO, 1, "unnamer", kill_minions=True)
     no_closer(e, b, VOID_HALO, "unnamer")
     # The last rally, with a Halo of the boss's own beside the rally's.
-    e.m[b + 14] = e.m[b + 23] // 3
-    e.until(lambda: e.m[WARD] and len(rally_slots(e)) >= 2, 120)
+    # Held at the third: the acts it crosses give him health back (#1910).
+    for _ in range(120):
+        e.m[b + 14] = e.m[b + 23] // 3
+        e.tick()
+        if e.m[WARD] and len(rally_slots(e)) >= 2:
+            break
     mine = rally_slots(e)
     check(len(mine) >= 2, f"unnamer: the second rally raised {len(mine)} Halos")
     free = next(i for i in range(N_ENT - 1, -1, -1)
