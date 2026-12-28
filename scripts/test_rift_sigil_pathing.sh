@@ -16,7 +16,7 @@
 #   as shipped, #1917                             46 of 72
 #   cannot path around cover (target_step          4 of 24
 #     walks straight at its goal)
-# At 46 of 72, needing 10 goes red by chance about once in 140 checks.
+# At 46 of 72, needing 10 goes red by chance about once in 130 checks.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
