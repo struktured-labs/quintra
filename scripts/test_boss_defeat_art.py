@@ -122,6 +122,8 @@ def main():
                 # The Frost Wyrm (#1505) and Bogheart (#1575) regain phase HP
                 # as the act jumps to IV in that settle: put the one HP back.
                 pb.memory[boss+14] = 1
+                if stage == 8:
+                    pb.memory[addr('_rf_state')] = 0   # no Refusal's ring (#1910)
                 r['settled_anchor'] = list(pb.memory[boss:boss+28])
                 pb.memory[boss+1] |= 4
                 pb.memory[boss+25] = 0xEE

@@ -141,6 +141,9 @@ OWNERS = {
     # #1905: Bogheart's root web, only while br_stage is set, and the bytes his
     # own fight keeps beside it.
     "ROOTS": ("game/bog_roots", "game/bogheart"),
+    # #1909: the Hydra's heads, reached only from his own tick, draw, volley and
+    # shot tests (skin 7).
+    "HYDRA": ("game/hydra_heads", "game/hydra_huge", "game/hydra_volley", "game/hydra_bar"),
     # Puzzle rooms, never an arena. check_puzzle_overlay.py proves that each of
     # these reads prism_class behind room_puzzle_kind.
     "PRISM": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor", "game/prism_spawner",

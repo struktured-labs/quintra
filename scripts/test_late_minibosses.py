@@ -328,7 +328,10 @@ def check_patterns(pb, e, tiles, out, ti=0, enraged=False, tag=""):
                 f"{p['kind']}: tell markers on {s['tell_frames']}/{lasted} frames")
             assert s["ring_frames"] >= p["windup"] - 4, (
                 f"{p['kind']}: 32x32 ring drawn on {s['ring_frames']}/{lasted} frames")
-            assert pos == s["pos"], f"{p['kind']}: moved on the firing frame"
+            # The frame can end in the next pass, inside a dash's first step.
+            slack = p["speed"] if p["kind"] == "DASH" else 0
+            assert abs(pos[0] - s["pos"][0]) <= slack and pos[1] == s["pos"][1], (
+                f"{p['kind']}: moved on the firing frame, {s['pos']} to {pos}")
             s["volley"] = set()
             s.update(a_start=frame, moved=0)
             seen[p["kind"]] = lasted
@@ -362,7 +365,12 @@ def check_patterns(pb, e, tiles, out, ti=0, enraged=False, tag=""):
                 hurt["shot"] = True
         if s["prev"] == ACTIVE and now == REST and t["patterns"][pat]["kind"] == "DASH":
             assert s["moved"] >= 24, f"dash only travelled {s['moved']} px"
-        if now == REST and frame > 2:
+        # The phase is written before the picture: judge them once the pass
+        # that ends an attack is over.
+        ticks = pb.memory[addr("_loop_frame_counter")]
+        if now != REST or s["prev"] != REST or "rest_at" not in s:
+            s["rest_at"] = ticks
+        if now == REST and frame > 2 and (ticks - s["rest_at"] & 0xFF) >= 2:
             # Every resting frame, not one fixed frame: the first wind-up
             # starts first_delay frames after spawn, and room entry has
             # already spent some of them.

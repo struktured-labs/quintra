@@ -6,6 +6,8 @@ He had 55 HP and fell in half a minute, so most of his acts went unseen.
  - Normal campaign: he takes UB_PHASE_HP back as each act begins, never past
    his full health, and no longer heals a point at a time in between.
  - Boss Rush (#1910): the same, with UB_PHASE_HP_RUSH at an act.
+ - Sauran (#1910): UB_PHASE_HP_SAURAN in the campaign, who hits at half the
+   others' pace; Boss Rush gives him the same against every hero.
  - Easy and the post-win descent: no health at an act, and the old
    slow healing.
  - A hero he comes down on is thrown clear for nothing; one who stays under
@@ -32,6 +34,8 @@ PHASE_HP = int(re.search(r"#define UB_PHASE_HP +(\d+)",
                          (SRC / "unnamer_bar.h").read_text()).group(1))
 PHASE_HP_RUSH = int(re.search(r"#define UB_PHASE_HP_RUSH +(\d+)",
                               (SRC / "unnamer_bar.h").read_text()).group(1))
+PHASE_HP_SAURAN = int(re.search(r"#define UB_PHASE_HP_SAURAN +(\d+)",
+                                (SRC / "unnamer_bar.h").read_text()).group(1))
 LANDED = int(re.search(r"#define UNNAMER_LANDED +(\d+)",
                        (SRC / "boss_touch.c").read_text()).group(1))
 assert LANDED >= 22, "an average player sees his landing after 21 ticks"
@@ -54,13 +58,15 @@ def quiet(pb, boss, hero=FAR):
     pb.tick()
 
 
-def acts(kind):
+def acts(kind, hero=None):
     """HP gained at each act, and by standing about for eight seconds."""
     pb, boss = enter_boss(8, keep_open=True, easy=kind == "easy",
                           beaten=17 if kind == "descent" else None)
     m = pb.memory
     if kind == "rush":
         m[RUSH] = 1
+    if hero is not None:
+        m[PL] = hero
     for _ in range(20):
         quiet(pb, boss)
     full = m[boss + FULL]
@@ -325,6 +331,11 @@ def main():
         else:
             assert max(gains) <= 1, f"{kind}: an act gave health {gains}"
             assert healed >= 2, f"{kind}: he lost his slow healing"
+    assert PHASE_HP_SAURAN < PHASE_HP
+    for kind, back in (("normal", PHASE_HP_SAURAN), ("rush", PHASE_HP_RUSH)):
+        full, _, gains = acts(kind, hero=1)
+        print(f"  Sauran, {kind}: at the acts {gains}")
+        assert gains == [min(back, full - (full * k // 4 - 1)) for k in (3, 2, 1)], gains
     touches()
     print("[unnamer-fight] PASS")
 

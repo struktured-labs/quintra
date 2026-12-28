@@ -106,7 +106,8 @@ def main():
     for act, easy, want in ((1, False, 36), (3, False, 36), (1, True, 40)):
         got = lunge(act, easy)
         print(f"  act {act + 1}, {'Easy' if easy else 'Normal'}: the lane is marked {got} ticks")
-        assert want - 2 <= got <= want, (act, easy, got)
+        # One more when a frame ends between her new mode and the timer it sets.
+        assert want - 2 <= got <= want + 1, (act, easy, got)
     for easy in (False, True):
         for act, beat in ((0, 0), (0, 2), (1, 2), (2, 1)):
             near, far = thorns(act, beat, 40, easy), thorns(act, beat, 90, easy)
