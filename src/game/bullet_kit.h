@@ -28,6 +28,7 @@
 //   36 bullet_pearl.c     its tiles
 //   39 bullet_strike.c    what a bat does to it
 //    6 bullet_return.c    its flight home
+//   68 bullet_home.c      and what it does to a boss's guard
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/entity.h"
@@ -81,6 +82,9 @@ void kit_bat_fly(u8 i) BANKED;
 // Send pearl i back now (the swing, or Thorn Mirror).
 void kit_bat(u8 i) BANKED;
 void kit_pearl_art(void) BANKED;
+// Batted shot i reaches enemy `boss`, before any armour is asked: a boss it can
+// break opens itself. 0: it lands (KIT_BAT_DAMAGE); 1: sent back, i is spent.
+u8 kit_bat_home(u8 i, u8 boss) BANKED;
 // 16 headings toward the hero, as an angle.
 u8 kit_aim(u8 x, u8 y) BANKED;
 void kit_load_art(void) BANKED;
