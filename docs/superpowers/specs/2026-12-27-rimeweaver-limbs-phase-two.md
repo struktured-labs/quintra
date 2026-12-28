@@ -1,6 +1,6 @@
 # Rimeweaver: frost limbs and a second phase (#1904)
 
-Status: **proposed**, waiting for approval. Builds on
+Status: **built** (approved Dec 27). Builds on
 `2026-12-17-frost-wyrm-overhaul.md`; that fight stays, this adds to it.
 
 Carmelo's playtest: too easy, wants bullet-hell chaos and a distinct second
@@ -18,7 +18,7 @@ frost core, batted back by any hero, breaks him open.
 
 Background tiles, like his body: **no sprites**, so they cannot hide a bullet.
 Three poses of 24x40 px, drawn for the right side; the left is the hardware's
-mirror. A two-tile shoulder joins each to the widest part of the coil.
+mirror. A round ice joint grows out of the coil and tapers into the arm; the elbow has one too.
 
 | Pose | Means | Held | Reaction left (average, 21) |
 |---|---|---|---|
@@ -61,6 +61,10 @@ A hero standing right under his mouth is too near for three of them. Then the
 farther claw stops, flashes and throws the beat: what flashes is what shoots.
 (In the first 50 traced fights the pilot camped there and never saw a core.)
 
+**The guard:** while his head hangs open a claw stops, flashes for 28 ticks and
+throws three lances over it, once a window. Heroes stood there and struck for
+free. Not on Easy, and not in the window of a batted core.
+
 **The frost core's reward:** batted back, it deals its 10 and **opens his head
 for 60 ticks**, shut or not. Any hero can do it. It comes every fourth beat.
 
@@ -78,9 +82,9 @@ start goes. A test holds that each of the three winds up and strikes once.
 | Limit | Today | Plan |
 |---|---|---|
 | Sprites on a line (10) | 10 in 1% of frames | limbs 0. Claws add 2 a line at most: never level with each other |
-| Sprites in all (40) | 99% of frames under 30, peak 39 | claws 8, so Phase 2 flies at most **14** bullets, not 18 |
-| Hidden bullets (#1883's test) | under 3% an act | the same limit, no exception asked. If the claws fail it, they become 8x16 (4 sprites) |
-| Background tiles, VRAM bank 1 | 36 free | 32 for the poses + 4 for the shoulders: **all 36** |
+| Sprites in all (40) | 99% of frames under 30, peak 39 | claws 8, so a beat flies at most **14** bullets, not 18. Built: 39 at most |
+| Hidden bullets (#1883's test) | under 3% an act | the same limit, no exception asked. Built: 0.9% at worst |
+| Background tiles, VRAM bank 1 | 36 free | 33 for the poses. The shoulders are drawn into the coil, whose edge tiles were unique already: no cost |
 | Bank room | 60: 349 usable, 53: 155 | needs about 2.5 KB: **bank 68**, empty on the 2 MiB cartridge (#1899) |
 | Work RAM | stack reserve 584, floor 384 | about 10 bytes |
 | Arena speed | pins in `test_arena_frame_time` | pins stay. A pose change redraws 15 cells, a quarter of a slide's step |
@@ -88,16 +92,25 @@ start goes. A test holds that each of the three winds up and strikes once.
 
 ## 6. Difficulty
 
-Base: a full bar at every act and Vespine at 60% (the first commit). The limbs'
-tells make him easier, Phase 2 harder, so the icicle rate and the beats' order
-are tuned last. Goals: average about 1 in 3, every hero able to win at skilled,
-3 to 8 minutes, Easy no harder. The pilot must learn the freeze (it already
-reads floor patches), the claws' tells and the core (it already bats pearls).
+A full bar at every act, Vespine at 60% and Wolfkin at 80% of their shares, and
+from half health on faster icicles on Normal (every 100 ticks under the ice,
+52 in Act IV; were 120 and 60), with the same 40 ticks of warning.
+
+What moved the win rate and what did not (tuning seeds 1-16, 80 fights a tier):
+
+| | Average | Skilled |
+|---|---|---|
+| Limbs and four beats | 33 | 65 |
+| Denser beats in Act IV (dropped) | 39 | 61 |
+| + the guard | 35 | 62 |
+| + Wolfkin's share, faster icicles | 23 | 59 |
+
+Goals: average about 1 in 3, skilled 60 to 70%, 3 to 8 minutes, Easy no harder.
 
 ## 7. Not in this
 
-- **The whiteout** (Act III's pale room). It may be what #1902 reports, and is
-  lane 6's until that lands. Phase 2 works with or without it.
+- **Act III's pale room.** It was the white screen of #1902; lane 6 made it
+  deep-ice blue (#1918).
 - New sounds (lane 1), paid art, changes to other bosses.
 
 ## 8. Tests
