@@ -105,14 +105,18 @@ static u8 confirm(u8 stage, u8 is_portal) {
         }
         exit_confirm_state = EXIT_CONFIRM_ARMED | EXIT_CONFIRM_TOUCHED;
         draw_line(PROMPT_ROW_HINT, "A AGAIN");
+        if (is_portal == 2u) {
+            tiles_stream_wide_row(PROMPT_ROW_NAME, ROOM_BG_MAP_Y(PROMPT_ROW_NAME));
+            draw_line(PROMPT_ROW_NAME, "SKIPS FARFOLD RELICS");
+        }
         sfx_play(SFX_TICK);
         return 1;
     }
     if (input_pressed & (J_B | J_START | J_SELECT)) {
         // Stay: step back off the exit so the prompt does not reopen.
         clear_prompt();
-        if (is_portal) player.y = (ppos_t)(player.y + 12);
-        else player.y = 6;
+        if (is_portal == 1u) player.y = (ppos_t)(player.y + 12);
+        else if (!is_portal) player.y = 6;
     }
     return 1;
 }
@@ -132,6 +136,11 @@ u8 run_state_leave_town(void) BANKED {
 // The Riftwild dungeon-entrance gate (riftwild_take_portal).
 u8 exit_confirm_portal(void) BANKED {
     return confirm(destination_stage(), 1);
+}
+
+// A dungeon's own rift (#1926). A no leaves the hero standing where he is.
+u8 exit_confirm_rift(u8 stage) BANKED {
+    return confirm(stage, 2);
 }
 
 // Called each room frame while a prompt is up: a frame with no exit contact

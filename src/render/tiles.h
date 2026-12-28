@@ -381,6 +381,13 @@
 #error "the Rift Sink seal must stay in the walkable 40..54 range"
 #endif
 
+// A rift room's stone dial (warp_rift.c, #1926): TL TR BL BR, drawn from VRAM
+// bank 1 in the floor palette. Logical 50..53 are Compass glyphs in bank 0,
+// which no room draws; bank-1 50..53 belong to boss arenas, which have no
+// rift. In the walkable 40..54 range; nothing spawns there.
+#define BGT_DIAL             BGT_MAP_HERE
+#define BGA_DIAL             (BGPAL_FLOOR | 0x08)
+
 // Floors with holes (#1379, trap_holes.c): the crumble, cracking, hatch
 // and hatch-warning quarters, each a 2x2 cell drawn from one quarter with the
 // pit's X/Y flips (TRAP_HOLE_ATTR), from VRAM bank 1 in the floor palette.

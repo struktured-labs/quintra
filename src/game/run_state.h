@@ -99,6 +99,8 @@ typedef struct {
     warp_zone_t zone[2];
 } warp_saved_t;
 #define WARP_NONE 0xFF
+#define WARP_USED_FIRST  0x04   // in solved: the way ahead of pair 0, of pair 1
+#define WARP_USED_SECOND 0x08
 
 typedef struct {
     u8  biome_id;            // current biome

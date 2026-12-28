@@ -67,6 +67,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/boss_wreck.h"
 #include "game/room_sweep.h"
 #include "game/exit_confirm.h"
+#include "game/warp_rift.h"
 #include "game/law_lock.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
@@ -1118,6 +1119,7 @@ void room_enter(void) {
         // #1378 rails (bank-1 BG 109..110); a live fault line (#1382)
         // goes back to idle, since the redraw below wipes its warning.
         trap_set_piece_resume();
+        warp_rift_resume();
         // That reload puts the odd shot art back over the bar's bank-1
         // tiles (245..250); hide the bar so the next sweep re-uploads it.
         boss_bar_on = 0;
@@ -1401,7 +1403,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         return SCREEN_INVENTORY;
     }
     if ((pressed & J_SELECT) && !hexa_fall_t) {
-        if (!rush_active) return SCREEN_MAP;
+        if (!rush_active) {
+            if (warp_rift.x) warp_rift_read_map();   // #1926
+            return SCREEN_MAP;
+        }
         rush_swap();   // one arena, no map: swap the B tool instead (#1758)
     }
     if (rush_swap_ticks) rush_swap_tick();
@@ -2277,6 +2282,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // Drift lanes (trap_drift.c, #1381): bit 7 of one byte, which only
         // a room with lanes sets (trap_drift.h).
         if (drift_state & DRIFT_LIVE) trap_drift_tick(feet_tile);
+        if (warp_rift.x) warp_rift_tick(hostiles_now);
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);
@@ -2291,6 +2297,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // Arches, cave/vault stairs, and den stairs (cold bank).
                 // #282: a stage gate may hold on its confirm prompt.
                 if (riftwild_take_portal(rtx, rty)) return SCREEN_SELF;
+            } else if (warp_rift.x) {
+                if (warp_rift_take()) return SCREEN_SELF;
+                portal_from_world = 1;   // arrives as from a Riftwild gate
             } else {
                 u8 base = run_state_stage_start(run_state.bosses_beaten);
                 u8 local = run_state_dungeon_local();

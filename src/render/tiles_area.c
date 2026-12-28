@@ -117,6 +117,9 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_WHEEL_BALL] = BGA_WHEEL, [BGT_WHEEL_SHADOW] = BGA_WHEEL,
     // Thorn bloom pod and thorns (trap_thorn.c), bank 1.
     [BGT_THORN_POD] = BGA_THORN, [BGT_THORN] = BGA_THORN,
+    // A rift room's dial (warp_rift.c), bank 1.
+    [BGT_DIAL] = BGA_DIAL, [BGT_DIAL + 1] = BGA_DIAL,
+    [BGT_DIAL + 2] = BGA_DIAL, [BGT_DIAL + 3] = BGA_DIAL,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {

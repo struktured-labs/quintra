@@ -354,6 +354,8 @@ scripts/test_rush_parity.py
 scripts/test_warp_parity.py
 scripts/test_warp_gate.py
 scripts/test_warp_save.py
+scripts/test_warp_rift.py
+scripts/test_warp_travel.py
 scripts/test_rush_law_lock.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
