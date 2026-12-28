@@ -2,8 +2,8 @@
 #ifndef QUINTRA_RENDER_SENTRY_ART_H
 #define QUINTRA_RENDER_SENTRY_ART_H
 
-// Bank 45, read only by trap_sentry.c (the same bank).
-extern const unsigned char sentry_body_quarter[16];   // BG, floor palette
-extern const unsigned char sentry_obj_tiles[48];      // eye, pupil, dot
+// Bank 64, read only by trap_sentry.c (the same bank).
+extern const unsigned char sentry_body_quarter[32];   // BG, floor palette: dome, mortar
+extern const unsigned char sentry_obj_tiles[128];     // four a kind
 
 #endif

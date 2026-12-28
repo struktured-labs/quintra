@@ -26,6 +26,7 @@
 #include "game/frost_wyrm.h"
 #include "game/bogheart.h"
 #include "game/hydra_huge.h"
+#include "game/golem_bears.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -351,7 +352,8 @@ static void fist_tick(u8 i, u8 busy) {
         if (f[GH_FT] > 1) { --f[GH_FT]; return; }
         if (busy || attackers() >= SG_FIST_ATTACKERS) return;
         // #1583: sweeps from Act II (the four acts' boss_act).
-        if (boss_act >= 1 && next_sweep && !GH_HERO_BESIDE()) {
+        // #1908: never with a bear on the floor.
+        if (boss_act >= 1 && next_sweep && !GH_HERO_BESIDE() && !SG_BEAR_OUT()) {
             if (sweeping()) return;
             // Sweep: drop at the screen's edge on the hero's row, tremble
             // there (the tell, #1874), then slide.
@@ -433,7 +435,8 @@ void golem_huge_tick(entity_t *core, u8 busy) BANKED {
     // #1583: a Solar Judgment holds the fists over its shadows.
     if (!sg_hold) {
         if (sg_live && sg_call) busy = 1;    // called in for a Judgment or a fusion
-        for (i = 0; i < fists(); ++i) fist_tick(i, busy);
+        for (i = 0; i < fists(); ++i)
+            if (i != 2 || !golem_bear_tick(busy)) fist_tick(i, busy);       // #1908
     }
     if (!(++gh_glow & 7) && !boss_flash_t) load_palettes((u8)((gh_glow >> 3) & 1));
 }
@@ -476,6 +479,7 @@ u8 golem_huge_draw(u8 oam) BANKED {
     if(sg_fuse>=FU_AIM) return sun_draw(golem_fuse_draw(oam,e->palette));
     for(i=0;i<fists();++i) {
         f=fist_at(i);
+        if((f[GH_FS]&0x7F)>=GH_BEAR) { oam=golem_bear_draw(oam,e->palette); continue; }
         tile=((f[GH_FS]&0x7F)>=GH_DROP && (f[GH_FS]&0x7F)!=GH_RETURN) ? 44:40;
         prop=e->palette;
         x=(i16)f[GH_FX]-room_camera_x+8;

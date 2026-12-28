@@ -6,6 +6,7 @@
 
 #include "audio/boss_voice.h"
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_touch.h"
 #include "game/boss_doom.h"
@@ -17,6 +18,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/fight_relief.h"
+#include "game/golem_bears.h"
 #include "game/golem_fuse.h"
 #include "game/golem_huge.h"
 #include "game/pickup.h"
@@ -262,7 +264,7 @@ static void grid_tick(void) {
         if (--S(SS_GRID_T)) return;
         if (S(SS_GRID) == 1) {
             grid_set(2, SG_GRID_BURN);
-            sfx_play(SFX_DEATH);
+            sfx_floor_strike_big();
             room_shake(1, 8);
             return;
         }
@@ -272,7 +274,7 @@ static void grid_tick(void) {
             S(SS_GRID_PAR) ^= 1;
             S(SS_SAFE_X) = 0;                 // the old safe squares burn now
             grid_set(1, EASY ? 90 : SG_GRID_WARN);
-            sfx_play(SFX_TICK);
+            sfx_floor_wind_big(S(SS_GRID_T));
             return;
         }
         grid_set(0, 0);
@@ -280,13 +282,13 @@ static void grid_tick(void) {
         return;
     }
     if (S16(SS_GRID_CUR) < GRID_N) return;
-    if (sg_call) return;                     // the fists are being called in
+    if (sg_call || SG_BEAR_OUT()) return;   // called in; or a bear is out (#1908)
     if (S16(SS_GRID_CD) && --S16(SS_GRID_CD)) return;
     S(SS_GRID_PAR) = (u8)(S(SS_GRID_PAR) ^ 1);
     S(SS_GRID_FLIP) = S(SS_ACT) >= 3;
     S(SS_SAFE_X) = 0;
     grid_set(1, EASY ? 90 : SG_GRID_WARN);
-    sfx_play(SFX_TICK);
+    sfx_floor_wind_big(S(SS_GRID_T));
 }
 
 // The grid at once: the floor back on every cell (the kill, an omen).
@@ -504,8 +506,9 @@ static void shots_tick(void) {
             entity_kill(i);
             break;
         }
-        if (k < 2 || sg_mode != 1) continue;
-        if (golem_fists_shot(p)) entity_kill(i);
+        if (k < 2) continue;
+        if (sg_mode == 1 ? golem_fists_shot(p)
+                         : (SG_BEAR_OUT() && golem_bear_shot(p))) entity_kill(i);
     }
 }
 
@@ -642,6 +645,7 @@ static void act_begin(entity_t *e, u8 act) {
         judge_end();
     }
     golem_fists_act(act);
+    S(SS_BEAR_WAIT) = BEAR_FIRST_WAIT;       // #1908
     S(SS_ACT) = act;
     S(SS_JUDGES) = 0;
     S16(SS_SINCE) = SG_JUDGE_GAP - SG_JUDGE_LEAD;
@@ -742,8 +746,10 @@ u8 sun_draw(u8 oam) BANKED {
     if (!sg_live) return oam;
     for (k = 0; k < 2; ++k) {
         u8 st = sun_state[SS_IDOL + k];
+        // #1908: no idol, no slots: the bullets have them (Acts I and III).
+        if (!st || st == 3 || sg_fuse) continue;
         // The warning blinks the idol in; a live one fires in its bright pose.
-        if (!st || st == 3 || sg_fuse || (st == 1 && (sun_state[SS_IDOL_T + k] & 4))) {
+        if (st == 1 && (sun_state[SS_IDOL_T + k] & 4)) {
             for (n = 0; n < 4; ++n) hide_sprite((u8)(oam + n));
             oam += 4;
             continue;

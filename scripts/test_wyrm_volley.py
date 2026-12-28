@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Rimeweaver's ice curtains (#1766, wyrm_volley.c), on the cart.
 
-In all four acts, on Normal and on Easy, with the hero untouchable:
+In Acts I and II (test_rime_phase_two.py has the others), on Normal and on Easy, with the hero untouchable:
 - every act throws them, two wings a wave and two waves a cycle, in its own
-  styles, and only two acts add a needle;
-- they start only while the wyrm idles or its eyes glide: never in the lunge's
+  styles, and only one act adds a needle;
+- they start only while the wyrm idles: never in the lunge's
   tell or bite, an inhale, the breath, the surfacing bite or Absolute Zero;
 - each unfurls, a pair a pass (a frame can hold two passes, and a needle):
   ten at once froze the fight;
@@ -12,8 +12,8 @@ In all four acts, on Normal and on Easy, with the hero untouchable:
   wider on Easy;
 - a hero-sized box walks through everything from where the hero stood, 2 px
   clear on Normal and 4 on Easy;
-- none are thrown at a hero right under the mouth, except under the ice;
-- every bullet deals 1; they wear the icicles' frost, except on the white ice;
+- none are thrown at a hero right under the mouth;
+- every bullet deals 1; they wear the icicles' frost;
 - budgets: 18 hostile shots (12 on Easy), six entity slots left by every
   bullet, 10 OBJs a line and 40 in all, and a loop pass stays under 1.10 frames.
 
@@ -31,11 +31,10 @@ from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
 from test_bullet_kit import ACT, ENT, FAILS, LFC, STYLES, check, hold, kit, walkable  # noqa: E402
 
 MODE = addr("_wy_mode")
-IDLE, GLIDE = 0, 10
+IDLE = 0
 NAMES = {2: "rear", 3: "bite", 6: "inhale", 8: "breath", 11: "crack", 12: "doom"}
 SHOTS = os.environ.get("QUINTRA_SHOT_DIR")
-WANT = [{"shard", "star", "needle"}, {"shard", "blade"}, {"star"},
-        {"blade", "needle", "shard", "star"}]
+WANT = [{"shard", "star", "needle"}, {"shard", "blade"}]
 
 
 def off_line(bullet, hero):
@@ -54,8 +53,8 @@ def fight(easy):
     cap, margin, open_deg = (12, 4, 35) if easy else (18, 2, 25)
     peak = line = shown = 0
     spare, held = 32, set()
-    for act in range(4):
-        m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
+    for act in range(2):
+        m[core + 14] = max(1, top * (100, 70)[act] // 100)
         for _ in range(500):
             hold(m)
             pb.tick()
@@ -67,9 +66,9 @@ def fight(easy):
         wave, most = [-99, 0, None], 0        # last birth, bullets, hero
         # A curtain can be in the air already: its bullets are not born now.
         passes, frames, prev = m[LFC] | m[LFC + 1] << 8, 0, kit(m)
-        for _ in range(2600):
+        for _ in range(3400):
             # Keep the act: the fight must not end or move on.
-            m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
+            m[core + 14] = max(1, top * (100, 70)[act] // 100)
             hold(m)
             before = m[LFC]
             pb.tick()
@@ -77,6 +76,7 @@ def fight(easy):
             if m[LFC] == before:
                 continue
             now = kit(m)
+            was = prev
             fresh = [i for i in now if i not in prev]
             hero = m[PL + 9] + 8, m[PL + 11] + 12
             if fresh:
@@ -99,8 +99,10 @@ def fight(easy):
                     os.makedirs(SHOTS, exist_ok=True)
                     pb.screen.image.resize((480, 432), 0).save(f"{SHOTS}/wyrm-{tag}-{act + 1}.png")
             for i, v in now.items():
-                if i in fresh:
-                    continue             # a tick can end while it is made
+                # A tick can end while it is made, also in a slot another
+                # bullet left in the same pass: that one is across the room.
+                if i in fresh or abs(v[0] - was[i][0]) + abs(v[1] - was[i][1]) > 16:
+                    continue
                 styles.add(STYLES[v[2]])
                 dealt.add(m[EN + i * ENT + 26])
                 pals.add(v[4] & 7)
@@ -132,7 +134,7 @@ def fight(easy):
         what = f"{tag} act {act + 1}"
         check(styles == WANT[act] and rings >= 3,
               f"{what}: {rings} pairs of wings, {sorted(styles)}")
-        bad = {NAMES.get(k, k): v for k, v in born_in.items() if k not in (IDLE, GLIDE)}
+        bad = {NAMES.get(k, k): v for k, v in born_in.items() if k != IDLE}
         check(not bad, f"{what}: none start in a tell or an omen {bad}")
         check(tight and min(tight) >= open_deg,
               f"{what}: every pair opens {min(tight or [0]):.0f} degrees or more each side of the hero")
@@ -140,8 +142,7 @@ def fight(easy):
         check(walks >= 3 and not stuck, f"{what}: a hero walks through all {walks} curtains, "
               f"{margin} px clear {stuck}")
         check(dealt == {1}, f"{what}: every bullet deals 1 {dealt}")
-        check((2 in pals) == (act != 2) and (act == 2 or pals == {2}),
-              f"{what}: {'its own colours on the white ice' if act == 2 else 'frost'} {pals}")
+        check(pals == {2}, f"{what}: frost {pals}")
         rate = frames / ((m[LFC] | m[LFC + 1] << 8) - passes & 0xFFFF)
         # Main reads 1.01 to 1.02 without the curtains.
         check(rate < 1.10, f"{what}: {rate:.3f} frames a pass")
