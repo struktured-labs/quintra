@@ -233,6 +233,25 @@ def hushed():
     f.pb.stop(save=False)
 
 
+def horizon_after():
+    """Half health also calls his Event Horizon: it waits for the ring and the
+    opening, and then warns for its whole length."""
+    f = Fight(2, 0, easy=True)              # Normal gives him health back first
+    m, b = f.m, f.boss
+    m[b + HP] = m[b + FULL] // 2 - 1
+    early = f.rally() is None
+    timer = 0
+    for _ in range(900):
+        f.tick()
+        if m[b + 20] & 0x40:
+            early |= bool(m[STATE])
+            timer = max(timer, m[b + 18])
+        elif timer:
+            break
+    check(not early and timer >= 47, f"after the ring his Event Horizon warns for {timer} ticks")
+    f.pb.stop(save=False)
+
+
 def cut_short():
     """The act turns with a Collapse late in its charge, then in a doom's omen."""
     for doom in (False, True):
@@ -297,6 +316,7 @@ def main():
     crowded()
     modes()
     hushed()
+    horizon_after()
     cut_short()
     rush()
     print(f"[unnamer-refuse] FAIL {len(FAILS)}" if FAILS else
