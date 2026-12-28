@@ -77,6 +77,7 @@ def fight(easy):
             if m[LFC] == before:
                 continue
             now = kit(m)
+            was = prev
             fresh = [i for i in now if i not in prev]
             hero = m[PL + 9] + 8, m[PL + 11] + 12
             if fresh:
@@ -99,8 +100,10 @@ def fight(easy):
                     os.makedirs(SHOTS, exist_ok=True)
                     pb.screen.image.resize((480, 432), 0).save(f"{SHOTS}/wyrm-{tag}-{act + 1}.png")
             for i, v in now.items():
-                if i in fresh:
-                    continue             # a tick can end while it is made
+                # A tick can end while it is made, also in a slot another
+                # bullet left in the same pass: that one is across the room.
+                if i in fresh or abs(v[0] - was[i][0]) + abs(v[1] - was[i][1]) > 16:
+                    continue
                 styles.add(STYLES[v[2]])
                 dealt.add(m[EN + i * ENT + 26])
                 pals.add(v[4] & 7)
