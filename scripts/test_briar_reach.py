@@ -131,7 +131,10 @@ def main():
 
     # 2. Fire still burns, short.
     lit, bloom = creep(pb, boss, ELEM_FIRE)
-    assert lit in (19, 20) and 25 < bloom <= 60, f"fire: lit {lit}, bloom {bloom}"
+    # BLOOM_BURN, short beside the creeps' (65 since #1968, so a wreath can stand).
+    burn = int(re.search(r"#define BLOOM_BURN\s+(\d+)", _SRC).group(1))
+    assert lit in (19, 20) and burn - 15 < bloom <= burn and burn < min(BLOOM.values()), (
+        f"fire: lit {lit}, bloom {bloom} (BLOOM_BURN {burn})")
     assert pb.memory[STATUS_KIND + j] == QSTATUS_BURN, "fire: the crown caught no burn"
     print(f"  ok  fire burns (bloom {bloom}, burn status)")
     pb.stop(save=False)
