@@ -1,9 +1,10 @@
 #pragma bank 60   /* pinned: banks 1-31 are full (CLAUDE.md); 53 holds the wyrm */
 // Rimeweaver's ice curtains (#1766), on the shared bullet kit.
 //
-// They fly only while the wyrm idles or its eyes glide under the ice, never in
-// a lunge's tell, an inhale or Absolute Zero's omen: those stay the only thing
-// to read. A curtain is two wings with the hero in the open middle, and a
+// Acts I and II only, after his limbs have spread (#1904); from half health on
+// the claws' beats take over (wyrm_claws.c). They fly only while he idles, never
+// in a lunge's tell, an inhale or Absolute Zero's omen: those stay the only
+// thing to read. A curtain is two wings with the hero in the open middle, and a
 // second pair follows inside the first. Standing calm is safe, stepping into
 // a wing is not. Whole rings lost half their bullets behind the body and the wall.
 // Shots that must be dodged cost every player alike: two aimed ones a cycle
@@ -18,20 +19,15 @@
 #include "game/run_state.h"
 
 // By act, two cycles in turn, two waves each: the wings' style, plus NEEDLE_TOO
-// for a needle down the middle, or REST. One flake at a time under the
-// whiteout: the thin ice and the icicles need the room.
+// for a needle down the middle.
 #define NEEDLE_TOO 0x40u
-#define REST       0x80u
 #define CLOSE      44u        // px from the mouth, see wyrm_volley
-static const u8 cycles[4][2][2] = {
+static const u8 cycles[2][2][2] = {
     { { KIT_SHARD, KIT_STAR }, { KIT_STAR, KIT_SHARD | NEEDLE_TOO } },
-    { { KIT_SHARD, KIT_SHARD }, { KIT_BLADE, KIT_BLADE } },
-    { { KIT_STAR, REST }, { KIT_STAR, REST } },
-    { { KIT_BLADE, KIT_SHARD | NEEDLE_TOO }, { KIT_SHARD, KIT_STAR } }
+    { { KIT_SHARD, KIT_SHARD }, { KIT_BLADE, KIT_BLADE } }
 };
 
-// The bullets in the icicles' frost. Not under the whiteout, where white would
-// be lost on the ice.
+// The bullets in the icicles' frost.
 static void frost(void) {
     u8 i;
     entity_t *e = entities;
@@ -50,24 +46,18 @@ static u8 aim;                  // this curtain's line to the hero
 void wyrm_volley(u8 t, u8 cycle) BANKED {
     u8 x = (u8)(wy_tx * 8 + 40), y = (u8)(wy_ty * 8 + 48);
     u8 second = 0, step, c, d;
-    if (wy_mode == WM_GLIDE) {          // from between the eyes, later on
-        x = (u8)(wy_eye_x + 8);
-        y = (u8)(wy_eye_y + 8);
-        t = (u8)(t - 16);
-    }
     step = (u8)(t - 4);
     if (step >= 4) {
         step = (u8)(t - 22);
         if (step >= 3) return;
         second = 1;
     }
-    c = cycles[boss_act & 3u][cycle & 1u][second];
+    c = cycles[boss_act & 1u][cycle & 1u][second];
     if (!step) {
         aim = NO_AIM;
-        if ((c & REST) || !kit_ready()) return;
-        // None at a hero right under the mouth: the wings start on top of
-        // them. Under the ice the eyes are always near, so not there.
-        if (boss_act != 2u && (u8)(player.x + 8 + CLOSE - x) < 2u * CLOSE
+        if (!kit_ready()) return;
+        // None at a hero right under the mouth: the wings start on top of them.
+        if ((u8)(player.x + 8 + CLOSE - x) < 2u * CLOSE
                 && (u8)(player.y + 12 - y) < CLOSE) return;
         aim = kit_aim(x, y);
     }
@@ -80,5 +70,5 @@ void wyrm_volley(u8 t, u8 cycle) BANKED {
     if (RUN_IS_EASY()) ++d;
     kit_shot(x, y, (u8)(aim - d), c);
     kit_shot(x, y, (u8)(aim + d), c);
-    if (boss_act != 2u) frost();
+    frost();
 }

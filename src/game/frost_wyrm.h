@@ -107,7 +107,8 @@ extern u8 wy_sunk;           // 1 while the body is under the ice
 extern u8 wy_set;            // 0 the standing set, 1 the cracked (Act IV)
 extern u8 wy_eye_x, wy_eye_y;// the left eye's world px (whiteout)
 extern u8 wy_eye_hits;
-extern u8 wy_ic_x[3], wy_ic_y[3], wy_ic_t[3];  // icicle marks: centre px, ticks to fall
+#define ICICLES 3
+extern u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];  // icicle marks: centre px, ticks to fall
 extern u8 wy_t;              // ticks in this mode
 extern u8 wy_act;            // the act the wyrm has set up
 
@@ -130,9 +131,12 @@ void wyrm_fall(void) BANKED;
 // Will MAX and the hookshot clink off it like a shot.
 u8 wyrm_shut(u8 j) BANKED;
 
-// The act's ice curtain for this cycle (wyrm_volley.c). Call it every tick t
-// of an idle or a glide: it makes its bullets at 4..7 and 22..24, or 20..23 of
-// a glide.
+// A row of icicle marks; one tick of them, 1 if one fell on the hero (wyrm_icicles.c).
+void wyrm_icicles_drop(void) BANKED;
+u8 wyrm_icicles_tick(void) BANKED;
+
+// Acts I and II: the act's ice curtain for this cycle (wyrm_volley.c). Call it
+// every tick t once the limbs have spread: its bullets come at 4..7 and 22..24.
 void wyrm_volley(u8 t, u8 cycle) BANKED;
 
 #endif
