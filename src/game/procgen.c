@@ -53,12 +53,13 @@
 // its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 42, 66,  75, 45, 40,  100, 45, 80 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
+    40, 42, 66,  75, 45, 40,  100, 45, 91 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
 #define EASY_SUN_GOLEM_HP_PCT 40
 // #1481: Normal Briar went 36 -> 42 when every hero's element began to creep
 // the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
 #define EASY_BRIAR_HP_PCT 36
-// #1872: The Unnamer keeps 80% (176 HP, and unnamer_bar.c gives some back at
+// #1872: The Unnamer keeps 91% (200 HP; 176 before the Refusal's openings, #1910;
+// unnamer_bar.c gives some back at
 // each act): at 25% he fell in half a minute. Easy 30% (was 20; at 40 a
 // Picsean who had fought through the stage lost to him 17 times in 48); Boss Rush
 // has its own, below.

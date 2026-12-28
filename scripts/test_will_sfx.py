@@ -63,7 +63,9 @@ def record(pb, frames, each=None):
             each(k)
         pb.tick()
         if pb.sound.ndarray.size:
-            out.append(pb.sound.ndarray.copy())
+            # 800 samples a frame; an 801st can be a stale one, a click a frame
+            # (as in test_floor_cues.py), and a click has its peak at once.
+            out.append(pb.sound.ndarray[:800].copy())
     pb.memory[0xFF25] = 0xFF
     wave = np.concatenate(out).astype(float).mean(axis=1)
     return wave - wave.mean()

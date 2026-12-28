@@ -798,8 +798,10 @@ static void walk(void) {
             aim_by_habit();
             from_x = (u8)player.x;
             from_y = (u8)player.y;
-            // Closer together from afar: the gaps stay as wide.
-            duel_step = duel_act && !EASY && (ax > DUEL_FAN_NEAR || ay > DUEL_FAN_NEAR) ? DUEL_FAN_STEP - 1 : DUEL_FAN_STEP;
+            // The gaps stay about as wide from near and from afar.
+            duel_step = DUEL_FAN_STEP;
+            if (!EASY && (ax < DUEL_FAN_CLOSE && ay < DUEL_FAN_CLOSE)) ++duel_step;
+            else if (duel_act && !EASY && (ax > DUEL_FAN_NEAR || ay > DUEL_FAN_NEAR)) --duel_step;
             if (sword_throws()) palette_obj_load(PAL_GHOST, kit_pal[DK_FAN]);
             if (duel_kit == DK_FAN || sword_throws())
                 // One of 32 ways: kit_aim's 16 missed the hero by up to 10 px.

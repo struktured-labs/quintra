@@ -70,6 +70,7 @@ void run_init_enter(void) {
     duel_run_init();
     rng_seed(seed);
     run_state_init(seed ^ 0xDEADBEEFUL);
+    run_state.warp.solved = run_state.warp.paid = 0;   // #1926 (bank 24 is full)
     run_init_difficulty();
     if (title_stage_warp < BOSSES_TO_WIN) {
         u8 stage = title_stage_warp;

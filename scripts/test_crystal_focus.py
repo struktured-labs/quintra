@@ -14,7 +14,8 @@ def mural_cells(pb):
     if pb.memory[addr('_mire_root_active')]:
         return []
     cells = [(x,y) for y in range(17) for x in range(28)
-             if 55 <= vram(pb, 0, 0x9800+y*32+x) <= 63]
+             if 55 <= vram(pb, 0, 0x9800+y*32+x) <= 63
+             and not vram(pb, 1, 0x9800+y*32+x) & 8]    # bank 1: his sky (#1910)
     return cells
 
 
@@ -60,6 +61,8 @@ def main():
             for frame in range(480):
                 pb.memory[PL+2] = pb.memory[PL+1]
                 pb.tick()
+                if stage == 8:      # his Refusal's ring holds him still (#1910)
+                    pb.memory[addr('_rf_state')] = 0
                 oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
                 # Large bodies alternate two authored poses, OBJ 40.. and
                 # 64.. (render/large_boss.c: Hydra every 16 anim

@@ -10,23 +10,25 @@
 // back fails exactly one. A dungeon that cannot do that has no rift.
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/run_state.h"   // warp_zone_t
+
+// warp_zone.facts, as warp.rs packs a room's facts.
+#define WARP_F_DOORS   0x0003u  // 1 to 3; 0: four
+#define WARP_F_MIDDLE  0x0004u  // the map's third row; the two above: neither
+#define WARP_F_LOW     0x0008u  // the rows under it
+#define WARP_F_EAST    0x0010u  // the right half
+#define WARP_F_WARDEN  0x0020u  // a Warden's room is next to it
+#define WARP_F_WITNESS 0x0040u  // a witness's room is
+#define WARP_F_EDGE    0x0080u  // the first or last column
+#define WARP_F_FAR     0x0100u  // eight rooms or more from the entrance
+#define WARP_F_NORTH   0x0200u  // it has a door north
+#define WARP_F_SOUTH   0x0400u
 
 // The kinds of hint, as warp.rs numbers them.
 enum {
     WARP_DOORS = 0, WARP_HEIGHT, WARP_SIDE, WARP_WARDEN, WARP_WITNESS,
     WARP_EDGE, WARP_FAR, WARP_NORTH, WARP_SOUTH, WARP_KINDS
 };
-
-#define WARP_NONE 0xFF
-
-typedef struct {
-    u8 ahead;               // local cell of the rift ahead, WARP_NONE: no rift
-    u8 back;                // and of the way back
-    u8 hint[3];             // WARP_* kinds, for the witnesses in cell order
-    u8 target;              // the dungeon the rift ahead leads to, 0-based
-    u8 back_target;
-    u8 clockwise_ahead;     // 1: what turns with the clock leads ahead
-} warp_zone_t;
 
 extern warp_zone_t warp_zone;    // this dungeon's
 extern u8 warp_zones_on;         // 0 until the feature ships (tests set it)
@@ -37,5 +39,10 @@ void warp_plan_ensure(void) BANKED;
 // At the prompt of a gate into the next dungeon, while the player reads it:
 // its plan, and its Law Lock (riftwild_gate_prepare_law_lock's work, #1147).
 void warp_plan_gate(void) BANKED;
+// After a suspend was loaded, of any age.
+void warp_plan_loaded(void) BANKED;
+#define WARP_RUMOR_WITH    1    // with the clock leads ahead
+#define WARP_RUMOR_AGAINST 2
+u8 warp_plan_rumor(void) BANKED;
 
 #endif

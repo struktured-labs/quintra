@@ -10,7 +10,8 @@ leaves the hero unable to kill one fails here.
 
   1. observe() reports hue_open on the Mimic, matching hue_colour in WRAM,
      both ways, in a real generated stage-5 room.
-  2. The pilot kills the Mimic and clears the room within PLAY_FRAMES.
+  2. The pilot kills the Mimic and clears the room within PLAY_FRAMES, from at
+     least KILLS of STARTS starts.
 
     uv run --with pyboy python scripts/test_pilot_hue_mimic.py
 """
@@ -33,6 +34,7 @@ STAGE = 4                    # stage 5: Mimics appear in stages 5-9
 SEED = 0xCAFE123C            # an ordinary court with a Mimic in view of the door (#1819)
 CELL = 5
 PLAY_FRAMES = 3000
+STARTS, KILLS = 6, 5
 FAILS: list[str] = []
 
 
@@ -93,10 +95,9 @@ def observe_reports_the_colour(env: QuintraPyBoyEnv) -> None:
 
 
 
-def pilot_clears_the_room(env: QuintraPyBoyEnv) -> None:
-    print("[play] the pilot clears a Mimic room")
-    obs = env.observe()
-    room = obs["room"]
+def play(env: QuintraPyBoyEnv) -> tuple[int | None, int | None]:
+    """The frames at which the Mimic fell and the room was clear (or left)."""
+    room = env.observe()["room"]
     pilot.reset_pilot()
     killed = cleared = None
     for frame in range(PLAY_FRAMES):
@@ -110,9 +111,25 @@ def pilot_clears_the_room(env: QuintraPyBoyEnv) -> None:
         env._set_action(pilot.controller_action(obs, frame))
         env.pb.tick()
     pilot.reset_pilot()
-    print(f"  Mimic dead at {killed}, room clear at {cleared}")
-    check(killed is not None, "the Mimic dies")
-    check(cleared is not None, f"the room is cleared within {PLAY_FRAMES} frames")
+    return killed, cleared
+
+
+def pilot_clears_the_room(env: QuintraPyBoyEnv, entry: io.BytesIO) -> None:
+    """From several starts: now and then the pilot is out of the door first (1
+    of 60 over five carts)."""
+    print("[play] the pilot clears a Mimic room")
+    runs = []
+    for start in range(STARTS):
+        entry.seek(0)
+        env.pb.load_state(entry)
+        env._set_action(0)
+        for _ in range(start * 10):
+            env.pb.tick()
+        runs.append(play(env))
+    print(f"  Mimic dead at, room clear at: {runs}")
+    kills = sum(k is not None for k, _ in runs)
+    check(kills >= KILLS, f"the Mimic dies in {kills} of {STARTS} starts (want {KILLS})")
+    check(all(c is not None for _, c in runs), f"the room is cleared within {PLAY_FRAMES} frames")
 
 
 def main() -> int:
@@ -127,9 +144,7 @@ def main() -> int:
             entry = io.BytesIO()
             env.pb.save_state(entry)
             observe_reports_the_colour(env)
-            entry.seek(0)
-            env.pb.load_state(entry)
-            pilot_clears_the_room(env)
+            pilot_clears_the_room(env, entry)
     finally:
         if env.pb is not None:
             env.pb.stop(save=False)

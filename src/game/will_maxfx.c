@@ -28,6 +28,7 @@
 #include "game/will_corvin.h"
 #include "game/will_levels.h"
 #include "game/will_maxfx.h"
+#include "game/unnamer_refuse.h"
 #include "game/will_wolfkin.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
@@ -294,7 +295,7 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 static u8 body_shut(u8 j) {
     if (hexa_boss_active && j == hexa_core_entity) return !hexa_heart_open && hexa_head_open == HEXA_NO_HEAD;
     return harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j)
-        || briar_shut(j);
+        || briar_shut(j) || unnamer_shut(j);
 }
 
 static void fx_hit(u8 j, u8 dmg) {

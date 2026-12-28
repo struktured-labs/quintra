@@ -12,6 +12,7 @@
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/status.h"
+#include "game/warp_plan.h"
 #include "game/will.h"
 #include "game/will_levels.h"
 
@@ -64,7 +65,8 @@ void sram_settle_run(u8 saved_rs, u8 saved_pl) BANKED {
     // Colossus), the bound oath_arts.c's unlocked_count() uses. A `>=
     // bosses_beaten` test here reset the newest art on Continue (#320).
     if (player.active_oath >= OATH_ART_COUNT
-        || player.active_oath > run_state.bosses_beaten)
+        || (player.active_oath > run_state.bosses_beaten
+            && player.active_oath > run_state.warp.paid))
         player.active_oath = 0;
     if (saved_pl <= PRE_WAYGEAR_PL_SIZE) {
         player.waygear_owned = 0;
@@ -112,4 +114,5 @@ void sram_settle_run(u8 saved_rs, u8 saved_pl) BANKED {
         }
     }
     projectile_sync_player_relics();
+    warp_plan_loaded();   // #1926
 }

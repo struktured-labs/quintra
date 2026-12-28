@@ -165,3 +165,7 @@ Placeholders until Carmelo decides, each in one constant or table:
 | A win after a warp | counts as a win, carries a mark, does not set the best time |
 | Where the way back leads | 1 stage back 50%, half the way 30%, stage 1 20% |
 | Ways ahead in a run | 2 |
+| What a rift's prompt says | `A RIFT`, for both kinds (`RIFT_SAYS_WHERE` 0). 1 names the dungeon it leads to, and what the trip costs |
+
+With 0 nothing at the rift warns that the skipped stages' Farfold relics are lost:
+saying so would tell the two kinds apart.

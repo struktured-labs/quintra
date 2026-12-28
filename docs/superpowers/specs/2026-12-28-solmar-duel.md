@@ -4,8 +4,9 @@
 
 **Built so far (draft 1):** the title's entry, his arena, the three acts with all
 five borrowed attacks, his magic, ward and Convergence, blades that meet, his
-hearts, the dusk twin, the twin spark with its time. **Not yet:** the rush after
-Hexa and its records (draft 2), his answers to habits and the fine tuning (3).
+hearts, the dusk twin, the twin spark with its time; equal hearts, his answers to
+habits and the tuning (part 3). **Not yet:** the rush after Hexa and its records.
+`src/game/duel.h` has every number.
 
 ## The idea
 
@@ -24,18 +25,23 @@ slowest hero's 0.8 px a tick. Easy: half as long again.
 |---|---|---|---|---|---|
 | Wolfkin | Claw Sword, one arc in front of him | blade up, its reach dotted on the floor | 48 | back off, or behind him | 1 heart |
 | Sauran | Tail charge, a straight line to the wall | he crouches, the lane is dotted | 44 | 14 px sideways | 1 heart |
-| Corvin | Feather fan: 5 slow feathers, a gap on each side of you | wings spread, a dot in each feather's way | 36 | one step into a gap | half |
-| Picsean | 3 bubbles, small and harmless on their way, that hang for 1.7 s | cheeks puff, their three places marked | 36 | walk round, or pop them | half |
-| Vespine | Three short stings, each at your new place | he hovers, a mark for each | 44 each | keep moving, never back | half each |
-| His magic | Moonfire, Thunder, Hex, Blizzard or Bramble: one per act | the hero's motes and colour | 48 | leave the mark, or outrun it | half |
+| Corvin | Feather fan: 5 slow feathers, a gap on each side of you | wings spread, a dot in each feather's way | 36 | one step into a gap | 1 heart |
+| Picsean | 3 bubbles, small and harmless on their way, that hang for 1.7 s | cheeks puff, their three places marked | 36 | walk round, or pop them | 1 heart |
+| Vespine | Three short stings, each at your new place | he hovers, a mark for each | 44 each | keep moving, never back | 1 heart each |
+| His magic | Moonfire, Thunder, Hex, Blizzard or Bramble: one per act | the hero's motes and colour | 48 | leave the mark, or outrun it | 1 heart |
+| Wolfkin and Corvin | Act III: the sword's swing throws 7 feathers, from any distance | the sword's dots, and a dot in each feather's way outside its reach | 48 | out of the reach, into a gap | 1 heart |
 | His own | Convergence, last act only: eight lanes, one missing | he glows in the middle, lanes dotted | 72 | the gap, or between two lanes | 1 heart |
 
-After each attack he is **winded for 45 to 60 ticks**: your turn. No hit costs
-more than one heart; on Easy each costs half a heart, as everywhere.
+Past 44 px his feathers fly closer together (2 instead of 3 of 32 of a turn), so
+the gaps stay about as wide from afar. Not on Easy.
+
+After an attack he is **winded**: your turn. 24 ticks in Acts I and II, 10 in
+Act III, 60 on Easy. No hit costs more than one heart; on Easy each costs half.
 
 **Blades meet.** Swing while his blade comes down and both step back unhurt,
 with a bright clang. It's the moment people remember from Shadow Link, and it
-gives a brave player an answer with every hero's A.
+gives a brave player an answer with every hero's A, within 44 px of him. From
+farther off a shot is a shot. A clash also stops the feathers.
 
 **His ward** (2 magic points, blue motes circle for 24 ticks as they do for you)
 stops shots for 1.5 s, not blades. One an act, at half his hearts; blades that
@@ -45,14 +51,16 @@ meet break it. A yellow square is always a mark, never anything else.
 
 He never reads the buttons. He sees what a player sees, **21 ticks late**, and
 remembers only the last few exchanges. An answer always comes with its normal
-warning, never twice in a row, and he picks one in about every third exchange.
+warning and never twice in a row. **An answer goes on:** two more attacks follow
+before he rests (four in Act III, where every attack does), each with its whole
+warning, one at a time.
 
 | You keep… | He answers… | And you can use it |
 |---|---|---|
-| swinging as soon as he is near (3 in 2 s) | steps back, then the sword | bait him, wait, hit him winded |
-| dodging to the same side (3 of the last 4) | turns his head to that side while he warns, and aims there | go the other way |
-| standing far off and shooting | dashes in, or raises his ward | let him come |
-| standing still in a corner | bubbles, to drive you out | |
+| swinging as soon as he is near | dashes back, then goes on | bait him, wait, hit him winded |
+| dodging to the same side (3 of the last 4) | sets feathers, stings or magic a little to that side; the dots show it | go the other way |
+| standing far off and shooting | dashes in | let him come |
+| standing still (1.5 s) | his magic, on you | keep moving |
 
 On Easy he doesn't answer at all.
 
@@ -61,30 +69,33 @@ On Easy he doesn't answer at all.
 - **Act I, one hero.** One attack, one spell. You learn his rhythm.
 - **Act II, he swaps** in the middle of the fight: the next hero shows above him
   for 60 ticks, harmless. Two attacks, and he starts to answer habits.
-- **Act III, all of them.** He swaps after every second attack, pauses are 45
-  ticks instead of 60, and his Convergence comes, once every 20 s at most. **Never two warnings at once**: a new one
-  starts only when nothing of the last attack is left, hanging bubbles included.
+- **Act III, all of them, and the peak.** He swaps after every second attack; his
+  own sword, which throws feathers now, returns between the others: Sauran, sword,
+  Corvin, sword, Picsean, sword, Vespine, sword. His Convergence comes once every
+  12 s at most. **Never two warnings at once**: a new one starts only when nothing
+  of the last attack is left, hanging bubbles included.
 
-The order of heroes is fixed: Wolfkin, Corvin, then Sauran, Corvin, Picsean,
-Wolfkin, Vespine in turn, two attacks each. So it can be learned. He swaps only
-when nothing of his is left in the air.
+The order is fixed, so it can be learned.
 
-## Health: hits, not damage
+## Equal hearts
 
-He has hearts on the top line, like you, and **a clean hit takes half a heart**,
-whatever your attack is. Will strikes and spells take one; at most three halves
-in one opening. I measured the five heroes' A on a target that stands still: 2.0
-to 2.8 hits a second, so nobody has it much easier. With ATK his health would
-have to swing with the gear, and a full rush kit would melt him.
+**A duel between equals: five hearts each.** As he greets you your hearts go down to
+five, one by one, and yours come back when it is over, won or lost. His row on
+the top wall has the same five in every act. Gear does not decide: no more
+hearts, and what gives a second life (Phoenix Thread, Last Light, the Crown)
+sleeps in the duel and is not spent. A hero's own healing art still works. The
+class select page says EQUAL HEARTS on the way to him.
 
-| | Boss Rush | Secret duel | Easy |
+A clean hit takes a sixth of one of his hearts (Easy a third) whatever your
+attack is, two at most between two of his attacks; the heart shows each one.
+
+| | Boss Rush (to come) | Secret duel | Easy |
 |---|---|---|---|
-| Acts | all three, short | three full ones | three |
-| His hearts | 12 (24 hits) | 12 an act (72 hits) | half |
-| Expected | 60 to 90 s | 2 to 4 min | half |
+| Your hearts | 5 | 5 | 5 |
+| His hearts | 5 an act, short acts | 5 an act (30 hits) | 5 an act (15 hits) |
 
-This assumes an exchange of about 3 s and a little over one hit in each. It's an
-estimate; I set it from played fights, as for the Golem.
+**Targets (coordinator, Dec 28):** average 20 to 35% wins, skilled 60 to 80%, no
+hero below 1 in 10 at average, 2.5 to 4 minutes. MEASURED
 
 ## Who you face
 
@@ -110,7 +121,7 @@ show an eleventh line `? ? ?` until you have beaten him.
 ## What winning gives
 
 - **The twin spark**, a small mark beside Solmar's crown on class select and in
-  Records: silver on Easy, gold on Normal. And the best time of the duel.
+  Records: pale on Easy, gold on Normal. And the best time of the duel.
 - He bows, and his arena's seal closes into one whole sun. No item, no power:
   it's an honour.
 - **Saves:** a new block of its own behind Solmar's crown in SRAM bank 1 (from
@@ -141,5 +152,6 @@ him. The results page gets an eleventh line, only when he was there.
 
 - The secret entry is on the title, a held DOWN and B, with an arrow by the spark.
 - The rush counts as cleared before he appears.
-- Hits, not damage. Gear still helps: hearts, defence, Will.
+- Hits, not damage. Later the same day: equal hearts, gear does not decide.
+- Two hits at most between his attacks; habits are the main lever, then pace.
 - To check on the real cart: his violet twin against the violet floor.

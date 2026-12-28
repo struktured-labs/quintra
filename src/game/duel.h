@@ -54,13 +54,14 @@
 #define DUEL_REST_HARD   24      // Normal, Acts I and II
 #define DUEL_REST_LAST   10      // Normal, Act III
 #define DUEL_FOLLOW_II    2      // more attacks before he rests, once he answers
-#define DUEL_FOLLOW_III   4
+#define DUEL_FOLLOW_III   6
 #define DUEL_SWAP_II      3      // attacks from one swap to the next: Act II, III
 #define DUEL_SWAP_III     2
 #define DUEL_FAN         36      // wings spread before the feathers (Easy 54)
 #define DUEL_FAN_EASY    54
 #define DUEL_FEATHERS     5
 #define DUEL_FEATHERS_III 7      // from his sword, last act
+#define DUEL_FAN_CLOSE   36      // px; nearer than that they fly one of 32 wider
 #define DUEL_FAN_NEAR    44      // px; past it, from Act II, they fly one of 32 closer
 #define DUEL_FAN_STEP     3      // of 32 a turn between two feathers
 #define DUEL_CHARGE      44      // Easy 66

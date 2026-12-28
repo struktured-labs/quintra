@@ -345,7 +345,7 @@ def rom_free_gates():
         missing = [k for k in ENV if k.startswith("QUINTRA_") and "KILN" not in k
                    and k not in text]
         check(not missing, f"{f} passes the DoomPilot addresses {missing or ''}")
-    check("keys = DoomPilot.filter(px, py, keys, frames)" in BOT
+    check("keys = QuintraPearl.filter(px, py, DoomPilot.filter(px, py, keys, frames))" in BOT
           and "doom_shelter_keys" not in BOT,
           "the bot's frame loop runs DoomPilot.filter on its final keys")
     import lupa.lua54 as l54

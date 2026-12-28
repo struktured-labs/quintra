@@ -433,8 +433,14 @@ def back_out(suspended):
 
 def in_room(e):
     """The run as it stands: the hero, and the run's whole state."""
-    ok = e.until(lambda: e.scr() == ROOM and not e.m[VEIL], 1500) >= 0
-    e.tick(60)
+    # Open for 30 frames running: the room can show for a moment before its veil.
+    clear = [0]
+
+    def settled():
+        clear[0] = clear[0] + 1 if e.scr() == ROOM and not e.m[VEIL] else 0
+        return clear[0] >= 30
+    ok = e.until(settled, 1500) >= 0
+    e.tick(30)
     return ok, e.m[RUSH_STATE], struct(e), bytes(e.m[RS:RS + RUN_STATE])
 
 

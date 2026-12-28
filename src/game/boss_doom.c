@@ -17,6 +17,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/spawn_reach.h"
+#include "game/unnamer_sky.h"
 #include "render/hud.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -217,7 +218,8 @@ static void cell(u8 job, u8 cx, u8 cy) {
     if (job == JOB_PAINT) {
         a = vram_peek(1, cx, cy);
         t = vram_peek(0, cx, cy);
-        if (!(a & 8) && (t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3)) {
+        if ((!(a & 8) && (t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3))
+            || (sky_room != SKY_OFF && a == 8 && (u8)(t - SKY_TILE) < SKY_TILES)) {
             vram_poke(0, cx, cy, (u8)(DOOM_WARD_TILE + ((cx ^ cy) & 1)));
             a = 8;
         }

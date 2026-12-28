@@ -31,6 +31,7 @@ from test_briar_acts import DASH, SNAG, TELL, Fight, g16  # noqa: E402
 RS_DIFFICULTY = addr("_run_state") + 26
 VISIBLE, WITHER = addr("_serpent_tail_visible"), addr("_br_wither")
 WALL, STRETCH = addr("_br_wall"), addr("_br_stretch")
+PASSES = addr("_loop_frame_counter")
 BLOOM, WIND, AUTO = addr("_br_bloom"), addr("_br_wind"), addr("_br_auto_open")
 SHUT_AT, TIMER = addr("_br_shut_at"), addr("_run_state") + 7
 BURN_SEG = addr("_br_burn_seg")
@@ -79,7 +80,7 @@ def kinds():
     return out
 
 
-def touch(pb, boss, seg, side=(0, 0), hold=8, keys=()):
+def touch(pb, boss, seg, side=(0, 0), hold=8, keys=(), runs=False):
     """Walking onto segment seg until it bites: (HP lost, i-frames, px thrown, still on
     it), zeros if it never does. A hit can land a lag frame later, and a frame
     can end inside the throw, so wait for one and let the other finish."""
@@ -94,11 +95,14 @@ def touch(pb, boss, seg, side=(0, 0), hold=8, keys=()):
             pb.memory[e] = pb.memory[e + 1] = 0
     for k in keys:
         pb.button_press(k)
-    for _ in range(hold):
+    for n in range(hold):
         bc.pin(pb, boss)
-        put16(pb, PL + 9, hx)
-        put16(pb, PL + 11, hy)
-        pb.memory[PL + 15] = 0
+        # Put back every frame, unless they run: put back in the middle of a
+        # pass, a runner can be charged for a step they never took.
+        if not (runs and n):
+            put16(pb, PL + 9, hx)
+            put16(pb, PL + 11, hy)
+            pb.memory[PL + 15] = 0
         pb.tick(1, render=True, sound=False)
         moved = max(abs(g16(pb, PL + 9) - hx), abs(g16(pb, PL + 11) - hy))
         if pb.memory[PL + 15] or (not keys and moved >= 8):     # a still hero's throw is free
@@ -108,13 +112,16 @@ def touch(pb, boss, seg, side=(0, 0), hold=8, keys=()):
         pb.button_release(k)
     if safe:
         pb.tick(2, render=True, sound=False)
-    # A frame can end inside the throw, on a way it tries and takes back: read
-    # the hero once two frames agree.
-    nx, ny = g16(pb, PL + 9), g16(pb, PL + 11)
-    for _ in range(12):
+    # A frame can end inside the throw, on a way it tries and takes back, and
+    # that pass can span frames: read the hero once two whole passes agree.
+    nx, ny, seen = g16(pb, PL + 9), g16(pb, PL + 11), pb.memory[PASSES]
+    for _ in range(24):
         pb.tick(1, render=True, sound=False)
-        was, (nx, ny) = (nx, ny), (g16(pb, PL + 9), g16(pb, PL + 11))
         safe = max(safe, pb.memory[PL + 15])       # or the hit lands only now
+        if (pb.memory[PASSES] - seen & 0xFF) < 2:
+            continue
+        was, (nx, ny) = (nx, ny), (g16(pb, PL + 9), g16(pb, PL + 11))
+        seen = pb.memory[PASSES]
         if was == (nx, ny):
             break
     on = abs(nx + 8 - x) <= 7 and abs(ny + 12 - y) <= 7
@@ -153,18 +160,26 @@ def body(easy):
                 pb.memory[WITHER] = 0xFF
                 got.append(walk_in(pb, boss, seg))
                 bc.run(pb, boss, 2)
-            ok(all(g[0] == COST[easy] and SAFE[easy] - 1 <= g[1] <= SAFE[easy]
-                                      and g[2] >= 8 and not g[3] for g in got),
+            # Hemmed in, the throw keeps the best short way it found (boss_touch.c):
+            # 2 of 864 walks over 12 start frames, with or without #1910's sky.
+            # One of the six may be such a one; it is as safe as the rest.
+            far = [g for g in got if g[2] >= 8 and not g[3]]
+            ok(all(g[0] == COST[easy] and SAFE[easy] - 1 <= g[1] <= SAFE[easy] for g in got)
+               and len(far) >= 5,
                f"{name}, {'thorn wall' if wall else 'slack vine'}, {kind}: every touch costs {COST[easy]}, "
-               f"{got[0][1]} i-frames, thrown {min(g[2] for g in got)} px clear")
+               f"{got[0][1]} i-frames, {len(far)} of 6 thrown {min((g[2] for g in far), default=0)} px clear")
         # #1828: grown over a hero who stands still, it moves them for nothing.
         lost, safe, moved, on = touch(pb, boss, kinds()["across"])
         ok(not lost and not safe and moved >= 8 and not on,
            f"{name}, {'thorn wall' if wall else 'slack vine'}: a still hero goes {moved} px clear, unhurt")
         bc.run(pb, boss, 2)
         # Running along a strand that came up beside them is not walking in.
-        lost, safe, moved, _ = touch(pb, boss, kinds()["across"], (-3, -6), 3, ("right",))
-        ok(not lost and moved >= 8, f"{name}: a hero running along it goes {moved} px clear, unhurt")
+        ran = []
+        for n in range(6):
+            ran.append(touch(pb, boss, kinds()["across"], (-3, -6), 6, ("right",), runs=True))
+            bc.run(pb, boss, 2 + n)
+        ok(all(not g[0] and g[2] >= 8 for g in ran),
+           f"{name}: a hero running along it goes {min(g[2] for g in ran)} px clear, unhurt, 6 times of 6")
         bc.run(pb, boss, 12)            # the pad's release, and any dash, are over
     seg = kinds()["across"]
     for what, a, v in (("withered twigs", WITHER, seg - 1), ("the stretched neck", STRETCH, seg + 2)):
@@ -202,28 +217,31 @@ def body(easy):
         old = [bc.vram_cell(pb, c) for c in spots]
         for cx, cy in spots:
             paint(pb, cx, cy, 9, 6 | 8)          # BR_T_DEAD on ATTR_LIVE
-        for n in range(6):           # the odd touch ends before the hedge's turn,
+        # Many a touch ends before the hedge's turn (0 px), and the odd one is
+        # read between two throws: of eight starts, judge those that threw.
+        tries = []
+        for n in range(8):
             got = touch(pb, boss, seg, side=(0, way * 3))
-            if got[2] >= 8:          # or is read between two throws: main reads it
-                break                # so from 1 start in 24. Try from another one.
+            cell = ((g16(pb, PL + 9) + 8) >> 3, (g16(pb, PL + 11) + 12) >> 3)
+            tries.append((got[2], cell))
+            assert not got[0], (plain, got)
             bc.run(pb, boss, n + 1)
-        cell = ((g16(pb, PL + 9) + 8) >> 3, (g16(pb, PL + 11) + 12) >> 3)
         for c, (t, a) in zip(spots, old):
             paint(pb, *c, t, a)
-        assert plain[2] >= 8 and not plain[0] and not got[0], (plain, got)
-        ok(cell not in spots and got[2] >= 8,
-           f"{name}: thorn on the {'upper' if way < 0 else 'lower'} side, the throw lands elsewhere {cell}")
+        assert plain[2] >= 8 and not plain[0], plain
+        far = [c for px, c in tries if px >= 8]
+        onto = sum(c in spots for c in far)
+        ok(len(far) - onto >= 2 and onto <= 1,
+           f"{name}: thorn on the {'upper' if way < 0 else 'lower'} side, {len(far) - onto} of {len(far)} throws land elsewhere {tries}")
     # Live thorn on every side: the free throw ends on it, with time to leave.
     spots = [((x >> 3) + dx, (y >> 3) + dy) for dx in range(-4, 5) for dy in range(-4, 5)]
     old = [bc.vram_cell(pb, c) for c in spots]
     for c in spots:
         paint(pb, *c, 9, 6 | 8)
-    lost, _, _, _ = touch(pb, boss, seg)
-    pb.tick(2, render=True, sound=False)      # the pass that threw them ends
-    safe = pb.memory[PL + 15]
+    lost, safe, _, _ = touch(pb, boss, seg)   # the most it granted: they run out
     for c, (t, a) in zip(spots, old):
         paint(pb, *c, t, a)
-    ok(not lost and 25 <= safe <= 30, f"{name}: thorn all round costs nothing at once, {safe} i-frames")
+    ok(not lost and 28 <= safe <= 30, f"{name}: thorn all round costs nothing at once, {safe} i-frames")
     # Against a wall: out the other side.
     x, y = bc.trail_point(kinds()["down"])
     cells = [((x + 12) // 8 + dx, y // 8 + dy) for dx in (0, 1) for dy in (-2, -1, 0, 1)]
