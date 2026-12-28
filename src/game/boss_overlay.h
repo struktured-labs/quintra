@@ -79,9 +79,24 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
-// ROOTS: 272..551 (br_stage, outside the block, guards it): Bogheart's root
-// web (bog_roots.c, #1905).
-#define BOV_ROOTS_X         272     // web_x[140]
-#define BOV_ROOTS_YK        412     // web_yk[140]
+// ROOTS: 272..572: Bogheart's (#1905). His root web's two tables, read only
+// while br_stage, outside the block, is set; then the bytes his own fight keeps
+// from bog_spawn to its end, for work RAM is full.
+#define BOV_ROOTS_X         272     // web_x[128]
+#define BOV_ROOTS_YK        400     // web_yk[128]
+#define BOV_ROOTS_PAL       528     // br_pal[4] (u16)
+#define BOV_ROOTS_STAY      536     // br_stay
+#define BOV_ROOTS_PX        537     // bog_web_px
+#define BOV_ROOTS_PY        538     // bog_web_py
+#define BOV_ROOTS_FLOOD     539     // bog_flood_left
+#define BOV_ROOTS_RUN       540     // bog_floor_run
+#define BOV_ROOTS_DUE       541     // bog_roots_due
+#define BOV_ROOTS_CRACK     542     // bog_crack_pal[4] (u16)
+#define BOV_ROOTS_PULSE     550     // bog_pulse[4]
+#define BOV_ROOTS_BLT       554     // bog_bl_t[4]
+#define BOV_ROOTS_SPX       558     // bog_sp_x[3]
+#define BOV_ROOTS_SPY       561     // bog_sp_y[3]
+#define BOV_ROOTS_SPT       564     // bog_sp_t[3]
+#define BOV_ROOTS_HURTS     567     // bog_hurts[6]
 
 #endif

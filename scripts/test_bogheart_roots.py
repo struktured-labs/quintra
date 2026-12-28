@@ -119,7 +119,7 @@ def everywhere():
         check(need <= WARN - 20, f"{tag}: the longest is {slow} px, {need:.0f} of {WARN} ticks"
               f" ({single} spots have just one)")
         check(not narrow, f"{tag}: it reaches both sides of the arena {narrow[:4]}")
-        check(most < 140, f"{tag}: at most {most} tiles (room for 140)")
+        check(most < 128, f"{tag}: at most {most} tiles (room for 128)")
         sizes.append(most)
     check(sizes[0] < sizes[1] < sizes[2] <= sizes[3], f"the web grows by act: {sizes}")
     pb.stop(save=False)

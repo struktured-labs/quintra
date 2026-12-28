@@ -62,8 +62,22 @@ MEMBERS = {
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
     "sun_state":            ("BOV_SUN", 72, "SUN"),
-    "web_x":                ("BOV_ROOTS_X", 140, "ROOTS"),
-    "web_yk":               ("BOV_ROOTS_YK", 140, "ROOTS"),
+    "web_x":                ("BOV_ROOTS_X", 128, "ROOTS"),
+    "web_yk":               ("BOV_ROOTS_YK", 128, "ROOTS"),
+    "br_pal":               ("BOV_ROOTS_PAL", 8, "ROOTS"),
+    "br_stay":              ("BOV_ROOTS_STAY", 1, "ROOTS"),
+    "bog_web_px":           ("BOV_ROOTS_PX", 1, "ROOTS"),
+    "bog_web_py":           ("BOV_ROOTS_PY", 1, "ROOTS"),
+    "bog_flood_left":       ("BOV_ROOTS_FLOOD", 1, "ROOTS"),
+    "bog_floor_run":        ("BOV_ROOTS_RUN", 1, "ROOTS"),
+    "bog_roots_due":        ("BOV_ROOTS_DUE", 1, "ROOTS"),
+    "bog_crack_pal":        ("BOV_ROOTS_CRACK", 8, "ROOTS"),
+    "bog_pulse":            ("BOV_ROOTS_PULSE", 4, "ROOTS"),
+    "bog_bl_t":             ("BOV_ROOTS_BLT", 4, "ROOTS"),
+    "bog_sp_x":             ("BOV_ROOTS_SPX", 3, "ROOTS"),
+    "bog_sp_y":             ("BOV_ROOTS_SPY", 3, "ROOTS"),
+    "bog_sp_t":             ("BOV_ROOTS_SPT", 3, "ROOTS"),
+    "bog_hurts":            ("BOV_ROOTS_HURTS", 6, "ROOTS"),
 }
 HOST = "SERPENT"
 
@@ -85,8 +99,9 @@ OWNERS = {
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
             "game/golem_volley", "game/golem_bears"),
-    # #1905: Bogheart's root web, only while br_stage is set.
-    "ROOTS": ("game/bog_roots",),
+    # #1905: Bogheart's root web, only while br_stage is set, and the bytes his
+    # own fight keeps beside it.
+    "ROOTS": ("game/bog_roots", "game/bogheart"),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"

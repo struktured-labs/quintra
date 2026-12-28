@@ -86,8 +86,7 @@ u8 bog_open;
 u8 bog_dead;
 u8 bog_set;
 u8 bog_bl[BOG_BLADDERS];
-u8 bog_bl_t[BOG_BLADDERS];
-u8 bog_sp_x[BOG_SPORES], bog_sp_y[BOG_SPORES], bog_sp_t[BOG_SPORES];
+// bog_bl_t, bog_sp_x, bog_sp_y, bog_sp_t and bog_hurts: boss_overlay.
 static u8 bog_act;           // the act the heart has set up
 static u8 bog_loaded;
 static u8 bog_lit;
@@ -96,10 +95,10 @@ static u8 bog_clink;
 u8 bog_beats;                // beats this act: spores by count
 static u8 bog_tri;           // 0..2 each beat: a third-beat cadence with no %
 static u8 bog_drunk;         // HP the drains gave back this act
-static u8 bog_pulse[BOG_BLADDERS];   // the pulse's cell + 1 down each vein (0 none)
+extern u8 bog_pulse[BOG_BLADDERS];   // the pulse's cell + 1 down each vein (0 none)
 static u8 bog_flood_t;
 static u8 bog_flood_k;
-static u16 bog_crack_pal[4]; // the room's own BGPAL_CRACK (the flood borrows it)
+extern u16 bog_crack_pal[4]; // the room's own BGPAL_CRACK (the flood borrows it)
 static u8 bog_bog_pal;
 u8 bog_doom;
 u8 bog_doom_burst;
@@ -107,10 +106,11 @@ static u8 bog_doomed;        // Swallows this act
 static u16 bog_doom_wait;    // ticks before another may start
 u8 bog_water_t;
 static u8 bog_water_k;       // the next vein to flood
-static u8 bog_floor_run;     // draw_floor is running
-u8 bog_roots_due;            // a root web waits for the floor to clear
-static u8 bog_web_px, bog_web_py;   // where the hero stood for the last web
-static u8 bog_flood_left;    // ticks the pools still lie
+// In boss_overlay (BOV_ROOTS_*), work RAM being full:
+extern u8 bog_floor_run;     // draw_floor is running
+extern u8 bog_web_px, bog_web_py;   // where the hero stood for the last web
+extern u8 bog_flood_left;    // ticks the pools still lie
+                             // and bog_roots_due: a web waits for a dry floor
 
 // Swallow's safe islands (tiles): west, east and south, round bladders
 // 0, 1 and 2 and clear of the heart's body and its thump rows.
@@ -314,7 +314,7 @@ static void clear_floor(void) {
 
 // Landed hits by source (1 thump, 2 spores, 3 a burst's splash, 4 the
 // flood, 5 the roots): the balance probes read them.
-u8 bog_hurts[6];
+extern u8 bog_hurts[6];
 
 static void hurt(u8 damage, u8 src) {
     if (player.iframes || player.shield_timer) return;
@@ -860,6 +860,7 @@ void bog_spawn(entity_t *core) BANKED {
     bog_roots_due = 0;
     bog_web_px = bog_web_py = 0;         // no spot yet: the hero is never there
     bog_flood_left = 0;
+    bog_floor_run = 0;
     bog_roots_reset();
     boss_doom_reset();
     boss_floor_reset();

@@ -13,7 +13,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-#define BR_CELLS 140             // the most tiles a web has
+#define BR_CELLS 128             // the most tiles a web has
 #define BR_CLEAR 3               // free tiles kept each side of the hero's strand
 // Ticks of each stage (Easy: the warnings half as long again).
 #define BR_CRACK 40

@@ -52,7 +52,7 @@ RANGES = {
     "FLOOR": (OFF["BOV_FLOOR_TX"], OFF["BOV_FLOOR_PAINTED"] + 4),
     "SERPENT": (0, SIZE),
     "BOG": (OFF["BOV_CINDER_TX"], OFF["BOV_CINDER_PAINTED"] + 8),
-    "ROOTS": (OFF["BOV_ROOTS_X"], OFF["BOV_ROOTS_YK"] + 140),
+    "ROOTS": (OFF["BOV_ROOTS_X"], OFF["BOV_ROOTS_HURTS"] + 6),
     None: (0, 0),
 }
 FLAGS = {

@@ -28,10 +28,10 @@ u8 br_stage;
 u8 web_t;
 u8 br_n;
 u8 br_drawn;                     // cells that show this stage's picture
-static u8 br_rate;               // cells a tick
-static u8 br_stay;               // how long this act's hero strand stays
+extern u8 br_stay;               // how long this act's hero strand stays (overlay)
+#define br_rate ((u8)((br_n >> 5) + 1))   // cells a tick
 #define MINE 0x80                // web_x: a cell of the hero's own strand
-static u16 br_pal[4];            // the room's own BGPAL_CRACK
+extern u16 br_pal[4];            // the room's own BGPAL_CRACK (overlay)
 
 // ------------------------------------------------------------ the web
 
@@ -55,7 +55,7 @@ typedef struct { u8 x, y, wait, in, seg[3]; } strand_t;
 #define STRANDS 16
 #define SD ((strand_t *)SCRATCH_ROOTS)
 #define SEEN (SCRATCH_ROOTS + STRANDS * sizeof(strand_t))   // 16 rows of 4 bytes
-static u8 sd_n;
+#define sd_n (SEEN[64])
 
 static void strand(u8 x, u8 y, u8 wait, u8 s0, u8 s1, u8 s2) {
     strand_t *s;
@@ -283,7 +283,6 @@ void bog_roots_cast(u8 act) BANKED {
     br_stay = stay[act & 3];
     if (RUN_IS_EASY()) br_stay >>= 1;
     lay(act);
-    br_rate = (u8)((br_n >> 5) + 1);
     for (k = 0; k < 4; ++k) br_pal[k] = palette_bg_shadow[BGPAL_CRACK][k];
     ember();
     art(0, ART_CRACK);
