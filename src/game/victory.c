@@ -62,6 +62,8 @@ static void render_results(void) {
     gotoxy(2, 12); text_write("time    "); text_u16((u16)(run_state.run_timer / 60));
     text_write(":"); text_digit((u8)((run_state.run_timer % 60) / 10));
     text_digit((u8)(run_state.run_timer % 10));
+    // Provisional (Carmelo, #1926): such a win counts, and sets no best time.
+    if (run_state.warp.solved & WARP_USED_AHEAD) text_write(" BY RIFT");
     if (new_best & 2) text_write(" FAST!");
     gotoxy(0, 15);
     text_write(dragmar_ready() ? "START=END A=DRAGMAR" : "START=END A=DESCEND");
@@ -105,7 +107,8 @@ void victory_enter(void) {
         hexa_clear = ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
             && run_state.bosses_beaten == (u8)(BOSSES_TO_WIN + 1)) ? 1 : 0;
         if (run_state.bosses_beaten == BOSSES_TO_WIN) {
-            new_best = sram_meta_record(run_state.score, 1, run_state.run_timer);
+            new_best = sram_meta_record(run_state.score, 1,
+                (run_state.warp.solved & WARP_USED_AHEAD) ? 0xFFFFu : run_state.run_timer);
             // Solmar's win is his own crown (#1302), not his attack hero's.
             sram_meta_record_hero_win(
                 PLAYER_IS_SOLMAR ? SOLMAR_TROPHY : player.class_id,

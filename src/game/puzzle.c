@@ -22,6 +22,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/warp_plan.h"
+#include "game/warp_rift.h"
 #include "game/sun_lattice.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -86,6 +87,7 @@ void puzzle_prepare_room_role(void) BANKED {
     // Every way in (#1819): only room_enter asked, so these walls stood after
     // a CONTINUE and never after a door.
     bomb_wall_prepare_room();
+    warp_rift_prepare();   // #1926: before the traps, which keep off it
 }
 
 u8 puzzle_combat_seal_policy(void) BANKED {

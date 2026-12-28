@@ -5,6 +5,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/warp_rift.h"
 #include "game/entity.h"
 #include "game/dungeon_director.h"
 #include "game/pickup.h"
@@ -123,7 +124,8 @@ static void prepare_events(void) {
         || room_encounter_kind == ENCOUNTER_HUNT
         || room_puzzle_kind != PUZZLE_NONE
         || room_hidden_secret_kind != HIDDEN_SECRET_NONE
-        || room_hidden_secret_restored) return;
+        || room_hidden_secret_restored
+        || warp_rift.x) return;   // #1926: its floor stays as the dial found it
     local = run_state_dungeon_local();
     // Let the opening four-cell phrase establish the biome's ordinary combat
     // grammar before introducing its signature verb. Thereafter, one event

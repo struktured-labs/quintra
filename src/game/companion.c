@@ -4,6 +4,7 @@
 
 #include "core/types.h"
 #include "game/companion.h"
+#include "game/warp_rift.h"
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -177,7 +178,9 @@ void companion_update(entity_t *e, u8 idx) BANKED {
     ty = (i16)player.y + 8;
     dx = tx - FIX8_TO_INT(e->x);
     dy = ty - FIX8_TO_INT(e->y);
-    if (dx > COMPANION_WARP_GAP || dx < -COMPANION_WARP_GAP
+    if (warp_rift.x && warp_rift_echo_stays()) {
+        // #1926: not a step nearer to the way back.
+    } else if (dx > COMPANION_WARP_GAP || dx < -COMPANION_WARP_GAP
         || dy > COMPANION_WARP_GAP || dy < -COMPANION_WARP_GAP) {
         companion_place_near_player(e);
         moved = 1;

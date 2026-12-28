@@ -19,6 +19,10 @@ while the 0-tick replay never went there. The replay now runs at PHASES
 extra ticks, and every phase must pass, so a timing-only change elsewhere
 moves the pilot without flipping the verdict.
 
+How long the pilot stays with the Basilisk turns on the phase too: 42 to 601
+frames over 24 replays on two carts that differ only in time (#1954). Four of
+them fell short of COVERAGE by luck, so it replays on until it has them.
+
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_basilisk_pillar.py
 """
@@ -37,7 +41,9 @@ ROM = ROOT / "rom/working/quintra.gbc"
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-court-wolfkin.pyboy"
 FRAMES = 2100
 HOLD = 30                         # qa_sweep's ENEMY_WALL_FRAMES
-PHASES = (0, 1, 2, 3)             # extra ticks after load_state (#1197)
+PHASES = 4                        # replays at 0, 1, 2.. extra ticks (#1197), at least
+MOST_PHASES = 10                  # and on, until COVERAGE frames were seen
+COVERAGE = 1200                   # Basilisk frames
 BODY_COLS = (-8, 0, 8, 16, 23)    # basilisk_place.c bas_col / bas_row
 BODY_ROWS = (-16, -8, 0, 8, 15)
 BASILISKS = (40, 42, 43)          # Ley, Sun, Nox (enemies.h)
@@ -114,11 +120,11 @@ def main() -> int:
         return 1
     fails = []
     total = 0
-    # The pilot kills it sooner at some phases: replay on, to at most 8, until
-    # there is enough to judge.
-    for phase in range(2 * len(PHASES)):
-        if phase >= len(PHASES) and total >= 300 * len(PHASES):
+    phases = 0
+    for phase in range(MOST_PHASES):
+        if phase >= PHASES and total >= COVERAGE:
             break
+        phases += 1
         r = run(phase)
         total += r["seen"]
         print(f"  phase +{phase}: {r['seen']} Basilisk frames; longest run on a "
@@ -132,9 +138,9 @@ def main() -> int:
         if r["worst"] >= HOLD:
             fails.append(f"phase +{phase}: a Basilisk held a wall tile under its "
                          f"body for {r['worst']} frames")
-    if total < 300 * len(PHASES):
-        fails.append(f"only {total} Basilisk frames over {2 * len(PHASES)} phases "
-                     f"(floor {300 * len(PHASES)}): too little coverage")
+    if total < COVERAGE:
+        fails.append(f"only {total} Basilisk frames over {phases} phases "
+                     f"(floor {COVERAGE}): too little coverage")
     for f in fails:
         print(f"  FAIL {f}")
     print(f"[basilisk-pillar] {'FAIL' if fails else 'PASS'}")
