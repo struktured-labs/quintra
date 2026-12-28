@@ -324,7 +324,7 @@ void puzzle_prepare_room(void) BANKED {
         || procgen_current_room_is_boss || run_state.secret_pending
         || run_state_is_shop() || run_state_is_sanctuary()) return;
 
-    if (warp_zones_on) warp_plan_ensure();   // #1926, off until it ships
+    if (warp_zones_on) warp_plan_ensure();   // #1926
     local = run_state_dungeon_local();
     rime_cell = rime_pick_cell();
     seed = procgen_room_seed(run_state.run_seed, run_state.biome_id,

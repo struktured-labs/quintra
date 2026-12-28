@@ -367,6 +367,7 @@ scripts/test_warp_travel.py
 scripts/test_warp_after.py
 scripts/test_warp_words.py
 scripts/test_warp_back.py
+scripts/test_warp_run.py timeout=1500
 scripts/test_rush_law_lock.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py

@@ -4,7 +4,7 @@
 An Index run into each of stages 3 to 6, over SEEDS seeds a stage: the rift, the
 way back, the three hints, both targets and the turn from warp_plan.c equal
 warp.rs's. The dungeon's own graph and Law Lock are as they are without the
-plan, whichever other dungeon it had to survey; and it is off by default.
+plan, whichever other dungeon it had to survey; and it is on by default.
 
     uv run --with pyboy python scripts/test_warp_parity.py
 """
@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_title_stage_warp import CLASS_SELECT, ROOM, SCREEN, boot, enter_index, press, symbol, ticks, until  # noqa: E402
 
+os.environ["QUINTRA_RIFTS"] = "1"      # as the cart ships them (the shim turns them off)
 ROOT = Path(__file__).resolve().parent.parent
 RS, ON, ZONE = symbol("run_state"), symbol("warp_zones_on"), symbol("warp_zone")
 CLOCK = symbol("loop_frame_counter")
@@ -64,7 +65,7 @@ def begin(pb, state, clock, on):
 
 def main():
     pb = boot()
-    assert pb.memory[ON] == 0, "the rifts are on before they ship"
+    assert pb.memory[ON] == 1, "the cart ships without its rifts"
     pb.stop(save=False)
     checked = held = back = 0
     slow, waits = 0, []
@@ -114,7 +115,7 @@ def main():
     assert held and back
     assert slow < 10, f"{slow} frames more at the door: a player would notice"
     print(f"[warp-parity] PASS {checked} dungeons, {held} with a rift ahead, {back} with the way back: cart == "
-          f"reference; the dungeon itself unchanged; the door never slower for it (middle {sorted(waits)[len(waits) // 2]:+d} black frames, worst {slow:+d}); off by default")
+          f"reference; the dungeon itself unchanged; the door never slower for it (middle {sorted(waits)[len(waits) // 2]:+d} black frames, worst {slow:+d}); on by default")
 
 
 if __name__ == "__main__":

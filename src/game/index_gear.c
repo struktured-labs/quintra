@@ -287,7 +287,7 @@ u8 index_gear_tick(u8 pressed) BANKED {
     // #1926: with the page up, not at the dungeon's door.
     // A press meanwhile counts as soon as it is done.
     if (page_t == 1u && warp_zones_on) {
-        warp_plan_gate();
+        if (warp_plan_gate()) { page_due = 0; return 0; }   // tapped meanwhile
         page_t = PAGE_DEAF;
     }
     if (page_t < PAGE_FRAMES
