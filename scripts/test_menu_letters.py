@@ -164,6 +164,17 @@ def title_side():
     text = " ".join(" ".join(rows).replace("~", " ").split())
     for word in ("HP", "OPTIONS", "MODE NORMAL"):
         check(word in text, f"rush build: {word!r}")
+    # A new deal runs the pickup code with the page up: its HUD digits and notices
+    # wrote over 0, 1, P and Q (#1900). test_menu_letters_mgba.sh does it after
+    # every fight, on an emulator as strict as a console.
+    for n, key in enumerate(("select", "right", "select", "right", "select", "down", "right")):
+        press(pb, key, 4)
+        ticks(pb, 20)
+        page(pb, f"rush build, {key} {n + 1}", BOSS, {})
+        rows, _ = read(pb.memory, LETTER)
+        check("OPTIONS" in " ".join(rows), f"rush build, {key} {n + 1}: 'OPTIONS'")
+    press(pb, "b", 4)                       # undoes the options, then leaves
+    ticks(pb, 40)
     press(pb, "b", 4)
     ticks(pb, 160)
     for key in CODE:

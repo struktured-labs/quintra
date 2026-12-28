@@ -33,6 +33,7 @@ scripts/test_boss_body_art.py
 scripts/test_boss_gallery_body_count.py
 scripts/test_boss_contact.py
 scripts/test_boss_defeat_art.py
+scripts/test_boss_falls_clean.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
@@ -210,6 +211,7 @@ scripts/test_duel_entry.py
 scripts/test_solmar_duel.py
 scripts/test_solmar_swap.py
 scripts/test_solmar_views.py
+scripts/test_hero_turns.py
 scripts/test_solmar_crown.py
 scripts/test_stage_looks.py
 scripts/test_wave_site_law.py
@@ -234,6 +236,7 @@ scripts/test_full_mp_hud.py
 scripts/test_gameover.py
 scripts/test_heart_pickup.py
 scripts/test_pickup_sfx.py
+scripts/test_sound_slides.py
 scripts/test_kiln_curtain.py
 scripts/test_hero_gear_word.py
 scripts/test_hero_walk_dirs.py
@@ -462,6 +465,7 @@ scripts/test_will_ready_cue.py
 scripts/test_pack_slots.py
 scripts/test_will_max.py
 scripts/test_vortex_cels.py
+scripts/test_vortex_leaves_enemies.py
 scripts/test_will_bar.py
 scripts/test_will_bar_linear.py
 scripts/test_will_mastery_hud.py
@@ -507,6 +511,7 @@ scripts/test_pilot_floor_patch.py
 scripts/test_pilot_strike_exit.py
 scripts/test_pilot_wyrm_stance.py
 scripts/test_pilot_fist_escape.py
+scripts/test_pilot_solid_wall.py
 scripts/test_pilot_bite_escape.py
 scripts/test_human_marks.py
 # #1495: room 202's thorn bloom and fault line send most phases to 203, so

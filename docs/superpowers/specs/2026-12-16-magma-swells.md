@@ -28,7 +28,7 @@ framework (`trap_hazards.c`) and uses that framework's room rules and seed.
   spawn or that spawn's ring.
 - A swell shares no tile with another hazard's footprint (#1439,
   `trap_box_clear`): a wall slot's `trap_slot_box` (spike apron, press
-  plate, shear run, pendulum swing, pivot ring) or a Glare Sentry dome. A
+  plate, shear run, pendulum swing, pivot ring) or a stone guardian. A
   press plate and a pendulum's swing read as plain floor, so the tile test
   alone let a swell cover them. Only the swell's own tiles are tested, not
   its ring, so a swell beside a plate stays where it was.

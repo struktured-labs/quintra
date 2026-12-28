@@ -1816,8 +1816,8 @@ class QuintraPyBoyEnv:
     GUARD_TELL, GUARD_TELL_EASY, GUARD_FLY, GUARD_RADIUS, GUARD_HALF = 40, 56, 32, 12, 8
 
     def _guardian_cells(self, mem) -> list[dict[str, int]]:
-        """What a player sees coming: the laser's flashing line and its beam, the
-        lobber's ring. In hero-centre space, delay = frames until it hurts."""
+        """What a player sees coming: Glarestone's flashing line and its beam,
+        Cragmortar's ring. In hero-centre space, delay = frames until it hurts."""
         a = self.addrs
         if "_trap_sentry_count" not in a:
             return []

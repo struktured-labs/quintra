@@ -311,7 +311,9 @@ void map_enter(void) {
         return;
     }
     mission_graph_ensure();
-    tiles_load_area_labels(); tiles_load_map_bg(); tiles_load_hud();
+    // The HUD first: its B icon and bounce offer share the shop coin's slot, and
+    // the SHOP key showed a bent arrow while it was loaded last (#1975).
+    tiles_load_area_labels(); tiles_load_hud(); tiles_load_map_bg();
     map_marks_begin();
     dungeon_director_refresh_route();
     map_frame_begin();

@@ -26,6 +26,7 @@
 #include "game/will_maxfx.h"
 #include "game/will_levels.h"
 #include "game/cinder_big.h"
+#include "game/oam_cap.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/rare_enemy.h"
@@ -891,6 +892,7 @@ void will_unwash(void) BANKED {
 void picsean_vortex_draw(void) BANKED {
     u8 oam, k;
     u8 *dst;
+    const u8 *src;
     if (washed && (u8)((u8)sys_time - wash_at) >= washed) will_unwash();
     if (will_maxfx_live) {
         will_maxfx_draw();
@@ -908,13 +910,24 @@ void picsean_vortex_draw(void) BANKED {
         oam = (u8)(boss_bar_oam + 4);
     if (oam >= PICSEAN_VORTEX_OAM_HI) return;
     dst = (u8 *)&shadow_OAM[oam];
+    src = seg_oam;
     k = (u8)(PICSEAN_VORTEX_OAM_HI - oam);
-    // Last eight ticks: blink out.
-    if (picsean_vortex_ticks < 8 && (picsean_vortex_ticks & 1)) {
-        do { *dst = 0; dst += 4; } while (--k);
-        return;
-    }
-    memcpy(dst, seg_oam, (u8)(k << 2));
+    do {
+        // The entity pass may have put an enemy or a shot here: it stays, for
+        // what can hurt must be seen (#1965). An arm covers the rest: loot and
+        // effects (tagged), a Colossus's body, and cells past this pass's last.
+        if (oam >= entity_oam_high || (u8)(*dst - 1u) >= 159u || (dst[3] & OAM_CAP_LOW)
+            || (oam >= oam_cap_boss_lo && oam < oam_cap_boss_hi)) {
+            // Last eight ticks: blink out.
+            dst[0] = (picsean_vortex_ticks < 8 && (picsean_vortex_ticks & 1)) ? 0 : src[0];
+            dst[1] = src[1];
+            dst[2] = src[2];
+            dst[3] = src[3];
+        }
+        ++oam;
+        dst += 4;
+        src += 4;
+    } while (--k);
 }
 
 // room_draw tail: OBJ overlays drawn after the entity pass and the champion.

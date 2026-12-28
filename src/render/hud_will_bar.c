@@ -42,6 +42,7 @@ static void lent_ink(u8 *buf, u8 n, u8 look) {
 void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED {
     u8 buf[16];
     u8 c, k, lo, hi, lit, white;
+    if (!hud_live) return;
     VBK_REG = 0;
     for (c = 0; c < 3; ++c) {
         lit = columns((u8)(fill + 1), c);
@@ -94,6 +95,7 @@ void hud_will_bar_step(u8 fill, u8 look) BANKED {
     u8 before = left_bits[bit];
     u8 lit = bit == 7 ? 0xFF : left_bits[(u8)(bit + 1)];
     u8 hi = bar_inner[c];
+    if (!hud_live) return;
     VBK_REG = 0;
     if (look & HUD_BAR_LOCKED) hi &= lit;
     // The leading edge is the new column, unless the bar is full.

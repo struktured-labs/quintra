@@ -10,6 +10,9 @@ extern const u16 class_obj_palettes[5][4];
 // Three earned colour ramps in the hero's own hue.
 void gear_art_load(u8 tier, u8 portrait) BANKED;
 void gear_sparks(void) BANKED;
+// The Compass's hero, from the cartridge (#1975): node (gear_art.c), YOU mark (hero_helper.c).
+void map_hero_load(void) BANKED;
+void map_hero_mini_load(void) BANKED;
 extern const u16 class_obj_upgrade_palettes[5][3][4];
 // Primary-attack palettes: spirit/ranged, steel, Rift Flail, Astral Spear.
 #define N_WEAPON_OBJ_PALETTES 11

@@ -2011,6 +2011,13 @@ SOLID_ROOM = 14
 SOLID_ROOM_LEAST = 10            # closer than this, walk back out to SOLID_ROOM
 _solid_room = {"out": False}
 
+# #1970: frames, since the hero last had a lane, in which its route led into a
+# solid body and evade_filter held it. Wolfkin's nearest stab at the Sun Golem's
+# side lies inside the stop, so it stood there for the rest of the fight. After
+# SOLID_WALL_FRAMES the route takes only poses and cells outside the stop.
+SOLID_WALL_FRAMES = 120
+_solid_wall = {"n": 0}
+
 
 def solid_gap(obs: dict, x: int, y: int) -> int | None:
     """px from the hero centre at pose (x, y) to a shut solid body."""
@@ -2061,6 +2068,12 @@ def golem_from_range(obs: dict, enemy: dict, reach: int, elapsed: int) -> int | 
     # Tap the pad only to turn: every aim tap walks 1-2 px in.
     turn = KILN_FACE.get(lane) != obs.get("facing")
     return (lane | ACTION_A) if turn and elapsed % 8 < 2 else ACTION_A
+
+
+def solid_clear(obs: dict, x: int, y: int) -> bool:
+    """Is pose (x, y) outside every solid body's stop (#1970)?"""
+    gap = solid_gap(obs, x, y)
+    return gap is None or gap > SOLID_BODY_STEP
 
 
 def make_room(obs: dict, pad: int) -> int:
@@ -3469,6 +3482,7 @@ def reset_pilot() -> None:
     _pearl["held"] = 0
     _fist["goal"] = None
     _solid_room["out"] = False
+    _solid_wall["n"] = 0
     _talk.update(leaving=False, last_a=0)
     _blocked_doors.clear()
     _blocked_world_edges.clear()
@@ -3795,6 +3809,8 @@ def evade_filter(obs: dict, action: int) -> int:
             return action
     else:
         _evade["still"] = 0
+    if best == 0 and pad and onto_solid_body(obs, pad):
+        _solid_wall["n"] += 1
     return (action & ~0x0F) | best
 
 
@@ -5356,7 +5372,15 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # into cover while navigating around it.
             # #893: a lane inside the retreat radius only feeds the retreat
             # above, so prefer lanes outside it.
+            if _solid_wall["n"] >= SOLID_WALL_FRAMES:
+                step = route_to_hostile(
+                    obs, enemy, fire_ranges[class_id], retreat,
+                    lambda x, y: solid_clear(obs, x, y),
+                    lambda cell: solid_clear(obs, cell[0] * 8 - 2, cell[1] * 8 - 8))
+                if step:
+                    return step
             return route_to_hostile(obs, enemy, fire_ranges[class_id], retreat)
+        _solid_wall["n"] = 0
 
         # A four-beat B tap; controller_action keeps A up while it releases.
         if elapsed % 180 < 4 and obs["mp"] >= 1:

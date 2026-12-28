@@ -8,11 +8,12 @@ with Picsean's (its extra-view slots wrap past Vespine to Wolfkin's).
 In each run:
 - VRAM: his front poses sit in the attack hero's slot of every band, his side
   view in hero_dir_slot(class, 1) and his back view in hero_dir_slot(class, 2),
-  in the idle and stride bands (assets/solmar/views.json).
+  in the idle, stride and Convergence bands (assets/solmar/views.json).
 - Walking: facing south draws his front slot, east his side slot unflipped,
   west the same side slot flipped, north his back slot unflipped.
-- His Convergence form has its front view only: hero_pose keeps that band on
-  his own slot, unflipped, facing west or north.
+- His Convergence form turns as well (#1966): hero_pose takes that band's side
+  slot, mirrored, facing west, and its back slot facing north. What the screen
+  shows is test_hero_turns.py's.
 - His face (#1768): in the idle and both down-facing strides, and in every
   gear look, both tall eyes and the mouth are on the head, in the same place.
   One stride used to have no eyes at all.
@@ -169,8 +170,6 @@ def run(cls: int) -> None:
             front = ts.art(pose)
             check(ts.obj_tiles(pb, base + cls * n, n) == front,
                   f"his front {pose} in {name}'s slot {cls}")
-            if pose not in WALK:
-                continue
             for view, slot in (("side", side), ("up", up)):
                 want = tiles(VIEWS["views"][view][pose])
                 check(ts.obj_tiles(pb, base + slot * n, n) == want,
@@ -185,12 +184,12 @@ def run(cls: int) -> None:
                   f"{what} (OAM tile {tile} = {pose} slot {slot}, attr {attr:#x})")
         caller = Caller16(pb)
         asc = BANDS["ascended"][0]
-        for button in ("left", "up"):
+        for button, slot, how, what in (("left", side, 3, "side view, mirrored"), ("up", up, 0, "back view")):
             face(pb, button)
             caller.call(HERO_POSE, (asc, 1))
             pose = caller.bc
-            check(pose & 0xFF == asc + cls * 4 and not (pose >> 8) & 3,
-                  f"facing {button}, his Convergence pose stays on his front slot, unflipped ({pose:#06x})")
+            check(pose & 0xFF == asc + slot * 4 and (pose >> 8) & 3 == how,
+                  f"facing {button}, his Convergence pose is its {what} ({pose:#06x})")
         beats = {}
         for tier in (0, 2, 3):
             caller.call(GEAR_ART, (tier, 1), (0, 1))

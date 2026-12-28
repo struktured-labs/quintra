@@ -1,10 +1,12 @@
-# Stone guardians: the laser and the lobber (#1923)
+# Stone guardians: Glarestone and Cragmortar (#1923)
 
 The stone statue that turns (the Glare Sentry of #1377) did little harm: half a
-heart, from a bolt that was easy to miss. It is now two kinds, and both hurt.
+heart, from a bolt that was easy to miss. It is now two kinds, and both hurt:
+**Glarestone**, the laser, and **Cragmortar**, the lobber (Carmelo's names, #1976). The
+code says laser and lobber; no text in the game names either.
 Stage 4's Sentry, the monster with the turning cross, is raised with them.
 
-| | laser | lobber | Sentry (monster) |
+| | Glarestone (laser) | Cragmortar (lobber) | Sentry (monster) |
 |---|---|---|---|
 | looks like | round dome, turning eye | square mortar | turning cross |
 | stages | 3, 5 to 9 | 5 to 9, about half the statues | from 4 |
@@ -18,7 +20,7 @@ Stage 4's Sentry, the monster with the turning cross, is raised with them.
   the game costs half a heart, and so do these.
 - No statue stands in stage 1 or 2, or in the Frost Vault (4), whose ice
   already makes dodging a skating lesson.
-- The lobber marks the spot the hero stands on when it locks, and never moves
+- Cragmortar marks the spot the hero stands on when it locks, and never moves
   the mark. Its ball harms nothing in the air. The ring's corners are the edge
   of the strike (12 px).
 - The ring and the ball's shadow are yellow and dark red, so that one of the two

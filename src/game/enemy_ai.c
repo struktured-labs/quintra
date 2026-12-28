@@ -441,7 +441,7 @@ static void shooter_tick(entity_t *e, const enemy_def_t *def) {
 // Doesn't move. Fires a 4-way cross that rotates each volley by ai_p0, on
 // an ai_p1-frame cadence. It blinks for TURRET_TELL ticks first (#1923: 21 to
 // react and 19 to step off a line; it was 8, and a fresh one had none). Its hits
-// are priced like the Glare Sentry's (sentry_damage).
+// are priced like the stone guardians' (sentry_damage).
 // ai_data[1] = fire cooldown, [4] = this volley is told, [5] = rotation counter.
 #define TURRET_TELL 40
 static void turret_tick(entity_t *e, const enemy_def_t *def) {

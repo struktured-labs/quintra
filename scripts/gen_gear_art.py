@@ -90,6 +90,14 @@ def build():
                             edits = lit
                     data = decorate(base, edits)
                     lines.append("    " + ", ".join(f"0x{v:02X}" for v in data) + ",")
+    # The Compass stands its hero on these (gear_art.c, map_hero_load).
+    lines.append("    // the lower two tiles of each hero's idle front, whatever the gear")
+    for hero in ART:
+        name = "solmar_idle" if hero == "solmar" else f"sprite_class_{hero}"
+        body = re.search(r"const u8 " + name + r"\[64\] = \{([^}]+)", source)[1]
+        feet = re.findall(r"0x..", body)[32:]
+        assert len(feet) == 32, name
+        lines.append("    " + ", ".join(feet) + ",")
     return "\n".join(lines) + "\n"
 
 

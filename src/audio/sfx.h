@@ -70,6 +70,8 @@ void sfx_play_will(void) BANKED;
 // A Will tier banked (#1740): takes CH1 at once, over music and shots; a
 // fanfare finishes first.
 void sfx_play_will_bank(void) BANKED;
+// The magic pickup (reward_sfx.c calls it): two notes in the same slot.
+void sfx_play_magic(void) BANKED;
 extern u8 sfx_will_pending;
 #define SFX_PEND_DEATH_BUMP 3
 void sfx_tick_will(void) BANKED;

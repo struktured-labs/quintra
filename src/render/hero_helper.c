@@ -15,7 +15,7 @@ static const u8 helper[5][128] = {
 #include "render/hero_helper_gen.inc"
 };
 
-// scripts/gen_map_hero_icons.py, the map's own marks and Solmar's.
+// scripts/gen_map_hero_icons.py: the Compass's YOU mark and Hero Clones' icon.
 static const u8 hero_mini[6][16] = {
     { 0x00, 0x81, 0x00, 0xC3, 0x7E, 0x81, 0x7E, 0xA5, 0x7E, 0x81, 0x3C, 0x42, 0x24, 0x5A, 0x00, 0x66 }, // wolfkin
     { 0x00, 0x30, 0x30, 0x48, 0x38, 0x56, 0x3E, 0x41, 0x3C, 0xC2, 0x5C, 0xA2, 0x14, 0x6A, 0x00, 0x1B }, // sauran
@@ -56,9 +56,18 @@ void hero_helper_ghost(u8 who, u8 tile) BANKED {
     VBK_REG = 0;
 }
 
+static const u8 *my_mini(void) {
+    return hero_mini[PLAYER_IS_SOLMAR ? 5u : player.class_id < 5 ? player.class_id : 0];
+}
+
+// The Compass's one-tile YOU mark.
+void map_hero_mini_load(void) BANKED {
+    VBK_REG = 0;
+    set_bkg_data(BGT_MAP_HERE, 1, my_mini());
+}
+
 void tiles_load_companion_sprite(void) BANKED {
-    u8 me = PLAYER_IS_SOLMAR ? 5u : player.class_id < 5 ? player.class_id : 0;
     VBK_REG = 0;
     set_sprite_data(SPR_COMPANION_WALK_A, 4, helper[hero_helper_who()]);
-    set_sprite_data(SPR_HERO_CLONES_ICON, 1, hero_mini[me]);
+    set_sprite_data(SPR_HERO_CLONES_ICON, 1, my_mini());
 }
