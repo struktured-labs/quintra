@@ -18,7 +18,7 @@ and requires a head's strike (hydra_huge_contact's own box) to land and cost
 HP within FRAMES.
 Measured worst first strike: 318 frames. #1659 lengthens a head's cycle (a
 44-frame tell and a 48-frame stuck window after each bite), so the window
-is 700 frames.
+is 2000 frames (he rests longer since #1909).
 """
 import io
 
@@ -28,7 +28,7 @@ from test_huge_hydra import COIL, states
 from test_hydra_coil import coil_cells
 from test_hydra_flanks import CLOCK, landed
 
-FRAMES = 700
+FRAMES = 2000
 PX, PY, PW, PH = COIL
 LOWEST_Y = 112                      # the floor above the arena's south wall
 XS = list(range(8, 209, 16)) + [208]
