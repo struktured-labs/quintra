@@ -79,7 +79,6 @@ pub fn generate_header() -> String {
     for (name, _) in grids::PLAYERS_WALK_A { declaration(&mut o, &format!("sprite_class_{name}_walk_a"), 64); }
     for (name, _) in grids::PLAYERS_WALK_B { declaration(&mut o, &format!("sprite_class_{name}_walk_b"), 64); }
     for (name, _) in grids::PLAYERS_HURT { declaration(&mut o, &format!("sprite_class_{name}_hurt"), 64); }
-    for (name, _) in grids::PLAYERS_CLAIM { declaration(&mut o, &format!("sprite_class_{name}_claim"), 64); }
     for (name, _) in grids::PLAYERS_ASCENDED { declaration(&mut o, &format!("sprite_class_{name}_ascended"), 64); }
     for (name, _) in grids::PLAYERS_ASCENDED_STEP { declaration(&mut o, &format!("sprite_class_{name}_ascended_step"), 32); }
     let _ = writeln!(o, "\n// 8x8 enemy sprites");
@@ -513,11 +512,6 @@ pub fn generate_motion() -> String {
         let _ = writeln!(o, "{}", emit_metasprite_c_array(
             &format!("sprite_class_{name}_hurt"), &tiles));
     }
-    for (name, lines) in grids::PLAYERS_CLAIM {
-        let tiles = sprite_to_tiles(&parse_grid(lines), grids::PLAYER_W, grids::PLAYER_H);
-        let _ = writeln!(o, "{}", emit_metasprite_c_array(
-            &format!("sprite_class_{name}_claim"), &tiles));
-    }
     let _ = writeln!(o, "void tiles_load_motion_sprites(void) BANKED {{");
     for (i, (name, _)) in grids::PLAYERS_WALK_B.iter().enumerate() {
         let _ = writeln!(o,
@@ -527,15 +521,6 @@ pub fn generate_motion() -> String {
         let _ = writeln!(o,
             "    set_sprite_data((u8)(SPR_CLASS_HURT_BASE + {i} * SPR_CLASS_STRIDE), 4, sprite_class_{name}_hurt);");
     }
-    let _ = writeln!(o, "}}");
-    let _ = writeln!(o, "void tiles_load_class_claim_sprite(u8 class_id) BANKED {{");
-    let _ = writeln!(o, "    switch (class_id) {{");
-    for (i, (name, _)) in grids::PLAYERS_CLAIM.iter().enumerate() {
-        let _ = writeln!(o,
-            "        case {i}: set_sprite_data((u8)(SPR_CLASS_BASE + {i} * SPR_CLASS_STRIDE), 4, sprite_class_{name}_claim); break;");
-    }
-    let _ = writeln!(o, "        default: set_sprite_data(SPR_CLASS_BASE, 4, sprite_class_wolfkin_claim); break;");
-    let _ = writeln!(o, "    }}");
     let _ = writeln!(o, "}}");
     o
 }

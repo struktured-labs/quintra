@@ -20,8 +20,6 @@
 // two extra-view slots in the idle and stride bands (call it after
 // tiles_load_hero_dir_atlas). No-op unless the player is Solmar.
 void solmar_art_load(void) BANKED;
-// The claim pose over the idle slot (after tiles_load_class_claim_sprite).
-void solmar_claim_load(void) BANKED;
 // His idle pose at OBJ tiles tile..tile+3 (class select's preview).
 void solmar_preview_load(u8 tile) BANKED;
 
