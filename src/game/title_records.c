@@ -349,7 +349,12 @@ void rush_records_render(void) BANKED {
         n = clock(rec.best_time, num);
         line(6, "TIME", num, n);
         i = tag & 7u;
-        pair(7, "HERO", hero_name[i <= RUSH_HERO_SOLMAR ? i : 0u]);
+        if (i > RUSH_HERO_SOLMAR) i = 0;
+        if (tag & RUSH_TAG_ECHO) {       // "CORVIN ECHO": line 8 is full
+            pair(7, "HERO", "ECHO");
+            for (n = 0; hero_name[i][n]; ++n) {}
+            edge((u8)(14u - n), 7, hero_name[i], PAGE_PAL_RED);
+        } else pair(7, "HERO", hero_name[i]);
         pair(8, "", "");
         if (tag & RUSH_TAG_PICKED) edge(1, 8, "PICKED", PAGE_PAL_RED);
         if (tag & RUSH_TAG_EASY) edge(8, 8, "EASY", PAGE_PAL_RED);
