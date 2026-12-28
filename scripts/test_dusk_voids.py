@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Live-ROM contract for Duskharrow's black holes (#1907, dusk_voids.c).
+
+Spec: docs/superpowers/specs/2026-12-27-duskharrow-black-holes.md
+  - none in Act I; from Act II two spots crack as the Soul Link is announced,
+    for DV_WARN ticks at least, and hurt nobody until the hole is drawn;
+  - an open hole costs one heart, then one a second; only its round shape
+    bites; a hero one step outside never pays;
+  - at most 4 / 5 / 6 at once (Easy 3), the oldest closes first; no spot of
+    the four beside Nightfall's lanterns in Act IV;
+  - every floor cell can be reached with all twelve spots taken, on lanes two
+    tiles wide;
+  - none left in the Harvest's omen, after an act change or after the kill,
+    and the floor and the doors' colours are the room's own again;
+  - the Pack leaves them as they were;
+  - the pilot sees them.
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from test_boss_identity import EN, PL, addr, enter_boss, put16
+from test_duskharrow import (BOSS_ACT, DK, HP, LINK, MAXHP, PLAYER_HP, bg, force_harvest,
+                             hold, no_harvest, place_feet, run, shot, until)
+
+ROOT = Path(__file__).resolve().parent.parent
+HDR = (ROOT / "src/game/dusk_voids.h").read_text()
+SRC = (ROOT / "src/game/dusk_voids.c").read_text()
+DUSK = (ROOT / "src/game/duskharrow.c").read_text()
+
+
+def const(name):
+    return int(re.search(rf"#define {name} +(\d+)", HDR).group(1))
+
+
+def table(name, src=SRC):
+    return [int(v) for v in re.findall(r"\d+", re.search(rf"{name}\[4\] = \{{(.*?)\}}|{name}\[3\] = \{{(.*?)\}}", src).group(0).split("=")[1])]
+
+
+COL, ROW, CAP = table("col_x"), table("row_y"), table("cap")
+SLOTS, WARN, TILE = const("DV_SLOTS"), const("DV_WARN"), const("DV_TILE")
+DV = {n: addr(f"_dv_{n}") for n in ("spot", "look", "rows", "warn")}
+CLOCK = addr("_boss_phase_clock")
+PAL = addr("_palette_bg_shadow")
+
+
+def door(pb):
+    return tuple(pb.memory[PAL + 24 + i] for i in range(8))
+
+
+def holes(pb):
+    """{spot: look} of the cracked (1) and open (2) ones."""
+    m = pb.memory
+    return {m[DV["spot"] + i]: m[DV["look"] + i] for i in range(SLOTS)
+            if m[DV["spot"] + i] != 255 and m[DV["look"] + i]}
+
+
+def drawn(pb, spot):
+    i = next(i for i in range(SLOTS) if pb.memory[DV["spot"] + i] == spot)
+    return pb.memory[DV["rows"] + i] == 3
+
+
+def cells(spot):
+    return [(COL[spot & 3] + c, ROW[spot >> 2] + r) for r in range(3) for c in range(3)]
+
+
+def painted(pb):
+    """Arena cells showing a hole's tile, a door colour or a crack colour."""
+    out = []
+    for y in range(1, 16):
+        for x in range(1, 27):
+            a = bg(pb, 1, x, y)
+            if (a & 8 and TILE <= bg(pb, 0, x, y) < TILE + 9) or a & 7 in (3, 4):
+                out.append((x, y))
+    return out
+
+
+def floor_map(pb):
+    return {(x, y): (bg(pb, 0, x, y), bg(pb, 1, x, y))
+            for y in range(1, 16) for x in range(1, 27)}
+
+
+def check_lanes():
+    """All twelve spots taken: one connected floor, and a two-tile square of
+    free floor can be walked from any lane to any other."""
+    taken = {c for s in range(12) for c in cells(s)}
+    free = {(x, y) for x in range(1, 27) for y in range(1, 16)} - taken
+    def flood(nodes):
+        nodes = set(nodes)
+        todo = [next(iter(nodes))]
+        seen = {todo[0]}
+        while todo:
+            x, y = todo.pop()
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in nodes and n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        return seen == nodes
+    assert flood(free), "the holes cut the floor in two"
+    wide = {(x, y) for x, y in free
+            if all((x + dx, y + dy) in free for dx in (0, 1) for dy in (0, 1))}
+    assert flood(wide), "a lane between the holes is one tile wide"
+    posts = list(zip(*(table2(n) for n in ("post_x", "post_y"))))
+    for s in range(12):
+        if (s & 3) in (0, 3) and s >> 2 != 1:
+            continue                         # shut in Act IV (asserted live)
+        for px, py in posts:
+            for x, y in cells(s):
+                assert not (px - 1 <= x <= px + 2 and py - 1 <= y <= py + 2), (
+                    f"spot {s} is within a step of the lantern at {px},{py}")
+
+
+def table2(name):
+    return [int(v) for v in re.findall(r"\d+", re.search(
+        rf"{name}\[4\] = \{{(.*?)\}}", DUSK).group(1))]
+
+
+def into_act(pb, boss, act):
+    m = pb.memory
+    run(pb, 90, no_harvest)
+    for a, hp in ((1, 190), (2, 120), (3, 60)):
+        if a > act:
+            break
+        m[boss + HP] = hp if m[boss + MAXHP] == 255 else m[boss + MAXHP] * hp // 255
+        assert until(pb, lambda: m[BOSS_ACT] == a, 20, no_harvest), f"no act {a + 1}"
+        run(pb, 60, no_harvest)
+    return m[boss + HP]
+
+
+def away(pb, hp):
+    """The hero parked in a lane, unhurt, the boss's health held."""
+    no_harvest(pb)
+    place_feet(pb, 9 * 8, 11 * 8)
+    pb.memory[hp[0]] = hp[1]
+
+
+def main():
+    subprocess.run([sys.executable, str(ROOT / "scripts/gen_dusk_voids.py"), "--check"], check=True)
+    check_lanes()
+
+    # 1. Act I: a full clock with no hole. Act II: the pair, its warning, the bite.
+    pb, boss = enter_boss(5, keep_open=True)
+    m = pb.memory
+    run(pb, 90, no_harvest)
+    plain, doors = floor_map(pb), door(pb)
+    run(pb, 300, lambda pb: (no_harvest(pb), m.__setitem__(boss + HP, 255)))
+    assert not holes(pb), "a black hole in Act I"
+    into_act(pb, boss, 1)
+    keep = (boss + HP, 190)
+    assert until(pb, lambda: holes(pb), 400, lambda pb: away(pb, keep)), "no hole in Act II's link"
+    assert m[CLOCK] >= 96 and not m[LINK], "the cracks came before or after the link's warning"
+    first = holes(pb)
+    assert len(first) == 2 and set(first.values()) == {1}, f"not a cracked pair: {first}"
+    near = min(range(12), key=lambda s: abs(9 * 8 - COL[s & 3] * 8 - 12) + abs(11 * 8 - ROW[s >> 2] * 8 - 12))
+    assert near in first, f"no crack nearest the hero: {first}, nearest {near}"
+    shot(pb, "voids_marks")
+    spot, frames = near, 0
+    cx, cy = COL[spot & 3] * 8 + 12, ROW[spot >> 2] * 8 + 12
+
+    def clean(pb):
+        """No shot or body may touch the probe: only the hole."""
+        for i in range(32):
+            e = EN + i * 28
+            if m[e] == 1 or (m[e] == 2 and e != boss):
+                m[e] = m[e + 1] = 0
+        put16(pb, boss + 3, 190 if cx < 110 else 10)
+        put16(pb, boss + 7, 30 if cy > 70 else 90)
+        m[boss + HP] = 190
+        m[boss + 9] = 60                     # no teleport
+        put16(pb, DK["since"], 0)
+
+    def stand(pb, fx, fy):
+        clean(pb)
+        m[PL + 15] = 0
+        place_feet(pb, fx, fy)
+
+    m[PLAYER_HP] = 10
+    while holes(pb).get(spot) == 1:
+        stand(pb, cx, cy)
+        pb.tick()
+        frames += 1
+        assert m[PLAYER_HP] == 10, f"hurt {frames} frames into the warning"
+        assert frames < 200, "the crack never opened"
+    assert frames >= WARN - 2, f"only {frames} frames of warning"
+    while not drawn(pb, spot):
+        stand(pb, cx, cy)
+        pb.tick()
+        assert m[PLAYER_HP] == 10 or drawn(pb, spot), "hurt before the hole was drawn"
+    m[PLAYER_HP] = 10
+    m[PL + 15] = 0
+    lost, at = 0, []
+    for t in range(130):
+        clean(pb)
+        place_feet(pb, cx, cy)
+        was = m[PLAYER_HP]
+        pb.tick()
+        if m[PLAYER_HP] < was:
+            lost += was - m[PLAYER_HP]
+            at.append(t)
+    shot(pb, "voids_open")
+    assert len(at) in (2, 3) and at[0] < 6 and 58 <= at[1] - at[0] <= 66 and lost == 2 * len(at), (
+        f"standing in a hole cost {lost} HP at {at}, not a heart a second")
+    # Round: the corners and one step outside are free.
+    for dx, dy in ((11, 11), (-11, 11), (13, 0), (0, -13), (-13, 0), (0, 13)):
+        m[PLAYER_HP] = 8
+        for _ in range(8):
+            stand(pb, cx + dx, cy + dy)
+            pb.tick()
+        assert m[PLAYER_HP] == 8, f"bitten {dx},{dy} from the middle"
+    assert all(bg(pb, 0, *c) == TILE + k and bg(pb, 1, *c) & 7 == 3
+               for k, c in enumerate(cells(spot))), "the hole is not its nine tiles"
+
+    # 2. The Pack leaves the holes as they were.
+    before = {c: (bg(pb, 0, *c), bg(pb, 1, *c)) for s, v in holes(pb).items() if v == 2 for c in cells(s)}
+    screen = addr("_loop_current_screen")
+    for key, want in (("start", 9), ("b", 5)):
+        m[PL + 15] = 255
+        pb.button_press(key)
+        assert until(pb, lambda: m[screen] == want, 200), f"no screen {want}"
+        pb.button_release(key)
+        run(pb, 30, hold)
+    after = {c: (bg(pb, 0, *c), bg(pb, 1, *c)) for c in before
+             if any(c in cells(s) for s, v in holes(pb).items() if v == 2)}
+    assert after and all(before[c] == v for c, v in after.items()), "the Pack lost a hole"
+
+    # 3. The Harvest's omen: every hole gone, floor and doors as they were.
+    until(pb, lambda: len(holes(pb)) >= 2 and 2 in holes(pb).values(), 400, lambda pb: away(pb, keep))
+    force_harvest(pb)
+    assert until(pb, lambda: m[DK["mode"]] == 2, 200, hold), "no omen"
+    assert not holes(pb), f"holes in the omen: {holes(pb)}"
+    assert door(pb) == doors, "the doors kept the holes' colours in the omen"
+    gen = [until(pb, lambda: m[DK["mode"]] == 0, 400, lambda pb: (hold(pb), holes(pb) and bad.append(1)))
+           for bad in [[]]]
+    assert gen[0], "the Harvest never ended"
+    pb.stop(save=False)
+
+    # 4. The caps, the lanterns' corners, and the act change.
+    most = {}
+    for act in (1, 2, 3):
+        pb, boss = enter_boss(5, keep_open=True)
+        m = pb.memory
+        hp = into_act(pb, boss, act)
+        assert not holes(pb) and not painted(pb), f"act {act + 1} began with holes"
+        peak, spots = 0, set()
+        for _ in range(2100):
+            away(pb, (boss + HP, hp))
+            pb.tick()
+            peak = max(peak, len(holes(pb)))
+            spots |= set(holes(pb))
+        most[act] = peak
+        assert peak == CAP[act], f"act {act + 1}: {peak} at once, not {CAP[act]}"
+        if act == 3:
+            shot(pb, "voids_night")
+            assert not spots & {0, 3, 8, 11}, f"a hole beside a lantern: {sorted(spots)}"
+        if act == 1:
+            m[boss + HP] = 120
+            until(pb, lambda: m[BOSS_ACT] == 2, 20, no_harvest)
+            run(pb, 30, no_harvest)
+            assert not holes(pb) and not painted(pb), "the act change left a hole"
+            assert door(pb) == doors, "the act change left the doors violet"
+        if act == 3:
+            # 5. The kill.
+            m[boss + HP] = 1
+            for _ in range(200):
+                hold(pb)
+                if m[DK["dead"]]:
+                    break
+                e = next(EN + i * 28 for i in range(31, -1, -1) if not m[EN + i * 28 + 1] & 1)
+                if not m[LINK]:
+                    for j in range(28):
+                        m[e + j] = 0
+                    m[e], m[e + 1] = 1, 0x17
+                    put16(pb, e + 3, (m[boss + 3] | m[boss + 4] << 8) + 6)
+                    put16(pb, e + 7, (m[boss + 7] | m[boss + 8] << 8) + 6)
+                    m[e + 14], m[e + 16], m[e + 25], m[e + 26] = 1, 120, 0xEE, 3
+                pb.tick()
+            assert m[DK["dead"]], "he did not fall"
+            run(pb, 30, hold)
+            assert not holes(pb) and door(pb) == doors, "the kill left a hole or violet doors"
+            wreck = {(m[DK["wreck_tx"]] + x, m[DK["wreck_ty"]] + y) for x in range(4) for y in range(3)}
+            now = floor_map(pb)
+            left = [c for s in range(12) for c in cells(s) if c not in wreck and now[c] != plain[c]]
+            assert not left, f"the floor is not the room's own again: {left[:4]}"
+        pb.stop(save=False)
+
+    # 6. Easy: three at once, half the damage, a longer warning.
+    pb, boss = enter_boss(5, keep_open=True, easy=True)
+    m = pb.memory
+    hp = into_act(pb, boss, 1)
+    peak, cracked = 0, 0
+    for _ in range(1500):
+        away(pb, (boss + HP, hp))
+        pb.tick()
+        peak = max(peak, len(holes(pb)))
+        cracked = max(cracked, max((m[DV["warn"] + i] for i in range(SLOTS)), default=0))
+    assert peak == const("DV_CAP_EASY"), f"Easy opened {peak}"
+    assert cracked >= const("DV_WARN_EASY") - 2, f"Easy warned {cracked}"
+    pb.stop(save=False)
+
+    print(f"[dusk-voids] PASS none in Act I, a pair a link, {frames} frames of warning, a heart a "
+          f"second inside the round shape only, at most {most[1]}/{most[2]}/{most[3]} (Easy {peak}), "
+          "lanes two wide with all twelve taken, none by a lantern at Nightfall, none in the "
+          "omen, after an act change or the kill; the Pack keeps them")
+
+
+if __name__ == "__main__":
+    main()

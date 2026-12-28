@@ -37,6 +37,8 @@
 #define BF_WARN_MIN 40           // the shortest warning any patch gets
 
 extern u8 boss_floor_live;       // patches are live (guards the overlay)
+extern u8 boss_floor_throb;      // 1: a boss with its own marks (dusk_voids.c)
+                                 // wants the crack palette's throb
 // The tables (boss_overlay aliases), exported for tests and pilots.
 extern u8 bf_tx[BF_SLOTS], bf_ty[BF_SLOTS], bf_w[BF_SLOTS], bf_h[BF_SLOTS];
 extern u8 bf_kind[BF_SLOTS], bf_warn[BF_SLOTS], bf_live[BF_SLOTS], bf_painted[BF_SLOTS];
