@@ -20,6 +20,7 @@
 #include "game/status.h"
 #include "game/waygear.h"
 #include "game/will.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/text.h"
 #include "content.h"
@@ -144,8 +145,8 @@ static void write_frame_seconds(u8 frames) {
 
 void inventory_status_enter(void) BANKED {
     u8 i;
-    DISPLAY_OFF;
     OBJ_HIDE();
+    lcd_veil_up();
     cls();
     draw_frames();
     gotoxy(6, 0); text_write(" STATUS ");
@@ -209,12 +210,12 @@ void inventory_status_enter(void) BANKED {
     for (i = 14; i <= 16; ++i) attr_row(i, 3);
     attr_row(17, 1);
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
 }
 
 static void draw_page(void) {
     u8 i;
-    DISPLAY_OFF;
+    lcd_veil_up();
     cls();
     draw_frames();
     gotoxy(4, 0); text_write(" WAYGEAR ");
@@ -259,9 +260,8 @@ static void draw_page(void) {
     attr_row(13, 3);
     for (i = 14; i <= 16; ++i) attr_row(i, 3);
     attr_row(17, 1);
-    SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down_sprites();
 }
 
 void inventory_waygear_enter(void) BANKED {

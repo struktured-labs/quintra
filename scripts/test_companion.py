@@ -21,7 +21,6 @@ EF_ACTIVE = 0x01
 EF_PLAYER_PROJ = 0x10
 PICKUP_COMPANION = 23
 SPR_COMPANION_A = 224
-SPR_COMPANION_B = 228
 SCREEN_ROOM = 5
 SCREEN_MAP = 8
 SCREEN_DIALOG = 10
@@ -188,12 +187,10 @@ def discover_through_secret(pb):
     follower = followers[0]
     kind = pb.memory[follower + 18]
     assert kind in range(3), f"invalid Road Echo role {kind}"
-    assert pb.memory[follower + 12] in (SPR_COMPANION_A, SPR_COMPANION_B)
+    assert pb.memory[follower + 12] == SPR_COMPANION_A
     assert pb.memory[follower + 25] == 0, "Road Echo has a blocking hitbox"
-    assert any(obj_tile(pb, SPR_COMPANION_A)), "Road Echo stride A is blank"
-    assert any(obj_tile(pb, SPR_COMPANION_B)), "Road Echo stride B is blank"
-    assert obj_tile(pb, SPR_COMPANION_A) != obj_tile(pb, SPR_COMPANION_B), (
-        "Road Echo stride frames are identical")
+    # Whose picture, and its steps: test_hero_helper.py (#1927).
+    assert any(obj_tile(pb, SPR_COMPANION_A)), "the Road Echo is blank"
     return follower
 
 
@@ -206,7 +203,7 @@ def test_follow_and_fire(pb, follower):
     pb.memory[follower] = ENT_PICKUP
     pb.memory[follower + 1] = 0x07
     pb.memory[follower + 12] = SPR_COMPANION_A
-    pb.memory[follower + 13] = 4 if kind == 0 else 6 if kind == 1 else 5
+    pb.memory[follower + 13] = 5
     pb.memory[follower + 17] = PICKUP_COMPANION
     pb.memory[follower + 18] = kind
     pb.memory[follower + 25] = 0
@@ -221,7 +218,7 @@ def test_follow_and_fire(pb, follower):
     tick(pb, 18)
     after = get16(pb, follower + 3)
     assert after > before, f"Road Echo did not follow east: {before}->{after}"
-    assert pb.memory[follower + 12] in (SPR_COMPANION_A, SPR_COMPANION_B)
+    assert pb.memory[follower + 12] == SPR_COMPANION_A
     (ROOT / "tmp").mkdir(exist_ok=True)
     pb.screen.image.save(ROOT / "tmp" / "road-echo-room.png")
 
