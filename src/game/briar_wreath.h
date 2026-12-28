@@ -19,7 +19,7 @@
 #define WR_TAG  0xB2             // ai_data[5] of her flying bullets
 
 enum { WR_OFF = 0, WR_REST, WR_THORNS, WR_BLADES, WR_PETALS };
-extern u8 wr_phase, wr_t;
+extern u8 wr_phase, wr_t, wr_flew;
 extern u8 wr_gap;                // the pocket's first empty place, 0 north, clockwise
 extern u8 wr_clear;              // tests: places (bit g) a hero can stand at
 extern u8 wr_count;              // wreaths this opening

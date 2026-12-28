@@ -54,9 +54,9 @@ def hers(m, core):
         return {i: (e[i * 28], 0, 0, e[i * 28 + 15], 0, 0) for i in range(32) if e[i * 28] in (1, 4) and e[i * 28 + 1] & 1 and e[i * 28 + 22] == TAG}
     for i in range(32):
         r = e[i * 28:i * 28 + 28]
-        # A frame can end between a shot of hers and its mark: its clock is full.
-        if r[0] in (1, 4) and r[1] & 1 and (r[22] == TAG or r[0] == 1 and r[23] == KIT and r[16] == 240 and m[COUNT] and m[core + STATE] in (0, 2, 5)
-                                                      and (r[15] == 5) <= (m[ACT] == 2)):
+        # A frame can end between a shot of hers and its mark: such a bullet
+        # is hers from the next frame, when it carries the mark.
+        if r[0] in (1, 4) and r[1] & 1 and r[22] == TAG:
             sx = [v - 256 if v > 127 else v for v in (r[10], r[11])]
             t = (r[0], r[3] + 4, r[7] + 4, r[15], sx[0] + r[5] / 256, sx[1] + r[9] / 256)
             if r[0] == 4 or t[4] or t[5]:          # half made: the next frame has it
@@ -98,7 +98,7 @@ def fight(easy, act):
     late, standing, short, count, styles = 0, {}, [], collections.Counter(), collections.Counter()
     steps, bad, inside, lines, cap = [], [], 0, 0, 0
     passes = {True: [0, 0], False: [0, 0]}
-    shut_for, prev, kind = 0, {}, REST
+    shut_for, prev, kind, stood_gap = 0, {}, REST, 0
     for frame in range(4200):
         cycle = frame % 300
         if cycle == 0:
@@ -132,6 +132,8 @@ def fight(easy, act):
         if opened:
             lines = max(lines, max(rows.values(), default=0))
         phase = m[PHASE]
+        if phase == THORNS and any(t[0] == 4 for t in up.values()):
+            stood_gap = m[GAP]
         if phase in (THORNS, BLADES) and m[CLOCK] > STAND - 3 and kind != phase:
             n = sum(t[0] == 4 for t in up.values())
             count[(phase, n)] += 1
@@ -164,7 +166,7 @@ def fight(easy, act):
             if thorns:
                 centre = (m[core + 3] + 16, m[core + 7] + 13)
                 steps.append(lane_step(thorns, centre))
-                g = m[GAP] * 45 + 22.5
+                g = stood_gap * 45 + 22.5        # the pocket as it stood
                 inside += sum(abs((math.degrees(math.atan2(vx, -vy)) - g + 180) % 360 - 180) < 40
                               for _, _, vx, vy in thorns)
         prev = up

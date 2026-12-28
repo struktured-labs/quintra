@@ -29,7 +29,8 @@ static const u8 pause[4] = { WR_PAUSES };
 #define PAUSE_EASY 44
 #define FIRST 3                  // after she opens
 
-u8 wr_phase, wr_t, wr_gap, wr_clear, wr_count;
+u8 wr_phase, wr_t, wr_gap, wr_clear, wr_count, wr_flew;
+static i16 wr_lx, wr_ly;
 static u8 wr_fx[WR_SLOTS];
 static u8 wr_ang[WR_SLOTS];      // 32 a turn
 static u8 wr_n, wr_blades;       // blades are due after this wreath
@@ -128,6 +129,7 @@ static void mark_new(void) {
 static void fly(u8 style) {
     u8 k;
     entity_t *f;
+    wr_flew = 1;
     kit_damage = BR_HIT;
     for (k = 0; k < wr_n; ++k) {
         if (!ours(k)) continue;
@@ -266,6 +268,7 @@ void briar_wreath_off(void) BANKED {
 
 void briar_wreath_tick(entity_t *e) BANKED {
     u8 k;
+    wr_flew = 0;
     if (!br_bloom) { briar_wreath_off(); return; }
     if (wr_phase == WR_OFF) {
         if (!kit_ready()) return;
@@ -292,7 +295,13 @@ void briar_wreath_tick(entity_t *e) BANKED {
         thorns_up(e);
         return;
     }
-    for (k = 0; k < wr_n; ++k) if (ours(k)) stand_place(e, k);
+    // They move with her, so only when she has moved (or they sprout).
+    if (e->x != wr_lx || e->y != wr_ly || wr_t > WR_STAND - 5) {
+        wr_lx = e->x;
+        wr_ly = e->y;
+        for (k = 0; k < wr_n; ++k) if (ours(k)) stand_place(e, k);
+    } else
+        for (k = 0; k < wr_n; ++k) if (ours(k)) entities[wr_fx[k]].state_timer = 3;
     if (--wr_t) return;
     if (wr_phase == WR_PETALS) fly(KIT_STAR);
     else {

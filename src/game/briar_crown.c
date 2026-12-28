@@ -74,7 +74,7 @@
 #define POLLEN_FALL  72             // marks stay while the grains fall
 // Burn (§7, way to win 3): a fire hit on live hedge lights it.
 #define BURN_STEP    8              // ticks per segment toward the crown
-#define BLOOM_BURN   40
+#define BLOOM_BURN   90             // #1968: was 40; her open mouth now fights back
 #define BURN_COOL    120            // after a burn arrives
 // #1481: each element's creep opens the crown for its own length (Easy
 // 1.5x, capped at 255): ice 120, poison 170 (a prune's), shadow 220.
@@ -751,7 +751,9 @@ void briar_motion(entity_t *e) BANKED {
     // entity_anim_counter phase, and skipping half the updates outright
     // could miss that phase forever (the crown then waited at full growth
     // for a tail that never filled: a 900-frame stall).
-    if (bud_ripe() && (br_brace ^= 1)) { serpent_tail_update(e); return; }
+    // Open, she skips one step in four (#1968): her wreath and volley both fly
+    // then. A ripe bud keeps the half pace above.
+    if (bud_ripe() ? (br_brace ^= 1) : (br_bloom && !(++br_brace & 3u))) { serpent_tail_update(e); return; }
     // Open, she does not burst either: her wreath stands where it was read.
     if (br_bloom) { br_burst_t = 0; n = 1; }
     else n = briar_snake_steps(e);
@@ -779,8 +781,9 @@ void briar_motion(entity_t *e) BANKED {
 u8 briar_volley(entity_t *e) BANKED {
     // No thorns on top of the lunge, the snag or the Last Bloom.
     if (e->state >= ST_TELL) return 20;
-    // Open, her wreath is the volley (briar_wreath.c).
-    if (br_bloom && WR_STATE(e)) return 20;
+    // Open, her volley keeps on round her wreath (briar_wreath.c), never on
+    // the tick a wreath flies: the two at once cost the game a frame.
+    if (br_bloom && WR_STATE(e) && (wr_flew || (wr_phase >= WR_THORNS && wr_t <= 2))) return 3;
     if (rest) { rest = 0; return 40; }
     // Nor a storm while she coils: its grains would fall into the tell.
     if (br_rose_dir == 2 && !br_pollen_t && e->state != 1 && ++br_volleys >= POLLEN_EVERY) {

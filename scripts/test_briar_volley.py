@@ -26,6 +26,7 @@ from test_hydra_volley import ACT, FAILS, check  # noqa: E402
 FORCE, BLOOM, BEAT = addr("_bb_force"), addr("_br_bloom"), addr("_br_beat")
 UNWINDS, VOLLEYS, POLLEN, ROSE = (addr(n) for n in ("_br_unwinds", "_br_volleys", "_br_pollen_t", "_br_rose_dir"))
 RING = addr("_br_ring_t")
+FLEW = addr("_wr_flew")
 STATE, CLOCK = 15, 18
 FEED, COIL, UNWIND, TELL, DASH, SNAG, LAST, DOOM = range(8)
 # needle 0, shard 2, blade 3, star 5, orb 6, carrier 7
@@ -33,8 +34,9 @@ WANT = [{0, 5}, {0, 2, 3, 5}, {0, 2, 5, 6}, {0, 3, 5, 7}]
 
 
 def wreath(m, e):
-    # A frame can end between a shot of hers and its mark: its clock is full.
-    return m[e + 22] == 0xB2 or m[BLOOM] and m[e + 16] == 240 and m[e + 23] == 0xD1
+    # A frame can end between a wreath's shot and its mark: its clock is full,
+    # on the tick it flew (her volley waits a tick then).
+    return m[e + 22] == 0xB2 or m[BLOOM] and m[FLEW] and m[e + 16] == 240 and m[e + 23] == 0xD1
 
 
 def plain(m):
@@ -129,7 +131,8 @@ def fire(m, step):
 
 def openings():
     """She opens with a rosebud (Act III) or a carrier (IV) in the air: it
-    never bursts, and she throws no volley beside her wreath (#1968). Control: left shut, it does."""
+    never bursts, and the next volley is skipped; then her volley goes on beside
+    her wreath (#1968). Control: left shut, it does."""
     for act, beat, name in ((2, 2, "orb"), (3, 2, "carrier")):
         for opens in (False, True):
             pb, m, core, step = stage(act, beat)
@@ -138,11 +141,15 @@ def openings():
                   f"act {act + 1}: one {name} flies")
             step(20)
             held, new = hostile(m), 0
+            last = held
             m[RING] = 6                        # and a corner's ring is due
             for _ in range(110):
                 step(1, bloom=100 if opens else 0)
+                # Seen two frames running: a frame can end inside a wreath's
+                # shot, before its mark.
                 now = hostile(m)
-                new, held = new + len(now - held), now
+                cur, last = now & last, now
+                new, held = new + len(cur - held), cur
             check((new == 0) == opens, f"act {act + 1}, {'opened under' if opens else 'control:'} "
                   f"a flying {name}: {new} new bullets")
             if opens:
@@ -152,7 +159,7 @@ def openings():
                     step(1, clock=1, bloom=100)
                     step(7, clock=None, bloom=100)
                     beats.append((m[BEAT] - was) & 255)
-                check(beats == [0, 0], f"act {act + 1}: and no volley while the wreath is up ({beats})")
+                check(beats == [0, 1], f"act {act + 1}: then a volley skipped, and one thrown ({beats})")
             pb.stop(save=False)
 
 
