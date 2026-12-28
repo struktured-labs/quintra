@@ -4,6 +4,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/cinder_big.h"
 #include "game/entity.h"
@@ -144,6 +145,17 @@ void cinder_fire_clear_all(void) BANKED {
     }
 }
 
+static u8 fire_loud;         // bit i: pool i strikes with the floor cue (#1903)
+
+// The pools just added are one warned attack: its wind-up now, and its strike
+// when they burn. The brand trails and the relit pools only tick.
+void cinder_fire_loud(void) BANKED {
+    u8 i;
+    for (i = 0; i < 8; ++i)
+        if (cinder_fire_delay[i]) fire_loud |= (u8)(1u << i);
+    sfx_floor_wind();
+}
+
 void cinder_fire_add(u8 x, u8 y, u8 delay, u8 ttl, u8 size) BANKED {
     u8 i = fire_cursor;
     i16 tx, ty;
@@ -164,6 +176,7 @@ void cinder_fire_add(u8 x, u8 y, u8 delay, u8 ttl, u8 size) BANKED {
     cinder_fire_size[i] = size;
     cinder_fire_delay[i] = delay;
     cinder_fire_ttl[i] = ttl;
+    fire_loud &= (u8)~(1u << i);
     fire_painted[i] = delay ? 1 : 2;
     fire_stamp(i);
 }
@@ -196,7 +209,8 @@ u8 cinder_fire_tick(void) BANKED {
             if (!d) {
                 fire_painted[i] = 2;
                 fire_stamp(i);
-                sfx_play(SFX_TICK);
+                if (fire_loud & (u8)(1u << i)) sfx_floor_strike();
+                else sfx_play(SFX_TICK);
             } else if (d == CINDER_POOL_FLASH || d == CINDER_POOL_FLASH / 2) {
                 /* Last-6-frame flash: flame for 3, ring for 3, then it burns. */
                 fire_painted[i] = d == CINDER_POOL_FLASH ? 2 : 1;

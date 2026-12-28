@@ -118,6 +118,7 @@ LARGE_BOSS=$(awk '/DEF _large_boss_index / {print $3}' "$NOI")
 SUN_STATE=$(awk '/DEF _sun_state / {print $3}' "$NOI")
 BB_PHASE=$(awk '/DEF _bb_phase / {print $3}' "$NOI")
 BB_SIDE=$(awk '/DEF _bb_side / {print $3}' "$NOI")
+SENTRY_COUNT=$(awk '/DEF _trap_sentry_count / {print $3}' "$NOI")
 SERPENT_TAIL=$(awk '/DEF _serpent_tail_active / {print $3}' "$NOI")
 HK_WELL=$(awk '/DEF _hk_well / {print $3}' "$NOI")
 HK_WINDOW=$(awk '/DEF _hk_window / {print $3}' "$NOI")
@@ -261,7 +262,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_HEXA_ACTIVE_ADDR="$HEXA_ACTIVE" QUINTRA_LARGE_BOSS_ADDR="$LARGE_BOSS" \
         QUINTRA_SUN_STATE_ADDR="$SUN_STATE" \
         QUINTRA_BB_PHASE_ADDR="$BB_PHASE" QUINTRA_BB_SIDE_ADDR="$BB_SIDE" \
-        QUINTRA_SERPENT_TAIL_ADDR="$SERPENT_TAIL" \
+        QUINTRA_SERPENT_TAIL_ADDR="$SERPENT_TAIL" QUINTRA_SENTRY_COUNT_ADDR="$SENTRY_COUNT" \
         QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \
         QUINTRA_HK_BEAT_ADDR="$HK_BEAT" QUINTRA_HK_DEAD_ADDR="$HK_DEAD" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \

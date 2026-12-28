@@ -83,7 +83,11 @@ def start_doom(pb):
     """Freeze the wyrm into Absolute Zero; return the frames it took."""
     pb.memory[WY["open"]] = 0
     freeze(pb, WM_DOOM, 0)
-    pb.tick()
+    # Its first pass lays the omen, and a frame can end before that.
+    for _ in range(3):
+        pb.tick()
+        if pb.memory[DOOM]:
+            break
     assert pb.memory[DOOM] == 1, f"no omen (doom state {pb.memory[DOOM]})"
 
 

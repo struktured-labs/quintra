@@ -5,6 +5,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
@@ -182,7 +183,7 @@ u8 boss_floor_add(u8 kind, u8 tx, u8 ty, u8 w, u8 h, u8 warn, u8 live) BANKED {
     bf_live[i] = live;
     bf_painted[i] = WARN;
     stamp(i);
-    sfx_play(SFX_TICK);
+    sfx_floor_wind();
     return i;
 }
 
@@ -268,7 +269,7 @@ u8 boss_floor_tick(void) BANKED {
             }
             bf_painted[i] = LIVE;
             stamp(i);
-            sfx_play(bf_kind[i] == BF_COMET ? SFX_DEATH : SFX_TICK);
+            sfx_floor_strike();
             if (bf_kind[i] == BF_COMET && covers(i, px, py)) {
                 hit |= hurt(2, 50);      // the impact
                 room_shake(1, 8);

@@ -2,7 +2,8 @@
 
 #include <gb/gb.h>
 
-#include "audio/sfx.h"
+#include "audio/boss_voice.h"
+#include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_phase.h"
@@ -114,10 +115,13 @@ u8 finale_volley(entity_t *e) BANKED {
     switch (b[0]) {
     case RIFTS:
         marked = (u8)(lances(e, 0) << 4);
-        sfx_play(SFX_TICK);
+        if (marked) sfx_floor_wind();
         break;
     case LANCES:
-        if (e->ai_data[4] & 0xF0u) lances(e, e->ai_data[4] >> 4);
+        if (e->ai_data[4] & 0xF0u) {
+            sfx_floor_strike();
+            lances(e, e->ai_data[4] >> 4);
+        }
         break;
     case WELL:
         well();
@@ -145,6 +149,9 @@ u8 finale_volley(entity_t *e) BANKED {
         }
         fx_spawn(SPR_FX_IMPACT, 5, x, y, 20);
     }
+    // The rifts and their lances have the floor cues (#1903): his shout would
+    // hold the channel for the whole of that short warning.
+    if (b[0] != RIFTS && b[0] != LANCES) boss_voice(8, BOSS_VOICE_ATTACK);
     e->ai_data[4] = (u8)(state + 2u) | marked;
     e->ai_data[1] = b[1];
     return 1;
