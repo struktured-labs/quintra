@@ -112,7 +112,7 @@ DIRS = (A_RIGHT, A_RIGHT | A_DOWN, A_DOWN, A_DOWN | A_LEFT,
 # of the two; test_human_marks.py reads them from the env.
 MARKED_ATTACKS = frozenset({
     "hydra_head", "fist", "floor", "kiln_charge", "brand", "harkstone", "icicle",
-    "spore", "mark", "thorn", "thorn_bloom", "fault", "fold", "leybeam", "guardian"})
+    "spore", "mark", "thorn", "thorn_bloom", "fault", "fold", "leybeam", "guardian", "duel"})
 IN_VIEW = frozenset({
     "solid", "body", "kiln", "kilnback", "tail", "coil", "limb",
     "pendulum", "wheel", "sink"})
@@ -346,7 +346,7 @@ def noi_symbols(rom: Path) -> dict[str, int]:
 
 
 MINIBOSS_KINDS = ("warden", "deep_warden")
-KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa",)
+KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa", "duel")
 
 # Per-kind slice caps when --boss-frames is not given (#1473). A slice that
 # reaches its cap ends as "timeout", which says nothing about the fight, so
@@ -362,7 +362,7 @@ BOSS_FRAMES_DEFAULT = 32400           # 9 minutes, over 2x BOSS_KILL_FRAMES_MAX
 BOSS_KILL_FRAMES_MAX = 15322          # quintra-artifacts/stage3-timeout (#1477)
 HEXA_STEP7_KILL_FRAMES_MAX = 19142    # quintra-artifacts/hexa-tuning, sweep H3
 KIND_FRAMES_DEFAULT = {"boss": BOSS_FRAMES_DEFAULT, "warden": MINIBOSS_FRAMES_DEFAULT,
-                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hexa": 43200}
+                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hexa": 43200, "duel": 28800}
 
 
 def slice_cap(kind: str, boss_frames, room_frames: int) -> int:
@@ -416,6 +416,17 @@ def enter_hexa(env) -> dict:
     return env.observe()
 
 
+def enter_duel(env, task: dict) -> dict:
+    """The Solmar duel (#1915) by its own door: the title's DOWN and B, class
+    select, his arena. The checkpoint only says who plays; the gear is the one the
+    duel hands out, dealt by when the hero is chosen, so the seed waits there."""
+    import duel_harness as dh
+    env.pb.stop(save=False)
+    env.pb = dh.enter(task["cls"], easy=bool(task.get("easy")), wait=1 + task["seed"] * 7 % 240)
+    env._held = 0
+    return env.observe()
+
+
 def hexa_core_hp(env) -> int:
     """Hexa's core HP, or 0 once the sanctum's fight is over."""
     a, mem = env.addrs, env.pb.memory
@@ -457,6 +468,9 @@ def run_slice(task: dict) -> dict:
             obs = enter_miniboss(env, task["stage"], task["kind"])
         if task["kind"] == "hexa":
             obs = enter_hexa(env)
+        if task["kind"] == "duel":
+            obs = enter_duel(env, task)
+            mem = env.pb.memory
         if task.get("will_cap"):
             # #210: force WILL_LEVEL_CAP (1 + Waygear bits 0-2 owned), and
             # with it Wolfkin's Claw Sword form (CLAW_FORM = cap - 1). Other
@@ -572,6 +586,9 @@ def run_slice(task: dict) -> dict:
                         dealt += enemy_hp[slot][1]
                     del enemy_hp[slot]
             if kind == "boss" and obs["bosses"] > before_bosses:
+                outcome = "cleared"
+                break
+            if kind == "duel" and mem[syms["_duel_state"]] == 7:      # DU_FALL
                 outcome = "cleared"
                 break
             if kind == "hexa" and hp > 0 and not boss_alive:

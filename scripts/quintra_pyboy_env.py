@@ -141,6 +141,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
                  "_sg_fuse", "_sg_open", "_bog_doom", "_reaper_loaded",
                  # #1583: a floor patch's warning left (_golem_fists).
+                 "_duel_on", "_duel_state", "_duel_t", "_duel_face", "_duel_x", "_duel_y", "_duel_kit",
+                 "_duel_marks", "_duel_mark_x", "_duel_mark_y", "_duel_gap", "_duel_bub_x", "_duel_bub_y",
+                 "_duel_bub_t",
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
@@ -1007,6 +1010,62 @@ class QuintraPyBoyEnv:
             self._drop_reach = int(rule.group(1)) if rule else 0
         return self._drop_reach
 
+    # duel.h: what Solmar is doing, and whom he borrows from.
+    DU_RAISE, DU_SWING, DU_CAST, DU_GLOW, DU_BURN = 3, 4, 9, 11, 12
+    DK_SWORD, DK_CHARGE, DK_BUBBLE, DK_STING = 0, 1, 3, 4
+
+    def _duel(self, mem) -> list[dict[str, int]]:
+        """#1915: what a player reads in the Solmar duel, in hero-centre space
+        (x+8, y+12): the dotted reach of his sword, his charge's lane, the marked
+        spots of his magic, darts and bubbles, hanging bubbles, and the lanes of
+        his Convergence. `delay` is what is left of the warning. His feathers and
+        bolts are shots, seen as any others."""
+        a = self.addrs
+        if "_duel_on" not in a or not mem[a["_duel_on"]]:
+            return []
+        st, t, face, x, y, kit = (mem[a["_duel_" + n]] for n in ("state", "t", "face", "x", "y", "kit"))
+        out = []
+
+        def box(x0, y0, x1, y1, delay):
+            out.append({"kind": "duel", "x0": x0, "y0": y0, "x1": x1 + 1, "y1": y1 + 1, "delay": max(0, delay)})
+        cx, cy = x + 8, y + 12
+        told = st == self.DU_RAISE
+        if kit == self.DK_SWORD and st in (self.DU_RAISE, self.DU_SWING):
+            d = t if told else 0
+            if face == 1:
+                box(cx - 4, cy - 28, cx + 28, cy + 28, d)
+            elif face == 3:
+                box(cx - 28, cy - 28, cx + 4, cy + 28, d)
+            elif face == 2:
+                box(cx - 28, cy - 4, cx + 28, cy + 28, d)
+            else:
+                box(cx - 28, cy - 28, cx + 28, cy + 4, d)
+        if kit == self.DK_CHARGE and st in (self.DU_RAISE, self.DU_SWING):
+            d = t if told else 0
+            if face in (1, 3):
+                box(cx if face == 1 else 0, cy - 12, 160 if face == 1 else cx, cy + 12, d)
+            else:
+                box(cx - 12, cy if face == 2 else 0, cx + 12, 136 if face == 2 else cy, d)
+        for k in range(min(mem[a["_duel_marks"]], 3)):
+            mx, my = mem[a["_duel_mark_x"] + k], mem[a["_duel_mark_y"] + k] + 2
+            d = t if st in (self.DU_RAISE, self.DU_CAST) else 0
+            if kit == self.DK_BUBBLE and st != self.DU_CAST:
+                d = d + 48 if told else mem[a["_duel_bub_t"]] - 102
+            box(mx - 13, my - 13, mx + 13, my + 13, d)
+        for k in range(3):
+            left = mem[a["_duel_bub_t"] + k]
+            if 0 < left < 102:
+                bx, by = mem[a["_duel_bub_x"] + k], mem[a["_duel_bub_y"] + k]
+                box(bx - 10, by - 10, bx + 10, by + 10, 0)
+        if st in (self.DU_GLOW, self.DU_BURN):
+            d = t if st == self.DU_GLOW else 0
+            for lane, (dx, dy) in enumerate(((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))):
+                if lane != mem[a["_duel_gap"]]:
+                    for k in range(1, 9):
+                        box(x + 8 + dx * k * 10 - 8, y + 8 + dy * k * 10 - 8,
+                            x + 8 + dx * k * 10 + 8, y + 8 + dy * k * 10 + 8, d)
+        return out
+
     def _golem_giant(self, mem) -> list[dict[str, int]] | None:
         """#1742: the four fists fused. A player sees the giant follow their
         row at a side wall, hold still, then cross to the other wall: its lane
@@ -1657,6 +1716,7 @@ class QuintraPyBoyEnv:
         # _mark_hydra_target (observe calls it first).
         out.extend(getattr(self, "_hydra_hazards", ()))
         out.extend(self._golem_fists(mem))
+        out.extend(self._duel(mem))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         out.extend(self._room_trap_cells(mem))

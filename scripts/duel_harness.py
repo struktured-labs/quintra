@@ -8,7 +8,7 @@ BOW, WALK, DASH, RAISE, SWING, REST, CLASH, FALL, SWAP, CAST, WARD, GLOW, BURN =
 HP, IFRAMES = PL + 2, PL + 15
 
 
-def enter(hero=0, solmar=False, easy=False, attack=0):
+def enter(hero=0, solmar=False, easy=False, attack=0, wait=0):
     """Title, DOWN and B, class select, his arena; the bow still to come."""
     pb = title()
     hold(pb, ("down", "b"), 2, 124)
@@ -33,6 +33,7 @@ def enter(hero=0, solmar=False, easy=False, attack=0):
         for _ in range(attack):
             pb.button("right")
             ticks(pb, 12)
+    ticks(pb, wait)                          # the gear is dealt by the clock
     for _ in range(80):
         if pb.memory[SCREEN] == ROOM:
             break

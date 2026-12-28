@@ -14,7 +14,7 @@
 #define DUEL_SKIN     10
 #define DUEL_HITS     24         // an act of the secret duel; Easy half
 #define DUEL_HP_UNIT   8
-#define DUEL_HIT_CAP   3         // between two of his attacks
+#define DUEL_HIT_CAP   2         // between two of his attacks
 
 // What he is doing. Tests and the pilot parse these lines.
 #define DU_BOW    0              // the greeting: nobody can be hurt
