@@ -41,9 +41,9 @@ u8 sl_ang[SL_MAX_FIX];
 u8 sl_solved_ang[SL_MAX_FIX];
 u8 sl_lit[SL_MAX_FIX];
 u8 sl_crystal_x, sl_crystal_y;
+#ifdef SL_HOST       // on the cartridge: boss_overlay.h, LATTICE
 u8 sl_beam_h[SL_BITS];
 u8 sl_beam_v[SL_BITS];
-#ifdef SL_HOST
 u8 sl_fixbits[SL_BITS];
 #endif
 u8 sl_touch[SL_TOUCH_BYTES];
