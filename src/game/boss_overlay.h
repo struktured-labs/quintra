@@ -124,7 +124,7 @@
 #define BOV_BROOD_HP        490     // brood_hp_seen[32]
 #define BOV_BROOD_HURT      522     // brood_hurt_left[32]
 
-// HYDRA: 272..297: the Blood Hydra's heads and fury (hydra_heads.c, #1909),
+// HYDRA: 272..300: the Blood Hydra's heads and fury (hydra_heads.c, #1909),
 // from hydra_heads_spawn to his end. On the bytes of ROOTS and PRISM: never
 // live together (the gate's SHARES).
 #define BOV_HY_FURY_T       272
@@ -152,5 +152,6 @@
 #define BOV_HY_WAVE         295
 #define BOV_HY_WAVE_A       296
 #define BOV_HY_NEXT         297
+#define BOV_HY_REST         298     // hy_rest[3]
 
 #endif

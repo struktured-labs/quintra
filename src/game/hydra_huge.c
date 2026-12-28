@@ -240,6 +240,7 @@ static void head_tick(u8 i, u8 busy) {
         if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1))
             hh_depth[i] = aim_y();
         if (--h[HH_HT]) return;
+        hy_rest[i] = 0;                    // a bite earns the whole rest
         h[HH_HS] = HH_LUNGE;
         h[HH_HT] = hh_depth[i];            // the strike's depth
         return;
@@ -274,7 +275,8 @@ static void head_tick(u8 i, u8 busy) {
         // #1823: was 24 and 70, then 36 and 100; the length knob. #1909: two
         // thirds of his health went while a head bit, now his heads shoot more.
         // In a fury he hardly rests: bites catch whoever will not step back.
-        h[HH_HT] = hy_fury ? 40 : rage ? 130 : 250;
+        h[HH_HT] = hy_fury ? 40 : hy_rest[i] ? hy_rest[i] : rage ? 130 : 250;
+        hy_rest[i] = 0;
         return;
     }
 }

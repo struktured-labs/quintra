@@ -337,6 +337,27 @@ def tiles():
     pb.stop(save=False)
 
 
+def camping():
+    """No place where he stops biting. Beside the coil his attacks came so often
+    that each began the head's rest anew: one bite in 4000 frames (#1909)."""
+    for act in (1, 3):
+        pb, core = enter_boss(7, keep_open=True, clock=777)
+        m = pb.memory
+        m[FORCE] = 0xFF
+        top, bites, was = m[core + 23], 0, [0] * 3
+        for _ in range(4000):
+            m[core + 14] = max(1, top * (100, 70, 45, 20)[act] // 100)
+            hold(m)
+            put(m, PL + 9, 72)
+            put(m, PL + 11, 52)
+            pb.tick()
+            now = [m[HEADS + i * 4 + 2] for i in range(3)]
+            bites += sum(n == 3 and w != 3 for n, w in zip(now, was))
+            was = now
+        pb.stop(save=False)
+        check(bites >= 5, f"act {act + 1}: a hero camping beside the coil is bitten {bites} times in 4000 frames")
+
+
 def pearl_home():
     """A batted pearl lands for its 10 and throws every living head open."""
     pb, core = enter_boss(7, keep_open=True, clock=777)
@@ -397,6 +418,7 @@ def main():
     heads()
     fury()
     tiles()
+    camping()
     pearl_home()
     bloodtide()
     if FAILS:

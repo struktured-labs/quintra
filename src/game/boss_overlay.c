@@ -34,7 +34,7 @@ __asm
     .globl _hy_fury_t, _hy_att, _hy_t, _hy_wants, _hy_reel, _hy_fury
     .globl _hy_answer, _hy_guard, _hy_took, _hy_streak, _hy_hp, _hy_hero
     .globl _hy_orb_i, _hy_orb_x, _hy_orb_y, _hy_orb_a, _hy_orb_t, _hy_ring_t
-    .globl _hy_left, _hy_more, _hy_ang, _hy_again, _hy_wave, _hy_wave_a, _hy_next
+    .globl _hy_left, _hy_more, _hy_ang, _hy_again, _hy_wave, _hy_wave_a, _hy_next, _hy_rest
     .globl _web_x, _web_yk, _br_pal, _br_stay, _bog_web_px, _bog_web_py
     .globl _bog_flood_left, _bog_floor_run, _bog_roots_due, _bog_crack_pal
     .globl _bog_pulse, _bog_bl_t, _bog_sp_x, _bog_sp_y, _bog_sp_t, _bog_hurts
@@ -110,6 +110,7 @@ _hy_again              == _boss_overlay + BOV_HY_AGAIN
 _hy_wave               == _boss_overlay + BOV_HY_WAVE
 _hy_wave_a             == _boss_overlay + BOV_HY_WAVE_A
 _hy_next               == _boss_overlay + BOV_HY_NEXT
+_hy_rest               == _boss_overlay + BOV_HY_REST
 _prism_class          == _boss_overlay + BOV_PRISM_CLASS
 _sl_beam_h            == _boss_overlay + BOV_LATTICE_H
 _sl_beam_v            == _boss_overlay + BOV_LATTICE_V

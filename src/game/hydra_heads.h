@@ -66,6 +66,9 @@ extern u8 hy_fury;               // greed has made him furious
 extern u8 hy_guard;              // ticks his scales stay shut
 extern u8 hy_wave, hy_wave_a;    // a furious fan owes its second wave, there
 extern u8 hy_next;               // the head whose beat is next + 1: it does not bite
+// What an idle head had left of its rest when it shot: it goes on with that, or a
+// head that shoots often would never bite.
+extern u8 hy_rest[3];
 extern u8 hy_answer;             // the Lance owes a batted pearl its answer
 extern u8 hy_reel;               // ticks since a pearl came home, counting down
 

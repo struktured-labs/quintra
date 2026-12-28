@@ -103,6 +103,7 @@ MEMBERS = {
     "hy_wave":              ("BOV_HY_WAVE", 1, "HYDRA"),
     "hy_wave_a":            ("BOV_HY_WAVE_A", 1, "HYDRA"),
     "hy_next":              ("BOV_HY_NEXT", 1, "HYDRA"),
+    "hy_rest":              ("BOV_HY_REST", 3, "HYDRA"),
     "prism_class":          ("BOV_PRISM_CLASS", 132, "PRISM"),
     "sl_beam_h":            ("BOV_LATTICE_H", 43, "LATTICE"),
     "sl_beam_v":            ("BOV_LATTICE_V", 43, "LATTICE"),

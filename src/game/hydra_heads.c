@@ -60,6 +60,7 @@ void hydra_heads_spawn(void) BANKED {
     hy_fury = hy_streak = hy_guard = hy_took = 0;
     hy_fury_t = 0;
     hy_hero = hy_wave = hy_next = 0;
+    hy_rest[0] = hy_rest[1] = hy_rest[2] = 0;
 }
 
 u8 hydra_attack(u8 k, u8 more) BANKED {
@@ -77,6 +78,7 @@ u8 hydra_attack(u8 k, u8 more) BANKED {
     hy_t = RUN_IS_EASY() ? HY_WARN + HY_WARN / 2 : HY_WARN;
     hy_left = k == HY_LANCE ? (more ? 1 : 3) : k == HY_TUSK && more ? 2 : 1;
     hy_ang = kit_aim(mouth_x, mouth_y);
+    if (h[HH_HS] == HH_IDLE) hy_rest[k] = h[HH_HT];
     if (h[HH_HS] != HH_DEAD) h[HH_HS] = HH_SPIT;
     sfx_play(SFX_TICK);
     return 1;
@@ -201,6 +203,7 @@ void hydra_heads_reel(void) BANKED {
     for (i = 0; i < 3; ++i) {
         u8 *h = hh_head(i);
         if (h[HH_HS] == HH_DEAD) continue;
+        if (h[HH_HS] == HH_IDLE) hy_rest[i] = h[HH_HT];
         h[HH_HS] = HH_GAPE;
         h[HH_HT] = HY_SHORT(HY_REEL);
     }
