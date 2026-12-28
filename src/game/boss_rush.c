@@ -533,6 +533,7 @@ static void note_record(void) {
         rec.best_tag = (u8)(rush_hero()
             | (R->picked ? RUSH_TAG_PICKED : 0u)
             | (R->rolls ? RUSH_TAG_REROLL : 0u)
+            | (seed_brings_echo() ? RUSH_TAG_ECHO : 0u)
             | (easy ? RUSH_TAG_EASY : 0u));
     }
     rec_store(&rec);
@@ -839,6 +840,7 @@ static void render_results(void) {
     gotoxy(1, 17); text_write("START"); gotoxy(8, 17); text_write("TITLE");
     // Not the console: its last cell scrolls the page up a row.
     if (R->rolls) put_padded(14, 17, "REROLL", 6);
+    if (seed_brings_echo()) put_padded(15, 16, "ECHO", 4);
 }
 
 static void enter_body(void) {

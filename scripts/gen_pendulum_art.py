@@ -26,7 +26,7 @@ ASSETS = ROOT / "assets" / "pendulum"
 OUT_H = ROOT / "src" / "render" / "pendulum_art.h"
 # OBJ palette 0 (room.c skeleton_palette), RGB888 for the PNG previews.
 PALETTE = [(0, 0, 0), (230, 230, 214), (107, 107, 123), (247, 165, 148)]
-# bank-1 OBJ 30..35: head TL, TR, BL, BR, then the pivot and the chain link.
+# bank-1 OBJ 208..213: head TL, TR, BL, BR, then the pivot and the chain link.
 PARTS = (("blade", 16), ("pivot", 8), ("chain", 8))
 
 
