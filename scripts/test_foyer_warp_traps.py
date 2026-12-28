@@ -167,7 +167,7 @@ ROOMS = [
     (2, 0x1374BEEF, 2),    # magma swells
     (3, SEED, 11),         # a spike wheel (Frost Vault: no pivot or fault)
     (4, SEED, 8),          # thorns (Toxic Mire)
-    (2, SEED, 8),          # a Glare Sentry
+    (2, SEED, 8),          # a stone guardian
     (6, SEED, 16),         # the Rift Sink
     (6, SEED, 11),         # pits, wall spikes, fault lines and thorns together
     (4, 0xCAFE1234, 5),    # pit fields with crumble cells (test_trap_pit_fields)

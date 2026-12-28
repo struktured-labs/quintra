@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Glare Sentry art (#1377) -> src/render/sentry_art.{c,h}.
+"""The stone guardians' art (#1377) -> src/render/sentry_art.{c,h}.
 
 Input: assets/sentry/sentry_art.json, from the sprite-eval pipeline
 (gpt-image-2.6-sunburst; the runs are on art/sentry-eye-drafts):
   body_quarter  the top-left 8x8 of the 2x2 dome, BG colour indices 0..3 in the
                 floor palette (0 outline, 1 stone, 2 floor, 3 rim); the game
                 draws the other three quarters with X/Y flips.
-  mortar_quarter  the same for the lobber's square mortar (#1923).
-  beam, eye, pupil, dot   the laser guardian's 8x8 OBJ tiles ('.' clear, 1..3)
-  shadow, ball, ring, (dot)   the lobber's; either four go to OBJ VRAM bank 1
+  mortar_quarter  the same for Cragmortar's square mortar (#1923).
+  beam, eye, pupil, dot   Glarestone's 8x8 OBJ tiles ('.' clear, 1..3)
+  shadow, ball, ring, (dot)   Cragmortar's; either four go to OBJ VRAM bank 1
                 at SENTRY_OBJ.
 
   --check   regenerate in memory and fail if the checked-in C differs.

@@ -1,5 +1,5 @@
 #pragma bank 47   // its own bank: 44 holds trap_hazards.c (and, on other
-                  // stacks, magma and the wheels), 45 the Glare Sentry
+                  // stacks, magma and the wheels), 45 was the guardians'
 // Floors with holes (#1379). From Ember Depths on, a pit room lays some of
 // its pits as fields: 2-4 of #1152's 2x2 pit cells joined as a 4x2 or 2x4
 // band, an L (Toxic Mire on) or a 4x4 block (Golden Temple on). From Toxic
