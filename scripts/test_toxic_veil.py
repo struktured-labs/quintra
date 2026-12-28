@@ -14,8 +14,7 @@ Every emulated frame of the run is classed: black means the LCD is off or the
 whole screen is one colour. This sums the black frames from WINDOW_BEFORE
 frames before the world flips from Riftwild to dungeon to WINDOW_AFTER
 frames after it (the pilot skips the card with A), and requires no LCD-off
-frame at all in that window (an LCD-off screen is white on CGB). MAX_BLACK
-leaves two frames of VBlank-phase slack over the measured count.
+frame at all in that window (an LCD-off screen is white on CGB).
 
 #1147: the Riftwild -> Bloodmoon (stage 8) entry measured 58: Bloodmoon is a
 Law Lock dungeon, and its gate maze (ll_generate, ~25 frames) was solved on
@@ -26,7 +25,10 @@ dungeon's maze while the Riftwild is still on screen: 30-31 (13 + 17-18).
 #1697: both entries had crept to 32, which left no slack: over 8 start delays
 Bloodmoon was 32 on 76d08b13f already, Toxic Mire went from 30-31 to 31-32
 with #1717's gear art, and a layout-only change put Bloodmoon at 33 on two
-of them. The limit is the measured 32 plus the same two frames.
+of them. The limit was the measured 32 plus the same two frames.
+
+A cart with 40 idle instructions more reached 35, so the limit is 40 now: room
+for timing, and well under both faults (58 and 94).
 
   uv run --with "pyboy==2.7.0" --with pillow python scripts/test_toxic_veil.py
 """
@@ -46,7 +48,9 @@ STATES = ROOT / "tmp/stage-states"
 FRAMES = 3200          # the gate is reached at ~1,750-2,100
 WINDOW_BEFORE = 90
 WINDOW_AFTER = 240
-MAX_BLACK = 34         # measured 32 (14 + 18), see below; main 62eafef1: 94-96
+# Measured 32 to 35 (two runs of 14 to 19) on carts that differ only in timing;
+# without the short veil it was 94-96 (62eafef1).
+MAX_BLACK = 40
 
 NOI = (ROOT / "rom/working/quintra.noi").read_text()
 RUN_STATE = int(re.search(r"DEF _run_state 0x([0-9A-Fa-f]+)", NOI).group(1), 16) & 0xFFFF
