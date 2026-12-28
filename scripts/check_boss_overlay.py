@@ -3,7 +3,7 @@
 
 boss_overlay (boss_overlay.c) is one WRAM block shared by four Colossus
 fights' tables: the SERPENT host (the serpent Colossus and Briar Crown) and
-guests (MIRE, CINDER, HARK, FLOOR, SUN) at separate offsets inside it. Each name is
+guests (MIRE, CINDER, HARK, FLOOR, SUN, ROOTS) at separate offsets inside it. Each name is
 an assembler alias into the block, so the fight code is unchanged. This
 checks the build just linked, so a change that breaks an assumption fails
 the link instead of corrupting a fight:
@@ -62,6 +62,8 @@ MEMBERS = {
     "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
     "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
     "sun_state":            ("BOV_SUN", 72, "SUN"),
+    "web_x":                ("BOV_ROOTS_X", 140, "ROOTS"),
+    "web_yk":               ("BOV_ROOTS_YK", 140, "ROOTS"),
 }
 HOST = "SERPENT"
 
@@ -83,6 +85,8 @@ OWNERS = {
     "SUN": ("game/sun_golem", "game/golem_huge", "game/golem_fists", "game/golem_fuse",
             "game/golem_charge", "game/golem_fuse_draw", "game/golem_poise",
             "game/golem_volley"),
+    # #1905: Bogheart's root web, only while br_stage is set.
+    "ROOTS": ("game/bog_roots",),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"

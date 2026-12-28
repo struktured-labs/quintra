@@ -16,6 +16,8 @@
 //            Colossus but the host's two (never the serpent or Briar Crown).
 //   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
 //            (sun_golem.c, #1583), guarded by sg_live.
+//   ROOTS    Bogheart's root web (bog_roots.c, #1905, skin 4), guarded by
+//            br_stage.
 //
 // The guests sit at separate offsets, so they overlap only the host.
 // The names stay the ones the fight code and the PyBoy tests already use:
@@ -77,5 +79,9 @@
 // their fusion (golem_fuse.h, #1742) are its tail.
 #define BOV_SUN             200     // sun_state[72]
 #define BOV_SUN_BYTES        72
+// ROOTS: 272..551 (br_stage, outside the block, guards it): Bogheart's root
+// web (bog_roots.c, #1905).
+#define BOV_ROOTS_X         272     // web_x[140]
+#define BOV_ROOTS_YK        412     // web_yk[140]
 
 #endif

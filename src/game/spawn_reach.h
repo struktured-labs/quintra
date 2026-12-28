@@ -197,6 +197,9 @@ typedef u16 scratch_pal4_t[4];
 #define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 278)
 #define SCRATCH_TITLE_PULSE ((u8 *)reach_queue + 281)
 #define SCRATCH_MIRE_ESCAPE ((u8 *)reach_queue + 282)
+// Bogheart's root web being laid (bog_roots.c, #1905): bytes 0..175, written
+// before they are read inside one call of bog_roots_cast.
+#define SCRATCH_ROOTS       ((u8 *)reach_queue)
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)

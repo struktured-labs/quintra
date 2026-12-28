@@ -18,6 +18,8 @@
 #include "core/types.h"
 #include "game/boss_touch.h"
 #include "game/bogheart.h"
+#include "game/bog_roots.h"
+#include "game/bog_leech.h"
 #include "game/boss_doom.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
@@ -101,10 +103,11 @@ static u8 bog_bog_pal;
 u8 bog_doom;
 u8 bog_doom_burst;
 static u8 bog_doomed;        // Swallows this act
-static u8 bog_leeches_risen; // leeches raised this act (BOG_LEECHES at most)
 static u16 bog_doom_wait;    // ticks before another may start
 u8 bog_water_t;
 static u8 bog_water_k;       // the next vein to flood
+static u8 bog_roots_due;     // a root web waits for the floor to clear
+static u8 bog_flood_left;    // ticks the pools still lie
 
 // Swallow's safe islands (tiles): west, east and south, round bladders
 // 0, 1 and 2 and clear of the heart's body and its thump rows.
@@ -252,6 +255,7 @@ static void draw_vein(u8 b, u8 how) {
         if (how == 2) floor_at(tx, ty);
         else put(tx, ty, how ? (u8)(BGT_COLOSSUS_VOID + vein_k[b][k]) : BGT_COLOSSUS_VOID,
                  BGPAL_WALL);    // dim: the pulse's glow runs along it
+        bog_roots_repaint(tx, ty, 1, 1);
     }
 }
 
@@ -261,13 +265,12 @@ static void draw_bladder(u8 b) {
     if (s == BL_DEAD) {
         floor_at(x, y); floor_at((u8)(x + 1), y);
         floor_at(x, (u8)(y + 1)); floor_at((u8)(x + 1), (u8)(y + 1));
-        return;
-    }
-    {
+    } else {
         u8 t = (u8)(BOG_BL_TILE + (s - 1) * 4);
         put(x, y, t, ATTR_BL); put((u8)(x + 1), y, (u8)(t + 1), ATTR_BL);
         put(x, (u8)(y + 1), (u8)(t + 2), ATTR_BL); put((u8)(x + 1), (u8)(y + 1), (u8)(t + 3), ATTR_BL);
     }
+    bog_roots_repaint(x, y, 2, 2);
 }
 
 static void draw_floor(void) {
@@ -304,8 +307,8 @@ static void clear_floor(void) {
 // ------------------------------------------------------------ the hero
 
 // Landed hits by source (1 thump, 2 spores, 3 a burst's splash, 4 the
-// flood): the balance probes read them.
-u8 bog_hurts[5];
+// flood, 5 the roots): the balance probes read them.
+u8 bog_hurts[6];
 
 static void hurt(u8 damage, u8 src) {
     if (player.iframes || player.shield_timer) return;
@@ -422,40 +425,6 @@ static void water_clear(void) {
     }
 }
 
-// ------------------------------------------------------------ leeches
-
-static void leeches_clear(void) {
-    u8 i;
-    entity_t *e = entities;
-    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
-        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
-            && e->ai_data[0] == ENEMY_GLOAM_LEECH) {
-            fx_spawn(SPR_FX_IMPACT, 5, e->x, e->y, 10);
-            entity_kill(i);
-        }
-}
-
-// A drained bladder's island raises a leech beside it (not on the hero).
-static void leech_rise(u8 b) {
-    u8 x = bog_bl_x[b], y = (u8)(bog_bl_y[b] + 2), idx;
-    i16 dx = (i16)x * 8 - player.x, dy = (i16)y * 8 - player.y;
-    if (bog_act < 1 || bog_act > 2 || bog_doom == 1) return;
-    // BOG_LEECHES an act, not alive at once: a leech per drain fed the
-    // hero ~20 kills a fight (Vampiric Sigil heals, Will XP) and took the
-    // average tier from 5 to 17 wins of 40 (#1639 arena A/B).
-    if (bog_leeches_risen >= BOG_LEECHES) return;
-    if (dx > -32 && dx < 32 && dy > -32 && dy < 32) return;
-    idx = enemy_spawn(ENEMY_GLOAM_LEECH, x, y);
-    if (idx == 0xFF) return;
-    ++bog_leeches_risen;
-    entities[idx].hp = EASY ? BOG_LEECH_HP / 2 : BOG_LEECH_HP;
-    // A summoned body: a coin at most, never a heart (puzzle_spawner's tag).
-    // Untagged, the leeches were a heart farm: heroes healed 8x main's HP
-    // and won 29 of 40 average-tier fights (#1639 arena).
-    entities[idx].x_frac = SUMMON_COIN_TAG;
-    fx_spawn(SPR_SHIELD_AURA, 5, (i16)x * 8, (i16)y * 8, 20);
-}
-
 // ------------------------------------------------------------ the flood
 
 // Act III: eight 24px pools of bog, in two patterns that each leave the
@@ -478,11 +447,37 @@ static void flood(void) {
     for (k = 0; k < 8; ++k)
         cinder_fire_add(flood_x[p][k], flood_y[p][k], warn, ttl, 3);
     ++bog_flood_k;
+    bog_flood_left = ttl;
     room_shake(1, 12);
     boss_voice(BOG_SKIN, BOSS_VOICE_ATTACK);
 }
 
 // ------------------------------------------------------------ the beat
+
+// The roots (#1905): every fourth beat (Easy: every eighth), in place of the
+// curtain. The web waits for bog water and Act III's pools to drain, and a
+// new flood waits for the web, so the floor asks one thing at a time.
+static void roots_clear(void) {
+    bog_roots_due = 0;
+    if (!br_stage) return;
+    bog_roots_clear();
+    draw_floor();
+}
+
+static void roots_tick(void) {
+    u8 r;
+    if (bog_roots_due && !br_stage && !bog_water_t && !bog_flood_left
+        && !bog_doom && (bog_mode == BM_REST || bog_mode == BM_SLACK)) {
+        bog_roots_due = 0;
+        bog_palette(0);                  // the web borrows the same slot
+        bog_roots_cast(bog_act);
+        boss_voice(BOG_SKIN, BOSS_VOICE_ATTACK);
+    }
+    r = bog_roots_tick();
+    // A heart in Acts III and IV, half of one before.
+    if (r & BR_TICK_HURT) hurt(bog_act >= 2 ? 2 : 1, 5);
+    if (r & BR_TICK_DONE) draw_floor();
+}
 
 static void begin(u8 mode) {
     bog_mode = mode;
@@ -507,6 +502,7 @@ static u8 all_burst(void) {
 static void gasp(void) {
     u8 b;
     for (b = 0; b < BOG_BLADDERS; ++b) bog_pulse[b] = 0;
+    roots_clear();                       // the gasp is the hero's reward
     upload(1);
     begin(BM_GASP);
     bog_open = LONG(GASP_TICKS);
@@ -545,7 +541,7 @@ static void drain(entity_t *core, u8 b) {
         core->hp = h > top ? top : (u8)h;
     }
     if (bog_act >= 1) spores_drop(1);
-    leech_rise(b);
+    if (bog_act == 1 || bog_act == 2) bog_leech_rise(b);
 }
 
 static void pulses_tick(void) {
@@ -575,7 +571,8 @@ static void beat_start(void) {
     // second in Act IV, three wide).
     if (bog_act == 1 && bog_tri == 0) spores_drop(1);
     if ((bog_beats & 3) == 2) water_beat();
-    if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
+    if (!(bog_beats & (EASY ? 7 : 3))) bog_roots_due = 1;
+    else if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
 }
 
 // As the valve shuts, the heart pumps a curtain out (#1766): thump, strike,
@@ -589,6 +586,7 @@ static void curtain(void) {
         if (!(k & 1)) return;
         k >>= 1;
     }
+    if (br_stage || bog_roots_due) return;   // the web is this beat's attack
     if (!kit_ready()) return;
     ct_x = (BOG_TX + BOG_W / 2) * 8;
     ct_y = FOOT_TY * 8 - 8;
@@ -649,9 +647,11 @@ static void act_begin(u8 act) {
     }
     bog_doomed = 0;
     bog_leeches_risen = 0;
+    roots_clear();
+    bog_flood_left = 0;
     boss_floor_clear_all();
     bog_water_t = 0;
-    if (act >= 3) leeches_clear();
+    if (act >= 3) bog_leeches_clear();
     bog_act = act;
     bog_beats = 0;
     bog_tri = 0;
@@ -688,12 +688,13 @@ static void doom_begin(void) {
     u8 b;
     spores_clear();
     water_clear();
-    leeches_clear();
+    bog_leeches_clear();
     if (bog_act == 2) {
         cinder_fire_clear_all();
         cinder_fire_reset();
         bog_palette(0);
         bog_flood_t = FLOOD_EVERY;
+        bog_flood_left = 0;
     }
     if (bog_mode == BM_SLACK) draw_valve();
     begin(BM_REST);
@@ -827,11 +828,14 @@ void bog_spawn(entity_t *core) BANKED {
     bog_doom_wait = 0;
     bog_water_t = 0;
     bog_water_k = 0;
+    bog_roots_due = 0;
+    bog_flood_left = 0;
+    bog_roots_reset();
     boss_doom_reset();
     boss_floor_reset();
     {
         u8 b;
-        for (b = 0; b < 5; ++b) bog_hurts[b] = 0;
+        for (b = 0; b < 6; ++b) bog_hurts[b] = 0;
         for (b = 0; b < BOG_BLADDERS; ++b) {
             bog_pulse[b] = 0;
             bog_bl_t[b] = 0;
@@ -880,6 +884,7 @@ void bog_stamp(void) BANKED {
         boss_doom_repaint();
     } else {
         boss_floor_repaint();
+        bog_roots_repaint(0, 0, 0, 0);
     }
 }
 
@@ -915,7 +920,7 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
         return;
     }
     if (!bog_doom && bog_act && bog_doomed == 0 && !bog_doom_wait && !busy
-        && bog_mode == BM_REST && bog_beats >= BOG_DOOM_BEAT) {
+        && bog_mode == BM_REST && bog_beats >= BOG_DOOM_BEAT && !br_stage) {
         doom_begin();
         pin(core);
         return;
@@ -923,9 +928,14 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
     spores_tick();
     boss_floor_tick();
     water_tick();
+    if (bog_flood_left) --bog_flood_left;
     if (bog_act == 2 && bog_flood_t && --bog_flood_t == 0) {
-        flood();
-        bog_flood_t = FLOOD_EVERY;
+        if (br_stage || bog_roots_due) {
+            bog_flood_t = 1;             // the web first
+        } else {
+            flood();
+            bog_flood_t = FLOOD_EVERY;
+        }
     }
     if (bog_act == 2 && cinder_fire_tick()) hurt(1, 4);
     if (!busy) {
@@ -935,6 +945,7 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
             if (bog_bl[b] == BL_RIPE && bog_mode != BM_GASP && --bog_bl_t[b] == 0)
                 drain(core, b);
         mode_tick(core);
+        roots_tick();
     }
     pin(core);
     if (!bog_open) {
@@ -1017,10 +1028,12 @@ void bog_fall(void) BANKED {
         bog_doom = 0;
     }
     spores_clear();
+    bog_roots_clear();
+    bog_roots_due = 0;
     boss_floor_clear_all();
     boss_floor_live = 0;
     bog_water_t = 0;
-    leeches_clear();
+    bog_leeches_clear();
     cinder_fire_clear_all();
     cinder_fire_reset();
     bog_palette(0);
