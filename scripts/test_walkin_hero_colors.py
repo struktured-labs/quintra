@@ -242,6 +242,27 @@ def _is_call_operand(rom, index, starts):
     return False
 
 
+def _in_return_ladder(rom, index):
+    """True when `F0 69`/`F0 6B` is an address a switch returns (#1917).
+
+    `switch (id) { case 1: return "A"; ... }` compiles to a ladder of
+    `ld bc,nn; ret`. Behind a string table the decode above is out of step and
+    cannot tell. Count it only inside four or more such rungs in a row.
+    """
+    def rung(at):
+        return (at >= 0 and at // 0x4000 == index // 0x4000 and rom[at] == 0x01
+                and rom[at + 3] == 0xC9 and 0x40 <= rom[at + 2] < 0x80)
+
+    if not rung(index - 1):
+        return False
+    lo = hi = index - 1
+    while rung(lo - 4):
+        lo -= 4
+    while rung(hi + 4):
+        hi += 4
+    return (hi - lo) // 4 + 1 >= 4
+
+
 def cram_read_sites(rom):
     """(bank, addr-after-instruction) of every palette-data read opcode."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
@@ -261,7 +282,8 @@ def cram_read_sites(rom):
                     and not _in_sprite_tiles(i, tiles)
                     and _at_instruction_start(rom, i, starts)
                     and not (pat[0] == 0xF0 and _in_pointer_table(rom, i))
-                    and not (pat[0] == 0xF0 and _is_call_operand(rom, i, starts))):
+                    and not (pat[0] == 0xF0 and _is_call_operand(rom, i, starts))
+                    and not (pat[0] == 0xF0 and _in_return_ladder(rom, i))):
                 sites.append((bank, addr, pat.hex()))
             i = rom.find(pat, i + 1)
     return sorted(sites)
