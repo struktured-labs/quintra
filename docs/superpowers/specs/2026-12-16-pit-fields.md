@@ -26,6 +26,24 @@ From Toxic Mire every field has one moving cell (a two-cell band keeps its
 other cell a pit, so it still reads as a hole); from Golden Temple a field
 of three or four cells may have two.
 
+## How a pit looks and takes you (#1929)
+
+What kills looks like nothing else on the floor. Pits, open trapdoors, fallen
+crumble and the Shadow Keep's collapsed plates show pure black, a broken steel
+edge and a red lip, on the HUD's palette (slot 7), the same in every stage.
+Joined cells are one hole. Things that hurt but do not kill never wear the red
+lip. `trap_fall.c` (bank 72) picks each tile by parity and neighbours as the
+map is drawn; the room's own tiles stay `BGT_PIT`.
+
+- **Teeter:** pushing over the lip holds the hero for `TRAP_TEETER_TICKS`
+  (24), rocking and ticking. Letting go or stepping back is safe. Where the
+  floor opened underfoot there is no lip, and the hero can walk off instead.
+- **Fall:** 28 ticks, a falling whistle, the hero shrinking away. Then the
+  cost is the old one.
+- **Plates** about to go show a red-lipped cross; walk toward the middle lane.
+- **LETHAL** on the HUD, once a run, the first time the hero comes near one
+  (not on Easy, nor for a hero who crosses pits).
+
 ## Where
 
 Its own roll, `trap_hash(TRAP_SALT_HOLE_FIELD)` (salt 14): a field in

@@ -32,7 +32,7 @@ C line that writes the hero's HP (``damage_sites``): ``body`` or ``shot``
 when the combat loop's hostile-contact path took it (named by the hook on
 ``status_hostile_damage_taken(idx)``), else the hazard or special whose
 code wrote it: ``spikes``, ``pit``, ``fault``, ``press``, ``pendulum``,
-``magma``, ``wheel``, ``thorn``, ``sink``, ``fading_floor``,
+``magma``, ``wheel``, ``thorn``, ``sink``,
 ``fold_bloom``, ``fold_laser``, ``caster_bolt``, ``reaper_mortal``,
 ``rune_penalty``, ``leech``, ``leybeam``, ``fuse_blast``, ``cinder_fire``,
 ``serpent_bite``, ``serpent_tail``, ``boss_volley``, ``boss_link``,
@@ -78,7 +78,7 @@ EVENT_FIELDS = ("skill,seed,hero,stage,difficulty,room_id,fixture,frame,event,ki
 # The label an HP loss gets, by the module and function whose code wrote it
 # (#1453). combat_resolve's writes are the combat loop's body/shot hits,
 # named by the status_hostile_damage_taken record (#710); room_tick's are
-# spikes (and, on Easy only, a fading-floor fall).
+# spikes.
 DAMAGE_LABELS = {
     "boss_link": {"hurt": "boss_link"},
     "boss_phase": {"hurt": "boss_phase"},
@@ -96,11 +96,11 @@ DAMAGE_LABELS = {
     "fold_laser": {"fold_laser_tick": "fold_laser"},
     "puzzle": {"update_sequence": "rune_penalty"},
     "rime_room": {"rime_jagger_hazards": "rime_jagger"},
-    "room": {"room_tick": "spikes"},     # on Easy also a fading-floor fall (one line)
-    "stage_event_hazards": {"stage_event_resolve_fall": "fading_floor"},
+    "room": {"room_tick": "spikes"},
     "status": {"player_status_damage": "dot"},
     "trap_fault": {"fault_hit": "fault"},
-    "trap_hazards": {"press_slam": "press", "trap_pit_fall": "pit"},
+    "trap_fall": {"trap_pit_fall": "pit"},     # and the Shadow Keep's plates (#1929)
+    "trap_hazards": {"press_slam": "press"},
     "trap_magma": {"tf_hurt": "floor_hazard"},     # magma, wheel or thorn
     "trap_pendulum": {"pend_hit": "pendulum"},
     "trap_sink": {"hurt": "sink"},

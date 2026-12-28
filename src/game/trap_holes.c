@@ -291,20 +291,23 @@ static void paint(u8 i) {
     u8 tile = phase == HOLE_OPEN ? BGT_PIT
         : hatch ? (phase == HOLE_WARN ? BGT_HATCH_WARN : BGT_HATCH)
         : (phase == HOLE_WARN ? BGT_CRACKING : BGT_CRUMBLE);
+    // The map first: an open quarter's edges depend on its neighbours.
+    for (b = 0; b < 2; ++b)
+        for (a = 0; a < 2; ++a) set_raw((u8)(x + a), (u8)(y + b), tile);
     // All four quarters in one VBlank.
     wait_vbl_done();
     for (b = 0; b < 2; ++b)
         for (a = 0; a < 2; ++a) {
             u8 tx = (u8)(x + a), ty = (u8)(y + b);
-            u8 attr = phase == HOLE_OPEN ? TRAP_PIT_ATTR(tx, ty)
-                                         : TRAP_HOLE_ATTR(tx, ty);
-            set_raw(tx, ty, tile);
+            u8 attr = TRAP_HOLE_ATTR(tx, ty), show = tile;
+            if (phase == HOLE_OPEN) show = trap_pit_look(tx, ty, &attr);
             VBK_REG = 0;
-            set_bkg_tiles(ROOM_BG_MAP_X(tx), ROOM_BG_MAP_Y(ty), 1, 1, &tile);
+            set_bkg_tiles(ROOM_BG_MAP_X(tx), ROOM_BG_MAP_Y(ty), 1, 1, &show);
             VBK_REG = 1;
             set_bkg_tiles(ROOM_BG_MAP_X(tx), ROOM_BG_MAP_Y(ty), 1, 1, &attr);
         }
     VBK_REG = 0;
+    trap_pit_ring(x, y);
 }
 
 static u8 hero_on(u8 i) {
