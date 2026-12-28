@@ -92,6 +92,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1659: boss bar v2 floor patches (boss_floor.h).
                  "_boss_floor_live", "_procgen_current_room_is_boss", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
                  "_bf_kind", "_bf_painted",
+                 # #1907: Duskharrow's black holes (dusk_voids.h).
+                 "_dv_spot", "_dv_look",
                  # #1619: the hold-B ward's state (magic.c).
                  "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
                  "_magic_hold",
@@ -403,7 +405,17 @@ class QuintraPyBoyEnv:
                 out.append((mem[a["_bf_tx"] + i], mem[a["_bf_ty"] + i],
                             mem[a["_bf_w"] + i], mem[a["_bf_h"] + i],
                             mem[a["_bf_kind"] + i]))
+        # #1907: Duskharrow's black holes, cracked (1) or open (2), as pits.
+        # Drawn on the floor like any patch, and gone with him.
+        if "_dv_spot" in a and self.DUSK_SKIN in skins:
+            for i in range(4):                   # DV_SLOTS
+                spot = mem[a["_dv_spot"] + i]
+                if spot < 12 and mem[a["_dv_look"] + i]:
+                    out.append((self.VOID_COL[spot & 3], self.VOID_ROW[spot >> 2],
+                                3, 3, 3))
         return out
+
+    VOID_COL, VOID_ROW = (4, 10, 15, 21), (2, 7, 12)   # dusk_voids.c
 
     def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
         """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.

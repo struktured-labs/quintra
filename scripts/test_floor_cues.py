@@ -40,7 +40,7 @@ NAMES = ["Harkstone", "Briar Crown", "Kiln King", "Frost Wyrm", "Bogheart", "Dus
 MUST = {
     0: ("landing", "ripple", "lance", "doom", "patch", "circle"), 1: ("creep",),
     2: ("stoke", "pool", "doom", "patch"), 3: ("icicle", "surface", "doom", "patch"),
-    4: ("patch", "pool", "doom", "web"), 5: ("doom", "patch"), 6: ("grid", "doom", "patch", "signature"),
+    4: ("patch", "pool", "doom", "web"), 5: ("doom", "void"), 6: ("grid", "doom", "patch", "signature"),
     7: ("patch", "doom"), 8: ("collapse", "patch", "doom", "circle", "lance"), 9: ("area",)}
 DOOM = addr("_reach_queue") + 614
 SS_GRID = int(re.search(r"#define SS_GRID +(\d+)",
@@ -83,6 +83,10 @@ def state(m, stage, core):
     elif stage == 3:
         s.update({f"icicle{k}": int(m[addr("_wy_ic_t") + k] > 0) for k in range(3)})
         s["surface"] = int(m[addr("_wy_mode")] == WM_CRACK)
+    elif stage == 5:                      # dusk_voids.c: cracks, then a black hole
+        for i in range(4):
+            on = m[addr("_dv_spot") + i] < 12
+            s[f"void{i}"] = m[addr("_dv_look") + i] if on else 0
     elif stage == 6:
         s["grid"] = m[addr("_sun_state") + SS_GRID]
     elif stage == 8:
@@ -150,7 +154,7 @@ def fight(stage):
             x = 16 if m[addr("_kiln_tx")] >= 10 else 184
             put16(pb, PL + 9, x)
             put16(pb, PL + 11, 64)
-        elif stage == 5 and f % 300 == 0: # and the void pools a hero who moves
+        elif stage == 5 and f % 300 == 0: # and the black holes a hero who moves
             put16(pb, PL + 9, 24 if f % 600 else 184)
             put16(pb, PL + 11, 100)
         pb.tick()
