@@ -2948,6 +2948,10 @@ def pad_delta(action: int) -> tuple[int, int]:
     return dx, dy
 
 
+# sun_golem.h SG_SUNFALL_R: Sunfall strikes this far either way of its mark.
+SUNFALL_R = int(re.search(r"#define SG_SUNFALL_R\s+(\d+)", (
+    Path(__file__).resolve().parent.parent / "src/game/sun_golem.h").read_text())[1])
+
 # Signature strike geometry, rebuilt from the charge's first frame exactly
 # as colossus_signature.c's signature_arm records it: the hero's centre
 # (x+8, y+12) and the cardinal direction from the boss centre (x+12, y+12).
@@ -3001,7 +3005,7 @@ def signature_danger(obs: dict, px: int, py: int, margin: int = 4) -> bool:
     if stage == 5:
         return abs(hy - sy) < 16 + margin
     if stage == 6:
-        return abs(hx - sx) < 36 + margin and abs(hy - sy) < 36 + margin
+        return max(abs(hx - sx), abs(hy - sy)) < SUNFALL_R + margin
     return abs(hx - cx) < 96 + margin and abs(hy - cy) < 96 + margin
 
 

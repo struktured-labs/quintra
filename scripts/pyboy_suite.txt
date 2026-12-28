@@ -129,6 +129,7 @@ scripts/test_harkstone_curtain.py
 scripts/test_bullet_rooms.py
 scripts/test_bogheart_curtain.py
 scripts/test_sun_golem.py
+scripts/test_golem_sunfall.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py
