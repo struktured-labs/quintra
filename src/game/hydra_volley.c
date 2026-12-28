@@ -1,4 +1,4 @@
-#pragma bank 32   /* pinned: finale_acts.c, which held the old volleys */
+#pragma bank 71   /* pinned: beside hydra_heads.c; bank 32 had no room left */
 // The Blood Hydra's curtains (#1766), on the shared bullet kit.
 //
 // The coil lies under the north wall, so the heart throws fans down the
@@ -14,8 +14,6 @@
 #include "game/hydra_bar.h"
 #include "game/hydra_heads.h"
 #include "game/hydra_huge.h"
-#include "game/boss_rush.h"
-#include "game/run_state.h"
 #include "game/spawn_reach.h"
 #include "render/tiles.h"
 
@@ -28,7 +26,7 @@
 #define FAN   0u   // `count` bullets `step` apart, centred on the hero
 #define HOSE  2u   // a stream that swings (`step` = its period)
 #define HEAD  4u   // + the head
-// Four to an act. Flat: one small multiply (bank 32 is nearly full).
+// Four to an act. Flat: one small multiply.
 static const u8 beats[16][5] = {
     { HEAD | HY_LANCE, 0, 0, 0,  80 }, { FAN,  KIT_SHARD,   8, 2,  70 },
     { HEAD | HY_BLOOM, 0, 0, 0,  80 }, { HEAD | HY_TUSK, 0, 0, 0,  90 },
@@ -42,16 +40,23 @@ static const u8 beats[16][5] = {
     { HEAD | HY_BLOOM, 2, 0, 0, 130 }, { FAN,  KIT_BLADE | KIT_PETAL, 8, 2, 70 },
 };
 
-// Easy, Boss Rush and the descent: no stronger forms, no chain.
-static u8 calm(void) {
-    return RUN_IS_EASY() || rush_active || run_state.bosses_beaten >= BOSSES_TO_WIN;
-}
-
 u8 hydra_volley(entity_t *e) BANKED {
     const u8 *b = beats[(u8)((u8)(boss_act << 2) | (e->ai_data[5] & 3u)) & 15u];
     u8 x = (u8)(e->x + 12), y = (u8)(e->y + 12), a, i;
+    static u8 wave, wave_a;              // a furious fan owes its second wave
     // Bloodtide's omen has no bullets.
-    if (SCRATCH_DOOM[0] || hy_reel || !kit_ready()) return 30;
+    if (SCRATCH_DOOM[0] || hy_reel || !kit_ready()) {
+        wave = 0;
+        return 30;
+    }
+    if (wave) {
+        // Through the gaps of the first, and so through whoever stayed in one.
+        kit_damage = 1;
+        kit_ring(x, y, wave_a, b[3], (u8)(b[2] - 1u), b[1]);
+        wave = 0;
+        e->ai_data[5]++;
+        return 60;
+    }
     for (i = 0; i < 3; ++i) {
         a = hh_head(i)[HH_HS];
         if (a == HH_AIM || a == HH_LUNGE || a == HH_BITE) break;
@@ -61,6 +66,11 @@ u8 hydra_volley(entity_t *e) BANKED {
         return 6;
     }
     hy_wants = 0;
+    // The Lance (its stump) answers a batted pearl, out of turn.
+    if (hy_answer) {
+        hy_answer = 0;
+        if (hydra_attack(HY_LANCE, boss_act >= 3)) return 70;
+    }
     e->ai_data[5]++;
     kit_damage = 1;
     a = kit_aim(x, y);
@@ -68,6 +78,12 @@ u8 hydra_volley(entity_t *e) BANKED {
     case FAN:
         // An even count leaves the hero on a gap.
         kit_ring(x, y, a, b[3], b[2], b[1]);
+        if (hy_fury) {
+            wave = 1;
+            wave_a = a;
+            e->ai_data[5]--;             // the same beat again
+            return HY_WAVE;
+        }
         break;
     case HOSE:
         kit_stream.left = b[2];
@@ -80,8 +96,8 @@ u8 hydra_volley(entity_t *e) BANKED {
         fx_spawn(SPR_FX_IMPACT, 5, x, y, 20);
         break;
     default:
-        if (!hydra_attack(b[0] & 3u, calm() ? 0 : b[1])) return 20;
-        if (calm() && b[4] < 110u) return 110;
+        if (!hydra_attack(b[0] & 3u, hydra_calm() ? 0 : b[1])) return 20;
+        if (hydra_calm() && b[4] < 110u) return 110;
     }
-    return b[4];
+    return hy_fury ? (u8)((b[4] >> 1) + 8u) : b[4];
 }

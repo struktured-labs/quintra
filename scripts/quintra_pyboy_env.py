@@ -921,7 +921,9 @@ class QuintraPyBoyEnv:
                           "striking": state in self.HYDRA_STRIKING,
                           # #1659: an idle head's scales are shut (all open
                           # in a Bloodtide, which the pilot does not read).
-                          "open": state != self.HYDRA_IDLE,
+                          # #1909: and so are those of one still drifting.
+                          "open": state != self.HYDRA_IDLE
+                          and not (state == self.HYDRA_AIM and timer > tell),
                           # #1659: stuck after its bite or drawing back:
                           # harmless, the head a person punishes.
                           # #1909: or hanging open after its own attack.

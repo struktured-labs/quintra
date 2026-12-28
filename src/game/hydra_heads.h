@@ -26,6 +26,17 @@
 #define HY_GAPE  40              // a head hangs open after its attack
 #define HY_REEL  60              // and every head after a batted pearl
 #define HY_LANCE_GAP 8
+// Fury (Normal campaign): HY_STREAK hits on him without losing health, and for
+// HY_FURY ticks at least; then until the hero loses some. The Lance shoots a
+// second volley, aimed anew; the Bloom's orb leaves a second ring in the first
+// one's gap, and the heart's fan a second wave; the beats come faster and heads
+// close sooner. From half the streak on, the Lance answers a batted pearl.
+#define HY_STREAK 26
+#define HY_FURY  900u
+#define HY_WAVE  28              // from a furious fan to its second wave
+#define HY_AGAIN  30             // from one volley to the next, the new aim fixed
+#define HY_RING2  26             // and from a burst to its second ring
+#define HY_SHORT(t) (hy_fury ? (u8)((t) - ((t) >> 2) - ((t) >> 3)) : (u8)(t))
 #define HY_PEARL_GAP 40
 
 // Each head's OBJ palette | bank 1: a needle's, an orb's and a pearl's
@@ -42,6 +53,8 @@
 extern u8 hy_att;                // the head attacking + 1, 0 none
 extern u8 hy_t;                  // ticks to its next shot
 extern u8 hy_wants;              // a volley waits for a bite to end
+extern u8 hy_fury;               // greed has made him furious
+extern u8 hy_answer;             // the Lance owes a batted pearl its answer
 extern u8 hy_reel;               // ticks since a pearl came home, counting down
 
 void hydra_heads_reset(void) BANKED;     // spawn, an act change, Bloodtide
@@ -51,6 +64,8 @@ void hydra_heads_reset(void) BANKED;     // spawn, an act change, Bloodtide
 // and an average player and the slowest hero need 36 to be off its line.
 u8 hydra_attack(u8 k, u8 more) BANKED;
 void hydra_heads_tick(void) BANKED;
+void hydra_fury_tick(u8 hp) BANKED;      // every tick: his health now
+u8 hydra_calm(void) BANKED;              // Easy, Boss Rush, the descent
 void hydra_heads_reel(void) BANKED;      // a batted pearl came home
 void hydra_heads_art(u8 part) BANKED;    // a quarter of the tiles, 4 all
 u8 hydra_stumps_draw(u8 oam) BANKED;

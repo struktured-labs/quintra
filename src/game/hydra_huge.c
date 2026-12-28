@@ -102,6 +102,7 @@ static void load_palette(void) {
     u8 i;
     body[0] = palette_bg_shadow[BGPAL_FLOOR][2];
     for (i = 1; i < 4; ++i) body[i] = pal[i];
+    if (hy_fury) body[1] = 0x14DE;       // furious: his hide glows
     palette_bg_load(5, body);
     palette_bg_load(6, body);
 }
@@ -250,7 +251,7 @@ static void head_tick(u8 i, u8 busy) {
     case HH_BITE:
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_BACK;
-        h[HH_HT] = rage ? HH_STUCK_RAGE : HH_STUCK;
+        h[HH_HT] = HY_SHORT(rage ? HH_STUCK_RAGE : HH_STUCK);
         return;
     case HH_SPIT:                        // hydra_heads.c has it: rear up
         h[HH_HY] = toward(h[HH_HY], HY_REAR_Y, 2);
@@ -277,6 +278,7 @@ static void head_tick(u8 i, u8 busy) {
 
 void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     pin_core(core);
+    hydra_fury_tick(core->hp);
     // A stage identity reload puts other art in these OBJ cells: the head
     // tiles go up on the first tick and every 64 ticks after (as the Golem).
     // #1909: 28 tiles, a quarter a tick.
@@ -321,17 +323,21 @@ static u8 coil_box(i16 x0, i16 y0, i16 x1, i16 y1) {
 }
 
 // #1659: the head window. An idle head's scales are closed: a shot on it is
-// refused like a coil catch (spark, no damage). A head opens as it rises to
-// aim and stays open through the strike, the stuck window and the draw
+// refused like a coil catch (spark, no damage). A head opens as it stops over
+// its mark and stays open through the strike, the stuck window and the draw
 // back; every living head rears open through a Bloodtide, so tearing a
 // tenth away still breaks the tide (hydra_bar.c).
 #ifndef HY_NO_ARMOUR
 static u8 head_open(const u8 *h) {
+    // #1909: not while it drifts over the hero, only once it holds still.
+    if (h[HH_HS] == HH_AIM && h[HH_HT] > (boss_act >= 3 ? HH_TELL_RAGE : HH_TELL))
+        return SCRATCH_DOOM[0];
     return h[HH_HS] != HH_IDLE || SCRATCH_DOOM[0];
 }
 #else
 #define head_open(h) 1
 #endif
+
 
 static u8 head_hit(const entity_t *shot) {
     u8 i, shut = 0;
@@ -356,13 +362,13 @@ static u8 head_hit(const entity_t *shot) {
 // Harkstone, the Wyrm and Bogheart: shut while every living head idles and
 // no Bloodtide runs.
 u8 hydra_shut(u8 j) BANKED {
-    u8 i, s;
+    u8 i;
     entity_t *e = &entities[j];
     if (j != large_boss_index || e->ai_data[2] != HYDRA_SKIN
         || !(e->flags & EF_ACTIVE)) return 0;
     for (i = 0; i < 3; ++i) {
-        s = hh_head(i)[HH_HS];
-        if (s != HH_IDLE && s != HH_DEAD) return 0;
+        const u8 *h = hh_head(i);
+        if (h[HH_HS] != HH_DEAD && head_open(h)) return 0;
     }
 #ifdef HY_NO_ARMOUR
     return 0;

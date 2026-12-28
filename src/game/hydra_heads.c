@@ -5,13 +5,17 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/boss_phase.h"
+#include "game/boss_rush.h"
 #include "game/bullet_kit.h"
+#include "game/entity.h"
 #include "game/hydra_heads.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/spawn_reach.h"
+#include "render/tiles.h"
 
 #include "game/hydra_heads_tiles_gen.h"
 
@@ -19,9 +23,16 @@ u8 hy_att;
 u8 hy_t;
 u8 hy_wants;
 u8 hy_reel;
+u8 hy_fury;
+u8 hy_answer;
+static u16 fury_t;               // ticks he stays furious whatever happens
+static u8 hy_streak, hy_hp, hy_hero;     // hits in a row; both healths a tick ago
+static u8 orb_i, orb_x, orb_y, orb_a, orb_t; // the orb whose burst is watched (0xFF none)
+static u8 ring_t;                // ticks to its second ring
 static u8 hy_left;               // shots to come
 static u8 hy_more;
 static u8 hy_ang;                // the lances' line
+static u8 again;                 // this is the second volley
 
 static const u8 hy_pal[3] = HY_PALS;
 // A stump: the neck's root (hydra_huge.c root_x).
@@ -44,6 +55,9 @@ static void mouth(u8 k) {
 
 void hydra_heads_reset(void) BANKED {
     hy_att = hy_t = hy_wants = hy_reel = 0;
+    hy_fury = hy_answer = hy_streak = ring_t = 0;
+    fury_t = 0;
+    orb_i = 0xFF;
 }
 
 u8 hydra_attack(u8 k, u8 more) BANKED {
@@ -55,12 +69,68 @@ u8 hydra_attack(u8 k, u8 more) BANKED {
     if (dx > -HY_NEAR && dx < HY_NEAR && dy > -HY_NEAR && dy < HY_NEAR) return 0;
     hy_att = (u8)(k + 1);
     hy_more = more;
+    again = 0;
     hy_t = RUN_IS_EASY() ? HY_WARN + HY_WARN / 2 : HY_WARN;
     hy_left = k == HY_LANCE ? (more ? 1 : 3) : k == HY_TUSK && more ? 2 : 1;
     hy_ang = kit_aim(mouth_x, mouth_y);
     if (h[HH_HS] != HH_DEAD) h[HH_HS] = HH_SPIT;
     sfx_play(SFX_TICK);
     return 1;
+}
+
+// Easy, Boss Rush and the descent: no stronger forms, no chain, no fury.
+u8 hydra_calm(void) BANKED {
+    return RUN_IS_EASY() || rush_active || run_state.bosses_beaten >= BOSSES_TO_WIN;
+}
+
+void hydra_fury_tick(u8 hp) BANKED {
+    if (fury_t) --fury_t;
+    else if (hy_fury && !hy_streak) hy_fury = 0;
+    if (player.hp < hy_hero) {
+        hy_streak = 0;
+    } else if (hp < hy_hp && hy_streak < HY_STREAK && !hydra_calm()) {
+        if (++hy_streak == HY_STREAK) {
+            hy_fury = 1;
+            fury_t = HY_FURY;
+            room_shake(2, 14);
+            sfx_play(SFX_ROAR);
+        }
+    }
+    hy_hp = hp;
+    hy_hero = player.hp;
+}
+
+// Watch the orb just shot, by its slot, until it bursts; mark the place and
+// send a second ring from it, its gap where the first one's bullets were.
+static void watch_orb(void) {
+    u8 i;
+    const entity_t *e = entities;
+    orb_i = 0xFF;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_PROJECTILE && e->ai_data[6] == KIT_MARKER && e->state == KIT_ORB)
+            orb_i = i;
+    orb_a = hy_ang;
+}
+
+static void second_ring(void) {
+    if (orb_i != 0xFF) {
+        const entity_t *e = &entities[orb_i];
+        if (e->type == ENT_PROJECTILE && e->ai_data[6] == KIT_MARKER && e->state == KIT_ORB) {
+            orb_x = (u8)(e->x + 8);
+            orb_y = (u8)(e->y + 8);
+            orb_t = e->state_timer;
+        } else {
+            orb_i = 0xFF;
+            if (hy_fury && orb_t < 4) {      // burst, not spent on the hero
+                ring_t = HY_RING2;
+                fx_spawn(SPR_SHIELD_AURA, 3, (i16)orb_x - 4, (i16)orb_y - 4, HY_RING2);
+            }
+        }
+    }
+    if (ring_t && !--ring_t) {
+        kit_damage = 1;
+        kit_ring(orb_x, orb_y, (u8)(orb_a + 10u) & 31u, 4, 8, KIT_SHARD);
+    }
 }
 
 static void shoot(u8 k) {
@@ -73,6 +143,7 @@ static void shoot(u8 k) {
         return;
     }
     a = kit_aim(mouth_x, mouth_y);
+    hy_ang = a;
     if (k == HY_TUSK) {
         kit_shot(mouth_x, mouth_y, a, KIT_PEARL);
     } else if (hy_more == 1) {           // one to each side of the hero
@@ -81,11 +152,13 @@ static void shoot(u8 k) {
     } else {
         kit_shot(mouth_x, mouth_y, a, hy_more ? KIT_CARRIER : KIT_ORB);
     }
+    if (k == HY_BLOOM) watch_orb();
 }
 
 void hydra_heads_tick(void) BANKED {
     u8 k;
     if (hy_reel) --hy_reel;
+    second_ring();
     if (!hy_att || --hy_t) return;
     k = (u8)(hy_att - 1);
     shoot(k);
@@ -93,12 +166,19 @@ void hydra_heads_tick(void) BANKED {
         hy_t = k == HY_LANCE ? HY_LANCE_GAP : HY_PEARL_GAP;
         return;
     }
+    if (k == HY_LANCE && hy_fury && !again) {
+        again = 1;                       // the line is fixed now, as before
+        hy_left = hy_more ? 1 : 3;
+        hy_ang = kit_aim(mouth_x, mouth_y);
+        hy_t = HY_AGAIN;
+        return;
+    }
     hy_att = 0;
     {
         u8 *h = hh_head(k);
         if (h[HH_HS] == HH_SPIT) {
             h[HH_HS] = HH_GAPE;
-            h[HH_HT] = HY_GAPE;
+            h[HH_HT] = HY_SHORT(HY_GAPE);
         }
     }
 }
@@ -106,14 +186,15 @@ void hydra_heads_tick(void) BANKED {
 void hydra_heads_reel(void) BANKED {
     u8 i;
     if (hy_reel) return;                 // two at once open him once
-    hy_reel = HY_REEL;
     hy_att = 0;
     for (i = 0; i < 3; ++i) {
         u8 *h = hh_head(i);
         if (h[HH_HS] == HH_DEAD) continue;
         h[HH_HS] = HH_GAPE;
-        h[HH_HT] = HY_REEL;
+        h[HH_HT] = HY_SHORT(HY_REEL);
     }
+    hy_reel = HY_SHORT(HY_REEL);
+    if (hy_streak >= HY_STREAK / 2) hy_answer = 1;
     room_shake(2, 12);
 }
 
