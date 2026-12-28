@@ -98,6 +98,15 @@ void sfx_play_tone_miss(void) BANKED;
 void sfx_play_buzz(void) BANKED;
 // #1657 (sfx_impact.c): a shot a Colossus's armour turns (a ricochet), and
 // a hit that lands on one (an impact). They must never sound alike.
+// The stone guardians (sfx_guardian.c, #1977, #1978): Glarestone's lock and
+// zap, Cragmortar's falling bell and the boom where its ball lands.
+#define SENTRY_ZAP_FRAMES  18
+#define SENTRY_BELL_FRAMES 34
+#define SENTRY_BOOM_FRAMES 40
+void sfx_guardian_lock(void) BANKED;
+void sfx_guardian_zap(void) BANKED;
+void sfx_guardian_lob(void) BANKED;
+void sfx_guardian_boom(void) BANKED;
 void sfx_play_armour(void) BANKED;
 void sfx_play_boss_hit(void) BANKED;
 void sfx_arm_tone_miss_note2(void);

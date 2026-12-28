@@ -159,7 +159,8 @@ void trap_sentry_tick(void) BANKED {
             SENTRY_S->phase[i] = SENTRY_PHASE_LOCK;
             SENTRY_S->timer[i] = 0;
             SENTRY_S->spent[i] = 0;
-            sfx_play(SFX_TICK);
+            if (lob) sfx_play(SFX_TICK);     // the ring says it
+            else sfx_guardian_lock();
         } else if (phase == SENTRY_PHASE_LOCK) {
             if (++SENTRY_S->timer[i] < lock) {
                 // A second, higher tick halfway: the cue rises to the shot.
@@ -170,7 +171,8 @@ void trap_sentry_tick(void) BANKED {
             if (!lob) SENTRY_S->aim[i] = line_length(cx, cy, SENTRY_S->head[i]);
             SENTRY_S->phase[i] = SENTRY_PHASE_FIRE;
             SENTRY_S->timer[i] = 0;
-            sfx_play(SFX_FIRE);
+            if (lob) sfx_guardian_lob();
+            else sfx_guardian_zap();
         } else if (phase == SENTRY_PHASE_FIRE) {
             u8 t = ++SENTRY_S->timer[i];
             if (lob) {
@@ -179,7 +181,7 @@ void trap_sentry_tick(void) BANKED {
                 if (t < LOBBER_FLY_FRAMES) continue;
                 fx_spawn(SPR_FX_IMPACT, 4, (i16)SENTRY_S->head[i] - 4,
                          (i16)SENTRY_S->aim[i] - 4, 14);
-                sfx_play(SFX_HIT);
+                sfx_guardian_boom();
                 if (mx <= LOBBER_RADIUS && mx >= -LOBBER_RADIUS
                     && my <= LOBBER_RADIUS && my >= -LOBBER_RADIUS)
                     strike(i, (u8)(sentry_damage() + LOBBER_COST_EXTRA));
