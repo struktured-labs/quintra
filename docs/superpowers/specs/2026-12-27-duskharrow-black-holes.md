@@ -1,6 +1,7 @@
 # Duskharrow's black holes (#1907)
 
-Status: **proposal, waiting for a yes. Nothing is built.**
+Status: **built** (`src/game/dusk_voids.c`, `scripts/test_dusk_voids.py`). Numbers below
+are the built ones; what changed from the first drawing is under "Difficulty".
 
 ## Why
 
@@ -13,13 +14,14 @@ nothing on it then, so the player only waits.
 
 1. The link's warning starts. **Two spots crack and pulse** for 60 ticks.
 2. They open as **black holes**, 3x3 tiles, dark and turning.
-3. They stay for 9 to 14 seconds, long after he can be attacked again. When
-   the limit is reached, the oldest closes to make room.
+3. They stay for about 8 seconds in Act II and 12 to 13 in Acts III and IV,
+   long after he can be attacked again. Once the limit is reached, each link
+   opens one new hole and the oldest closes.
 
 | | Act I | Act II | Act III | Act IV | Easy |
 |---|---|---|---|---|---|
-| New holes a link | 0 | 2 | 2 | 2 | as Normal |
-| Open at once, at most | 0 | 4 | 5 | 6 | 3 |
+| New holes a link | 0 | 2, then 1 | 2, then 1 | 2, then 1 | as Normal |
+| Open at once, at most | 0 | 2 | 3 | 3 | 2 |
 
 Act I has none, because he can always be attacked there.
 
@@ -28,17 +30,19 @@ Act I has none, because he can always be attacked there.
 - **Warning:** 60 ticks (Easy 90), in the cracked look every boss's floor
   patches have. An average player reacts in 21 ticks, and the slowest hero
   walks out from the middle in about 15. That leaves 24 to spare.
-- **Damage:** one heart on touch, and one more for every second the hero stays
+- **Damage:** a whole heart on touch, without the stage's usual relief (42%
+  here), which would make some touches free; and one more for every second the hero stays
   (Easy: half). It hits only inside the round shape, tested at the feet. The
   corners are free. A ward or a dodge-dash avoids it, as with other hits.
-- **Where:** one spot is the free one nearest the hero, so standing still never
-  works. The other is picked at random among those on screen.
+- **Where:** of a pair, one is the free spot nearest the hero, so standing still
+  never works, and one is random among those on screen. Single holes take turns.
 - **Always a way through:** there are only 12 possible spots, in a 4 by 3 grid.
   The lanes between them are two or three tiles wide, and stay open even if
   every spot is taken.
 - **Harvest:** every hole closes before the Harvest's omen, and none opens
   during it. The Doom Strike's safe squares have the floor to themselves.
-- **Nightfall:** the four corner lanterns are never covered.
+- **Nightfall:** the four corner spots stay shut, so no hole opens within a step
+  of a lantern.
 - **The end:** all holes close at an act change and when he dies.
 
 ## Replaces the shadow pools
@@ -63,10 +67,17 @@ open.
 
 ## Difficulty
 
-Today, of 80 fights: average 36 wins, skilled 69. The goal is about 27 average.
-If it gets harder than that, the limits (4, 5, 6) come down first. The pilot
-learns to see the cracks, after its reaction time, and the holes. Tuning uses
-new seeds; seeds 7001 to 7016 are only for the final row on #1823.
+Average pilot, 80 fights on the same seeds (8101 to 8116), by the most holes
+open at once in Acts II, III and IV:
+
+| None | 4, 5, 6 (first drawing) | 3, 3, 4 | 2, 3, 3 (two new a link) |
+|---|---|---|---|
+| 37 wins | 15 | 15 | 25 |
+
+The goal is about 27. The holes themselves hardly ever hit: 6 times in 40
+fights, against 368 other hits. What they take is the room his bullets need.
+With 2, 3, 3 and two new holes a link, each closed after one link, so now only
+one is replaced at a time and they stay.
 
 ## Tests
 
