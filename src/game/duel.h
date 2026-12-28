@@ -49,7 +49,7 @@
 #define DUEL_HURT         2      // half-hearts a sword costs (Easy 1)
 #define DUEL_ACTS         3
 #define DUEL_SWAP_TICKS  60
-#define DUEL_REST_LAST   45      // Act III
+#define DUEL_REST_LAST   33      // Act III
 #define DUEL_SWAP_II      3      // attacks from one swap to the next: Act II, III
 #define DUEL_SWAP_III     2
 #define DUEL_FAN         36      // wings spread before the feathers (Easy 54)
@@ -75,7 +75,13 @@
 #define DUEL_WARD_TICKS  90
 #define DUEL_GLOW        72      // Easy 108
 #define DUEL_GLOW_EASY  108
-#define DUEL_GLOW_EVERY 1200     // at most one in 20 s, Act III
+#define DUEL_GLOW_EVERY  720     // at most one in 12 s, Act III
+// His eyes: 7 places 3 ticks apart, so he sees the hero 21 ticks late.
+#define DUEL_EYES         7
+#define DUEL_LEAD        14      // px to the usual side a sting is set
+#define DUEL_RUSHED      24      // counts of a leaking tally, one look in 3 ticks
+#define DUEL_SHY         30
+#define DUEL_STILL       30      // 1.5 s on one spot
 #define DUEL_FREEZE       4      // frames, when blades meet
 #define DUEL_STAR_TICKS  20
 #define DUEL_STAR_BIG     9      // of them at 32x32
@@ -93,6 +99,8 @@ extern u8 duel_gap;              // the Convergence's missing lane (dir8, 0 nort
 extern u8 duel_spells, duel_warded;
 extern u16 duel_glow_cd;
 // His bubbles: middle (px) and ticks left, 0 none.
+extern u8 duel_near, duel_far, duel_still, duel_sides, duel_answers;
+extern i8 duel_lead;
 extern u8 duel_bub_x[3], duel_bub_y[3], duel_bub_t[3];
 extern i8 duel_bub_dx[3], duel_bub_dy[3];     // eighths of a px a tick
 

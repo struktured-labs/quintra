@@ -57,6 +57,12 @@ static u8 step_acc, dash_cd, taken;   // taken: hits since his last attack
 static i8 dash_dx, dash_dy;
 static u8 circle;                     // which way round the hero he walks
 static u8 lit;                        // blink after a hit
+// What he has seen of the hero (habits, below).
+u8 duel_near, duel_far, duel_still;   // his leaking counts of three habits
+u8 duel_sides, duel_answers;          // the last four ways out, a bit each; answers given
+i8 duel_lead;                         // this attack is set for that side: -1, 0, 1
+static u8 eye_x[DUEL_EYES], eye_y[DUEL_EYES], eye_at, eye_beat;
+static u8 still_x, still_y, from_x, from_y, ways, answered;
 
 // The arena: 20x17, walls all round. He keeps his 16x16 inside them.
 #define X_MIN    8
@@ -128,6 +134,8 @@ static u8 first_kit(void) {
     return PLAYER_IS_SOLMAR && player.class_id < 5 ? player.class_id : DK_SWORD;
 }
 
+static void eyes_open(void);
+
 static void art_load(void) {
     solmar_rival_load(T_BODY);
     VBK_REG = 1;
@@ -179,6 +187,7 @@ void duel_room_enter(void) BANKED {
     duel_hits = EASY ? DUEL_HITS / 2 : DUEL_HITS;
     step_acc = dash_cd = taken = lit = star_t = 0;
     duel_act = attacks = backed = 0;
+    eyes_open();
     duel_kit = next_kit = first_kit();
     shown = 0xFF;
     duel_ward = duel_marks = darts = duel_spells = duel_warded = 0;
@@ -420,6 +429,79 @@ static u8 sword_reaches(void) {
     return (u16)(dx * dx + dy * dy) < (u16)DUEL_REACH * DUEL_REACH;
 }
 
+// ------------------------------------------------------------ his eyes
+
+// He never reads a button. A ring holds where the hero stood and whether a shot
+// or blade of theirs was out (bit 7 of eye_y), a place every three ticks; he
+// looks at the oldest, 21 ticks ago.
+static void eyes_open(void) {
+    u8 k;
+    for (k = 0; k < DUEL_EYES; ++k) { eye_x[k] = (u8)player.x; eye_y[k] = (u8)player.y; }
+    duel_near = duel_far = duel_still = duel_sides = duel_answers = ways = answered = 0;
+    duel_lead = 0;
+}
+
+static void eyes_tick(void) {
+    u8 x, y, armed, i;
+    const entity_t *o = entities;
+    if (++eye_beat < 3) return;
+    eye_beat = 0;
+    x = eye_x[eye_at];
+    y = eye_y[eye_at] & 0x7F;
+    armed = eye_y[eye_at] & 0x80;
+    eye_x[eye_at] = (u8)player.x;
+    eye_y[eye_at] = (u8)player.y & 0x7F;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++o)
+        if (o->type == ENT_PROJECTILE && (o->flags & EF_ACTIVE) && (o->flags & EF_PLAYER_PROJ)) {
+            eye_y[eye_at] |= 0x80;
+            break;
+        }
+    if (++eye_at == DUEL_EYES) eye_at = 0;
+    i = apart(duel_x, x) > 52 || apart(duel_y, y) > 52;
+    if (armed && !i) { if (duel_near < 60) duel_near += 2; } else if (duel_near) --duel_near;
+    if (armed && i) { if (duel_far < 60) duel_far += 2; } else if (duel_far) --duel_far;
+    if (apart(x, still_x) < 8 && apart(y, still_y) < 8) { if (duel_still < 60) ++duel_still; }
+    else { still_x = x; still_y = y; duel_still = 0; }
+}
+
+// An attack is over: which way round him did the hero go from where it found them?
+static void way_seen(void) {
+    i8 dx = (i8)(((i16)from_x - duel_x) >> 1), dy = (i8)(((i16)from_y - duel_y) >> 1);
+    i8 mx = (i8)(((i16)(u8)player.x - from_x) >> 1), my = (i8)(((i16)(u8)player.y - from_y) >> 1);
+    i16 turn = (i16)dx * my - (i16)dy * mx;
+    if (turn > -64 && turn < 64) return;        // to him or from him, or nowhere
+    duel_sides = (u8)((duel_sides << 1 | (turn > 0 ? 1 : 0)) & 15);
+    if (ways < 4) ++ways;
+}
+
+// The side most of the last four went, once there are four: 1 clockwise, -1 not.
+static i8 usual_way(void) {
+    static const u8 ones[16] = { 0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4 };
+    if (ways < 4) return 0;
+    return ones[duel_sides] > 2 ? 1 : ones[duel_sides] < 2 ? -1 : 0;
+}
+
+// Every second attack at most is an answer.
+static void aim_by_habit(void) {
+    duel_lead = 0;
+    if (answered) { answered = 0; return; }
+    if (!duel_act || EASY) return;
+    duel_lead = usual_way();
+    if (duel_lead) { answered = 1; ++duel_answers; }
+}
+
+// The hero's place, `px` on along the side he expects them to take.
+static void led(u8 *x, u8 *y, u8 px) {
+    i16 nx = *x, ny = *y;
+    i8 d = duel_lead > 0 ? (i8)px : (i8)-(i8)px;
+    if (!duel_lead) return;
+    // Across the line from him to them, by its longer half.
+    if (apart(duel_x, (u8)player.x) >= apart(duel_y, (u8)player.y)) ny += (u8)player.x > duel_x ? d : -d;
+    else nx += (u8)player.y > duel_y ? -d : d;
+    *x = nx < 18 ? 18 : nx > 142 ? 142 : (u8)nx;
+    *y = ny < 20 ? 20 : ny > 118 ? 118 : (u8)ny;
+}
+
 static const u8 tells[5][2] = {          // Normal, Easy
     { DUEL_RAISE, DUEL_RAISE_EASY }, { DUEL_CHARGE, DUEL_CHARGE_EASY },
     { DUEL_FAN, DUEL_FAN_EASY }, { DUEL_BUBBLE, DUEL_BUBBLE_EASY },
@@ -436,13 +518,17 @@ static u8 left_over(void) {
     return duel_bub_t[0] || duel_bub_t[1] || duel_bub_t[2];
 }
 
-// The first spot is where the hero stands, the others are anywhere inside.
+// The first spot is where the hero stands (a sting's a little to their usual
+// side), the others are anywhere inside.
 static void announce_marks(u8 n) {
     u8 k;
     for (k = 0; k < n; ++k) {
         u8 tries = 12;
         duel_mark_x[k] = (u8)((u8)player.x + 8);
         duel_mark_y[k] = (u8)((u8)player.y + 10);
+        if (n == 1) led(&duel_mark_x[0], &duel_mark_y[0], DUEL_LEAD);
+        // The usual way out of the first is marked, too: the other one is open.
+        if (k == 1 && duel_lead) { led(&duel_mark_x[1], &duel_mark_y[1], 26); continue; }
         // The others anywhere inside, but never on the way out of the first.
         while (k && tries--) {
             duel_mark_x[k] = (u8)(20 + (rng_next_u8() & 127) - (rng_next_u8() & 7));
@@ -561,6 +647,32 @@ static void burn_lanes(void) {
         if (k != duel_gap) kit_shot((u8)(duel_x + 8), (u8)(duel_y + 8), (u8)(k << 2), KIT_BOLT);
 }
 
+// His magic, three marks.
+static void cast_it(void) {
+    duel_spells = 0;
+    --duel_mp;
+    announce_marks(3);
+    taken = 0;
+    from_x = (u8)player.x;
+    from_y = (u8)player.y;
+    go(DU_CAST, EASY ? DUEL_CAST_EASY : DUEL_CAST);
+    sfx_play(SFX_TICK);
+}
+
+// The three habits answered by a move instead of an aim; from Act II, not on Easy.
+static u8 habit_answered(i8 tx, i8 ty, u8 near) {
+    if (!duel_act || EASY || answered) return 0;
+    duel_lead = 0;
+    if (duel_still > DUEL_STILL && duel_mp) cast_it();             // move!
+    else if (near && duel_near > DUEL_RUSHED && !dash_cd) start_dash(-tx, -ty);
+    else if (!near && duel_far > DUEL_SHY && !dash_cd) start_dash(tx, ty);
+    else return 0;
+    answered = 1;
+    duel_near = duel_far = duel_still = 0;
+    ++duel_answers;
+    return 1;
+}
+
 static void walk(void) {
     u8 hx = (u8)player.x, hy = (u8)player.y;
     u8 ax = apart(duel_x, hx), ay = apart(duel_y, hy);
@@ -589,14 +701,11 @@ static void walk(void) {
             return;
         }
         if (duel_spells >= DUEL_CAST_EVERY - 1 && duel_mp) {
-            duel_spells = 0;
-            --duel_mp;
-            announce_marks(3);
-            taken = 0;
-            go(DU_CAST, EASY ? DUEL_CAST_EASY : DUEL_CAST);
-            sfx_play(SFX_TICK);
+            aim_by_habit();
+            cast_it();
             return;
         }
+        if (habit_answered(tx, ty, near)) return;
         if (duel_kit != DK_SWORD && near && !backed && !dash_cd) {
             backed = 1;                  // room for a throw, if there is any
             start_dash(-tx, -ty);
@@ -607,9 +716,12 @@ static void walk(void) {
             : (!near || backed)) {
             taken = backed = 0;
             ++duel_spells;
+            aim_by_habit();
+            from_x = (u8)player.x;
+            from_y = (u8)player.y;
             if (duel_kit == DK_FAN)
                 // One of 32 ways: kit_aim's 16 missed the hero by up to 10 px.
-                fan_a = aim32((i16)(u8)player.x - duel_x, (i16)(u8)player.y + 4 - duel_y);
+                fan_a = (u8)((aim32((i16)(u8)player.x - duel_x, (i16)(u8)player.y + 4 - duel_y) + duel_lead) & 31);
             if (duel_kit == DK_STING) { darts = DUEL_STINGS; announce_marks(1); }
             if (duel_kit == DK_BUBBLE) announce_bubbles();
             go(DU_RAISE, tells[duel_kit][EASY ? 1 : 0]);
@@ -651,6 +763,7 @@ void duel_tick(entity_t *core) BANKED {
     // A blast or a status took health past duel_shot: whole hits of it.
     n = (u8)(duel_hits * DUEL_HP_UNIT);
     if (core->hp < n && duel_hits && !lit) lose((u8)(n - core->hp) > 16u ? 2 : 1);
+    eyes_tick();
     if (lit) --lit;
     if (star_t) --star_t;
     if (duel_ward) --duel_ward;
@@ -759,7 +872,9 @@ void duel_tick(entity_t *core) BANKED {
         if (--duel_t) break;
         circle ^= 1;
         ++attacks;
-        go(DU_WALK, (u8)(40 + (rng_next_u8() & 31)));
+        way_seen();
+        // The last act has no slack: 16 to 31 ticks round the hero, else 40 to 71.
+        go(DU_WALK, !EASY && duel_act == DUEL_ACTS - 1 ? (u8)(16 + (rng_next_u8() & 15)) : (u8)(40 + (rng_next_u8() & 31)));
         break;
     default:                             // beaten: he bows, then the title
         player.iframes = 2;
