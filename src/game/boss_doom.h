@@ -36,7 +36,8 @@
 #define DOOM_CANCEL_TICKS 8       // a cancelled omen's cells come back
 #define DOOM_OMEN_TICKS 150       // Easy: x1.4 (210)
 #define DOOM_RECOVER_TICKS 60
-#define DOOM_FLASH_TICKS 6
+#define DOOM_FLASH_FRAMES 6       // real frames: see boss_doom_flash
+#define DOOM_FLASH_ON (SCRATCH_DOOM[17])
 
 // Forget any doom (no VRAM): a boss-room build, a fight's spawn.
 void boss_doom_reset(void) BANKED;
@@ -51,9 +52,9 @@ void boss_doom_begin_len(u8 ticks) BANKED;
 u8 boss_doom_tick(void) BANKED;
 // The strike's hit on a hero in the open (boss_doom_hurt.c).
 void boss_doom_hurt(void) BANKED;
-// Instead of boss_doom_tick on an update a status holds the boss: the strike's
-// white flash still ends on time.
-void boss_doom_held(void) BANKED;
+// Every room draw in a boss room while DOOM_FLASH_ON: takes the strike's white
+// off the floor on time, whatever is holding the boss.
+void boss_doom_flash(void) BANKED;
 // The gimmick answer or an act change: no strike; the floor colours come
 // back now, the safe cells over the next DOOM_CANCEL_TICKS ticks (keep
 // calling boss_doom_tick). Safe to call when idle.

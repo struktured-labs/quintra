@@ -27,7 +27,8 @@
 #define D_N          (D[3])       // safe rectangles
 #define D_RECT(i)    (D + 4 + ((i) << 2))   // tx, ty, w, h; 4..15
 #define D_CUR        (D[16])      // the cell job's cursor: rect<<6 | y<<3 | x
-#define D_FLASH      (D[17])      // strike flash ticks left
+#define D_FLASH      (D[17])      // 1 while the strike's flash is on the floor
+#define D_FLASH_AT   D_LEN        // and the frame it began (no omen runs then)
 #define D_PAL        ((u16 *)(D + 18))      // 18..25: the floor's 4 colours
 #define D_FLAGS      (D[26])      // bit 0 saved, bits 1-2 job, bits 3-4 step
 #define D_BYTES      27           // 614..640: byte 641 is the drift lanes'
@@ -340,15 +341,13 @@ void boss_doom_repaint(void) BANKED {
     job_step(0);
 }
 
-static void flash_tick(void) {
-    if (D_FLASH == 1) floor_restore();       // while the flash is still "ours"
-    if (D_FLASH) --D_FLASH;
-}
-
-// A Stop or a Slow is holding the boss this update: only the white flash
-// runs on, or the arena stays blank for as long as the boss is held (#1720).
-void boss_doom_held(void) BANKED {
-    if (procgen_current_room_is_boss && D_STATE == DOOM_RECOVER) flash_tick();
+// Every draw while the flash is up (room_draw_overlays). It counts frames,
+// never boss ticks: a hit-stop, a Stop, the kill's freeze or a ceremony holds
+// the boss, and the arena stayed white for as long (#1720, #1902).
+void boss_doom_flash(void) BANKED {
+    if ((u8)((u8)sys_time - D_FLASH_AT) < DOOM_FLASH_FRAMES) return;
+    floor_restore();                         // while the flash is still "ours"
+    D_FLASH = 0;
 }
 
 u8 boss_doom_tick(void) BANKED {
@@ -356,7 +355,6 @@ u8 boss_doom_tick(void) BANKED {
     if (D_STATE == DOOM_IDLE) return DOOM_IDLE;
     if (D_JOB) job_step(JOB_CELLS);
     if (D_STATE == DOOM_RECOVER) {
-        flash_tick();
         if (!--D_T) finish();
         return D_STATE;
     }
@@ -380,7 +378,8 @@ u8 boss_doom_tick(void) BANKED {
     {
         u8 safe = boss_doom_hero_safe();
         job_start(JOB_RESTORE);          // over the recovery's first ticks
-        D_FLASH = DOOM_FLASH_TICKS;
+        D_FLASH = 1;
+        D_FLASH_AT = (u8)sys_time;
         floor_load(0, 1);
         room_shake(3, 20);
         D_STATE = DOOM_RECOVER;

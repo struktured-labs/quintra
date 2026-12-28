@@ -61,7 +61,6 @@ static u8 fx_carrier = 0xFF;
 static u8 fx_damage;
 static u8 fx_giant_hits;
 static u8 fx_reach;
-static u8 fx_washed;
 static u8 fx_anchor;
 u8 fx_stop;           // Sauran: spear stopped / Vespine: planted
 static u8 fx_pyl;            // Sauran: bit0 pylon A placed, bit1 pylon B
@@ -162,37 +161,22 @@ static const u16 wash_moon[8] = {
     BGR555(2, 1, 4), BGR555(6, 4, 10), BGR555(13, 11, 19), BGR555(22, 21, 27),
 };
 
-static u16 fx_floor_was[4];  // the floor before this wash (will_wash_bodies)
-
-static void floor_note(void) {
-    u8 k;
-    for (k = 0; k < 4; ++k) fx_floor_was[k] = palette_bg_shadow[BGPAL_FLOOR][k];
-}
-
 static void wash(const u16 *w) {
     // The sanctum owns its BG palettes. (Blind no longer darkens the room,
     // #1294, so it no longer skips the wash.)
     if (hexa_boss_active) return;
     // Land on a frame boundary: written mid-frame, the wash showed only
     // below the beam's line for its first frame (#1188).
-    floor_note();
+    will_wash_note();
     palette_bg_defer = 1;
     palette_bg_load(BGPAL_FLOOR, w);
     palette_bg_load(BGPAL_WALL, w + 4);
     palette_bg_defer = 0;
-    will_wash_bodies(fx_floor_was);
-    fx_washed = 1;
+    will_wash_on(w == wash_eclipse || w == wash_moon
+        ? WILL_FLASH_FRAMES : WILL_WASH_FRAMES);
 }
 
-static void unwash(void) {
-    if (!fx_washed) return;
-    floor_note();
-    palette_bg_defer = 1;
-    room_status_blind_visual(player_status_kind == QSTATUS_BLIND);
-    palette_bg_defer = 0;
-    will_wash_bodies(fx_floor_was);
-    fx_washed = 0;
-}
+#define unwash() will_unwash()
 
 // ---- sound: direct voices, no SFX_ROAR ------------------------------------
 static void fx_ch1(u8 nr10, u8 nr11, u8 nr12, u16 freq, u8 frames) {
@@ -944,7 +928,6 @@ u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED {
     fx_stop = 0;
     fx_pyl = 0;
     fx_anchor = 0xFF;
-    fx_washed = 0;
     fx_cflip = 0;
     fx_ctile = WILL_MAXFX_TILE;
     fx_level = will_levels_art();
