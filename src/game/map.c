@@ -15,6 +15,7 @@
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "game/riftwild_den.h"
+#include "render/lcd_veil.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -272,7 +273,9 @@ static void draw_town_grid(void) {
 
 void map_enter(void) {
     u8 is_town = RUN_ROOM_IS_TOWN(run_state.room_counter) ? 1 : 0;
-    DISPLAY_OFF; OBJ_HIDE(); HIDE_WIN;
+    // Black, not DISPLAY_OFF: a CGB draws an LCD that is off as white, and
+    // the page takes half a second to build (#1919).
+    OBJ_HIDE(); lcd_veil_up(); HIDE_WIN;
     // Room rendering commonly leaves VBK on the attribute plane. Tile-data
     // uploads obey VBK too: without this reset the Compass atlas lands in
     // VRAM bank 1 while its nodes select bank 0, exposing stale champion art
@@ -295,7 +298,7 @@ void map_enter(void) {
         draw_world_grid();
         map_draw_world_legend();
         draw_ask_prompt();
-        SHOW_BKG; DISPLAY_ON;
+        SHOW_BKG; lcd_veil_down();
         return;
     }
     if (is_town) {
@@ -304,7 +307,7 @@ void map_enter(void) {
         draw_map_heading();
         draw_town_grid();
         draw_ask_prompt();
-        SHOW_BKG; DISPLAY_ON;
+        SHOW_BKG; lcd_veil_down();
         return;
     }
     mission_graph_ensure();
@@ -316,7 +319,7 @@ void map_enter(void) {
     draw_dungeon_heading();
     map_draw_dungeon_grid();
     draw_ask_prompt();
-    SHOW_BKG; DISPLAY_ON;
+    SHOW_BKG; lcd_veil_down();
 }
 void map_exit(void) {}
 screen_id_t map_tick(u8 keys, u8 pressed) {

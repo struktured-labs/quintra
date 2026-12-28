@@ -72,9 +72,9 @@ def with_block(image: bytearray, wins: int, tier: int, good: bool = True) -> byt
 
 
 def code_to_solmar(pb) -> None:
-    """At class select: the code, then A (attack: Wolfkin), A (magic: RIGHT x3
+    """At class select: unlock him, then A (attack: Wolfkin), A (magic: RIGHT x3
     = Picsean). Leaves the third A (start) to the caller."""
-    ts.hold_select_code(pb, ts.CODE)
+    ts.meet_him(pb)
     pb.tick(30)
     press(pb, "a"); pb.tick(8)
     press(pb, "a"); pb.tick(8)
@@ -111,11 +111,11 @@ def win_as_solmar(image, difficulty) -> bytearray:
 
 
 def class_select_row(image, wins: int, tier: int, label: str) -> None:
-    """His count on row 2 and his head crown, revealed by the code."""
+    """His count on row 2 and his head crown, revealed by the title's hold."""
     pb = hw.boot(image)
     try:
         hw.to_class_select(pb)
-        ts.hold_select_code(pb, ts.CODE)
+        ts.meet_him(pb)
         pb.tick(90)
         check(pb.memory[CURSOR] == 5, f"{label}: cursor on him")
         row, attrs = tile_row(pb, SOLMAR_ROW), attr_row(pb, SOLMAR_ROW)
@@ -238,9 +238,9 @@ def rush() -> None:
         pb.stop(save=False)
     pb = hw.boot()
     try:
-        # The code on class select unlocks him for the session.
+        # The title's hold unlocks him for the session (#1930).
         hw.to_class_select(pb)
-        ts.hold_select_code(pb, ts.CODE)
+        ts.meet_him(pb)
         pb.tick(30)
         press(pb, "b")
         hw.wait_screen(pb, SCREEN_TITLE, 300)

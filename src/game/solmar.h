@@ -1,10 +1,10 @@
 #ifndef QUINTRA_GAME_SOLMAR_H
 #define QUINTRA_GAME_SOLMAR_H
 // Solmar, the sixth hero (#1302). He is unlocked by winning Normal with all
-// five heroes, or for this power-on by the class-select code (hold SELECT,
-// press Up Up Down Down Left Right Left Right B A). He plays with any hero's
-// attack and any hero's magic, picked on class select; see player.h's
-// solmar byte for how a run carries him.
+// five heroes, or until power-off by holding UP, A and B for ten seconds on the
+// title (title_cheat.c, #1930). He plays with any hero's attack and any hero's
+// magic, picked on class select; see player.h's solmar byte for how a run
+// carries him.
 #include <gb/gb.h>
 #include "core/types.h"
 
@@ -33,20 +33,20 @@
 #define SOLMAR_CS_REDRAW  2u   // handled, redraw the screen
 #define SOLMAR_CS_START   3u   // start the run as Solmar
 
-extern u8 solmar_session_unlock;  // the code was entered since power-on
+extern u8 solmar_session_unlock;  // the title's hold was done since power-on
 extern u8 solmar_focus;           // SOLMAR_FOCUS_*
 extern u8 solmar_pick_atk;        // hero (0..4) whose attack he carries
 extern u8 solmar_pick_mag;        // hero (0..4) whose magic he casts
 extern u8 solmar_visible;         // his row is on class select
 
-// Shown on class select: the code this power-on, or a Normal win with each
-// of the five heroes (class_select_hero_tier, snapshotted on enter).
+// The one place that says he is unlocked, whatever unlocked him: the title's
+// hold this power-on, or a Normal win with each of the five heroes
+// (class_select_hero_tier, snapshotted on enter).
 u8 solmar_unlocked(void) BANKED;
-// Class select's input while SELECT is held (the code) or while the cursor
-// is on Solmar (the kit picks). SOLMAR_CS_*.
-u8 solmar_cs_input(u8 keys, u8 pressed) BANKED;
-// Class select entered: back to the list, code progress reset, his preview
-// art loaded.
+// Class select's input while the cursor is on Solmar or next to him, and on
+// his kit rows. SOLMAR_CS_*.
+u8 solmar_cs_input(u8 pressed) BANKED;
+// Class select entered: back to the list, his preview art loaded.
 void solmar_cs_enter(void) BANKED;
 // Mid-run swap (#1767). The Pack's KIT page (solmar_kit.c), after B ITEMS.
 extern u8 solmar_kit_open;
