@@ -20,13 +20,16 @@ void        title_cheat_reset(void) BANKED;
 u8          title_cheat_code_input(u8 key) BANKED;
 void        title_cheat_begin(void) BANKED;
 void        title_cheat_draw(void) BANKED;     // once a frame while it is up
-// UP and B held on the main title open the Rift Index (#1817). Called on a B
-// press and while title_hold is set; BUSY means the frame's keys are taken.
+// UP and B held on the main title open the Rift Index (#1817); with A as well,
+// for ten seconds, they unlock Solmar until power-off (#1930). Called on an A or
+// B press and while title_hold is set; BUSY means the frame's keys are taken.
 extern u8   title_hold;
 #define TITLE_HOLD_NONE 0
 #define TITLE_HOLD_BUSY 1
 #define TITLE_HOLD_OPEN 2
 #define TITLE_HOLD_RUSH 3        // B was alone
+#define TITLE_HOLD_CONTINUE 4    // A was alone
+extern u8   title_flash;
 u8          title_rift_hold(u8 keys, u8 pressed) BANKED;
 screen_id_t title_cheat_tick(u8 pressed) BANKED;
 // Records and the best Boss Rush (title_records.c). `fresh` from the title,

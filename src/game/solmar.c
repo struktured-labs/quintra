@@ -17,17 +17,6 @@ u8 solmar_focus;
 u8 solmar_pick_atk;
 u8 solmar_pick_mag;
 u8 solmar_visible;
-// Code progress 0..9; bit 7: this SELECT hold's press toggled Easy, and the
-// first code key has not yet put it back.
-static u8 solmar_code_step;
-
-#define CODE_LEN 10u
-#define CODE_TOGGLED 0x80u
-static const u8 solmar_code[CODE_LEN] = {
-    J_UP, J_UP, J_DOWN, J_DOWN, J_LEFT, J_RIGHT, J_LEFT, J_RIGHT, J_B, J_A,
-};
-#define CODE_KEYS (J_UP | J_DOWN | J_LEFT | J_RIGHT | J_B | J_A)
-
 void player_init_solmar(u8 atk, u8 mag) BANKED {
     if (atk >= 5u) atk = 0;
     if (mag >= 5u) mag = 0;
@@ -67,27 +56,8 @@ u8 solmar_unlocked(void) BANKED {
 
 void solmar_cs_enter(void) BANKED {
     solmar_focus = SOLMAR_FOCUS_LIST;
-    solmar_code_step = 0;
     solmar_visible = solmar_unlocked();
     solmar_preview_load(SOLMAR_PREVIEW_TILE);
-}
-
-// One code key. 1 when it completes the code.
-static u8 code_key(u8 key) {
-    u8 s = (u8)(solmar_code_step & (u8)~CODE_TOGGLED);
-    if (key == solmar_code[s]) {
-        s++;
-    } else if (key == J_UP) {
-        s = (s == 2u) ? 2u : 1u;   // Up Up Up still leaves Up Up typed
-    } else {
-        s = 0;
-    }
-    if (s == CODE_LEN) {
-        solmar_code_step &= CODE_TOGGLED;
-        return 1;
-    }
-    solmar_code_step = (u8)((solmar_code_step & CODE_TOGGLED) | s);
-    return 0;
 }
 
 static u8 cycle(u8 v, u8 pressed) {
@@ -95,44 +65,14 @@ static u8 cycle(u8 v, u8 pressed) {
     return (v >= 4u) ? 0u : (u8)(v + 1u);
 }
 
-u8 solmar_cs_input(u8 keys, u8 pressed) BANKED {
-    u8 r = SOLMAR_CS_NONE;
-    if (!(keys & J_SELECT)) {
-        solmar_code_step = 0;
-    } else if (pressed & J_SELECT) {
-        // A new SELECT press toggles Easy: class_select_tick does it on the
-        // list, here on the kit rows (whose other keys this returns before).
-        solmar_code_step = CODE_TOGGLED;
-        if (class_select_cursor == SOLMAR_CURSOR && solmar_focus) {
-            class_select_easy_mode = class_select_easy_mode ? 0 : 1;
-            sfx_play_cue(SFX_CUE_CURSOR);
-            return SOLMAR_CS_REDRAW;
-        }
-        return SOLMAR_CS_NONE;
-    } else if (pressed & CODE_KEYS) {
-        // SELECT held: the keys are the code, never menu moves. The press
-        // that began this hold toggled Easy; the first code key puts it back.
-        u8 k;
-        r = SOLMAR_CS_EATEN;
-        if (solmar_code_step & CODE_TOGGLED) {
-            solmar_code_step &= (u8)~CODE_TOGGLED;
-            class_select_easy_mode = class_select_easy_mode ? 0 : 1;
-            r = SOLMAR_CS_REDRAW;
-        }
-        for (k = 0; k < CODE_LEN; ++k) {
-            u8 key = solmar_code[k];
-            if (!(pressed & key)) continue;
-            pressed &= (u8)~key;
-            if (code_key(key)) {
-                solmar_session_unlock = 1;
-                solmar_visible = 1;
-                solmar_focus = SOLMAR_FOCUS_LIST;
-                class_select_cursor = SOLMAR_CURSOR;
-                sfx_play_reward(SFX_REWARD_UNLOCK);
-                return SOLMAR_CS_REDRAW;
-            }
-        }
-        return r;
+u8 solmar_cs_input(u8 pressed) BANKED {
+    // SELECT toggles Easy: class_select_tick does it on the list, here on the
+    // kit rows (whose other keys this returns before).
+    if (pressed & J_SELECT) {
+        if (class_select_cursor != SOLMAR_CURSOR || !solmar_focus) return SOLMAR_CS_NONE;
+        class_select_easy_mode = class_select_easy_mode ? 0 : 1;
+        sfx_play_cue(SFX_CUE_CURSOR);
+        return SOLMAR_CS_REDRAW;
     }
     // His row sits above Wolfkin's: UP from Wolfkin or DOWN from Vespine
     // lands on him, and from him UP goes to Vespine, DOWN to Wolfkin.

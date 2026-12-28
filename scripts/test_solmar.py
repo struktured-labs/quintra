@@ -3,11 +3,9 @@
 
 Class select, fresh save (he is locked):
 - His row (row 2) is empty, and UP from Wolfkin wraps to Vespine as before.
-- Holding SELECT and pressing Up Up Down Down Left Right Left Right B A
-  reveals him: the unlock sound plays, the cursor lands on him, his name
-  is drawn, his Spark A idle is the preview, and the code's keys never
-  move the cursor, start a run, leave the screen or leave Easy toggled.
-- A wrong key resets the code.
+- Once the title's hold has unlocked him (test_solmar_title.py, #1930) his
+  name is drawn and his Spark A idle is the preview. The old SELECT code does
+  nothing.
 - He takes any hero's attack and any hero's magic: A, LEFT/RIGHT, A,
   LEFT/RIGHT, A starts the run with the picks.
 
@@ -19,8 +17,8 @@ In the run (Wolfkin's attack, Picsean's magic):
   Picsean's spell (Blizzard).
 - The suspend save carries his byte and loads it back.
 
-A save with a Normal win for each of the five heroes shows him without the
-code; four Normal wins and one Easy win do not.
+A save with a Normal win for each of the five heroes shows him without
+that; four Normal wins and one Easy win do not.
 
     PYTHONPATH=scripts/quintra_sitecustomize:scripts uv run --with "pyboy==2.7.0" \\
         python scripts/test_solmar.py
@@ -48,10 +46,8 @@ FOCUS = addr("_solmar_focus")
 LAST_SPELL = addr("_magic_last_spell")
 OBJ_PAL = addr("_obj_pal_cache")
 STATUS_RESIST = addr("_status_resist_adjust")
-SFX_REWARD = addr("_sfx_play_reward")
 PL_SOLMAR = 52            # player_state_t's last byte
 QSTATUS_STOP, QSTATUS_BLIND = 4, 5
-SFX_REWARD_UNLOCK = 5
 SOLMAR_PREVIEW_TILE = 24
 # With Wolfkin's attack: his SP 5 plus Wolfkin's +1 speed trait. HP follows
 # run_init's rules.
@@ -59,7 +55,6 @@ SOLMAR_STATS = {"mp_max": 6, "atk": 2, "def": 1, "spd": 6}
 # OBJ bands (tiles.h) and Solmar's pose in each, at Wolfkin's slot 0.
 BANDS = {"idle": 0, "walk_a": 82, "walk_b": 160, "hurt": 180, "ascended": 102,
          "ascended_step": 232}
-CODE = ["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"]
 FAILS: list[str] = []
 
 
@@ -87,22 +82,41 @@ def solmar_colours() -> list[int]:
     return [int(r) | (int(g) << 5) | (int(b) << 10) for r, g, b in vals[:4]]
 
 
-def hold_select_code(pb, keys) -> None:
-    pb.button_press("select")
-    pb.tick(6)
-    for k in keys:
-        press(pb, k, held=3, released=5)
-    pb.button_release("select")
-    pb.tick(6)
+def hold_title(pb, frames, order=("up", "b", "a"), gap=4) -> None:
+    """On the title: UP, A and B down a few frames apart, as a thumb does it,
+    then `frames` with all three down."""
+    for k in order:
+        pb.button_press(k)
+        pb.tick(gap if k != order[-1] else 0)
+    pb.tick(frames)
 
 
-def locked_and_code() -> None:
-    print("[solmar] class select: locked, then the code")
+def let_go(pb, *keys) -> None:
+    for k in keys or ("up", "a", "b"):
+        pb.button_release(k)
+
+
+def meet_him(pb) -> None:
+    """From class select: back to the title, unlock him there (#1930), and to
+    class select again with the cursor on him."""
+    press(pb, "b")
+    wait_screen(pb, SCREEN_TITLE, 300)
+    pb.tick(30)
+    hold_title(pb, 610)
+    let_go(pb)
+    pb.tick(20)
+    assert pb.memory[UNLOCK] == 1, "the title's hold did not unlock him"
+    press(pb, "start")
+    wait_screen(pb, SCREEN_CLASS_SELECT, 200)
+    pb.tick(90)
+    while pb.memory[CURSOR] != 5:
+        press(pb, "up" if pb.memory[CURSOR] == 0 else "down")
+        pb.tick(8)
+
+
+def locked_then_met() -> None:
+    print("[solmar] class select: locked, then unlocked on the title")
     pb = hw.boot()
-    sounds: list[int] = []
-    # A banked call's u8 argument sits above the trampoline's frame: SP+6.
-    pb.hook_register((SFX_REWARD >> 16) & 0xFF, SFX_REWARD & 0xFFFF,
-                     lambda _c: sounds.append(pb.memory[pb.register_file.SP + 6]), None)
     try:
         hw.to_class_select(pb)
         check(tile_row(pb, 2)[2:8] != letters("SOLMAR"), "locked: no SOLMAR row")
@@ -111,20 +125,17 @@ def locked_and_code() -> None:
         check(pb.memory[CURSOR] == 4, f"locked: UP from Wolfkin wraps to Vespine ({pb.memory[CURSOR]})")
         press(pb, "down")
         pb.tick(8)
-        # A wrong key resets the code: the last eight keys alone are not it.
-        hold_select_code(pb, ["up", "up", "down", "right"] + CODE[2:])
-        check(pb.memory[UNLOCK] == 0, "a wrong key resets the code")
-        check(pb.memory[EASY] == 0, f"the code's keys put Easy back ({pb.memory[EASY]})")
-        check(pb.memory[CURSOR] == 0 and pb.memory[SCREEN] == SCREEN_CLASS_SELECT,
-              "the code's keys neither move the cursor nor leave the screen")
-        sounds.clear()
-        hold_select_code(pb, CODE)
-        pb.tick(10)
-        check(pb.memory[UNLOCK] == 1, "the code unlocks him")
-        check(SFX_REWARD_UNLOCK in sounds, f"the unlock sound plays ({sounds})")
-        check(pb.memory[SCREEN] == SCREEN_CLASS_SELECT, "still on class select (B, A swallowed)")
-        check(pb.memory[EASY] == 0, "Easy is untouched by the code")
-        check(pb.memory[CURSOR] == 5, f"the cursor is on him ({pb.memory[CURSOR]})")
+        # The old code (hold SELECT, ten keys) is gone (#1930): SELECT toggles
+        # Easy and nothing more.
+        pb.button_press("select"); pb.tick(6)
+        for k in ("up", "up", "down", "down", "left", "right", "left", "right"):
+            press(pb, k, held=3, released=5)
+        pb.button_release("select"); pb.tick(6)
+        check(pb.memory[UNLOCK] == 0, "the old class-select code does nothing")
+        press(pb, "select"); pb.tick(8)
+        check(pb.memory[EASY] == 0, f"SELECT turns Easy off again ({pb.memory[EASY]})")
+        meet_him(pb)
+        check(pb.memory[CURSOR] == 5, f"the cursor reaches him ({pb.memory[CURSOR]})")
         pb.tick(60)
         check(tile_row(pb, 2)[2:8] == letters("SOLMAR"), "his name on row 2")
         oam0 = pb.memory[0xFE02]
@@ -148,13 +159,10 @@ def locked_and_code() -> None:
         press(pb, "a"); pb.tick(8)
         check(pb.memory[FOCUS] == 1, "A on him picks his attack")
         press(pb, "right"); pb.tick(6); press(pb, "left"); pb.tick(6)
-        # SELECT on the kit rows toggles Easy as a choice; a SELECT hold for
-        # the code still puts it back.
+        # SELECT on the kit rows toggles Easy as a choice.
         press(pb, "select"); pb.tick(8)
         check(pb.memory[EASY] == 1 and pb.memory[FOCUS] == 1,
               f"SELECT on his kit rows toggles Easy ({pb.memory[EASY]})")
-        hold_select_code(pb, ["left"])
-        check(pb.memory[EASY] == 1, f"a SELECT+LEFT hold leaves that choice ({pb.memory[EASY]})")
         press(pb, "select"); pb.tick(8)
         check(pb.memory[EASY] == 0, "SELECT again turns Easy off")
         press(pb, "a"); pb.tick(8)
@@ -221,18 +229,18 @@ def unlock_by_wins() -> None:
             shown = tile_row(pb, 2)[2:8] == letters("SOLMAR")
             press(pb, "up"); pb.tick(8)
             check(shown == want and (pb.memory[CURSOR] == 5) == want,
-                  f"{what} (row {shown}, cursor {pb.memory[CURSOR]}, code {pb.memory[UNLOCK]})")
+                  f"{what} (row {shown}, cursor {pb.memory[CURSOR]}, unlocked {pb.memory[UNLOCK]})")
         finally:
             pb.stop(save=False)
 
 
 def main() -> int:
-    locked_and_code()
+    locked_then_met()
     unlock_by_wins()
     if FAILS:
         print(f"[solmar] FAIL {len(FAILS)}: " + "; ".join(FAILS))
         return 1
-    print("[solmar] PASS the code reveals him, his kit picks start his run, he looks, "
+    print("[solmar] PASS the title unlocks him, his kit picks start his run, he looks, "
           "resists and casts as Solmar, saves, and a five-hero Normal clear unlocks him")
     return 0
 

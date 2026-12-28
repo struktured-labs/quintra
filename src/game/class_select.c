@@ -180,7 +180,7 @@ screen_id_t class_select_tick(u8 keys, u8 pressed) {
     if (class_select_vbl_work && !(pressed & (J_A | J_B)))
         class_select_vblank_step();
     {
-        u8 r = solmar_cs_input(keys, pressed);
+        u8 r = solmar_cs_input(pressed);
         if (r == SOLMAR_CS_START) return SCREEN_RUN_INIT;
         if (r == SOLMAR_CS_REDRAW) refresh();
         if (r) return SCREEN_SELF;
