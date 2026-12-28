@@ -386,6 +386,7 @@ scripts/test_pass_timers.py
 scripts/test_text_plus.py
 scripts/test_timed_states.py
 scripts/test_title_stage_warp.py
+scripts/test_index_gear.py
 scripts/test_rift_index.py
 scripts/test_records_page.py
 scripts/test_boss_hud_colours.py

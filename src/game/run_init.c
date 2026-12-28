@@ -17,6 +17,8 @@
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/title.h"
+#include "game/index_gear.h"
+#include "game/attract.h"
 #include "game/vignette.h"
 #include "game/boss_rush.h"
 
@@ -24,7 +26,8 @@ BANKREF(run_init_enter)
 
 // A stage warp approximates the prior-Colossus reward curve used by the
 // external deep-stage checkpoints. It deliberately grants no rare optional
-// relics: this is a credible late-run baseline, not god mode. Max HP comes
+// relics: this is a credible late-run baseline, not god mode (the tools and
+// relics a real run would carry are index_gear.c's, #1925). Max HP comes
 // from secrets (#1276): it models one heart container found a region, the
 // first by the third stage (after 2, 5 and 8 cleared), as
 // scripts/make_stage_states.py does.
@@ -79,6 +82,8 @@ void run_init_enter(void) {
         run_state.dungeon_law = 0;
         run_state_ensure_dungeon_law();
         apply_stage_warp_progression(stage);
+        // Not an attract demo: its keys were recorded without the gear.
+        if (!attract_demo) index_gear_grant(stage);
     }
     sram_clear_run();   // a fresh run invalidates any suspend save
     // An attract demo can die (for example when stage pools change) and leave
@@ -101,8 +106,9 @@ void run_init_enter(void) {
 void run_init_exit(void) {}
 
 screen_id_t run_init_tick(u8 keys, u8 pressed) {
-    keys; pressed;
+    keys;
     if (rush_active) return SCREEN_BOSS;   // Boss Rush loadout reveal
+    if (index_gear_tick(pressed)) return SCREEN_SELF;   // the Rift Index's gear
     // Foyer vignette or ROOM. Failure is mapped to SCREEN_ROOM in the callee
     // so this bank does not need a local compare.
     return vignette_on_run_start(run_state.bosses_beaten);
