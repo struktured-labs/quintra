@@ -412,6 +412,9 @@ scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
+scripts/test_trap_guardians.py timeout=900
+scripts/test_guardian_pilots.py
+scripts/test_sentry_turret.py
 scripts/test_pit_look.py
 scripts/test_room_entry_veil.py
 scripts/test_hazard_overlap.py
@@ -580,7 +583,4 @@ scripts/test_wyrm_volley.py
 scripts/test_continue_same_room.py
 scripts/test_enemy_grid.py
 scripts/test_boss_touch.py
-scripts/test_trap_guardians.py timeout=900
-scripts/test_guardian_pilots.py
-scripts/test_sentry_turret.py
 scripts/test_bot_void_collapse.py
