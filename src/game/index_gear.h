@@ -8,6 +8,7 @@
 //   B tools   0 to 4 of the four, by the merchants passed (2 in 5 a stage)
 //   relics    0 to 2 of the six merchant relics that change no stat
 //   charges   1 to 3 Pack tools
+//   Road Echo the companion, from 3 in 64 at stage 2 to 24 in 64 at stage 9
 // Rolled from the run's seed on a stream of its own, so the same seed gives the
 // same gear to every hero and no other roll moves. Never a weapon: that would
 // change how a class plays. Never Blast Seed or Rift Lens: only Hollow has them.

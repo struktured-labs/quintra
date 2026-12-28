@@ -4,6 +4,7 @@
 #include <gb/cgb.h>
 
 #include "core/types.h"
+#include "game/companion.h"
 #include "game/index_gear.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -83,6 +84,11 @@ void index_gear_grant(u8 cleared) BANKED {
         carry(relics[k]);
     }
     for (n = (u8)(1u + ((u8)(cleared + roll(4)) >> 2)); n; --n) carry(charges[roll(5)]);
+    // The Road Echo, who follows, shoots and helps: rarer than any item. Drawn
+    // last, so the gear above does not move. He is found once a run, in a
+    // hidden cache; that cache now has its other prize (companion_discover).
+    if (roll(64) < (u8)(cleared + (u8)(cleared << 1)))
+        run_state.companion_cooldown = COMPANION_DISCOVERED_BIT;
     projectile_sync_player_relics();
     page_due = 1;
 }
@@ -147,6 +153,12 @@ static void page_draw(void) {
             t[1] = PAGE_FONT((u8)('0' + n));
             page_tiles(16, (u8)(row_y - 1u), 2, t);
         }
+    }
+    if (companion_discovered()) {
+        i = companion_active_kind();
+        page_paint(1, row_y, 18, PAGE_PAL_PURPLE_GOLD);
+        line(i == COMPANION_HEARTH ? "WITH HEARTH ECHO"
+            : i == COMPANION_AETHER ? "WITH AETHER ECHO" : "WITH WAY ECHO");
     }
     page_centred(0, 16, "START OPENS THE PACK");
     page_centred(0, 17, "A ENTER");

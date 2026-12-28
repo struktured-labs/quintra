@@ -4,6 +4,8 @@
 - Stage 1 gets nothing and no page. From stage 2 on: exactly the Waygear the
   skipped Wardens hold (Glove, + Raft, + Hook), 0..4 B tools, 0..2 merchant
   relics, 1..3 charges, over SEEDS seeds a stage.
+- The Road Echo comes along now and then, rarer than a tool, more often deeper;
+  he stands in the first room, and the hidden vault finds him already known.
 - Deeper is more, on average: tools, relics and charges, stage by stage.
 - Nothing twice but charges; no weapon, no Hollow relic, no sigil or stat beyond
   what the Index already gave; the class's own weapon and spell stay.
@@ -26,7 +28,9 @@ from quintra_tmp import tmp_path  # noqa: E402
 
 PL, RS, EN = symbol("player"), symbol("run_state"), symbol("entities")
 CLOCK = symbol("loop_frame_counter")
-RUN_INIT, PACK_SCREEN = 3, 9
+ECHO = RS + 51                             # run_state.companion_cooldown
+RUN_INIT, PACK_SCREEN, COMPANION = 3, 9, 23
+KINDS = ("HEARTH ECHO", "AETHER ECHO", "WAY ECHO")
 GEAR, PACK = PL + 44, PL + 24
 SEEDS = 48
 HEROES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
@@ -80,7 +84,7 @@ def owned(pb):
                 relics=[i for i in pack if i in RELICS], charges=[i for i in pack if i in CHARGES],
                 rest=[i for i in pack if i not in RELICS + CHARGES], pack=pack,
                 stats=[m[PL + i] for i in (1, 2, 3, 4, 5, 6, 7, 8)], hero=m[PL],
-                weapon=m[PL + 21], spell=m[PL + 18],
+                echo=m[ECHO] >> 7, weapon=m[PL + 21], spell=m[PL + 18],
                 seed=int.from_bytes(bytes(m[RS + 2 + i] for i in range(4)), "little"))
 
 
@@ -93,6 +97,7 @@ def screen_rows(pb):
 
 def rolls():
     mean, first = [], {}
+    echo = [0] * 9
     for stage in range(9):
         pb, state = choose(stage)
         n = [0, 0, 0]
@@ -111,6 +116,7 @@ def rolls():
             assert all(a <= b for a, b in zip(got, lim)), f"stage {stage + 1}: {got} over {lim}"
             assert not stage or got[2], f"stage {stage + 1}: no charge"
             n = [a + b for a, b in zip(n, got)]
+            echo[stage] += g["echo"]
         mean.append([v / SEEDS for v in n])
         pb.stop(save=False)
     for k, what in enumerate(("tools", "relics", "charges")):
@@ -121,7 +127,9 @@ def rolls():
     assert all(b >= a - 0.15 for a, b in zip(total, total[1:])), f"a deeper stage gives less: {total}"
     assert len({tuple(first[8, (k * 1361 + 77) & 0xFFFF]["keys"]) for k in range(SEEDS)}) > 3, (
         "every deep run has the same tools")
-    return mean, first
+    assert not echo[0] and sum(echo[1:4]) < sum(echo[6:]), f"the Echo is no likelier deeper: {echo}"
+    assert all(e < r[0] * SEEDS or not e for e, r in zip(echo, mean)), f"the Echo is no rarer than a tool: {echo}"
+    return mean, first, echo
 
 
 def heroes(first):
@@ -134,7 +142,7 @@ def heroes(first):
         g = owned(pb)
         assert g["hero"] == hero, f"{HEROES[hero]} was not chosen: {g['hero']}"
         want = first[8, seed]
-        for key in ("way", "keys", "relics", "charges", "seed"):
+        for key in ("way", "keys", "relics", "charges", "echo", "seed"):
             assert g[key] == want[key], f"{HEROES[hero]}: {key} {g[key]}, not the seed's {want[key]}"
         ticks(pb, 40)
         press(pb, "a", 6)
@@ -194,11 +202,28 @@ def page(first):
                 assert len(row) == 1, f"stage {stage + 1}: {NAMES[i]} on {len(row)} lines: {text}"
                 n = g["charges"].count(i)
                 assert n < 2 or row[0].endswith(f"X{n}"), f"{row[0]!r} does not say X{n}"
+            said = [t for t in text if any(k in t for k in KINDS)]
+            assert len(said) == g["echo"], f"Echo {g['echo']}, page says {said}"
             assert pb.memory[SCREEN] == RUN_INIT, "the page did not wait"
             rows[stage] = text
         press(pb, "a", 6)
         until(pb, ROOM, 300)
         pb.stop(save=False)
+    # A seed that brings the Echo: named, then beside the hero in the first room.
+    seed = next(s for (st, s), g in first.items() if st == 8 and g["echo"])
+    pb, state = choose(8)
+    start(pb, state, seed)
+    ticks(pb, 30)
+    text = screen_rows(pb)
+    assert sum(any(k in t for k in KINDS) for t in text) == 1, f"the page does not name the Echo: {text}"
+    pb.screen.image.save(tmp_path("index_gear_echo.png"))
+    press(pb, "a", 6)
+    until(pb, ROOM, 300)
+    ticks(pb, 60)
+    m = pb.memory
+    assert any(m[EN + i * 28] == 3 and m[EN + i * 28 + 1] & 1 and m[EN + i * 28 + 17] == COMPANION
+               for i in range(32)), "the Echo is not in the first room"
+    pb.stop(save=False)
     pb, state = choose(4)                        # nobody presses: it leaves by itself
     start(pb, state, 77)
     until(pb, ROOM, 700)
@@ -221,13 +246,13 @@ def plain():
 
 def main():
     plain()
-    mean, first = rolls()
+    mean, first, echo = rolls()
     page(first)
     heroes(first)
     print("[index-gear] PASS " + ", ".join(
         f"stage {s + 1}: {t:.1f} tools {r:.1f} relics {c:.1f} charges"
         for s, (t, r, c) in enumerate(mean))
-        + f" ({SEEDS} seeds each); Waygear as the Wardens passed; one seed one roll for five "
+        + f" ({SEEDS} seeds each); the Road Echo in " + "/".join(map(str, echo)) + "; Waygear as the Wardens passed; one seed one roll for five "
           "heroes; each throws all four tools and spends all three charges; the page names them")
 
 
