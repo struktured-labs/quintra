@@ -37,9 +37,9 @@ NAMES = ["Harkstone", "Briar Crown", "Kiln King", "Frost Wyrm", "Bogheart", "Dus
 # The attacks each fight must have shown, so a fight that stalls cannot pass.
 MUST = {
     0: ("landing", "ripple", "lance", "doom", "patch"), 1: ("creep",),
-    2: ("stoke", "pool", "doom", "patch"), 3: ("icicle", "surface", "doom", "patch"),
+    2: ("stoke", "pool", "doom", "patch", "circle"), 3: ("icicle", "surface", "doom", "patch", "circle"),
     4: ("patch", "pool", "doom"), 5: ("doom", "patch"), 6: ("grid", "doom", "patch", "signature"),
-    7: ("patch", "doom"), 8: ("collapse", "patch", "doom"), 9: ("area",)}
+    7: ("patch", "doom"), 8: ("collapse", "patch", "doom", "circle"), 9: ("area",)}
 DOOM = addr("_reach_queue") + 614
 SS_GRID = int(re.search(r"#define SS_GRID +(\d+)",
                         (ROOT / "src/game/sun_golem.c").read_text()).group(1))
@@ -60,6 +60,7 @@ def state(m, stage, core):
         s[f"patch{i}"] = (m[addr("_bf_painted") + i]
                           if m[addr("_boss_floor_live")] and m[addr("_bf_kind") + i] else 0)
     s["signature"] = m[core + 20] >> 6 & 1
+    s["circle"] = m[addr("_boss_area_armed")]
     if stage == 0:
         s["well"] = m[addr("_hk_well")]
         s["lance"] = int(m[addr("_hk_lance_t")] > 0)
@@ -91,9 +92,11 @@ def edges(f, stage, was, now):
         if v == old or name in ("clock", "well", "act"):
             continue
         big = name in ("doom", "grid", "collapse") or (name == "signature" and stage == 8)
-        one_shot = name in ("lance", "icicle", "surface", "signature", "collapse")
+        one_shot = name in ("lance", "icicle", "surface", "signature", "collapse", "circle")
         if name == "stoke" and old == 2:
             continue                      # the furnace door shuts
+        if name == "circle" and old == 1 and now["clock"] != 96:
+            continue                      # called off
         if v == 1:
             out.append((f, name, "wind_big" if big else "wind"))
         elif old == 1 and (v == 2 or one_shot):
@@ -120,7 +123,7 @@ def fight(stage):
         if stage == 2:
             kiln.fuse(pb, core, (16, 112))
         top, frames = pb.memory[core + 23], FRAMES
-    m, now, calls, want, circle = pb.memory, [0], [], [], []
+    m, now, calls, want = pb.memory, [0], [], []
     for n in CALLS:
         a = addr(f"_sfx_floor_{n}")
         pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, n=n: calls.append((now[0], n)), None)
@@ -144,8 +147,6 @@ def fight(stage):
         s = state(m, stage, core)
         if was:
             want += edges(f, stage, was, s)
-            if s.get("clock") != was.get("clock") and s.get("clock") in (64, 96):
-                circle.append((f, "circle", "wind" if s["clock"] == 64 else "strike"))
         was = s
     pb.stop(save=False)
 
@@ -182,9 +183,8 @@ def fight(stage):
     lands = sum(1 for _, n, c in want if n == "landing" and c == "strike")
     if stage == 0 and choir > lands:
         fails.append(f"Harkstone: {choir} of {2 * lands} landing cues are missing")
-    known = want + circle
     for f, n in calls:
-        if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in known):
+        if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in want):
             fails.append(f"{NAMES[stage]}: frame {f}, a {n} nothing explains")
     for name in MUST[stage]:
         if not seen[name]:
