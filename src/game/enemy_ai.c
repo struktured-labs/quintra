@@ -34,6 +34,7 @@
 #include "game/run_state.h"
 #include "game/procgen.h"
 #include "game/trap_hazards.h"
+#include "game/trap_sentry.h"
 #include "game/trap_magma.h"
 #include "game/status.h"
 #include "render/hud.h"
@@ -436,24 +437,30 @@ static void shooter_tick(entity_t *e, const enemy_def_t *def) {
 
 // ---------------- Turret: stationary rotating-spread bullet-hell zoner ----
 // Doesn't move. Fires a 4-way cross that rotates each volley by ai_p0, on
-// an ai_p1-frame cadence, with the standard white-blink + click telegraph.
-// ai_data[1] = fire cooldown, ai_data[5] = rotation counter.
+// an ai_p1-frame cadence. It blinks for TURRET_TELL ticks first (#1923: 21 to
+// react and 19 to step off a line; it was 8, and a fresh one had none). Its hits
+// are priced like the Glare Sentry's (sentry_damage).
+// ai_data[1] = fire cooldown, [4] = this volley is told, [5] = rotation counter.
+#define TURRET_TELL 40
 static void turret_tick(entity_t *e, const enemy_def_t *def) {
     i16 cx = FIX8_TO_INT(e->x) + 4;
     i16 cy = FIX8_TO_INT(e->y) + 4;
+    u8 k;
+    if (e->ai_data[1] < TURRET_TELL && !e->ai_data[4])
+        e->ai_data[1] = TURRET_TELL;            // no volley without its tell
     if (e->ai_data[1] != 0) {
-        e->ai_data[1]--;
-        if (e->ai_data[1] == 8 && e->ai_data[7] == 0) {
-            e->ai_data[7] = 8;
+        if (e->ai_data[1] == TURRET_TELL) {
+            e->ai_data[4] = 1;
+            e->ai_data[7] = TURRET_TELL;
+            e->damage = sentry_damage();        // its touch, and the volley
             sfx_play(SFX_TICK);
         }
+        e->ai_data[1]--;
         return;
     }
-    {
-        u8 k;
-        for (k = 0; k < 4; ++k)
-            boss_shot(cx, cy, (u8)((e->ai_data[5] + k * 2) & 7), 2, def->stats.damage);
-    }
+    for (k = 0; k < 4; ++k)
+        boss_shot(cx, cy, (u8)((e->ai_data[5] + k * 2) & 7), 2, e->damage);
+    e->ai_data[4] = 0;
     e->ai_data[5] = (u8)(e->ai_data[5] + (def->ai_p0 ? def->ai_p0 : 1));
     e->ai_data[1] = def->ai_p1 ? def->ai_p1 : 55;   // fire_rate
 }

@@ -29,6 +29,26 @@ one at once.
 
 Every bullet deals 1. The aim is taken as each beat fires, never after.
 
+## Big orbs between the curtains (#1914)
+
+In place of an ordinary volley, a head in view, or just outside it, throws a
+16x16 orb between two diamonds: every other volley in phase I and on Easy, every
+one after that, two orbs at a time in phase III. The orb is slow, bursts into
+shards after a second and a half, and leaves its own line open; the head then
+rests half a second longer. The spotlit head's strong attack ends in one orb.
+None starts under a curtain, from a head farther out of view, or with many kit
+bullets out: her breath needs the room.
+
+The tail rests a seventh less, and its band sweeps from phase I on, two floor
+attacks in five from phase II. An off-screen limb's arrow now goes with its
+strike: the busier tail held one of the two arrows the six limbs share.
+
+`scripts/test_hexa_big_shots.py` counts both and checks that no shot is hidden.
+
+**Difficulty.** 80 bot fights, five heroes at two skills: 18 wins before, 16
+with this. A first version (four diamonds, no longer rest, the tail resting a
+third less) won 8 and was thrown out.
+
 ## Budgets
 
 - 24 hostile shots at once on Normal (`KIT_CAP_HEXA`), 12 on Easy.
