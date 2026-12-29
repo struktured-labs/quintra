@@ -83,6 +83,11 @@ extern u8 sfx_will_active;
 // #1744 (powerup_juice.c): the random power-up chime. It shares the Will
 // figure's per-frame slot: sfx_will_active says which of the two is playing.
 #define SFX_ACTIVE_POWERUP 2
+// #1998 (body_sfx.c): a boss's body hits the hero. Its grit, two frames on,
+// takes the same slot.
+#define SFX_ACTIVE_BODY 3
+void sfx_boss_body(void) BANKED;
+void sfx_tick_body(void) BANKED;
 void sfx_play_powerup(void) BANKED;
 void sfx_tick_powerup(void) BANKED;
 // The scheduled-note slot (0 = empty) and the running figure's priority.

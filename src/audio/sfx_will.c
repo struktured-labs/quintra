@@ -162,6 +162,10 @@ void sfx_play_magic(void) BANKED {
 
 void sfx_tick_will(void) BANKED {
     u8 next;
+    if (sfx_will_active == SFX_ACTIVE_BODY) {
+        sfx_tick_body();
+        return;
+    }
     if (sfx_will_active == SFX_ACTIVE_POWERUP) {
         sfx_tick_powerup();
         return;
