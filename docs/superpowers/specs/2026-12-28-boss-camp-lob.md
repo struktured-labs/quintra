@@ -127,3 +127,52 @@ the ring down, as it keeps the heads idle.
 
 `measure_boss_hits.py` (`test_boss_guard.py`) holds the ring off: its steady
 hitter is planted under the head.
+## Stages 1 to 5 (lane 6)
+
+The same camper on stages 1 to 5 of main, typical build, Normal, five heroes,
+eight spots, three minutes:
+
+| boss | HP removed, median | best | cleared | on its spot, median |
+|---|---|---|---|---|
+| Harkstone | 35% | 100% (Wolfkin) | 1 of 25 | 36% |
+| Briar Crown | 35% | 98% (Wolfkin) | 0 of 30 | 32% |
+| Kiln King | 17% | 42% | 0 of 20 | about 23% |
+| Rimeweaver | 9% | 31% | 0 of 25, all dead inside a minute | about 15% |
+| Bogheart | 9% | 64%, then died | 0 of 35 | about 23% |
+
+Kiln King, Rimeweaver and Bogheart already kill a camper (#1905's Bogheart
+cheese is gone), so they are left alone. Harkstone and the Briar Crown join
+`BOSS_CAMPS`, with two differences from the Hydra:
+
+| | the Hydra | Harkstone, the Briar Crown |
+|---|---|---|
+| the hit | `BOSS_LOB_DMG` 2 | the boss's own 1 (`BOSS_LOB_OWN_HIT`, skins 0 and 1: `HK_HIT`, `BR_HIT`); a stage-1 hero has 6 to 10 HP |
+| paused | Doom Strike omen (cleared) | also its payback window, held, not cleared: Harkstone's open core (`hk_window`), the Briar Crown's open mouth (`br_bloom`, where the Thorn Wreath already moves the hero, #1968) |
+| which | by skin | Harkstone only while the boss room's statue is skin 0: skin 0 is every giant's default |
+
+The net reads the statue bytes (`gh_statue`, `gh_statue_skin`), so it is
+listed on the ARENA statue row in `spawn_reach.h`. It does not include
+`harkstone.h`, which would name the part-body bytes it has no use for.
+
+**The camper with the ring** (same setup, the camper steps off the ring):
+
+| | Harkstone, main | with the ring | Briar Crown, main | with the ring |
+|---|---|---|---|---|
+| HP removed, median | 35% | 35% | 35% | 44% |
+| best | 100%, cleared | 96% | 98% | 84% |
+| on its spot, median | 36% | 26% | 32% | 25% |
+| rings | 0 | 659 in 25 fights | 0 | 474 in 30 |
+
+As with the Golem, a camper who dodges the ring keeps its damage but no longer
+keeps its spot: a ring about every 5 to 6 s.
+
+**Normal play** (`balance_arena`, average tier, boss, 8 seeds a hero, seeds
+901 to 908, same pilot on both carts):
+
+| won | main | with the ring |
+|---|---|---|
+| stage 1 | 23 of 40 | 20 of 40 |
+| stage 2 | 18 of 40 | 23 of 40 |
+| median win | 2.6 / 3.2 min | 2.7 / 3.0 min |
+
+Both inside the noise of 40 fights (about 6 wins), and in opposite directions.
