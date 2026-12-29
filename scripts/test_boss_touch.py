@@ -8,9 +8,9 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c): one full heart, Briar, the Kiln
-   King and the Sun Golem's shut body half. It throws the hero at least 8 px. Never twice inside the safety time.
- - Easy: exactly one half-heart, with 180 i-frames.
+   costs at least the table (boss_touch.c): two hearts on every boss (#1997),
+   the Kilnbacks half that. It throws the hero at least 8 px. Never twice inside the safety time.
+ - Easy: exactly one heart, with 180 i-frames.
  - A ward blocks it all.
  - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
    King's open door, one still safe inside his brick.
@@ -31,10 +31,10 @@ from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E4
 
 # Parts that hurt only while they strike.
 STRIKES = {(6, "fist"), (7, "head")}
-# One half-heart: the Kilnbacks (#1828), and the Sun Golem's shut body (#1823).
-# The pack throws nobody.
+# Half a touch: the Kilnbacks (#1828). The pack throws nobody. The Sun Golem's
+# shut body costs the full price since #1997.
 PACK, GOLEM_BODY = (2, "pack"), (6, "body")
-GRAZES = {PACK, GOLEM_BODY}
+GRAZES = {PACK}
 CORVIN, WOLFKIN = 2, 0
 BOSSES_BEATEN = 11                    # in run_state_t
 
@@ -174,8 +174,8 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    assert set(EASY) == {1} and NORMAL == [2, 1, 1, 2, 2, 2, 2, 1, 2, 2], \
-        (NORMAL, EASY)                          # Briar, the Kiln King, the Hydra
+    # #1997: two hearts on every boss, one on Easy, all ten alike.
+    assert set(EASY) == {2} and set(NORMAL) == {4} and len(NORMAL) == 10, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)
@@ -208,9 +208,9 @@ def main():
                     if (s, part) not in STRIKES:
                         bad.append(f"{who}: never hurt")
                     continue
-                if graze and high > 1:
-                    bad.append(f"{who}: cost {high}, not half a heart")
-                if low < (1 if graze else want):
+                if graze and high > want // 2:
+                    bad.append(f"{who}: cost {high}, not half a touch")
+                if low < (want // 2 if graze else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")

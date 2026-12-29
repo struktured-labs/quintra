@@ -164,7 +164,7 @@ def touches():
     m[PL + 15] = 0
     lost, first = bare(LANDED + 12, (x + 9, y + 2))
     print(f"  held in him from a landing: costs {lost}, first at tick {first}")
-    assert touch_cost(8, False) <= lost <= 3, lost      # DEF 0 here: half a raw hit
+    assert touch_cost(8, False) <= lost <= max(3, touch_cost(8, False)), lost   # the table, or half a raw hit
     assert LANDED <= first <= LANDED + 4, (first, LANDED)
     pb.stop(save=False)
 
