@@ -19,6 +19,7 @@ void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED;
 void rush_gift_select(u8 cursor) BANKED;
 // Behind the veil. beaten = fights won; failed = died at fight `beaten`;
 // first = arenas a practice run skipped (0 for a ranked run).
+void rush_gift_dress_solmar(u8 won) BANKED;
 void rush_gift_dress_results(u8 beaten, u8 failed, u8 first) BANKED;
 // For rush_build.c. Behind the veil: the frame tiles, the ruled title row in
 // BG palette `title_pal`, and every sprite parked.

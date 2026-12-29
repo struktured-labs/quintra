@@ -26,6 +26,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/companion.h"
+#include "game/duel.h"
 #include "game/run_init.h"
 #include "game/rush_build.h"
 #include "game/rush_gift.h"
@@ -68,6 +69,10 @@ typedef struct {
     u8  rolls;           // rerolls in place (tagged), stops at 255
     u16 had;             // unique gifts this rush has held (#1735), one bit
                          // per rush_specials[] entry; kept for the whole rush
+    // The eleventh fight (#1915): 0 he never came, else RUSH_SOLMAR_*, and its
+    // time. Appended: every offset above is the tests' too.
+    u8  solmar;
+    u16 solmar_split;
 } rush_sav_t;
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
@@ -453,6 +458,7 @@ static void run_init_body(void) {
     R->k = 0;
     rush_state = RUSH_LIVE;
     R->failed = 0;
+    R->solmar = 0;
     R->page = RUSH_PAGE_REVEAL;
     R->base_atk = player.atk;
     run_state.bosses_beaten = 0;
@@ -505,13 +511,21 @@ static void gather_spoils(void) {
 static u16 rush_total_time(void) {
     u8 i, n = R->k;
     u16 t = 0;
+    if (n > RUSH_BOSSES) n = RUSH_BOSSES;
     for (i = R->first; i < n; ++i) t = (u16)(t + R->split[i]);
+    // A ten-fight time never holds him; eleven fights' does.
+    if (R->solmar == RUSH_SOLMAR_WON) t = (u16)(t + R->solmar_split);
     return t;
 }
 
 // Called once per rush, as it ends (clear or death). Better = more fights
 // won; on a tie a Normal run beats an Easy one, then the faster time wins.
-static void note_record(void) {
+static void note_record_again(u8 again);
+static void note_record(void) { note_record_again(0); }
+
+// again: the rush was already stored as cleared at Hexa; this is the word after
+// Solmar, which adds no try and no clear, only a better best.
+static void note_record_again(u8 again) {
     rush_rec_t rec;
     u8 easy = RUN_IS_EASY() ? 1u : 0u;
     u8 old_easy;
@@ -524,8 +538,8 @@ static void note_record(void) {
     else if (R->k != rec.best_k) better = R->k > rec.best_k;
     else if (easy != old_easy) better = old_easy;
     else better = t < rec.best_time;
-    if (rec.tries != 0xFFFFu) rec.tries++;
-    if (R->k >= RUSH_BOSSES && rec.clears != 0xFFFFu) rec.clears++;
+    if (!again && rec.tries != 0xFFFFu) rec.tries++;
+    if (!again && R->k >= RUSH_BOSSES && rec.clears != 0xFFFFu) rec.clears++;
     if (better) {
         rec.best_k = R->k;
         rec.best_time = t;
@@ -547,7 +561,12 @@ static void boss_down_body(void) {
     R->page = (R->k >= RUSH_BOSSES) ? RUSH_PAGE_RESULTS
         : RUSH_PAGE_INTERMISSION;
     if (R->page == RUSH_PAGE_INTERMISSION) roll_offers();
-    else note_record();
+    else {
+        // Stored as cleared before he appears: losing to him, or switching
+        // off, takes nothing away (#1915).
+        note_record();
+        if (solmar_unlocked()) R->page = RUSH_PAGE_SOLMAR;
+    }
     rush_state = (u8)(RUSH_LIVE + RUSH_POST_KILL_FRAMES);
 }
 
@@ -816,6 +835,14 @@ static void render_intermission(void) {
     gotoxy(7, 17); text_write(rush_boss_name[R->k]);
 }
 
+// After Hexa, once he is unlocked: who comes is not said.
+static void render_solmar(void) {
+    gotoxy(4, 0); text_write(R->first ? "PRACTICE" : "RUSH CLEARED");
+    gotoxy(4, 7); text_write("NEXT  ? ? ?");
+    gotoxy(1, 15); text_write("START  GO IN");
+    gotoxy(1, 16); text_write("B      STOP HERE");
+}
+
 static void render_results(void) {
     u8 k;
     u16 total = 0;
@@ -831,6 +858,7 @@ static void render_results(void) {
         else if (k == R->k && R->failed) text_write("DIED");
         else text_write("--");
     }
+    if (R->solmar == RUSH_SOLMAR_WON) total = (u16)(total + R->solmar_split);
     gotoxy(1, 13); text_write("TIME"); gotoxy(7, 13); put_time(total);
     gotoxy(1, 14); text_write("SCORE"); gotoxy(7, 14); text_u16(run_state.score);
     put_seed(1, 16);
@@ -841,6 +869,15 @@ static void render_results(void) {
     // Not the console: its last cell scrolls the page up a row.
     if (R->rolls) put_padded(14, 17, "REROLL", 6);
     if (seed_brings_echo()) put_padded(15, 16, "ECHO", 4);
+}
+
+// His line, set into the ladder's bottom edge, only when he came; after the
+// frame, which draws that edge.
+static void render_solmar_line(void) {
+    gotoxy(2, 12); text_write("SOLMAR");
+    gotoxy(14, 12);
+    if (R->solmar == RUSH_SOLMAR_WON) put_split(R->solmar_split);
+    else text_write("FELL");
 }
 
 static void enter_body(void) {
@@ -855,6 +892,10 @@ static void enter_body(void) {
     palette_bg_load(7, rush_palette);
     lcd_veil_font_min();        // clears the tile map too
     if (R->page == RUSH_PAGE_REVEAL) render_reveal();
+    else if (R->page == RUSH_PAGE_SOLMAR) {
+        rush_gift_hide();               // the arena's hero and spoils
+        render_solmar();
+    }
     else if (R->page == RUSH_PAGE_INTERMISSION) {
         recheck_offers();
         render_intermission();
@@ -865,7 +906,13 @@ static void enter_body(void) {
     // The build screen colours every cell itself, before its text.
     if (R->page != RUSH_PAGE_REVEAL) palette_bg_fill_attrs(0);
     if (R->page == RUSH_PAGE_INTERMISSION) rush_gift_dress_cards(R->offer, R->cursor);
-    else if (R->page == RUSH_PAGE_RESULTS) rush_gift_dress_results(R->k, R->failed, R->first);
+    else if (R->page == RUSH_PAGE_RESULTS) {
+        rush_gift_dress_results(R->k, R->failed, R->first);
+        if (R->solmar) {
+            rush_gift_dress_solmar(R->solmar == RUSH_SOLMAR_WON);
+            render_solmar_line();
+        }
+    }
     SHOW_BKG;
     lcd_veil_down_sprites();
 }
@@ -931,6 +978,22 @@ static screen_id_t tick_body(u8 pressed) {
             R->fight_start = run_state.run_timer;
             return next_fight();
         }
+    } else if (R->page == RUSH_PAGE_SOLMAR) {
+        if (pressed & J_START) {
+            // The eleventh fight: his arena, the rush's hero and gear, equal hearts.
+            sfx_play_cue(SFX_CUE_CONFIRM);
+            R->solmar = RUSH_SOLMAR_LOST;          // until he falls
+            R->fight_start = run_state.run_timer;
+            run_state.victory = run_state.pending_unseal = run_state.world_mode = 0;
+            room_stage_seen = 0xFF;
+            duel_on = duel_rush = 1;
+            return SCREEN_ROOM;
+        }
+        if (pressed & J_B) {
+            sfx_play_cue(SFX_CUE_CANCEL);
+            R->page = RUSH_PAGE_RESULTS;
+            enter_body();
+        }
     } else if (pressed & (J_START | J_A)) {
         rush_state = RUSH_OFF;
         return SCREEN_TITLE;
@@ -961,6 +1024,20 @@ void rush_on_boss_down(void) BANKED {
     rush_load(&s);
     boss_down_body();
     rush_store();
+}
+
+screen_id_t rush_after_solmar(u8 won) BANKED {
+    rush_sav_t s;
+    rush_load(&s);
+    if (won) {
+        R->solmar = RUSH_SOLMAR_WON;
+        R->solmar_split = (u16)(run_state.run_timer - R->fight_start);
+        R->k = RUSH_BOSSES + 1u;
+        note_record_again(1);
+    }
+    R->page = RUSH_PAGE_RESULTS;
+    rush_store();
+    return SCREEN_BOSS;
 }
 
 screen_id_t rush_on_death(void) BANKED {

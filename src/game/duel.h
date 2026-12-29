@@ -9,10 +9,12 @@
 // whatever the hero's ATK. The entity's hp is DUEL_HP_UNIT a hit, for the bar.
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/screen.h"
 #include "game/entity.h"
 
 #define DUEL_SKIN     10
 #define DUEL_HEARTS    5         // the hero's in the duel, and his in each act
+#define DUEL_RUSH_HITS 10        // a rush's acts: two a heart, Easy one
 #define DUEL_HITS     30         // an act of the secret duel, six a heart; Easy half
 #define DUEL_HP_UNIT   8
 #define DUEL_HIT_CAP   2         // between two of his attacks
@@ -96,6 +98,7 @@
 
 extern u8 duel_pending;          // the title's DOWN and B: class select's run is his
 extern u8 duel_on;               // this run is the duel: no save, no other room
+extern u8 duel_rush;             // and a Boss Rush's eleventh fight (#1915)
 // Bytes for tests and the pilot: duel_state, its ticks, his facing (dir4: 0 N,
 // 1 E, 2 S, 3 W), where he stands (px), hits left.
 extern u8 duel_state, duel_t, duel_face, duel_x, duel_y, duel_hits;
@@ -111,6 +114,8 @@ extern u8 duel_near, duel_far, duel_still, duel_sides, duel_answers;
 extern i8 duel_lead;
 // The hero's own hearts again: won or lost.
 void duel_hearts_back(void) BANKED;
+// room.c, at the end of the death beat: the title, or the rush's results.
+screen_id_t duel_exit(void) BANKED;
 extern u8 duel_step;
 extern u8 duel_fan;                   // the middle feather's way, of 32 (0 up, clockwise)
 extern u8 duel_bub_x[3], duel_bub_y[3], duel_bub_t[3];
