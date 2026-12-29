@@ -99,7 +99,7 @@ cleared 0 of 20 and died at 144 s with 64% left, so a small HP cut can't close i
 He joins `BOSS_CAMP_SKINS` once #2003 is on main, with his HP measured there so
 the pair keeps about 3 in 10 at the average tier and main's fight length.
 
-## Not explained: the ring slows the Hydra's heads (#ISSUE)
+## Not explained: the ring slows the Hydra's heads (#2006)
 
 `test_boss_guard`'s planted, invulnerable Wolfkin under the Hydra's head needs
 1928 to 2127 frames to kill it over six start phases with the ring on, against
