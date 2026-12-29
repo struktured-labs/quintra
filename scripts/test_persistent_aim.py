@@ -296,9 +296,9 @@ def grace_and_override(pb, records):
     records.append(dict(case='deliberate-cardinal', aim=pb.memory[AIM], velocity=[vx, vy]))
 
 
-def secondaries_after_stagger(pb, records):
+def secondaries_after_stagger(pb, records, prepare=reset):
     for item in SECONDARIES:
-        reset(pb)
+        prepare(pb)
         pb.memory[PL + 44] |= 0x10 << (item - 45)   # key item bit (#302)
         pb.memory[PL + 18] = item
         pb.memory[PL + 4] = max(pb.memory[PL + 4], 5)
@@ -323,8 +323,8 @@ def secondaries_after_stagger(pb, records):
         release_all(pb)
 
 
-def will_max_after_stagger(pb, records):
-    reset(pb)
+def will_max_after_stagger(pb, records, prepare=reset):
+    prepare(pb)
     pb.memory[PL + 42] = 90
     pb.memory[PL + 48] = 1
     stagger_release(pb, ('up', 'right'), 'right')
