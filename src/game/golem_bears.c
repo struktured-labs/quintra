@@ -119,7 +119,17 @@ static void walk(u8 *f) {
     if (gh_glow & 1) return;                         // half a pixel a tick
     if (dx > 20) {
         u8 nx = hx < mx ? (u8)(x - 1) : (u8)(x + 1);
-        if (nx >= 8 && nx <= BEAR_EDGE && !blocked(nx, y)) f[GH_FX] = nx;
+        if (nx >= 8 && nx <= BEAR_EDGE) {
+            if (!blocked(nx, y)) f[GH_FX] = nx;
+            else {
+                // A pillar between them: past it by the nearer end, or it
+                // stood there to be shot (#1974).
+                if (y >= SG_PIL_Y * 8 - 4 || BEAR_TOP > SG_PIL_Y * 8 - 16) ++y;
+                else --y;
+                if (y >= BEAR_TOP && y <= BEAR_LOW) f[GH_FY] = y;
+                return;
+            }
+        }
     }
     if (y == to) return;
     ny = y < to ? (u8)(y + 1) : (u8)(y - 1);

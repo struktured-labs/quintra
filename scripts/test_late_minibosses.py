@@ -407,6 +407,10 @@ def kill_for_reward(pb, e, expect_real_damage):
             break
         if damaged or not expect_real_damage:
             pb.memory[e + 14] = 1
+        # The body is put beside the hero by hand: a warp or lob the net (#1928)
+        # began in the pattern checks must not land here (#1974).
+        pb.memory[addr("_miniboss_warp_t")] = 0
+        pb.memory[addr("_miniboss_lob_t")] = 0
         pb.memory[PL + 15] = 120
         pb.memory[PL + 4] = pb.memory[PL + 3]
         side = "left" if g16(pb, PL + 9) >= 96 else "right"

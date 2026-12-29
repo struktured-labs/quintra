@@ -12,7 +12,8 @@ bear. Live ROM, Normal and Easy:
     hero who stays is hit (Easy: half a heart), one who takes 21 ticks to react
     and then walks off its row at the slowest hero's pace is not;
   * BEAR_HITS hero shots (Easy half) send it home, a ball takes none;
-  * it never walks into a pillar;
+  * it never walks into a pillar, and one between it and the hero does not hold
+    it: it goes past by the nearer end (#1974);
   * while one is out: no sweep, no Solar Grid; at most two of his fists and
     bears together are at the hero;
   * the balance pilot reads its lane: whatever spot a lunge hits is in the box
@@ -252,6 +253,41 @@ def crowd(act, frames, most):
     pb.stop(save=False)
 
 
+def round_pillar():
+    """A pillar in its row, the hero beyond it: it reaches them all the same."""
+    pb, boss = fight(2)
+    m, took = pb.memory, []
+    for _ in range(1500):
+        if m[SUN + 36] == 2:
+            break
+        step(pb, (180, 66))
+        m[WAIT] = 200
+    ok(m[SUN + 36] == 2, "the pillars never stood")
+    k, _ = call_bear(pb, (112, 100))
+    ok(k is not None, "no bear by the pillars")
+    for bx, at in ((36, (112, 100)), (36, (112, 88)), (172, (90, 100)), (172, (90, 88))):
+        f = fist(2)
+        for _ in range(300):
+            if st(pb, 2) == WALK:
+                break
+            m[LIFE] = 100
+            step(pb, at)
+        m[f], m[f + 1] = bx, at[1]
+        for n in range(400):
+            m[LIFE] = 100
+            step(pb, at)
+            if st(pb, 2) == REAR:
+                took.append(n)
+                break
+            ok(not (96 <= m[f + 1] + 15 and m[f + 1] + 8 < 112
+                    and any(m[f] + 21 >= px and m[f] + 2 < px + 16 for px in (64, 144))),
+               f"it went through the pillar at {m[f]}, {m[f + 1]}")
+        else:
+            ok(False, f"a pillar held it at {m[f]}, {m[f + 1]}, the hero at {at}")
+    report.append(f"round a pillar and reared up after {took} ticks")
+    pb.stop(save=False)
+
+
 def called():
     """With a bear out: the Judgment (Acts II, III), then Act IV and its giant fist."""
     waits = []
@@ -298,6 +334,7 @@ def main():
     crowd(1, 3000, 1)
     crowd(2, 5000, 1)
     crowd(3, 1500, 0)
+    round_pillar()
     called()
     for line in report:
         print(" ", line)
