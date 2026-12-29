@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PLAYER_HP = PL + 2
 IFRAMES = PL + 15
 EN = addr("_entities")
+LOB = addr("_miniboss_lob_t")
 FX_SPAWN = addr("_fx_spawn")
 CASTS, TAP_CD = addr("_magic_casts"), addr("_magic_tap_cd")
 STATUS_KIND, STATUS_TICKS = addr("_enemy_status_kind"), addr("_enemy_status_ticks")
@@ -49,6 +50,9 @@ def quiet(pb):
     if BOSS[0]:
         # No act change mid-probe: an act's own attacks hurt anywhere.
         pb.memory[BOSS[0][0] + 14] = BOSS[0][1]
+    # A hero parked and firing for the whole probe draws the camp lob (#1996):
+    # its ring and ball are sparks too, and nothing this test measures.
+    pb.memory[LOB] = 0
 
 
 def pin(pb, x, y):
