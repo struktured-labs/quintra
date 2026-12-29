@@ -8,13 +8,13 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c): two hearts on every boss (#1997),
-   the Kilnbacks half that. It throws the hero at least 8 px. Never twice inside the safety time.
+   costs at least the table (boss_touch.c): two hearts on most bosses (#1997),
+   one and a half on Harkstone, one on Briar Crown and the Kiln King; the
+   Kilnbacks and the Sun Golem's shut body half that. It throws the hero at least 8 px. Never twice inside the safety time.
  - Easy: exactly one heart, with 180 i-frames.
  - A ward blocks it all.
- - Moved clear for half a touch: a hero Briar's crown crawls over (#1997).
-   Free, and moved clear: one at the Kiln King's open door, one still safe
-   inside his brick.
+ - Free, and moved clear: a hero Briar's crown crawls over (#1857), one at
+   the Kiln King's open door, one still safe inside his brick.
  - The bosses drawn as sprites and the solid bodies do not hurt at the empty
    corners of their boxes.
 
@@ -36,8 +36,6 @@ STRIKES = {(6, "fist"), (7, "head")}
 # #1997). The pack throws nobody.
 PACK, GOLEM_BODY = (2, "pack"), (6, "body")
 GRAZES = {PACK, GOLEM_BODY}
-# Briar's crown: half a touch crawled over, the whole one walked into (#1997).
-CROWN = (1, "crown")
 CORVIN, WOLFKIN = 2, 0
 BOSSES_BEATEN = 11                    # in run_state_t
 
@@ -139,7 +137,7 @@ def free(stage, x, y, setup=None, safe=0):
 def walked_over():
     """A hero pays for walking in, not for being walked over; an open body is
     free, and nobody is left inside the Kiln King's brick."""
-    for what, args, cost in (("Briar's crown over a still hero", (1, 8, 8), max(1, NORMAL[1] // 2)),   # #1997: a graze
+    for what, args, cost in (("Briar's crown over a still hero", (1, 8, 8), 0),
                              ("the Kiln King's open door", (2, 24, 24, 1), 0),
                              ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60), 0)):
         lost, moved = free(*args)
@@ -156,9 +154,7 @@ def descent(pb):
 def descent_briar():
     rows = audit.job((1, WOLFKIN, False, ""), defs=(10,), before=descent)
     print("  Briar in the descent:", [(r[1], r[5], r[7], r[8]) for r in rows])
-    # The crown also grazes a hero it crawls over (#1997): half a touch at the
-    # least, the whole one for walking in.
-    assert all(r[5] and r[7] >= 1 and r[8] >= NORMAL[1] for r in rows), rows
+    assert all(r[5] and r[7] >= NORMAL[1] for r in rows), rows
 
 
 def descent_golem():
@@ -178,9 +174,9 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    # #1997: one and a half hearts on Harkstone and the Kiln King, one on Briar
-    # Crown, two on the rest, one on Easy; all above #1828's prices.
-    assert set(EASY) == {2} and NORMAL == [3, 2, 3] + [4] * 7, (NORMAL, EASY)
+    # #1997: one and a half hearts on Harkstone, one on Briar Crown and the
+    # Kiln King, two on the rest, one on Easy; all above #1828's prices.
+    assert set(EASY) == {2} and NORMAL == [3, 2, 2] + [4] * 7, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)
@@ -215,7 +211,7 @@ def main():
                     continue
                 if graze and high > max(1, want // 2):
                     bad.append(f"{who}: cost {high}, not half a touch")
-                if low < (max(1, want // 2) if graze or (s, part) == CROWN else want):
+                if low < (max(1, want // 2) if graze else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")

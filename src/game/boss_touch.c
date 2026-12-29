@@ -34,16 +34,15 @@
 // and every other cut. Two hearts on most bosses, one on Easy (#1997: "if you
 // take damage from touching a boss, that should be pretty painful"). #1828 set
 // one heart, and half for Briar Crown, the Kiln King and the Blood Hydra.
-// The bodies that sweep the arena cost one and a half: even a strong build
-// meets Briar's crown, the Kiln King and Harkstone about once a minute, and at
-// two hearts average players won 1, 1 and 4 fights of 10 where they had won
-// 8, 4 and 7 (strong build, seeds 9201-9202).
+// Harkstone's sweeping body costs one and a half: at two hearts average players
+// with a strong build won 4 fights of 10 where they had won 7.
 #define BOSS_TOUCH_SWEEPS 3
-// Briar Crown one heart, still double #1828's half: with the faster bullets the
-// pilot met her crown twice a minute and won 0 fights of 10 at one and a half.
-#define BOSS_TOUCH_BRIAR 2
+// Briar Crown and the Kiln King one heart, still double #1828's half: their
+// bodies fill the arena, and at one and a half they won 0 and 1 fights of 10
+// (strong build, seeds 9201-9202) where main won 8 and 4.
+#define BOSS_TOUCH_WIDE 2
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { BOSS_TOUCH_SWEEPS, BOSS_TOUCH_BRIAR, BOSS_TOUCH_SWEEPS,  4, 4, 4,  4, 4, 4,  4 }
+#define BOSS_TOUCH_NORMAL { BOSS_TOUCH_SWEEPS, BOSS_TOUCH_WIDE, BOSS_TOUCH_WIDE,  4, 4, 4,  4, 4, 4,  4 }
 #endif
 #ifndef BOSS_TOUCH_EASY
 #define BOSS_TOUCH_EASY   { 2, 2, 2,  2, 2, 2,  2, 2, 2,  2 }
@@ -242,19 +241,21 @@ static u8 sprite_hit(const entity_t *e) {
         y += 15 - b[2];
         if (x <= 0 || x >= (i16)(b[1] + 6) || y <= 0 || y >= (i16)(b[3] + 6))
             return TOUCH_NONE;
-        // Briar's crown crawls the whole arena, over whoever stands there. A
-        // hero it crawls over is grazed (half a touch) and thrown clear; who
-        // walked into it, or met its lunge, pays the whole touch. It comes 8 px
-        // at a time: a hero who walked in was outside it a step ago. #1828 let
-        // the crawl cost nothing: 72% of the crown's touches on a strong build
-        // were free, and #1997 asks that exceptions not swallow most of them.
+        // Briar's crown crawls the whole arena, over whoever stands there. As
+        // with a wall of a body that slides up: the hero is thrown clear for
+        // nothing, unless they walked into it or it lunged (#1857: a hero pays
+        // for walking into a boss, not for being walked over; #1997 tried a
+        // graze here and the crown won 0 fights of 10). It comes 8 px at a
+        // time: a hero who walked in was outside it a step ago.
         if (input_keys & J_RIGHT) x -= WALKED_IN;
         if (input_keys & J_LEFT) x += WALKED_IN;
         if (input_keys & J_DOWN) y -= WALKED_IN;
         if (input_keys & J_UP) y += WALKED_IN;
         if (sprite_skin[k] == 1 && e->state != BRIAR_ST_DASH
-            && x > 0 && x < (i16)(b[1] + 6) && y > 0 && y < (i16)(b[3] + 6))
-            return TOUCH_GRAZE;
+            && x > 0 && x < (i16)(b[1] + 6) && y > 0 && y < (i16)(b[3] + 6)) {
+            boss_touch_throw(e->x + 16, e->y + 12);
+            return TOUCH_NONE;
+        }
         return TOUCH_BODY;
     }
     return TOUCH_NONE;
