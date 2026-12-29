@@ -107,9 +107,15 @@ u8 boss_touch_hurt(u8 touch) BANKED {
     taken = spared(touch == TOUCH_GRAZE ? graze() : boss_touch_cost(touch));
     player.hp = player.hp > taken ? (u8)(player.hp - taken) : 0;
     player.iframes = boss_touch_iframes();
-    fight_hurt_feedback(taken, SFX_HURT);
-    room_shake(1, 8);
+    if (fight_hurt_feedback(taken, SFX_HURT)) boss_touch_felt();
     return 1;
+}
+
+// Every hit of a boss's body comes here, whoever dealt it (#1998): its own
+// heavy sound over the ordinary hurt one, and a harder shake. Never a flash.
+void boss_touch_felt(void) BANKED {
+    sfx_boss_body();
+    room_shake(2, 10);
 }
 
 // ------------------------------------------------------------ the throw

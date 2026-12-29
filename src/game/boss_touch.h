@@ -38,6 +38,9 @@ u8 boss_touch_walks_into(i16 cx, i16 cy) BANKED;
 // safety time, sound and shake. 0 when the hero is safe already. The caller
 // throws the hero.
 u8 boss_touch_hurt(u8 touch) BANKED;
+// A boss's body has hit the hero (#1998): its sound and shake. Both contact
+// paths call it, combat.c's walk and boss_touch_hurt.
+void boss_touch_felt(void) BANKED;
 // The Kiln's pack and the fusing husks: the first `count` of them.
 void boss_touch_pack(u8 count) BANKED;
 // boss_touch_hurt, then the throw off (cx, cy). A graze throws nobody.

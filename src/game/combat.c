@@ -1108,8 +1108,10 @@ u8 combat_resolve(void) BANKED {
                     // hitstop (the fight's timeline is unchanged), but a
                     // clink, no shake and no flicker.
                     g_hitstop = 3;
-                    if (fight_hurt_feedback(taken, SFX_HURT))
-                        room_shake(1, 6);   // small jolt: that one hurt
+                    if (fight_hurt_feedback(taken, SFX_HURT)) {
+                        if (body) boss_touch_felt();     // #1998
+                        else room_shake(1, 6);   // small jolt: that one hurt
+                    }
                     // Knockback: shove the player up to 6px away from the
                     // source, one wall-checked pixel at a time (Zelda feel +
                     // breaks contact so iframes aren't instantly re-spent).
