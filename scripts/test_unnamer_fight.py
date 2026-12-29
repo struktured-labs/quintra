@@ -8,6 +8,11 @@ He had 55 HP and fell in half a minute, so most of his acts went unseen.
  - Boss Rush (#1910): the same, with UB_PHASE_HP_RUSH at an act.
  - Sauran (#1910): UB_PHASE_HP_SAURAN in the campaign, who hits at half the
    others' pace; Boss Rush gives him the same against every hero.
+ - Vespine (#1910): UB_PHASE_HP_VESPINE in the campaign (she won in six
+   minutes); Boss Rush the same as every hero.
+ - In Boss Rush his shots cost at least a whole heart, whatever the hero's DEF
+   (RUSH_UNNAMER_HIT_BONUS, #1910): his rings and blasts, not the kit's
+   bullets, which keep their own price; in the campaign a half-heart.
  - Easy and the post-win descent: no health at an act, and the old
    slow healing.
  - A hero he comes down on is thrown clear for nothing; one who stays under
@@ -36,6 +41,8 @@ PHASE_HP_RUSH = int(re.search(r"#define UB_PHASE_HP_RUSH +(\d+)",
                               (SRC / "unnamer_bar.h").read_text()).group(1))
 PHASE_HP_SAURAN = int(re.search(r"#define UB_PHASE_HP_SAURAN +(\d+)",
                                 (SRC / "unnamer_bar.h").read_text()).group(1))
+PHASE_HP_VESPINE = int(re.search(r"#define UB_PHASE_HP_VESPINE +(\d+)",
+                                 (SRC / "unnamer_bar.h").read_text()).group(1))
 LANDED = int(re.search(r"#define UNNAMER_LANDED +(\d+)",
                        (SRC / "boss_touch.c").read_text()).group(1))
 assert LANDED >= 22, "an average player sees his landing after 21 ticks"
@@ -192,6 +199,40 @@ def bullets(kind):
     return {s[3] for s in got.values()}
 
 
+def hit_bonus(kind):
+    """enemy_curve_hit_bonus() in his arena, called on the cart (#1910)."""
+    import test_sound_slides as ts
+    pb, boss = enter_boss(8, keep_open=True)
+    m = pb.memory
+    if kind == "rush":
+        m[RUSH] = 1
+    for _ in range(30):
+        quiet(pb, boss)
+    c = ts.Cart.__new__(ts.Cart)
+    c.pb, c.m = pb, m
+    c.sym = {k: int(v, 16) for k, v in re.findall(r"DEF (\S+) 0x([0-9A-Fa-f]+)",
+                                                  ts.ROM.with_suffix(".noi").read_text())}
+    c.at = c.sym["s__HEAP"] + 48
+    full, out = c.sym["_enemy_curve_hit_bonus"], c.at + 72
+    tramp = c.sym["___sdcc_bcall_ehl"]
+    code = [0xF5, 0xC5, 0xD5, 0xE5, 0x08, out & 255, out >> 8,
+            0x1E, full >> 16, 0x21, full & 255, full >> 8 & 255, 0xCD, tramp & 255, tramp >> 8,
+            0xEA, (out + 2) & 255, (out + 2) >> 8,
+            0xFA, out & 255, out >> 8, 0x6F, 0xFA, (out + 1) & 255, (out + 1) >> 8, 0x67, 0xF9,
+            0xE1, 0xD1, 0xC1, 0xF1, 0xC9]
+    for k, b in enumerate(code):
+        m[c.at + k] = b
+    m[out + 2] = 0xEE
+    r = pb.register_file
+    back, sp = r.PC, r.SP - 2
+    m[sp], m[sp + 1] = back & 255, back >> 8
+    r.SP, r.PC = sp, c.at
+    pb.tick()
+    got = m[out + 2]
+    pb.stop(save=False)
+    return got
+
+
 def in_act(act, easy=False):
     pb, boss = enter_boss(8, keep_open=True, easy=easy)
     m = pb.memory
@@ -336,6 +377,14 @@ def main():
         full, _, gains = acts(kind, hero=1)
         print(f"  Sauran, {kind}: at the acts {gains}")
         assert gains == [min(back, full - (full * k // 4 - 1)) for k in (3, 2, 1)], gains
+    assert PHASE_HP_VESPINE < PHASE_HP
+    for kind, back in (("normal", PHASE_HP_VESPINE), ("rush", PHASE_HP_RUSH)):
+        full, _, gains = acts(kind, hero=4)
+        print(f"  Vespine, {kind}: at the acts {gains}")
+        assert gains == [min(back, full - (full * k // 4 - 1)) for k in (3, 2, 1)], gains
+    bonus = {kind: hit_bonus(kind) for kind in ("normal", "rush")}
+    print("  the hit floor's bonus in his arena", bonus)
+    assert bonus == {"normal": 0, "rush": 1}, bonus
     touches()
     print("[unnamer-fight] PASS")
 
