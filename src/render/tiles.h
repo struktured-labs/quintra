@@ -299,9 +299,9 @@
 // overwrite everything, then the room is rebuilt). puzzle_spawner.c uploads
 // the pair when it places sources and again on a resume.
 // DORMANT must follow BGT_SWITCH_PRESSED: room_tile_walkable tests the run
-// BGT_NOTE_0..BGT_SPAWN_DORMANT as one range. LIVE is solid.
+// BGT_NOTE_0..BGT_SPAWN_DORMANT as one range.
 #define BGT_SPAWN_DORMANT    123
-#define BGT_SPAWN_LIVE       124
+#define BGT_SPAWN_LIVE       124   // solid while the source is active
 #define BGA_SPAWN_DORMANT    (BGPAL_FLOOR | 0x08)   // BKGF_BANK1
 #define BGA_SPAWN_LIVE       (BGPAL_DOOR | 0x08)
 // Dungeon-only pit (trap_hazards.c), drawn from VRAM bank 1 like the spawn
