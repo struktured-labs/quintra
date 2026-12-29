@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Sun Golem and the Blood Hydra answer a hero who fires from one spot (#1996).
+"""The Blood Hydra answers a hero who fires from one spot (#1996).
 
 The mini-bosses' lob (#1928, miniboss_net.c), shortened for a Colossus. On the
 cartridge, a hero pinned to one spot in the arena, firing:
@@ -9,8 +9,7 @@ cartridge, a hero pinned to one spot in the arena, firing:
     a hero who stays is hurt, one who has stepped 24 px off is not;
   * stay, and the next ring comes in half the time;
   * a hero who stands there without firing gets none;
-  * none while the Sun Golem's grid is up;
-  * Harkstone (no BOSS_CAMP_SKINS bit) never does it.
+  * the Sun Golem and Harkstone (no BOSS_CAMP_SKINS bit) never do it.
 
   PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
       uv run --with pyboy==2.7.0 --with pillow python scripts/test_boss_camp_lob.py
@@ -27,7 +26,6 @@ H = (ROOT / "src/game/miniboss_net.h").read_text()
 NUM = {k: int(v) for k, v in re.findall(r"#define (\w+)\s+(\d+)u?\b", H)}
 WARN, CAMP_T, AGAIN = NUM["LOB_WARN"], NUM["BOSS_CAMP_T"], NUM["BOSS_LOB_AGAIN"]
 LOB = addr("_miniboss_lob_t")
-SUN_GRID = addr("_sun_state") + 8
 EN = addr("_entities")
 HP, IFRAMES = PL + 2, PL + 15
 SPOT = (40, 96)                 # well clear of every body
@@ -52,7 +50,7 @@ class Fight:
         for _ in range(30):
             self.frame(fire=False)
 
-    def frame(self, fire=True, guard=True, grid=False):
+    def frame(self, fire=True, guard=True):
         """One frame pinned at self.at: A every other frame while firing. The
         boss's own shots are cleared and its HP held (no act change); with
         `guard` the hero has i-frames, so only an unguarded frame can hurt."""
@@ -62,8 +60,6 @@ class Fight:
         m[PL + 13] = 1                       # facing right, at the floor
         m[IFRAMES] = 255 if guard else 0
         m[self.boss + 14] = self.boss_hp
-        if grid:
-            m[SUN_GRID] = 1
         self.clear_shots()
         if fire and self.t % 2 == 0:
             self.pb.button_press("a")
@@ -143,28 +139,25 @@ def colossus(skin, name):
         f.frame(fire=False)
     idle = f.until_ring(400, fire=False)
     check(idle is None, f"{name}: standing without firing for 400 frames draws none")
-    if skin == 6:
-        grid = f.until_ring(240, grid=True)
-        check(grid is None, f"{name}: none while the Solar Grid is up")
     f.stop()
 
 
 def main():
-    colossus(6, "Sun Golem")
     colossus(7, "Blood Hydra")
-    f = Fight(6, easy=True)
+    f = Fight(7, easy=True)
     n = f.until_ring(300)
-    check(n is not None and n > CAMP_T // 5 + 10, f"Sun Golem, Easy: the ring takes longer ({n} frames)")
+    check(n is not None and n > CAMP_T // 5 + 10, f"Blood Hydra, Easy: the ring takes longer ({n} frames)")
     if n:
         start = f.m[LOB]
-        check(start >= WARN + WARN // 2 - 2, f"Sun Golem, Easy: it stands half again as long ({start} ticks)")
+        check(start >= WARN + WARN // 2 - 2, f"Blood Hydra, Easy: it stands half again as long ({start} ticks)")
     f.stop()
-    f = Fight(0)
-    check(f.until_ring(300) is None, "Harkstone: none in 300 frames of firing")
-    f.stop()
+    for skin, name in ((6, "Sun Golem"), (0, "Harkstone")):
+        f = Fight(skin)
+        check(f.until_ring(300) is None, f"{name}: none in 300 frames of firing")
+        f.stop()
     if fails:
         sys.exit(f"FAIL: {len(fails)} check(s)")
-    print("PASS: the Sun Golem and the Blood Hydra answer a hero who fires from one spot")
+    print("PASS: the Blood Hydra answers a hero who fires from one spot")
 
 
 if __name__ == "__main__":

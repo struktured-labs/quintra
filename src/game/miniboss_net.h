@@ -46,8 +46,10 @@
 #define BOSS_LOB_NEAR   24u
 #define BOSS_LOB_NEAR_T 240u
 #define BOSS_LOB_DMG    2u   // boss_phase.c's area strike hurts 2 too
-// The Colossi it answers, by skin (ai_data[2]): the Sun Golem and the Blood Hydra.
-#define BOSS_CAMP_SKINS ((1u << 6) | (1u << 7))
+// The Colossi it answers, by skin (ai_data[2]): the Blood Hydra. The Sun
+// Golem (6) joins once #1997's harder hits are on main and his HP is measured
+// with both (#1996); boss_camp_tick already pauses for his Solar Grid.
+#define BOSS_CAMP_SKINS (1u << 7)
 
 // OBJ tiles 108..111, bank 1: no mini-boss room has anything there (the Wardens'
 // art ends at 103, the stone guardians have 104..107, Rex's room loads its own).
