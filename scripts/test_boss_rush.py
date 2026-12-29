@@ -189,6 +189,7 @@ def full_run():
         n = e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
         e.tick(30)
         check(n >= 0, f"boss {k}: arena loaded")
+        check(e.m[sym("_boss_hearts_left")] == 2, f"boss {k}: fresh heart allowance")
         check(e.m[RS + RS_ROOM] == BOSS_ROOMS[k],
               f"boss {k}: room_counter {e.m[RS + RS_ROOM]} == {BOSS_ROOMS[k]}")
         check(e.m[RS + RS_BB] == k, f"boss {k}: bosses_beaten {e.m[RS + RS_BB]}")

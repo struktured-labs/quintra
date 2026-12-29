@@ -1,20 +1,9 @@
 #!/usr/bin/env python3
-"""Every first-phase Kilnback kill drops one guaranteed half-heart (#248).
+"""#2011: One half-heart at the third Kilnback, one at the transform.
 
-Carmelo's design call: in the pack phase, each of the five Kilnback kills
-must always drop a heart. PICKUP_HEART_HALF is the only heart pickup. The
-drop sits beside the fallen body, on walkable floor, clear of the fire
-pool the body leaves. The two half-hearts at the pack-to-kiln transform
-are kept, so a full pack clear is worth 5 + 2 heals.
-
-#527 phase-2 budget: at most CINDER_HEART_BUDGET hearts lie on the floor
-at once. A drop past it stacks onto a floor heart (ai_data[2] extra heals)
-instead of spawning a pickup, so the heal total stays 7, and a stacked heart
-gives every heal it holds before it disappears.
+Leave both uncollected during the transform. Check the kill drop clears the
+fire pool, the transform drop gets its own seat, and neither stacks heals.
 """
-import re
-from pathlib import Path
-
 from test_boss_identity import PL, addr, enter_boss, put16
 from test_cinder_phase_heal import (
     HP, entity_xy, footprint_walkable, heart_pickups, overlaps_fire,
@@ -24,15 +13,10 @@ from test_colossal_cinder import (
     keep_alive,
 )
 
-BUDGET = int(re.search(
-    r"#define CINDER_HEART_BUDGET (\d+)",
-    (Path(__file__).resolve().parent.parent / "src/game/cinder_big.h")
-    .read_text()).group(1))
 STACK = 17 + 2                 # ai_data[2]: extra heals stacked on a heart
 KILNBACKS = 5
 MAX_HP = 23                    # entity.ai_data[6]: remembered max HP
 NEAR = 48                      # the helper searches within 32px + a body
-CAMERA_X, CAMERA_Y = addr("_room_camera_x"), addr("_room_camera_y")
 
 
 def park_player(pb):
@@ -81,22 +65,11 @@ def main():
         fresh = [ep for ep in heart_pickups(pb) if ep not in known]
         transform = pb.memory[CINDER_PHASE] == 1
         live = len(heart_pickups(pb))
-        assert live <= BUDGET, f"kill {kill}: {live} hearts > budget {BUDGET}"
-        # One heal per kill (the transform pair may land on the same frame).
-        assert kill <= heal_total(pb) <= kill + (2 if transform else 0), (
-            f"kill {kill}: heal total {heal_total(pb)}")
-        if kill > BUDGET:
-            # Past the budget the drop stacks; no new pickup appears.
-            assert not fresh or transform, (
-                f"kill {kill}: a heart spawned past the budget")
+        assert live <= 2 and heal_total(pb) == live, "unexpected stacked or extra heart"
+        if kill != 3:
+            assert live == int(kill > 3) or (transform and live == 2), (
+                f"kill {kill}: unexpected live count {live}")
             continue
-        if transform:
-            # The last kill starts the metamorphosis, whose two transform
-            # hearts can begin on the same frame as the kill heart. The kill
-            # heart is the one beside the fallen body.
-            fresh = [ep for ep in fresh
-                     if abs(entity_xy(pb, ep)[0] - body[0]) <= NEAR
-                     and abs(entity_xy(pb, ep)[1] - body[1]) <= NEAR]
         assert len(fresh) == 1, (
             f"kill {kill}: expected exactly one new half-heart, got "
             f"{[entity_xy(pb, ep) for ep in fresh]}")
@@ -110,46 +83,22 @@ def main():
         known.add(fresh[0])
         drops.append((x, y))
 
-    assert len(set(drops)) == len(drops), f"kill hearts stacked in place: {drops}"
-    # The transform pair still adds two heals on top of the five kills.
+    assert len(drops) == 1
     assert pb.memory[CINDER_PHASE] == 1, "pack did not begin metamorphosis"
-    # The pair can follow the shared 40-frame boss-phase beat; wait for it,
+    # The drop can follow the shared 40-frame boss-phase beat; wait for it,
     # but never past 60 frames, and still require exactly two heals.
     for _ in range(60):
         park_player(pb)
         keep_alive(pb, 1)
-        if heal_total(pb) >= KILNBACKS + 2:
+        if heal_total(pb) >= 2:
             break
     keep_alive(pb, 3)
     assert set(heart_pickups(pb)) >= known, "a kill heart vanished"
-    assert len(heart_pickups(pb)) == min(BUDGET, KILNBACKS + 2), (
-        f"expected {min(BUDGET, KILNBACKS + 2)} floor hearts, found "
-        f"{len(heart_pickups(pb))}")
-    assert heal_total(pb) == KILNBACKS + 2, (
-        f"expected 7 heals on the floor, found {heal_total(pb)}")
-
-    # A stacked heart pays out every heal it holds, then disappears.
-    ep = max(heart_pickups(pb), key=lambda e: pb.memory[e + STACK])
-    held = 1 + pb.memory[ep + STACK]
-    hx, hy = entity_xy(pb, ep)
-    pb.memory[PL + 2] = 1                          # hp 1 of max 255
-    hp0 = pb.memory[PL + 2]
-    for _ in range(held + 30):
-        clear_hostiles(pb)
-        put16(pb, PL + 9, hx)
-        put16(pb, PL + 11, hy)
-        pb.tick()
-        if not (pb.memory[ep + 1] & 1) or pb.memory[ep] != 3:
-            break
-    gained = pb.memory[PL + 2] - hp0
-    assert gained == held, f"stacked heart held {held} heals, gave {gained}"
-    assert ep not in heart_pickups(pb) or (hx, hy) != entity_xy(pb, ep), (
-        "a spent stacked heart stayed on the floor")
-
+    assert len(heart_pickups(pb)) == heal_total(pb) == 2
+    assert len({entity_xy(pb, ep) for ep in heart_pickups(pb)}) == 2
+    assert pb.memory[addr("_boss_hearts_left")] == 0
     pb.stop(save=False)
-    print(f"[cinder-kill-hearts] PASS 7 heals (5 kills + transform pair), "
-          f"at most {BUDGET} floor hearts at {drops}; a {held}-heal stack "
-          f"paid out in full")
+    print("[cinder-kill-hearts] PASS one midway drop and one transform drop")
 
 
 if __name__ == "__main__":

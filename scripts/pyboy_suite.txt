@@ -37,6 +37,7 @@ scripts/test_boss_body_sound.py
 scripts/test_boss_defeat_art.py
 scripts/test_hud_gives_back.py
 scripts/test_boss_falls_clean.py
+scripts/test_boss_heart_limit.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py

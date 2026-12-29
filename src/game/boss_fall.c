@@ -7,12 +7,14 @@
 #include "game/boss_floor.h"
 #include "game/bullet_kit.h"
 #include "game/entity.h"
+#include "game/pickup.h"
 #include "game/hexa_boss.h"
 #include "render/tiles.h"
 
 void boss_fall_clear(void) BANKED {
     u8 i;
     entity_t *e = entities;
+    boss_hearts_left = HEARTS_UNLIMITED;
     boss_doom_cancel_now();
     boss_floor_clear_all();              // only while its flag is up: Briar
     boss_floor_live = 0;                 // Crown keeps her own bytes there
