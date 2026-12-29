@@ -315,7 +315,10 @@ void rush_records_render(void) BANKED {
         pair(7, "  TEN BOSSES WAIT", "");
     } else {
         // Who stopped it, with his face; cleared, or Hexa: a crown.
-        if (rec.best_k >= RUSH_BOSSES) pair(2, "", "CLEARED     ");
+        if (rec.best_k >= RUSH_BOSSES) {
+            pair(2, "", "CLEARED     ");
+            if (rec.best_k > RUSH_BOSSES) pair(3, "", "SOLMAR TOO  ");   // #1915
+        }
         else {
             pair(2, "", "  OF 10     ");
             n = digits(rec.best_k, num);

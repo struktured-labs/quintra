@@ -5,7 +5,8 @@
 **Built so far (draft 1):** the title's entry, his arena, the three acts with all
 five borrowed attacks, his magic, ward and Convergence, blades that meet, his
 hearts, the dusk twin, the twin spark with its time; equal hearts, his answers to
-habits and the tuning (part 3). **Not yet:** the rush after Hexa and its records.
+habits and the tuning (part 3); the rush after Hexa and its records (part 2, Dec 29).
+**Not yet:** Records' eleventh `? ? ?` line before he is first beaten.
 `src/game/duel.h` has every number.
 
 ## The idea
@@ -91,10 +92,10 @@ class select page says EQUAL HEARTS on the way to him.
 A clean hit takes a sixth of one of his hearts (Easy a third) whatever your
 attack is, two at most between two of his attacks; the heart shows each one.
 
-| | Boss Rush (to come) | Secret duel | Easy |
+| | Boss Rush | Secret duel | Easy |
 |---|---|---|---|
 | Your hearts | 5 | 5 | 5 |
-| His hearts | 5 an act, short acts | 5 an act (30 hits) | 5 an act (15 hits) |
+| His hearts | 5 an act (10 hits; Easy 5) | 5 an act (30 hits) | 5 an act (15 hits) |
 
 **Targets (coordinator, Dec 28):** average 20 to 35% wins, skilled 60 to 80%, no
 hero below 1 in 10 at average, 2.5 to 4 minutes.
@@ -137,6 +138,14 @@ show an eleventh line `? ? ?` until you have beaten him.
 - **Saves:** a new block of its own behind Solmar's crown in SRAM bank 1 (from
   byte 28, eight bytes), with its own checksum. An old save reads
   as "not beaten yet"; older versions never look there.
+
+**In the rush** (as built): once Hexa falls the rush is stored as cleared; the page
+then says `NEXT ? ? ?` with START GO IN and B STOP HERE. B shows the results as
+before. His fight uses the rush's hero and gear, equal hearts, and the rush's own
+short acts; it writes nothing to the duel's twin-spark block. Win or lose, the rush's
+results follow, his line set into the ladder's bottom edge: his time in gold, or FELL
+in red. Records say SOLMAR TOO under CLEARED for an eleven-fight best. The act length
+is a first guess, not yet measured against 60 to 90 seconds.
 
 **Records of a rush with him.** The ten fights are stored as a cleared rush
 before the duel starts, so losing to him, or switching off, takes nothing away.

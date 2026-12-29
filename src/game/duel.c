@@ -10,6 +10,7 @@
 #include "game/boss_arena.h"
 #include "game/bullet_kit.h"
 #include "game/combat.h"
+#include "game/boss_rush.h"
 #include "game/duel.h"
 #include "game/duel_art.h"
 #include "game/enemy_ai.h"
@@ -40,6 +41,8 @@
 #define EASY RUN_IS_EASY()
 
 u8 duel_pending, duel_on;
+u8 duel_rush;                         // a Boss Rush's eleventh fight: short acts
+u16 duel_fell_at;                     // run_timer as he fell
 u8 duel_state, duel_t, duel_face, duel_x, duel_y, duel_hits;
 u8 duel_act, duel_kit;
 static u8 next_kit, attacks;          // the swap under way; attacks since the last
@@ -156,12 +159,28 @@ static void hearts_even(void) {
     sfx_play(SFX_TICK);
 }
 
+// The duel is over, won or lost (room.c, once its death beat has run): the hero's
+// own hearts again, then the title, or the rush's results.
+screen_id_t duel_exit(void) BANKED {
+    u8 won = duel_state == DU_FALL;
+    duel_hearts_back();
+    if (!duel_rush) return SCREEN_TITLE;
+    duel_on = duel_rush = 0;
+    return rush_after_solmar(won);
+}
+
 void duel_hearts_back(void) BANKED {
     if (!own_max) return;
     player.hp_max = own_max;
     player.hp = own_hp;
     own_max = 0;
     hud_redraw_hp();
+}
+
+// An act's hits: DUEL_HITS, or a Boss Rush's short acts; Easy halves either.
+static u8 act_hits(void) {
+    u8 n = duel_rush ? DUEL_RUSH_HITS : DUEL_HITS;
+    return EASY ? (u8)(n >> 1) : n;
 }
 
 static void art_load(void) {
@@ -219,7 +238,7 @@ void duel_room_enter(void) BANKED {
     duel_face = 3;
     duel_state = DU_BOW;
     duel_t = DUEL_BOW_TICKS;
-    duel_hits = EASY ? DUEL_HITS / 2 : DUEL_HITS;
+    duel_hits = act_hits();
     step_acc = dash_cd = taken = lit = star_t = 0;
     duel_act = attacks = backed = 0;
     eyes_open();
@@ -301,10 +320,10 @@ void duel_stamp(void) BANKED {
 // On the top wall, right-hand end: his face, then as many hearts as the hero
 // has here. Each is six hits (Easy three).
 static u8 heart_tile(u8 hits, u8 k) {
-    u8 each = EASY ? 3 : 6, before = (u8)((k - 1) * each);
+    u8 each = (u8)(act_hits() / DUEL_HEARTS), before = (u8)((k - 1) * each);
     u8 in = hits > before ? (u8)(hits - before) : 0;
     if (in > each) in = each;
-    return (u8)(T_HEARTS + 1 + (EASY ? in << 1 : in));
+    return (u8)(T_HEARTS + 1 + in * (u8)(6u / each));
 }
 
 static void hearts_draw(void) {
@@ -415,7 +434,7 @@ static u8 lose(u8 n) {
     if (!duel_hits && duel_act < DUEL_ACTS - 1) {
         // The act is won: a full row of hearts, and another hero's hand.
         ++duel_act;
-        duel_hits = EASY ? DUEL_HITS / 2 : DUEL_HITS;
+        duel_hits = act_hits();
         taken = duel_warded = 0;
         duel_mp = DUEL_MP;
         quiet();
@@ -424,7 +443,9 @@ static u8 lose(u8 n) {
     } else if (!duel_hits) {
         go(DU_FALL, 180);
         sfx_play(SFX_CLEAR);
-        sram_meta_note_duel(EASY, (u16)(run_state.run_timer - began));
+        // A rush's eleventh fight is its own record (boss_rush.c), not the duel's.
+        if (!duel_rush) sram_meta_note_duel(EASY, (u16)(run_state.run_timer - began));
+        duel_fell_at = run_state.run_timer;   // a rush's split stops at his fall, not its bow
         quiet();
     }
     return 1;
@@ -778,7 +799,7 @@ static void walk(void) {
         }
         if (duel_act == DUEL_ACTS - 1 && !duel_glow_cd) { to_middle(); return; }
         // Half an act down he wards himself, once.
-        if (!duel_warded && duel_mp > 1 && duel_hits <= (EASY ? DUEL_HITS / 4 : DUEL_HITS / 2)) {
+        if (!duel_warded && duel_mp > 1 && duel_hits <= (u8)(act_hits() >> 1)) {
             duel_warded = 1;
             duel_mp -= 2;
             palette_obj_load(PAL_STAR, kit_pal[DK_BUBBLE]);    // blue: never a mark's yellow

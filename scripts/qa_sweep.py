@@ -681,7 +681,8 @@ def run_task(task: dict) -> dict:
                 if scr == DIALOG and frame % 16 < 4:
                     env._set_action(0x10)
                 if scr == BOSS and task["kind"] == "rush" and frame % 40 == 0:
-                    env._set_action(0x10)
+                    # #1915: on NEXT ? ? ? (page 3) B stops at Hexa, unless --rush-solmar.
+                    env._set_action(0x20 if mem[3, 0xA000] == 3 and not task.get("solmar") else 0x10)
                 if scr == TITLE and task["kind"] != "rush":
                     break
             pb.tick()
@@ -813,6 +814,8 @@ def main() -> int:
                     help="Tone Path seeds (Golden Temple), one task per seed and "
                          "difficulty (pass the flag bare to skip them)")
     ap.add_argument("--rush-frames", type=int, default=60000)
+    ap.add_argument("--rush-solmar", action="store_true",
+                    help="#1915: go in on NEXT ? ? ? (Solmar unlocked); default stops at Hexa")
     ap.add_argument("--shot-every", type=int, default=300)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
@@ -836,7 +839,7 @@ def main() -> int:
         seed = 1 + i * 7919
         tasks.append(dict(rom=str(args.rom), kind="rush", seed=seed, name=f"rush-{seed}",
                           frames=args.rush_frames, shot_every=args.shot_every * 2,
-                          out=str(args.out)))
+                          out=str(args.out), solmar=args.rush_solmar))
     for t in tasks:
         t["stop_on"] = list(args.stop_on)
     args.out.mkdir(parents=True, exist_ok=True)

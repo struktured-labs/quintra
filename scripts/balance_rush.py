@@ -47,7 +47,7 @@ from balance_arena import CHAMPIONS, HumanFilter, noi_symbols  # noqa: E402
 
 TITLE, ROOM, BOSS, DIALOG = 1, 5, 7, 10
 ENT_PICKUP = 3                 # entity_type_t (entity.h)
-PAGE_REVEAL, PAGE_INTER, PAGE_RESULTS = 0, 1, 2
+PAGE_REVEAL, PAGE_INTER, PAGE_RESULTS, PAGE_SOLMAR = 0, 1, 2, 3
 # rush_sav_t in SRAM bank 3 (boss_rush.c), packed by SDCC.
 R_PAGE, R_K, R_CURSOR, R_FAILED, R_BASE_ATK, R_PICKED = 0, 1, 2, 3, 4, 5
 R_OFFER, R_SPLIT, R_RS, R_SEED = 6, 11, 31, 35
@@ -82,7 +82,7 @@ def pick_card(policy: str, offers: list[int], hp: int, hp_max: int, rng: random.
 
 
 def run_rush(task: dict) -> list[dict]:
-    from quintra_pyboy_env import ACTION_A, QuintraPyBoyEnv
+    from quintra_pyboy_env import ACTION_A, ACTION_B, QuintraPyBoyEnv
     from run_pyboy_checkpoints import controller_action
     from quintra_pyboy_env import ENEMY_STONE_SENTINEL
 
@@ -286,6 +286,12 @@ def run_rush(task: dict) -> list[dict]:
                     elif not cur.get("revived"):
                         cur["outcome"] = "cleared"
                         cur["hp_kill"] = mem[pl + 2]
+                if page == PAGE_SOLMAR:
+                    # #1915: NEXT ? ? ? once he is unlocked. By default the rush ends
+                    # at Hexa, so remeasures stay comparable; --solmar goes in.
+                    if total % 8 == 0:
+                        env._set_action(ACTION_A if task.get("solmar") else ACTION_B)
+                    continue
                 if page == PAGE_RESULTS:
                     if cur is not None:
                         rows.append(cur)
@@ -359,12 +365,14 @@ def main() -> int:
     ap.add_argument("--save-states", type=Path, default=None,
                     help="write a PyBoy state at the entry of each --save-fights fight")
     ap.add_argument("--save-fights", type=int, nargs="+", default=[9])
+    ap.add_argument("--solmar", action="store_true",
+                    help="#1915: go in on NEXT ? ? ? (Solmar unlocked); default stops at Hexa")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/rush.csv")
     args = ap.parse_args()
     if args.difficulty == "easy" and not args.heroes:
         ap.error("--difficulty easy needs --heroes: Easy is a build screen row")
-    tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy,
+    tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy, solmar=args.solmar,
                   seed=args.seed_base + i * 7919, fight_frames=args.fight_frames,
                   finisher=args.finisher, **{"continue": args.cont},
                   max_frames=args.max_frames, hero=h, difficulty=args.difficulty,

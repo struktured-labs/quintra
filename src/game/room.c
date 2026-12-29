@@ -1490,7 +1490,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // pop, screen shakes) but the hero is done — then GAMEOVER.
     if (death_timer) {
         if (--death_timer == 0) {
-            if (duel_on) { duel_hearts_back(); return SCREEN_TITLE; }
+            if (duel_on) return duel_exit();
             return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
         }
         if (player.iframes) player.iframes--;   // drives the flicker
