@@ -139,7 +139,7 @@ def free(stage, x, y, setup=None, safe=0):
 def walked_over():
     """A hero pays for walking in, not for being walked over; an open body is
     free, and nobody is left inside the Kiln King's brick."""
-    for what, args, cost in (("Briar's crown over a still hero", (1, 8, 8), NORMAL[1] // 2),   # #1997: a graze
+    for what, args, cost in (("Briar's crown over a still hero", (1, 8, 8), max(1, NORMAL[1] // 2)),   # #1997: a graze
                              ("the Kiln King's open door", (2, 24, 24, 1), 0),
                              ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60), 0)):
         lost, moved = free(*args)
@@ -158,7 +158,7 @@ def descent_briar():
     print("  Briar in the descent:", [(r[1], r[5], r[7], r[8]) for r in rows])
     # The crown also grazes a hero it crawls over (#1997): half a touch at the
     # least, the whole one for walking in.
-    assert all(r[5] and r[7] >= NORMAL[1] // 2 and r[8] >= NORMAL[1] for r in rows), rows
+    assert all(r[5] and r[7] >= 1 and r[8] >= NORMAL[1] for r in rows), rows
 
 
 def descent_golem():
@@ -178,8 +178,9 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    # #1997: two hearts on every boss, one on Easy, all ten alike.
-    assert set(EASY) == {2} and set(NORMAL) == {4} and len(NORMAL) == 10, (NORMAL, EASY)
+    # #1997: one and a half hearts on the sweeping bodies (Harkstone, Briar, the
+    # Kiln King), two on the rest, one on Easy; all above #1828's heart.
+    assert set(EASY) == {2} and NORMAL == [3, 3, 3] + [4] * 7, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)
@@ -212,9 +213,9 @@ def main():
                     if (s, part) not in STRIKES:
                         bad.append(f"{who}: never hurt")
                     continue
-                if graze and high > want // 2:
+                if graze and high > max(1, want // 2):
                     bad.append(f"{who}: cost {high}, not half a touch")
-                if low < (want // 2 if graze or (s, part) == CROWN else want):
+                if low < (max(1, want // 2) if graze or (s, part) == CROWN else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")

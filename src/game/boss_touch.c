@@ -31,11 +31,16 @@
 // ------------------------------------------------------------ the numbers
 
 // Half-hearts, by fight: stages 1 to 9, then Hexa Dragmar. A floor after DEF
-// and every other cut. Two hearts on every boss, one on Easy (#1997: "if you
+// and every other cut. Two hearts on most bosses, one on Easy (#1997: "if you
 // take damage from touching a boss, that should be pretty painful"). #1828 set
 // one heart, and half for Briar Crown, the Kiln King and the Blood Hydra.
+// The bodies that sweep the arena cost one and a half: even a strong build
+// meets Briar's crown, the Kiln King and Harkstone about once a minute, and at
+// two hearts average players won 1, 1 and 4 fights of 10 where they had won
+// 8, 4 and 7 (strong build, seeds 9201-9202).
+#define BOSS_TOUCH_SWEEPS 3
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { 4, 4, 4,  4, 4, 4,  4, 4, 4,  4 }
+#define BOSS_TOUCH_NORMAL { BOSS_TOUCH_SWEEPS, BOSS_TOUCH_SWEEPS, BOSS_TOUCH_SWEEPS,  4, 4, 4,  4, 4, 4,  4 }
 #endif
 #ifndef BOSS_TOUCH_EASY
 #define BOSS_TOUCH_EASY   { 2, 2, 2,  2, 2, 2,  2, 2, 2,  2 }
@@ -67,7 +72,8 @@ u8 boss_touch_cost(u8 touch) BANKED {
 
 // A graze (a landing the cracks warned of, a Kilnback): half a touch.
 static u8 graze(void) {
-    return (u8)(boss_touch_cost(TOUCH_BODY) >> 1);
+    u8 k = (u8)(boss_touch_cost(TOUCH_BODY) >> 1);
+    return k ? k : 1;
 }
 
 // Never all of a full life at once (#1997): a hero at full health keeps half a
