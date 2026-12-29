@@ -1,6 +1,7 @@
 #pragma bank 15
 #include <stddef.h>
 #include "game/boss_projectile.h"
+#include "game/boss_pace.h"
 #include "game/hexa_boss.h"
 #include "game/projectile.h"
 #include "game/procgen.h"
@@ -13,6 +14,12 @@
 static const i8 sine[32] = {
     0,3,6,9,11,13,15,16,16,16,15,13,11,9,6,3,
     0,-3,-6,-9,-11,-13,-15,-16,-16,-16,-15,-13,-11,-9,-6,-3
+};
+// The same, at BOSS_SHOT_PACE (#1997): a shot's step each pass. The wave's
+// offsets still use sine.
+static const i8 bp_pace[32] = {
+    BOSS_PACED(0),BOSS_PACED(3),BOSS_PACED(6),BOSS_PACED(9),BOSS_PACED(11),BOSS_PACED(13),BOSS_PACED(15),BOSS_PACED(16),BOSS_PACED(16),BOSS_PACED(16),BOSS_PACED(15),BOSS_PACED(13),BOSS_PACED(11),BOSS_PACED(9),BOSS_PACED(6),BOSS_PACED(3),
+    0,-BOSS_PACED(3),-BOSS_PACED(6),-BOSS_PACED(9),-BOSS_PACED(11),-BOSS_PACED(13),-BOSS_PACED(15),-BOSS_PACED(16),-BOSS_PACED(16),-BOSS_PACED(16),-BOSS_PACED(15),-BOSS_PACED(13),-BOSS_PACED(11),-BOSS_PACED(9),-BOSS_PACED(6),-BOSS_PACED(3)
 };
 /* floor(sine[angle] * radius / 16), preserving signed shift rounding. */
 static const i8 spiral_offset[25][32] = {
@@ -318,14 +325,14 @@ static u8 bp_edges(entity_t *e) __naked {
     __endasm;
 }
 
-/* angle in A, e in DE: dx/dy from sine[], state 1 halves and state 3 adds
+/* angle in A, e in DE: dx/dy from bp_pace[], state 1 halves and state 3 adds
    half, then each axis does delta = frac + d; v = (i8)(delta >> 4);
    frac = delta & 15; pos += v, and the edges run on the new position. */
 static u8 bp_move(u8 angle, entity_t *e) __naked {
     (void)angle; (void)e;
     __asm
         ld  c, a
-        ld  hl, #_sine
+        ld  hl, #_bp_pace
         add a, l
         ld  l, a
         adc a, h
@@ -335,7 +342,7 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
         ld  a, c
         add a, #8
         and a, #31
-        ld  hl, #_sine
+        ld  hl, #_bp_pace
         add a, l
         ld  l, a
         adc a, h

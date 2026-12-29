@@ -1,5 +1,6 @@
-#pragma bank 42   /* #1593: bank 34 filled up; pinned (banks 1-31 are full) */
+#pragma bank 71   /* #1997: bank 42 filled up (it had 34 before, #1593); pinned */
 #include "game/fight_relief.h"
+#include "game/boss_pace.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
 #include "game/run_state.h"
@@ -290,6 +291,7 @@ u8 fight_colossus_soak(u8 taken) BANKED {
                 break;
             }
     }
+    if (!RUN_IS_EASY()) v = (u16)((v * BOSS_SHOT_HURT) >> 1);   // #1997
     return soak(v, taken);
 }
 

@@ -5,6 +5,7 @@
 
 #include "game/boss_projectile.h"
 #include "game/bullet_kit.h"
+#include "game/boss_pace.h"
 
 u8 kit_live;
 u8 kit_damage = 1;
@@ -18,12 +19,12 @@ static const i8 kit_sine[32] = {
 // By style: speed (1/16 px a frame), then five entity bytes: hitbox, life,
 // draw shape, tile (OBJ bank 1; the 16x16 pair is the boss atlas, bank 0)
 // and palette (| 8 for bank 1).
-#define SMALL(speed, tile, pal) { speed, 0x55, 240, BOSS_SHAPE_PELLET, tile, pal }
-#define BIG(pal) { 10, 0xEE, 88, BOSS_SHAPE_SEED, 210, pal }
+#define SMALL(speed, tile, pal) { BOSS_PACED(speed), 0x55, 240, BOSS_SHAPE_PELLET, tile, pal }
+#define BIG(pal) { BOSS_PACED(10), 0xEE, 88, BOSS_SHAPE_SEED, 210, pal }
 static const u8 kit_style[KIT_STYLES][6] = {
     SMALL(36, 23, 0x0D), SMALL(32, 34, 0x0C), SMALL(24, 36, 0x0B), SMALL(24, 39, 0x08),
     SMALL(20, 32, 0x0F), SMALL(16, 30, 0x0D), BIG(3), BIG(4),
-    { 16, 0xEE, 240, BOSS_SHAPE_SEED, 0, 0x0A }        // KIT_PEARL
+    { BOSS_PACED(16), 0xEE, 240, BOSS_SHAPE_SEED, 0, 0x0A }        // KIT_PEARL
 };
 // The two that point: tile offset and flips by eighth of a turn from north
 // (0 vertical, 1 horizontal, 2 diagonal).
