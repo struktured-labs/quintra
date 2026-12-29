@@ -26,10 +26,23 @@ from test_hydra_volley import ACT, FAILS, check  # noqa: E402
 FORCE, BLOOM, BEAT = addr("_bb_force"), addr("_br_bloom"), addr("_br_beat")
 UNWINDS, VOLLEYS, POLLEN, ROSE = (addr(n) for n in ("_br_unwinds", "_br_volleys", "_br_pollen_t", "_br_rose_dir"))
 RING = addr("_br_ring_t")
+FLEW = addr("_wr_flew")
+BOLT = 1                                   # bullet_kit.h KIT_BOLT
 STATE, CLOCK = 15, 18
 FEED, COIL, UNWIND, TELL, DASH, SNAG, LAST, DOOM = range(8)
 # needle 0, shard 2, blade 3, star 5, orb 6, carrier 7
 WANT = [{0, 5}, {0, 2, 3, 5}, {0, 2, 5, 6}, {0, 3, 5, 7}]
+
+
+def wreath(m, e):
+    # A frame can end between a wreath's shot and its mark: its clock is full,
+    # on the tick it flew (her volley waits a tick then).
+    return m[e + 22] == 0xB2 or m[BLOOM] and m[FLEW] and m[e + 16] == 240 and m[e + 23] == 0xD1
+
+
+def plain(m):
+    """Her bullets but the wreath's (#1968, test_briar_wreath.py)."""
+    return {i: v for i, v in kit(m).items() if not wreath(m, EN + i * 28)}
 
 
 def rests():
@@ -51,7 +64,7 @@ def rests():
                 m[FORCE] = 1                       # this coil ends in the Doom
             st = m[core + STATE]
             pb.tick()
-            now = set(kit(m))
+            now = set(plain(m))
             big += any(kit(m)[i][2] in (6, 7) for i in now - held)
             if st == m[core + STATE]:              # not the frame it changed on
                 ticks[st] = ticks.get(st, 0) + 1
@@ -101,7 +114,8 @@ def wipe(m):
 
 
 def hostile(m):
-    return {i for i in range(32) if m[EN + i * 28] == 1 and m[EN + i * 28 + 1] & 0x11 == 1}
+    return {i for i in range(32) if m[EN + i * 28] == 1 and m[EN + i * 28 + 1] & 0x11 == 1
+            and not wreath(m, EN + i * 28)}
 
 
 def fire(m, step):
@@ -118,7 +132,8 @@ def fire(m, step):
 
 def openings():
     """She opens with a rosebud (Act III) or a carrier (IV) in the air: it
-    never bursts, and the next volley is skipped. Control: left shut, it does."""
+    never bursts, and the next volley is skipped; then her volley goes on beside
+    her wreath (#1968). Control: left shut, it does."""
     for act, beat, name in ((2, 2, "orb"), (3, 2, "carrier")):
         for opens in (False, True):
             pb, m, core, step = stage(act, beat)
@@ -127,11 +142,15 @@ def openings():
                   f"act {act + 1}: one {name} flies")
             step(20)
             held, new = hostile(m), 0
+            last = held
             m[RING] = 6                        # and a corner's ring is due
             for _ in range(110):
                 step(1, bloom=100 if opens else 0)
+                # Seen two frames running: a frame can end inside a wreath's
+                # shot, before its mark.
                 now = hostile(m)
-                new, held = new + len(now - held), now
+                cur, last = now & last, now
+                new, held = new + len(cur - held), cur
             check((new == 0) == opens, f"act {act + 1}, {'opened under' if opens else 'control:'} "
                   f"a flying {name}: {new} new bullets")
             if opens:
@@ -168,7 +187,9 @@ def storm():
             m[ROSE] = 2
             step(1, st=state, bloom=100 if bloom else 0)
             now = hostile(m)
-            grains += sum(m[EN + i * 28 + 11] < 128 and m[EN + i * 28 + 7] < 40 for i in now - held)
+            # Grains are bolts (a frame can end inside another shot, half made).
+            grains += sum(m[EN + i * 28 + 15] == BOLT and m[EN + i * 28 + 11] < 128 and m[EN + i * 28 + 7] < 40
+                          for i in now - held)
             held = now
         want = state == UNWIND
         check(began == want and (grains >= 6 if want and not bloom else grains == 0),

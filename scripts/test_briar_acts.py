@@ -200,6 +200,9 @@ def check_snag(f, hp):
         if f.mem(boss + 15) != DASH:
             break
     assert f.mem(boss + 15) == SNAG, f"no snag: state {f.mem(boss + 15)}"
+    # A frame can end inside the snag's tick, before the hedge withers (#1968
+    # moved the frame line there): let the tick finish.
+    f.tick(hp=hp)
     assert f.mem(BLOOM) > 100, f"snag bloom {f.mem(BLOOM)}"
     assert f.mem(boss + 18) >= 30, f"the volley did not hold ({f.mem(boss + 18)})"
     # The boss skips frames to lag: the snag can show a frame before it sets

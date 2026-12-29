@@ -40,7 +40,8 @@ def lunge(act, easy=False):
         if frame < 200:                             # the act change has settled
             continue
         if m[core + 15] == bv.TELL:
-            n += m[LUNGE_T] != was
+            # Her timer's own steps: two ticks in one frame count two.
+            n += 1 if was is None else (was - m[LUNGE_T]) & 255
             was = m[LUNGE_T]
         elif n:
             assert m[core + 15] == bv.DASH, m[core + 15]
