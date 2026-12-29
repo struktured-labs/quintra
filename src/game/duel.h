@@ -99,6 +99,7 @@
 extern u8 duel_pending;          // the title's DOWN and B: class select's run is his
 extern u8 duel_on;               // this run is the duel: no save, no other room
 extern u8 duel_rush;             // and a Boss Rush's eleventh fight (#1915)
+extern u16 duel_fell_at;         // run_timer when he fell: the rush's split stops there
 // Bytes for tests and the pilot: duel_state, its ticks, his facing (dir4: 0 N,
 // 1 E, 2 S, 3 W), where he stands (px), hits left.
 extern u8 duel_state, duel_t, duel_face, duel_x, duel_y, duel_hits;

@@ -208,7 +208,7 @@ void title_enter(void) {
     DISPLAY_OFF;
     rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
     // And backing out of class select, his duel, with what it switched off.
-    duel_pending = duel_on = 0;
+    duel_pending = duel_on = duel_rush = 0;
     colossus_soak_carry = 0;
     VBK_REG = 0;
 

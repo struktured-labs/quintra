@@ -1031,7 +1031,7 @@ screen_id_t rush_after_solmar(u8 won) BANKED {
     rush_load(&s);
     if (won) {
         R->solmar = RUSH_SOLMAR_WON;
-        R->solmar_split = (u16)(run_state.run_timer - R->fight_start);
+        R->solmar_split = (u16)(duel_fell_at - R->fight_start);
         R->k = RUSH_BOSSES + 1u;
         note_record_again(1);
     }

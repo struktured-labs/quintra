@@ -681,7 +681,8 @@ def run_task(task: dict) -> dict:
                 if scr == DIALOG and frame % 16 < 4:
                     env._set_action(0x10)
                 if scr == BOSS and task["kind"] == "rush" and frame % 40 == 0:
-                    env._set_action(0x10)
+                    # #1915: B on NEXT ? ? ? (page 3), the sweep stops at Hexa.
+                    env._set_action(0x20 if mem[3, 0xA000] == 3 else 0x10)
                 if scr == TITLE and task["kind"] != "rush":
                     break
             pb.tick()

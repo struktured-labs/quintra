@@ -31,7 +31,7 @@ from test_title_version import font_tiles
 UNLOCK = sym("_solmar_session_unlock")
 LIVE = 0xA000
 R_PAGE, R_K, R_SPLIT, R_FIRST, R_SOLMAR = 0, 1, 11, 39, 46
-HEXA_SPLIT, SOLMAR_SPLIT = 29, 47
+HEXA_SPLIT, SOLMAR_SPLIT, R_FIGHT_START = 29, 47, 9
 PAGE_RESULTS, PAGE_SOLMAR = 2, 3
 fails, report = [], []
 
@@ -146,6 +146,10 @@ def against_him(wins, old=None):
         ok(live(e, R_SOLMAR) == 2 and live(e, R_K) == 11, f"his fall: {live(e, R_SOLMAR)}, k {live(e, R_K)}")
         ok(rec["k"] == 11, f"11 fights did not rank: {rec}")
         ok(rec["tries"] == stored["tries"] and rec["clears"] == stored["clears"], f"a second try counted: {stored} -> {rec}")
+        fell = e.m[sym("_duel_fell_at")] | e.m[sym("_duel_fell_at") + 1] << 8
+        start = live(e, R_FIGHT_START) | live(e, R_FIGHT_START + 1) << 8
+        mine = live(e, SOLMAR_SPLIT) | live(e, SOLMAR_SPLIT + 1) << 8
+        ok(mine == fell - start, f"his split {mine} does not stop at his fall ({fell} - {start})")
         two = (live(e, HEXA_SPLIT) | live(e, HEXA_SPLIT + 1) << 8) + (live(e, SOLMAR_SPLIT) | live(e, SOLMAR_SPLIT + 1) << 8)
         ok(rec["time"] == two and live(e, SOLMAR_SPLIT) > 0, f"the time is not Hexa's and his: {rec['time']} vs {two}")
         e.tap("start")

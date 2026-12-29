@@ -42,6 +42,7 @@
 
 u8 duel_pending, duel_on;
 u8 duel_rush;                         // a Boss Rush's eleventh fight: short acts
+u16 duel_fell_at;                     // run_timer as he fell
 u8 duel_state, duel_t, duel_face, duel_x, duel_y, duel_hits;
 u8 duel_act, duel_kit;
 static u8 next_kit, attacks;          // the swap under way; attacks since the last
@@ -444,6 +445,7 @@ static u8 lose(u8 n) {
         sfx_play(SFX_CLEAR);
         // A rush's eleventh fight is its own record (boss_rush.c), not the duel's.
         if (!duel_rush) sram_meta_note_duel(EASY, (u16)(run_state.run_timer - began));
+        duel_fell_at = run_state.run_timer;   // a rush's split stops at his fall, not its bow
         quiet();
     }
     return 1;
