@@ -41,10 +41,11 @@ STARTS = 3
 SETTLE = 174            # frames from an act's first to the first counted
 LIMIT = 3.0             # percent of hostile shot-frames undrawn
 ROOM_LIMIT = 0.5        # percent hidden by the cap though all eight lines had room
-# The Blood Hydra on Normal, Act I: one OBJ hidden for 5 frames is 0.5% of the
-# three starts' 3,000 shot-frames. Over twelve starts (#1997, Dec 29) main had
-# 0.32% (0 to 0.70 a start), the faster bullets 0.26% (0 to 1.03).
-ROOM_KNOWN = {(7, False): 1.0}
+# Starts where three are too few to read ROOM_LIMIT: the Blood Hydra on
+# Normal, Act I, hides an OBJ 5 frames at a time, 0.17% of three starts'
+# shot-frames. Over twelve (#1997, Dec 29) main had 0.32% (0 to 0.70 a start),
+# the faster bullets 0.26% (0 to 1.03); three read 0.16% and 0.52%.
+MORE_STARTS = {(7, False): 12}
 MIN_SHOTS = 300
 JOBS = int(os.environ.get("QUINTRA_VISIBILITY_JOBS", "4"))
 HEXA = 9
@@ -146,7 +147,8 @@ def run(job):
 
 def main():
     total = collections.defaultdict(lambda: [collections.Counter() for _ in range(4)])
-    jobs = [(s, e, k) for s in range(len(NAMES)) for e in (False, True) for k in range(STARTS)]
+    jobs = [(s, e, k) for s in range(len(NAMES)) for e in (False, True)
+            for k in range(MORE_STARTS.get((s, e), STARTS))]
     with ProcessPoolExecutor(JOBS) as pool:
         for (stage, easy, _k), acts in pool.map(run, jobs):
             for act, tally in enumerate(acts):
@@ -166,10 +168,9 @@ def main():
             if shares[act] > limits[act]:
                 fails.append(f"{who} act {act + 1}: {shares[act]:.1f}% of hostile shot-frames "
                              f"undrawn (max {limits[act]})")
-            room_limit = ROOM_KNOWN.get((stage, easy), ROOM_LIMIT)
-            if room[act] > room_limit:
+            if room[act] > ROOM_LIMIT:
                 fails.append(f"{who} act {act + 1}: the cap hid {room[act]:.1f}% of them on "
-                             f"lines with room (max {room_limit})")
+                             f"lines with room (max {ROOM_LIMIT})")
     for f in fails:
         print("  FAIL", f)
     print(f"[boss-shot-visibility] {'FAIL' if fails else 'PASS'}")
