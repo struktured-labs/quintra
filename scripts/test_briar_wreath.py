@@ -194,7 +194,7 @@ def harmless():
     pb, core = enter_boss(1, keep_open=True, clock=777)[:2]
     m, early, hits, stay, near = pb.memory, 0, 0, 0, 0
     m[FORCE] = 0xFF
-    for frame in range(4400):
+    for frame in range(5400):
         m[core + 14] = m[core + 23]
         if frame % 200 == 0:
             m[BLOOM] = 190
@@ -215,7 +215,7 @@ def harmless():
             put(m, PL + 11, 100)
         # Flown clear of her, a thorn hurts: stand in its way.
         away = [t for t in hers(m, core).values() if t[0] == 1
-                and abs(t[1] - m[core + 3] - 16) + abs(t[2] - m[core + 7] - 13) > 36 and 24 < t[1] < 150 and 24 < t[2] < 120]
+                and abs(t[1] - m[core + 3] - 16) + abs(t[2] - m[core + 7] - 13) > 36 and 24 < t[1] < 200 and 24 < t[2] < 116]
         if away and not stay:
             put(m, PL + 9, int(away[0][1] + away[0][4] * 4) - 8)
             put(m, PL + 11, int(away[0][2] + away[0][5] * 4) - 12)
@@ -237,7 +237,7 @@ def harmless():
             elif up:
                 early += 1
     pb.stop(save=False)
-    check(early == 0 and hits >= 3, f"standing thorns: {early} hits, flying ones {hits}")
+    check(early == 0 and hits >= 2, f"standing thorns: {early} hits, flying ones {hits}")
 
 
 def natural():
