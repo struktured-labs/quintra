@@ -32,8 +32,8 @@
 // room build before the puzzles prepare, takes that down.
 //
 // The guests sit at separate offsets, so they overlap only the host, with one
-// exception the gate names (SHARES): ROOTS spans the bytes of PRISM, LATTICE
-// and BROOD. Bogheart's web lives in his own arena, never a puzzle room or
+// exception the gate names (SHARES): ROOTS spans the bytes of PRISM, LATTICE,
+// BROOD and DUEL. Bogheart's web lives in his own arena, never a puzzle room or
 // Hexa's sanctum. bog_spawn writes all of it before anything reads it, and a dead
 // heart's arena is redrawn without it (bog_stamp), so a hero may walk from
 // his wreck into a Prism room and back.
@@ -123,6 +123,13 @@
 // BROOD: 490..553.
 #define BOV_BROOD_HP        490     // brood_hp_seen[32]
 #define BOV_BROOD_HURT      522     // brood_hurt_left[32]
+// DUEL: 554..568, Solmar's bubbles (duel.c, #1915), while duel_on. 569..573 are
+// free.
+#define BOV_DUEL_BUB_X      554     // duel_bub_x[3]
+#define BOV_DUEL_BUB_Y      557     // duel_bub_y[3]
+#define BOV_DUEL_BUB_T      560     // duel_bub_t[3]
+#define BOV_DUEL_BUB_DX     563     // duel_bub_dx[3]
+#define BOV_DUEL_BUB_DY     566     // duel_bub_dy[3]
 
 // HYDRA: 272..300: the Blood Hydra's heads and fury (hydra_heads.c, #1909),
 // from hydra_heads_spawn to his end. On the bytes of ROOTS and PRISM: never

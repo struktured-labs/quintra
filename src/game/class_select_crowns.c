@@ -14,6 +14,8 @@
 #include "render/palette.h"
 #include "content.h"
 
+#include "game/twin_spark_art.h"
+#define T_SPARK 120u              // BG bank 1
 // Easy: simple 3-point gold crown (GPT Image 2.6 Sunburst, quantized 8x8).
 // Normal: jeweled crown, gold points and a ruby cluster (royal palette).
 static const u8 crown_tiles[2][16] = {
@@ -52,6 +54,9 @@ void class_select_arm_crown_pals(void) BANKED {
 
 void class_select_load_crowns(void) BANKED {
     set_sprite_data(SPR_CROWN_EASY, 2, crown_tiles[0]);
+    VBK_REG = 1;
+    set_bkg_data(T_SPARK, 1, twin_spark_art);
+    VBK_REG = 0;
     sram_meta_hero_trophies(class_select_hero_wins, class_select_hero_tier);
 }
 
@@ -80,6 +85,14 @@ void class_select_place_head_crown(u8 sx, u8 sy) BANKED {
                 (u8)(sy - crown_lift[id]));
 }
 
+void twin_spark_put(u8 x, u8 y, u8 pal) BANKED {
+    u8 t = T_SPARK, a = (u8)(0x08u | pal);
+    set_bkg_tiles(x, y, 1, 1, &t);
+    VBK_REG = 1;
+    set_bkg_tiles(x, y, 1, 1, &a);
+    VBK_REG = 0;
+}
+
 // One list row: the lit row's mark, the name, the win count flush right.
 void class_select_list_row(u8 i) BANKED {
     u8 row[CS_LIST_X1 - 1u];
@@ -105,4 +118,7 @@ void class_select_list_row(u8 i) BANKED {
     page_tiles(1, y, sizeof(row), row);
     page_paint(1, y, 1, CS_PAL_GOLD);
     page_paint(2, y, 7u, lit ? CS_PAL_ACCENT : CS_PAL_LAVENDER);
+    // The twin spark (#1915) beside Solmar's crown: gold for Normal, pale for Easy.
+    if (i == SOLMAR_CURSOR && (n = sram_meta_duel(0)) != 0)
+        twin_spark_put(8, y, n >= CROWN_TIER_NORMAL ? CS_PAL_GOLD : CS_PAL_LAVENDER);
 }

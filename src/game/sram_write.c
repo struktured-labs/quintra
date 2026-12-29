@@ -8,6 +8,7 @@
 
 #include "core/types.h"
 #include "game/player.h"
+#include "game/duel.h"
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/attract.h"
@@ -123,7 +124,8 @@ void sram_save_run(void) BANKED {
     const u8 *pl = (const u8 *)&player;
     u8 sum = 0, i;
     u16 off = HDR_SIZE;
-    if (attract_demo || rush_active) return;     // attract demos never touch the save
+    // Nor do attract demos, a rush or Solmar's duel (sram_clear.c).
+    if (attract_demo || rush_active || duel_on) return;
     sram_write_open();
     SRAM_BASE[0] = 'Q';
     SRAM_BASE[1] = 'S';
@@ -139,13 +141,6 @@ void sram_save_run(void) BANKED {
         sum = (u8)(sum + pl[i]);
     }
     SRAM_BASE[off] = sum;
-    sram_write_close();
-}
-
-void sram_clear_run(void) BANKED {
-    if (attract_demo || rush_active) return;
-    sram_write_open();
-    SRAM_BASE[0] = 0x00;
     sram_write_close();
 }
 

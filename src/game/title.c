@@ -17,6 +17,9 @@
 #include "game/sram.h"
 #include "game/spawn_reach.h"
 #include "game/title.h"
+#include "game/duel.h"
+#include "game/fight_relief.h"
+#include "game/run_state.h"
 #include "game/version.h"
 #include "render/palette.h"
 #include "render/text.h"
@@ -204,6 +207,9 @@ static void title_load_bg_palettes(const u16 *pal) {
 void title_enter(void) {
     DISPLAY_OFF;
     rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
+    // And backing out of class select, his duel, with what it switched off.
+    duel_pending = duel_on = 0;
+    colossus_soak_carry = 0;
     VBK_REG = 0;
 
     title_load_bg_palettes(title_palette_steady);
@@ -224,6 +230,7 @@ void title_enter(void) {
     title_idle = 0;
     render_title();
     palette_bg_fill_attrs(0);
+    title_duel_enter();
 
     pulse_phase          = 0;
     title_obj_committed  = 0;
@@ -256,6 +263,7 @@ static screen_id_t title_back(void) {
     showing_records = showing_stage_warp = 0;
     render_title();
     title_draw_spirits();
+    title_duel_enter();          // the hint's gold, too
     lcd_veil_down_sprites();
     return SCREEN_SELF;
 }
@@ -330,6 +338,13 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         u8 held = title_rift_hold(keys, pressed);
         if (held == TITLE_HOLD_RUSH) return rush_start_from_title();
         if (held == TITLE_HOLD_OPEN) goto rift_index;
+        if (held == TITLE_HOLD_DUEL) {
+            duel_pending = 1;            // class select, then his arena
+            title_stage_warp = BOSSES_TO_WIN - 1u;   // with a last stage's gear
+            sfx_play_cue(SFX_CUE_CONFIRM);
+            music_stop();
+            return SCREEN_CLASS_SELECT;
+        }
         if (held == TITLE_HOLD_CONTINUE) pressed = J_A;
         else if (held) return SCREEN_SELF;
     }
@@ -397,6 +412,7 @@ void title_draw(void) {
     // The Rift Index has all eight BG palettes.
     if (showing_stage_warp) { title_cheat_draw(); return; }
     if (showing_records) return;         // and so have Records and its pages
+    if (title_duel && (pulse_phase == 0 || pulse_phase == 45)) title_duel_hint(pulse_phase);
 
     // OAM updates are deliberately coarse: the tableau reads as a living
     // procession at 7.5 Hz while leaving nearly all title frames untouched.

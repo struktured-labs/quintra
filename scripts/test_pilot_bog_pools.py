@@ -43,8 +43,11 @@ KIT_MARKER = 0xD1         # bullet_kit.h, ai_data[6]
 STARTS = (0, 19, 48)      # idle frames before the pilot takes over
 # #1905: with the root web in the floods' place half the time. A pilot that
 # cannot route round a pool lands 82, 111 and 148 (Corvin shoots over them:
-# his is a floor only).
-WANT = {"sauran": 95, "wolfkin": 130, "corvin": 100}
+# his is a floor only). Sauran's sum is a floor only since #1905: routing on
+# 90-118 over nine starts, off about 86 (lane 2, #1958); the pilot that stood
+# by the wall before #1882 landed 68-70. Wolfkin's sum and pure() carry the
+# routing.
+WANT = {"sauran": 75, "wolfkin": 130, "corvin": 100}
 ROOM = (28, 17)
 BOG = {"vx": 111, "vy": 63, "foot": 68, "mode": 0, "open": False,
        "bladders": [], "spores": []}

@@ -29,6 +29,12 @@ extern u8   title_hold;
 #define TITLE_HOLD_OPEN 2
 #define TITLE_HOLD_RUSH 3        // B was alone
 #define TITLE_HOLD_CONTINUE 4    // A was alone
+#define TITLE_HOLD_DUEL 5        // DOWN and B: Solmar's duel (#1915)
+// Solmar is unlocked: his duel's hint is up. Read as the title opens and at
+// the unlock; the hint blinks with `beat`.
+extern u8   title_duel;
+void        title_duel_enter(void) BANKED;
+void        title_duel_hint(u8 beat) BANKED;
 extern u8   title_flash;
 u8          title_rift_hold(u8 keys, u8 pressed) BANKED;
 screen_id_t title_cheat_tick(u8 pressed) BANKED;

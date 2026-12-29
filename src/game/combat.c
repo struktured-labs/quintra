@@ -38,6 +38,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/procgen.h"
 #include "game/projectile.h"
 #include "game/room.h"
+#include "game/duel.h"
 #include "game/run_state.h"
 #include "game/fight_relief.h"
 #include "game/status.h"
@@ -120,6 +121,8 @@ static u8 combat_tail_rescan;
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
     u8 eid=entities[j].ai_data[0];
     u8 boss_retired_for_rewards=0, shot_spent_for_split=0;
+    // #1915: Solmar has hits, not health; his tick counts a blast's.
+    if (duel_on && j == large_boss_index) { entities[j].hp = 1; return 0; }
     sfx_play(SFX_DEATH);
     if (entities[j].ai_data[0] == ENEMY_STONE_SENTINEL
         && (entities[j].ai_data[3] & 1))

@@ -143,6 +143,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
                  "_sg_fuse", "_sg_open", "_bog_doom", "_reaper_loaded",
                  # #1583: a floor patch's warning left (_golem_fists).
+                 "_duel_on", "_duel_state", "_duel_t", "_duel_face", "_duel_x", "_duel_y", "_duel_kit",
+                 "_duel_marks", "_duel_mark_x", "_duel_mark_y", "_duel_gap", "_duel_bub_x", "_duel_bub_y",
+                 "_duel_bub_t", "_duel_fan", "_duel_act", "_duel_step",
                  "_bf_warn",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
@@ -1027,6 +1030,84 @@ class QuintraPyBoyEnv:
             self._drop_reach = int(rule.group(1)) if rule else 0
         return self._drop_reach
 
+    # duel.h: what Solmar is doing, and whom he borrows from.
+    DU_RAISE, DU_SWING, DU_CAST, DU_GLOW, DU_BURN = 3, 4, 9, 11, 12
+    DK_SWORD, DK_CHARGE, DK_FAN, DK_BUBBLE, DK_STING = 0, 1, 2, 3, 4
+
+    def _duel(self, mem) -> list[dict[str, int]]:
+        """#1915: what a player reads in the Solmar duel, in hero-centre space
+        (x+8, y+12): the dotted reach of his sword, his charge's lane, the marked
+        spots of his magic, darts and bubbles, hanging bubbles, and the lanes of
+        his Convergence. `delay` is what is left of the warning. His feathers and
+        bolts are shots, seen as any others; the dots show the feathers' ways before."""
+        a = self.addrs
+        if "_duel_on" not in a or not mem[a["_duel_on"]]:
+            return []
+        st, t, face, x, y, kit = (mem[a["_duel_" + n]] for n in ("state", "t", "face", "x", "y", "kit"))
+        out = []
+        # Each warning is a new one, also where the last one stood: `id` keeps a
+        # person's reaction from carrying over (HumanFilter.sight).
+        told_now = st in (self.DU_RAISE, self.DU_CAST, self.DU_GLOW)
+        was = getattr(self, "_duel_seen", (0, 0, 0, 0))
+        n, bubbles = was[2], was[3]
+        if told_now and (st != was[0] or t > was[1]):
+            n += 1
+            if st == self.DU_RAISE and kit == self.DK_BUBBLE:
+                bubbles = n
+        self._duel_seen = (st, t, n, bubbles)
+
+        def box(x0, y0, x1, y1, delay, which=0):
+            out.append({"kind": "duel", "x0": x0, "y0": y0, "x1": x1 + 1, "y1": y1 + 1,
+                        "delay": max(0, delay), "id": which or n})
+        cx, cy = x + 8, y + 12
+        told = st == self.DU_RAISE
+        if kit == self.DK_SWORD and st in (self.DU_RAISE, self.DU_SWING):
+            d = t if told else 0
+            if face == 1:
+                box(cx - 4, cy - 28, cx + 28, cy + 28, d)
+            elif face == 3:
+                box(cx - 28, cy - 28, cx + 4, cy + 28, d)
+            elif face == 2:
+                box(cx - 28, cy - 4, cx + 28, cy + 28, d)
+            else:
+                box(cx - 28, cy - 28, cx + 28, cy + 4, d)
+        if kit == self.DK_CHARGE and st in (self.DU_RAISE, self.DU_SWING):
+            d = t if told else 0
+            if face in (1, 3):
+                box(cx if face == 1 else 0, cy - 12, 160 if face == 1 else cx, cy + 12, d)
+            else:
+                box(cx - 12, cy if face == 2 else 0, cx + 12, 136 if face == 2 else cy, d)
+        # The last act's sword throws feathers, too; never on Easy.
+        throws = kit == self.DK_SWORD and mem[a["_duel_act"]] == 2 and not mem[a["_run_state"] + 26]
+        if (kit == self.DK_FAN or throws) and told:
+            # The dots: each feather's way, reached at its 1.5 px a tick.
+            n = 3 if throws else 2
+            for f in range(-n, n + 1):
+                turn = (mem[a["_duel_fan"]] + mem[a["_duel_step"]] * f) % 32 * math.pi / 16
+                for k in range(1, 9):
+                    px, py = x + 8 + math.sin(turn) * k * 12, y + 8 - math.cos(turn) * k * 12
+                    if 8 < px < 152 and 8 < py < 128:
+                        box(round(px) - 7, round(py) - 7, round(px) + 7, round(py) + 7, t + k * 8)
+        for k in range(min(mem[a["_duel_marks"]], 3)):
+            mx, my = mem[a["_duel_mark_x"] + k], mem[a["_duel_mark_y"] + k] + 2
+            d = t if st in (self.DU_RAISE, self.DU_CAST) else 0
+            if kit == self.DK_BUBBLE and st != self.DU_CAST:
+                d = d + 48 if told else mem[a["_duel_bub_t"]] - 102
+            box(mx - 13, my - 13, mx + 13, my + 13, d)
+        for k in range(3):
+            left = mem[a["_duel_bub_t"] + k]
+            if 0 < left < 102:
+                bx, by = mem[a["_duel_bub_x"] + k], mem[a["_duel_bub_y"] + k]
+                box(bx - 10, by - 10, bx + 10, by + 10, 0, bubbles)
+        if st in (self.DU_GLOW, self.DU_BURN):
+            d = t if st == self.DU_GLOW else 0
+            for lane, (dx, dy) in enumerate(((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))):
+                if lane != mem[a["_duel_gap"]]:
+                    for k in range(1, 9):
+                        box(x + 8 + dx * k * 10 - 8, y + 8 + dy * k * 10 - 8,
+                            x + 8 + dx * k * 10 + 8, y + 8 + dy * k * 10 + 8, d)
+        return out
+
     def _golem_giant(self, mem) -> list[dict[str, int]] | None:
         """#1742: the four fists fused. A player sees the giant follow their
         row at a side wall, hold still, then cross to the other wall: its lane
@@ -1712,6 +1793,7 @@ class QuintraPyBoyEnv:
         # _mark_hydra_target (observe calls it first).
         out.extend(getattr(self, "_hydra_hazards", ()))
         out.extend(self._golem_fists(mem))
+        out.extend(self._duel(mem))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         out.extend(self._room_trap_cells(mem))

@@ -10,6 +10,7 @@
 #include "core/types.h"
 #include "game/boss_bar.h"
 #include "game/boss_flash.h"
+#include "game/duel.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "render/boss_bar_art.h"
@@ -60,7 +61,8 @@ static void show(u8 cur, u8 max) {
 
 void boss_bar_track(u8 idx, u8 max) BANKED {
     u8 hp;
-    if (idx == 0xFF || !(hp = entities[idx].hp)) {
+    // Solmar's hearts are on the top wall (duel.c).
+    if (idx == 0xFF || duel_on || !(hp = entities[idx].hp)) {
         boss_bar_on = 0;
         seen_i = 0xFF;
         if (boss_flash_t) boss_flash_off();

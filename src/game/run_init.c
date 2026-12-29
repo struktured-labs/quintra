@@ -21,6 +21,7 @@
 #include "game/attract.h"
 #include "game/vignette.h"
 #include "game/boss_rush.h"
+#include "game/duel.h"
 
 BANKREF(run_init_enter)
 
@@ -66,6 +67,7 @@ void run_init_difficulty(void) BANKED {
 
 void run_init_enter(void) {
     u32 seed = (u32)loop_frame_counter ^ 0xA5A5A5A5UL;
+    duel_run_init();
     rng_seed(seed);
     run_state_init(seed ^ 0xDEADBEEFUL);
     run_state.warp.solved = run_state.warp.paid = 0;   // #1926 (bank 24 is full)
@@ -110,6 +112,7 @@ screen_id_t run_init_tick(u8 keys, u8 pressed) {
     keys;
     if (rush_active) return SCREEN_BOSS;   // Boss Rush loadout reveal
     if (index_gear_tick(pressed)) return SCREEN_SELF;   // the Rift Index's gear
+    if (duel_on) return SCREEN_ROOM;
     // Foyer vignette or ROOM. Failure is mapped to SCREEN_ROOM in the callee
     // so this bank does not need a local compare.
     return vignette_on_run_start(run_state.bosses_beaten);

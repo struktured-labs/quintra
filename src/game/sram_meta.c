@@ -42,6 +42,8 @@
 #define META_SOL_SUM_OFF   27
 #define META_SOL_VERSION   1
 
+// Bytes 28..35 are the Solmar duel's (duel_record.c, #1915).
+
 static void meta_open(void)  {
     /* Pair with sram_write_open: keep VBlank off while cart RAM is unlocked. */
     disable_interrupts();

@@ -115,6 +115,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes 646..666  in Hexa Dragmar's sanctum, the painter's state
 //                   (render/hexa_bg.c, #1586): set by hexa_bg_prepare on
 //                   entry; no Golem, Hydra or trap is ever in that room
+//                   (Solmar's duel, duel.c, clears the cues, the camera and
+//                   the part body as it builds its one-screen room, as
+//                   Hexa's entry does; it never uses them.)
 //   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past
 //                   the fit maps and short of the flood pointers, so no
 //                   other borrower writes them; cleared on every room build
@@ -209,12 +212,12 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //@ 364..555 CALL.cut  the melee cut list      game/combat_cut game/combat
 //@ 364..600 CALL.oam  counts a line, a list   game/oam_cap_exact
 //@ 364..518 CALL.floor the traps' floor map   game/trap_hazards game/trap_holes
-//@ 608..613 ARENA     the threat cues         game/boss_arena game/enemy_hexa game/enemy_new_draw game/procgen render/hexa_draw
+//@ 608..613 ARENA     the threat cues         game/boss_arena game/enemy_hexa game/enemy_new_draw game/procgen render/hexa_draw game/duel
 //@ 614..640 ARENA     the Doom Strike         game/boss_doom game/briar_bar game/briar_fx game/enemy_hexa game/hexa_doom game/hexa_doom_hit game/hexa_heads game/hydra_bar game/hydra_huge game/hydra_volley game/picsean_vortex game/rush_escalate game/unnamer_bar game/unnamer_sky
-//@ 642..645 ARENA     the camera              game/boss_arena game/enemy_hexa game/procgen game/room
+//@ 642..645 ARENA     the camera              game/boss_arena game/enemy_hexa game/procgen game/room game/duel
 //@ 646..666 ARENA     the statue, its parts   game/golem_huge game/golem_fists game/golem_fuse game/golem_bears game/golem_poise game/sun_golem game/hydra_huge game/hydra_bar game/hydra_volley game/hydra_heads game/bogheart game/boss_flash game/boss_phase game/boss_touch game/boss_wreck game/bullet_home game/enemy_ai game/enemy_boss_motion game/enemy_boss_volley game/frost_wyrm game/harkstone game/picsean_vortex game/room game/room_collision game/room_step game/will_corvin render/large_boss render/tiles_area
 //@ 646..666 HEXA      the painter             render/hexa_bg render/hexa_open game/enemy_hexa
-//@ 668..671 ARENA     the part body           game/boss_arena game/bogheart game/boss_flash game/boss_phase game/bullet_home game/combat game/combat_shot_hit game/enemy_boss_motion game/enemy_boss_volley game/enemy_hexa game/entity_visibility_far game/frost_wyrm game/harkstone game/procgen game/will_maxfx render/large_boss
+//@ 668..671 ARENA     the part body           game/boss_arena game/bogheart game/boss_flash game/boss_phase game/bullet_home game/combat game/combat_shot_hit game/enemy_boss_motion game/enemy_boss_volley game/enemy_hexa game/entity_visibility_far game/frost_wyrm game/harkstone game/procgen game/will_maxfx render/large_boss game/duel
 //@ 608..619 KITE      the Kennel              game/kite_room
 //@ 608..631 TIDE      the tide                game/tide_room
 //@ 620..641 TONE      the Tone Path           game/tone_room

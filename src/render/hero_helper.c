@@ -49,6 +49,13 @@ void hero_helper_step(u8 beat) BANKED {
     set_sprite_data(SPR_COMPANION_WALK_A + 2, 2, p + 32 + ((u8)beat << 5));
 }
 
+// Hero `who` standing, four tiles of OBJ bank 1 (the duel's ghost, #1915).
+void hero_helper_ghost(u8 who, u8 tile) BANKED {
+    VBK_REG = 1;
+    set_sprite_data(tile, 4, helper[who]);
+    VBK_REG = 0;
+}
+
 static const u8 *my_mini(void) {
     return hero_mini[PLAYER_IS_SOLMAR ? 5u : player.class_id < 5 ? player.class_id : 0];
 }

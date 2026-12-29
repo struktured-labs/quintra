@@ -26,6 +26,7 @@
 #include "render/crown_tiles.h"
 #include "render/lcd_veil.h"
 #include "render/page_panel.h"
+#include "game/duel.h"
 #include "render/page_words.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -229,6 +230,7 @@ void title_records_render(u8 fresh) BANKED {
     page_panel(0, 1, 19, 6, PAGE_PAL_PURPLE);
     edge(2, 1, "CROWNS", PAGE_PAL_PURPLE_GOLD);
     crowns();
+    duel_record_line();
 
     page_panel(0, 7, 9, 10, PAGE_PAL_BROWN);
     edge(1, 7, "HI SCORE", PAGE_PAL_BROWN_GOLD);

@@ -9,8 +9,9 @@
 #define STOP_END_IFRAMES 150
 // Bit 7 of fight_gameover_record(): the fall kept the Colossus checkpoint.
 #define FIGHT_CHECKPOINT 0x80
-// colossus_soak_carry value that turns the damage cut off (test hook only).
+// colossus_soak_carry value that turns the damage cut off.
 #define FIGHT_SOAK_OFF 0xFF
+extern u8 colossus_soak_carry;      // Solmar's duel turns it off, the title on (#1915)
 
 // #1645: a hit the soak (or the room share) cut to 0 is a block. It keeps
 // the i-frames a hit grants, so the hit cadence and balance are unchanged,

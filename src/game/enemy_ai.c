@@ -32,6 +32,7 @@
 #include "game/hydra_huge.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
+#include "game/duel.h"
 #include "game/run_state.h"
 #include "game/procgen.h"
 #include "game/trap_hazards.h"
@@ -579,6 +580,7 @@ static void boss_tick(entity_t *e) {
         hexa_boss_tick(e);
         return;
     }
+    if (giant && e->ai_data[2] == DUEL_SKIN) { duel_tick(e); return; }   // #1915
     // Boss Rush only: rallies and wards (rush_escalate.c).
     if (rush_active && rush_esc_tick(e)) return;
     if (giant && boss_phase_tick(e)) {

@@ -284,7 +284,7 @@ u8 golem_huge_find(void) BANKED {
     for (i = 0; i < MAX_ENTITIES; ++i, ++e)
         if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
             && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)
-            && HUGE_BG_SKIN(e->ai_data[2]))
+            && e->ai_data[2] != 10 && HUGE_BG_SKIN(e->ai_data[2]))
             return (u8)(e->ai_data[2] | 0x80);
     return 0;
 }

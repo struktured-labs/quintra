@@ -40,6 +40,7 @@ __asm
     .globl _bog_pulse, _bog_bl_t, _bog_sp_x, _bog_sp_y, _bog_sp_t, _bog_hurts
     .globl _prism_class, _sl_beam_h, _sl_beam_v
     .globl _brood_hp_seen, _brood_hurt_left
+    .globl _duel_bub_x, _duel_bub_y, _duel_bub_t, _duel_bub_dx, _duel_bub_dy
 _serpent_body_cells   == _boss_overlay + BOV_SERPENT_CELLS
 _serpent_body_next    == _boss_overlay + BOV_SERPENT_NEXT
 _serpent_body_changed == _boss_overlay + BOV_SERPENT_CHANGED
@@ -116,6 +117,11 @@ _sl_beam_h            == _boss_overlay + BOV_LATTICE_H
 _sl_beam_v            == _boss_overlay + BOV_LATTICE_V
 _brood_hp_seen        == _boss_overlay + BOV_BROOD_HP
 _brood_hurt_left      == _boss_overlay + BOV_BROOD_HURT
+_duel_bub_x           == _boss_overlay + BOV_DUEL_BUB_X
+_duel_bub_y           == _boss_overlay + BOV_DUEL_BUB_Y
+_duel_bub_t           == _boss_overlay + BOV_DUEL_BUB_T
+_duel_bub_dx          == _boss_overlay + BOV_DUEL_BUB_DX
+_duel_bub_dy          == _boss_overlay + BOV_DUEL_BUB_DY
     ret
 __endasm;
 }
