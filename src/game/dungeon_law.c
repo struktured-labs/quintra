@@ -73,10 +73,45 @@ static void law_set_raw(u8 x, u8 y, u8 tile) {
     } else room_world_bottom[y - ROOM_H][x] = tile;
 }
 
+#define FACE_ART_SWITCH { 0x3F, 0x00, 0x7F, 0x3F, 0xC0, 0x7F, 0xDF, 0x7F, 0xDF, 0x7C, 0xDE, 0x7B, 0xDD, 0x77, 0xDB, 0x77 }
+#define FACE_ART_WAX { 0x3F, 0x00, 0x7F, 0x3F, 0xC0, 0x7F, 0xDF, 0x7F, 0xDF, 0x7E, 0xDE, 0x7D, 0xDC, 0x7B, 0xD8, 0x77 }
+#define FACE_ART_WANE { 0x3F, 0x00, 0x7F, 0x3F, 0xC0, 0x7F, 0xDF, 0x7F, 0xDF, 0x7E, 0xDF, 0x7D, 0xDF, 0x7A, 0xDE, 0x74 }
+#define FACE_GLINT_BITS 0x18
+// #2007: the top-left quarter of each face, 2bpp; the other three are its
+// mirror images. A raised plate with a dark rim; the switch carries a latch, a
+// WAX altar a full gem, a WANE altar an empty ring.
+static const u8 face_art[3][16] = {
+    FACE_ART_SWITCH,
+    FACE_ART_WAX,
+    FACE_ART_WANE,
+};
+static u8 face_glint = 0xFF;          // what is in VRAM: art + 4 when shining
+
+static void face_upload(u8 glint) {
+    u8 buf[16], k, art;
+    art = !law_lock_has_altar ? 0
+        : (run_state.dungeon_law & DUNGEON_LAW_STATE_BIT) ? 2 : 1;
+    if ((u8)(art + (glint ? 4 : 0)) == face_glint) return;
+    face_glint = (u8)(art + (glint ? 4 : 0));
+    for (k = 0; k < 16; ++k) buf[k] = face_art[art][k];
+    // The shine: two bright pixels along the plate's top bevel, both planes.
+    if (glint) { buf[4] |= FACE_GLINT_BITS; buf[5] |= FACE_GLINT_BITS; }
+    CRITICAL {
+        VBK_REG = 1;
+        set_bkg_data(LAW_FACE_TILE, 1, buf);
+        VBK_REG = 0;
+    }
+}
+
+void dungeon_law_face_load(void) BANKED {
+    face_glint = 0xFF;
+    face_upload(0);
+}
+
 static u8 law_attr(u8 tile) {
     if (tile == BGT_CRYSTAL) return BGPAL_CRYSTAL;
     if (tile == BGT_SPIKES) return BGPAL_CRACK;
-    if (tile == BGT_SWITCH || tile == BGT_SWITCH_PRESSED) return BGPAL_DOOR;
+    if (tile == BGT_SWITCH_PRESSED) return BGPAL_DOOR;
     if (tile == BGT_PILLAR) return BGPAL_WALL;
     return BGPAL_FLOOR;
 }
@@ -85,7 +120,7 @@ static void law_set(u8 x, u8 y, u8 tile, u8 live) {
     u8 attr;
     law_set_raw(x, y, tile);
     if (!live) return;
-    attr = law_attr(tile);
+    attr = tile == BGT_SWITCH ? LAW_FACE_ATTR(x, y, BGPAL_DOOR) : law_attr(tile);
     wait_vbl_done();
     VBK_REG = 0;
     set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &tile);
@@ -127,8 +162,15 @@ static void law_apply_room(u8 live) {
         law_set(26, y, (y == v_gap || y == (u8)(v_gap + 1))
             ? BGT_FLOOR2 : material, live);
 
-    if (law_room_has_switch())
-        law_set(LAW_SWITCH_X, LAW_SWITCH_Y, BGT_SWITCH, live);
+    if (law_room_has_switch()) {
+        // #2007: the face covers (3..4, 8..9), three tiles inside the west
+        // doorway, as the pad's middle did.
+        law_switch_x = LAW_SWITCH_X;
+        law_switch_y = LAW_SWITCH_Y;
+        for (y = LAW_SWITCH_Y; y <= LAW_SWITCH_Y + 1; ++y)
+            for (x = LAW_SWITCH_X; x <= LAW_SWITCH_X + 1; ++x)
+                law_set(x, y, BGT_SWITCH, live);
+    }
 }
 
 void dungeon_law_apply_room(u8 live) BANKED {
@@ -142,12 +184,15 @@ void dungeon_law_apply_room(u8 live) BANKED {
         law_switch_x = LAW_SWITCH_X;
         law_switch_y = LAW_SWITCH_Y;
     }
+    if (law_switch_x != 0xFF) dungeon_law_face_load();
 }
 
+// Any of the face's four tiles.
 static u8 law_switch_at(u8 tx, u8 ty) {
     if (law_lock_has_altar)
-        return tx == law_lock_altar_x && ty == law_lock_altar_y;
-    return law_room_has_switch() && tx == LAW_SWITCH_X && ty == LAW_SWITCH_Y;
+        return (u8)(tx - law_lock_altar_x) < 2u && (u8)(ty - law_lock_altar_y) < 2u;
+    return law_room_has_switch() && (u8)(tx - LAW_SWITCH_X) < 2u
+        && (u8)(ty - LAW_SWITCH_Y) < 2u;
 }
 
 // #1147: the live toggle moves the wall's opening, and the new wall can close
@@ -180,10 +225,9 @@ static u8 law_try_toggle_at(u8 tx, u8 ty) {
     return 1;
 }
 
-// #1092: the hero's feet point (x + 8, y + 12) counts anywhere in the 24x24 px
-// square centred on the switch tile: three tiles wide, same shape,
-// and it still holds the tile itself. Shots keep the exact tile
-// (dungeon_law_try_toggle_at).
+// #2007: the hero's feet point (x + 8, y + 12) counts anywhere on the 16x16
+// face, exactly what is drawn (#1092 asked for that; #1717 had grown it to a
+// 24x24 pad around one tile). A shot counts on any of its four tiles.
 static u8 law_player_on_switch(void) {
     i16 dx, dy;
     if (law_lock_has_altar) {
@@ -193,9 +237,9 @@ static u8 law_player_on_switch(void) {
         law_switch_x = LAW_SWITCH_X;
         law_switch_y = LAW_SWITCH_Y;
     } else return 0;
-    dx = (i16)(player.x + 8) - (i16)((i16)law_switch_x * 8 + 4);
-    dy = (i16)(player.y + 12) - (i16)((i16)law_switch_y * 8 + 4);
-    return dx >= -12 && dx < 12 && dy >= -12 && dy < 12;
+    dx = (i16)(player.x + 8) - (i16)((i16)law_switch_x * 8);
+    dy = (i16)(player.y + 12) - (i16)((i16)law_switch_y * 8);
+    return dx >= 0 && dx < 16 && dy >= 0 && dy < 16;
 }
 
 // #226: is the hero standing on the room's law altar or switch?
@@ -212,33 +256,12 @@ u8 dungeon_law_try_player_toggle(void) BANKED {
     return law_try_toggle_at(law_switch_x, law_switch_y);
 }
 
-// #1092: the switch pulses so it reads as something to press. The 3x3 pad
-// tints only bare floor around the central latch. A law
-// switch alternates gold and the stage's glowing crystal colours every 16
-// frames. A Law Lock altar wears its state's colour (crystal = WAX, amber =
-// WANE), so it keeps that colour and flashes switch gold for 16 of every 64
-// frames: the flash never shows the other state's colour.
+// #2007: no flashing. The face reads by its shape and colour; for 16 frames
+// in every 128 a shine crosses its top bevel (the art, not the palette).
 void dungeon_law_switch_pulse(void) BANKED {
-    u8 x = law_switch_x, y = law_switch_y;
-    u8 t, attr, i, j;
     if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter))
         return;
-    if (y < ROOM_H) t = (x < ROOM_W) ? room_tilemap[y][x]
-        : room_world_extension[y][x - ROOM_W];
-    else t = room_world_bottom[y - ROOM_H][x];
-    if (t != BGT_SWITCH) return;
-    if (law_lock_has_altar)
-        attr = ((entity_anim_counter & 0x30) == 0x30)
-            ? BGPAL_DOOR : law_lock_attr_at(x, y);
-    else attr = (entity_anim_counter & 0x10) ? BGPAL_CRYSTAL : BGPAL_DOOR;
-    VBK_REG = 1;
-    for (j = y - 1; j <= y + 1; ++j)
-        for (i = x - 1; i <= x + 1; ++i) {
-            t = room_tile_at_px((i16)i * 8, (i16)j * 8);
-            if ((i == x && j == y) || t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3)
-                set_bkg_tiles(ROOM_BG_MAP_X(i), ROOM_BG_MAP_Y(j), 1, 1, &attr);
-        }
-    VBK_REG = 0;
+    face_upload((entity_anim_counter & 0x70) == 0x70);
 }
 
 void dungeon_law_draw_pack(void) BANKED {

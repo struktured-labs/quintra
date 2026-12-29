@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""ROM regression (#1092): the law switch is easy to press and easy to see.
+"""ROM regression (#1092, #2007): the law switch is one 2x2 face, pressed
+where it is drawn, and it does not flash.
 
-* Hitbox: A flips the Dungeon Law when the hero's feet point (x + 8, y + 12)
-  is inside the 24x24 pad. Sweep both sides of the exact boundary and
-  include the former 16x16 activation area.
-* Pulse: the switch tile's own BG attribute alternates every 16 frames between
-  gold (BGPAL_DOOR) and the stage's crystal colours (BGPAL_CRYSTAL), and the
-  screen pixels on the switch change with it. No palette or tile changes.
+* Face: the four tiles (3..4, 8..9) are BGT_SWITCH, drawn from one quarter in
+  VRAM bank 1 (BG 33) in switch gold, flipped across the face, and that tile
+  holds the face art from dungeon_law.c.
+* Hitbox: A flips the Dungeon Law exactly when the hero's feet point
+  (x + 8, y + 12) is on the 16x16 face. Both sides of each edge.
+* Shots: a lightning shot on any of the four tiles flips it, once; one on a
+  tile beside the face does not. (The Golden Oath calls the same
+  room_elemental_tile on the first switch tile it finds, then stops.)
+* No flashing: over 256 frames the face's palette and tiles never change; only
+  the art shines (its top bevel) for 16 frames in every 128.
 
 A flip is read off the row-5 Law wall, whose two-tile gap moves between
-x = 22-23 and x = 25-26. Captures of both pulse phases go to
-$QUINTRA_CAPTURE_DIR when it's set.
+x = 22-23 and x = 25-26. Pictures go to $QUINTRA_CAPTURE_DIR when it's set.
 """
 from __future__ import annotations
 
@@ -29,10 +33,24 @@ NOI = ROM.with_suffix(".noi")
 BGT_SWITCH, BGT_FLOOR2 = 33, 19
 BGPAL_DOOR, BGPAL_CRYSTAL = 3, 2
 ROOM_W, ROOM_WIDE_EXT_W = 20, 11
-SW_X, SW_Y = 3, 8                      # LAW_SWITCH_X / LAW_SWITCH_Y
-CX, CY = SW_X * 8 + 4, SW_Y * 8 + 4    # switch tile centre, px
-OFFSETS = (-13, -12, -8, 0, 7, 11, 12)
+SW_X, SW_Y = 3, 8                      # the face's top-left (LAW_SWITCH_X / _Y)
+FX, FY = SW_X * 8, SW_Y * 8            # the face's top-left corner, px
+OFFSETS = (-5, -1, 0, 8, 15, 16, 20)   # feet from that corner
 failures: list[str] = []
+SRC = ROOT / "src/game/dungeon_law.c"
+
+
+def face_art(name: str) -> list[int]:
+    m = re.search(rf"#define FACE_ART_{name} \{{([^}}]*)\}}", SRC.read_text())
+    return [int(v, 16) for v in re.findall(r"0x(..)", m.group(1))]
+
+
+def shining_art(name: str) -> list[int]:
+    art = face_art(name)
+    mask = int(re.search(r"#define FACE_GLINT_BITS (0x..)", SRC.read_text()).group(1), 16)
+    art[4] |= mask
+    art[5] |= mask
+    return art
 
 
 def addr(name: str) -> int:
@@ -71,10 +89,33 @@ def clear_entities(pb, entities: int) -> None:
         pb.memory[entities + i] = 0
 
 
-def switch_attr(pb, origin_x: int, origin_y: int) -> int:
+def cell_attr(pb, origin_x: int, origin_y: int, x: int, y: int) -> int:
     base = 0x9C00 if pb.memory[0xFF40] & 0x08 else 0x9800
-    a = base + ((origin_y + SW_Y) & 31) * 32 + ((origin_x + SW_X) & 31)
-    return pb.memory[1, a] & 0x07
+    return pb.memory[1, base + ((origin_y + y) & 31) * 32 + ((origin_x + x) & 31)]
+
+
+def zap(pb, entities: int, x: int, y: int) -> None:
+    """A lightning shot planted on tile (x, y): the projectile code hands it to
+    room_elemental_tile, as a real shot (test_lattice_glitch's zap)."""
+    for i in range(32 * 28):
+        pb.memory[entities + i] = 0
+    pb.tick(4)
+    for i in range(32 * 28):
+        pb.memory[entities + i] = 0
+    e = entities
+    pb.memory[e] = 1
+    pb.memory[e + 1] = 0x13
+    put16(pb, e + 3, x * 8)
+    put16(pb, e + 7, y * 8)
+    pb.memory[e + 10] = pb.memory[e + 11] = 0
+    pb.memory[e + 12] = 28
+    pb.memory[e + 14] = 2
+    pb.memory[e + 16] = 30
+    pb.memory[e + 18] = 4          # lightning
+    pb.memory[e + 19] = 0
+    pb.memory[e + 25] = 0x77
+    pb.memory[e + 26] = 2
+    pb.tick(40)
 
 
 def main() -> int:
@@ -88,65 +129,78 @@ def main() -> int:
     check((pb.memory[lsx], pb.memory[lsy]) == (SW_X, SW_Y),
           f"law_switch_x/y name it (got {pb.memory[lsx]}, {pb.memory[lsy]})")
 
-    print("[law-switch] hitbox: feet offsets from the switch centre")
+    face = [(x, y) for y in (SW_Y, SW_Y + 1) for x in (SW_X, SW_X + 1)]
+    check(all(pb.memory[tilemap + y * ROOM_W + x] == BGT_SWITCH for x, y in face),
+          "all four tiles of the face are BGT_SWITCH")
+    o = (pb.memory[ox], pb.memory[oy])
+    attrs = [cell_attr(pb, *o, x, y) for x, y in face]
+    want = [BGPAL_DOOR | 0x08, BGPAL_DOOR | 0x28, BGPAL_DOOR | 0x48, BGPAL_DOOR | 0x68]
+    check(attrs == want, f"gold, VRAM bank 1, flipped by quarter (got {[hex(a) for a in attrs]})")
+    art = [pb.memory[1, 0x9000 + BGT_SWITCH * 16 + k] for k in range(16)]
+    check(art == face_art("SWITCH"), "bank-1 BG 33 holds the switch face's quarter")
+    check(cell_attr(pb, *o, SW_X - 1, SW_Y) & 0x0F == 0 and cell_attr(pb, *o, SW_X + 2, SW_Y + 1) & 0x0F == 0,
+          "the floor beside it keeps its own colour (no pad)")
+
+    print("[law-switch] hitbox: feet offsets from the face's top-left corner")
     for dy in OFFSETS:
         row = []
         for dx in OFFSETS:
             clear_entities(pb, entities)
-            put16(pb, player + 9, CX + dx - 8)
-            put16(pb, player + 11, CY + dy - 12)
+            put16(pb, player + 9, FX + dx - 8)
+            put16(pb, player + 11, FY + dy - 12)
             pb.tick(4)
             before = law_state(pb, ext)
             pb.button("a")
             pb.tick(48)
             flipped = law_state(pb, ext) != before
-            want = -12 <= dx < 12 and -12 <= dy < 12
+            want_flip = 0 <= dx < 16 and 0 <= dy < 16
             row.append("F" if flipped else ".")
-            if flipped != want:
-                check(False, f"feet offset ({dx}, {dy}): flipped={flipped}, want {want}")
+            if flipped != want_flip:
+                check(False, f"feet offset ({dx}, {dy}): flipped={flipped}, want {want_flip}")
         print(f"    dy {dy:+3d}: {' '.join(row)}   (dx {OFFSETS})")
     check(not any(f.startswith("feet offset") for f in failures),
-          "A flips the law exactly inside the 24x24 square centred on the switch")
+          "A flips the law exactly on the 16x16 face")
 
-    print("[law-switch] pulse: the switch tile's attribute over 96 frames")
+    print("[law-switch] shots: a lightning shot on each tile, and beside the face")
     clear_entities(pb, entities)
-    put16(pb, player + 9, 72)          # step away so nothing stands on it
+    put16(pb, player + 9, 72)
     put16(pb, player + 11, 60)
-    seen, changes, last = [], 0, None
-    shots, colours = {}, {}
-    for _ in range(96):
+    pb.tick(10)
+    for x, y in face + [(SW_X + 2, SW_Y), (SW_X, SW_Y - 1)]:
+        before = law_state(pb, ext)
+        put16(pb, player + 9, 72)
+        put16(pb, player + 11, 60)
+        zap(pb, entities, x, y)
+        on_face = (x, y) in face
+        check((law_state(pb, ext) != before) == on_face,
+              f"a lightning shot on ({x}, {y}) {'flips' if on_face else 'does not flip'} it")
+
+    print("[law-switch] no flashing: the face over 256 frames")
+    seen_attrs, arts, shine, shots = set(), {}, 0, {}
+    plain = tuple(face_art("SWITCH"))
+    for f in range(256):
         pb.tick()
-        a = switch_attr(pb, pb.memory[ox], pb.memory[oy])
-        if last is not None and a != last:
-            changes += 1
-        # A write lands mid-frame, so judge the picture from the next frame on.
-        if a == last and changes and a not in shots:
-            shots[a] = pb.screen.image.copy()
-            base = 0x9C00 if pb.memory[0xFF40] & 8 else 0x9800
-            for y in range(SW_Y - 1, SW_Y + 2):
-                for x in range(SW_X - 1, SW_X + 2):
-                    if pb.memory[tilemap + y * ROOM_W + x] in (1, 19, 20):
-                        v = base + ((pb.memory[oy] + y) & 31)*32 + ((pb.memory[ox] + x) & 31)
-                        check(pb.memory[1, v] & 7 == a, f"pad floor {x},{y} follows phase {a}")
-            sx, sy = SW_X * 8 - pb.memory[0xFF43], SW_Y * 8 - pb.memory[0xFF42]
-            patch = pb.screen.ndarray[sy:sy + 8, sx:sx + 8, :3]
-            colours[a] = {tuple(int(c) for c in px) for row in patch for px in row}
-        last = a
-        seen.append(a)
-    check(set(seen) == {BGPAL_DOOR, BGPAL_CRYSTAL},
-          f"it alternates gold and crystal (saw {sorted(set(seen))})")
-    check(4 <= changes <= 7, f"about every 16 frames ({changes} changes in 96)")
-    check(len(colours) == 2 and colours.get(BGPAL_DOOR) != colours.get(BGPAL_CRYSTAL),
-          "the switch's screen pixels differ between the two phases")
+        o = (pb.memory[ox], pb.memory[oy])
+        seen_attrs.add(tuple(cell_attr(pb, *o, x, y) for x, y in face))
+        a = tuple(pb.memory[1, 0x9000 + BGT_SWITCH * 16 + k] for k in range(16))
+        arts[a] = arts.get(a, 0) + 1
+        if a != plain:
+            shine += 1
+        key = "shine" if a != plain else "plain"
+        if key not in shots and f > 2:
+            shots[key] = pb.screen.image.copy()
+    check(seen_attrs == {tuple(want)}, f"its palette and flips never change ({len(seen_attrs)} sets)")
+    check(set(arts) == {plain, tuple(shining_art("SWITCH"))} and 16 <= shine <= 40, f"the art shines now and then ({shine} of 256 frames)")
+    diff = [sum(bin(x ^ y).count("1") for x, y in zip(a, plain)) for a in arts]
+    check(max(diff) <= 8, f"the shine is a few pixels, not a new picture ({max(diff)} bits)")
 
     cap = os.environ.get("QUINTRA_CAPTURE_DIR")
     if cap:
         out = Path(cap)
         out.mkdir(parents=True, exist_ok=True)
-        for a, im in shots.items():
-            name = {BGPAL_DOOR: "gold", BGPAL_CRYSTAL: "crystal"}.get(a, str(a))
-            im.save(out / f"law_switch_pulse_{name}.png")
-            im.resize((im.width * 4, im.height * 4), 0).save(out / f"law_switch_pulse_{name}_x4.png")
+        for name, im in shots.items():
+            im.save(out / f"law_switch_face_{name}.png")
+            im.resize((im.width * 4, im.height * 4), 0).save(out / f"law_switch_face_{name}_x4.png")
         print(f"[law-switch] captures in {out}")
     pb.stop(save=False)
     if failures:
