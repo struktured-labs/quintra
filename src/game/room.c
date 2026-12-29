@@ -1283,14 +1283,6 @@ void room_exit(void) {
     // running also avoids a restart blip every time the pack is toggled.
 }
 
-// dir8 index for a live step. dx, dy are -1, 0, or +1.
-// A table avoids SDCC's expensive signed comparisons (was ~98 bytes).
-static const u8 room_aim_step_table[9] = {7, 0, 1, 6, 4, 2, 5, 4, 3};
-static u8 room_aim_from_step(i8 dx, i8 dy) {
-    return room_aim_step_table[(u8)((dy + 1) * 3 + (dx + 1))];
-}
-
-
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
     lcd_veil_up();
@@ -1325,7 +1317,10 @@ static screen_id_t room_apply_foyer_warp(void) {
     return SCREEN_SELF;
 }
 
+void room_update_aim(u8 pad) BANKED;
+
 screen_id_t room_tick(u8 keys, u8 pressed) {
+    u8 slow_pad = 0;
     if (new_monsters_in_room && pending_foyer_warp)
         return room_apply_foyer_warp();
     // Projectile-triggered Law altars finish on the next resident room tick;
@@ -1423,9 +1418,14 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // slowed, stopped, or adaptively remapped by an active condition.
     // The filter itself ignores every status but Slow, Stop, Confusion and
     // Disarm, so one range test here is enough (and keeps bank 1's floor).
+    // Slow drops movement every other tick. A held diagonal on that
+    // tick is still a real aim sample, not a release (#2012).
+    if (player_status_kind == QSTATUS_SLOW)
+        slow_pad = keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN);
     if (player_status_kind >= QSTATUS_SLOW)
         status_player_filter_input(&keys, &pressed);
     if (new_monsters_in_room && vault_hand_holding) {
+        slow_pad = 0;
         keys &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
         pressed &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
     }
@@ -1561,21 +1561,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (keys & J_UP)    { dy = -1; player.facing = FACE_N; moved = 1; }
         if (keys & J_DOWN)  { dy = +1; player.facing = FACE_S; moved = 1; }
 
-        // Any live direction, including a diagonal, becomes the retained aim.
-        // Releasing the pad leaves player_aim_dir untouched, including the
-        // one-frame cardinal a staggered diagonal release produces.
-        if (dx || dy) {
-            u8 n = room_aim_from_step(dx, dy);
-            if (dx && dy) aim_release_grace = 5;
-            else if (aim_release_grace) aim_release_grace--;
-            if (!(player_penta_aim && aim_release_grace
-                  && (player_aim_dir & 1)
-                  && (n == (u8)((player_aim_dir - 1) & 7)
-                      || n == (u8)((player_aim_dir + 1) & 7))))
-                player_aim_dir = n;
-        } else {
+        if (dx || dy || slow_pad)
+            room_update_aim(keys | slow_pad);
+        else
             aim_release_grace = 0;
-        }
 
         // The cardinal facing byte still prefers the previous heading when an
         // A-only diagonal includes it. Shots read player_aim_dir instead.
