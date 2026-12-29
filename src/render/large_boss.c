@@ -1,5 +1,6 @@
 #pragma bank 48   /* #1445: moved from 37 (full) for Harkstone's dispatch */
 #include "render/oam_grid.h"
+#include "game/golem_cells.h"
 #include <gb/gb.h>
 #include "render/large_boss.h"
 #include "game/boss_touch.h"
@@ -132,7 +133,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     // FX fill these cells, and a grid kept for them held 11 on a line
     // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
     if (e->ai_data[2]==DUEL_SKIN) return duel_draw(oam);
-    if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(oam);
+    if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(golem_cells_first(oam));   /* #1991 */
     if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
     if (e->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_draw(oam);
     if (e->ai_data[2]==WYRM_SKIN && WYRM_LIVE()) return wyrm_draw(oam);
