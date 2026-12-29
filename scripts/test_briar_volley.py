@@ -27,6 +27,7 @@ FORCE, BLOOM, BEAT = addr("_bb_force"), addr("_br_bloom"), addr("_br_beat")
 UNWINDS, VOLLEYS, POLLEN, ROSE = (addr(n) for n in ("_br_unwinds", "_br_volleys", "_br_pollen_t", "_br_rose_dir"))
 RING = addr("_br_ring_t")
 FLEW = addr("_wr_flew")
+BOLT = 1                                   # bullet_kit.h KIT_BOLT
 STATE, CLOCK = 15, 18
 FEED, COIL, UNWIND, TELL, DASH, SNAG, LAST, DOOM = range(8)
 # needle 0, shard 2, blade 3, star 5, orb 6, carrier 7
@@ -186,7 +187,9 @@ def storm():
             m[ROSE] = 2
             step(1, st=state, bloom=100 if bloom else 0)
             now = hostile(m)
-            grains += sum(m[EN + i * 28 + 11] < 128 and m[EN + i * 28 + 7] < 40 for i in now - held)
+            # Grains are bolts (a frame can end inside another shot, half made).
+            grains += sum(m[EN + i * 28 + 15] == BOLT and m[EN + i * 28 + 11] < 128 and m[EN + i * 28 + 7] < 40
+                          for i in now - held)
             held = now
         want = state == UNWIND
         check(began == want and (grains >= 6 if want and not bloom else grains == 0),

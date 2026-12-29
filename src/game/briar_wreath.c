@@ -109,12 +109,23 @@ static void stand_drop(void) {
 
 // Her bullets of this tick (a full clock) get her mark, so they can go out as
 // she shuts, and her art: the kit's tile for the style, in her own set.
-static void mark_new(void) {
+#define WR_HELD 1           // fresh before the wreath fired: not hers
+static void hold_fresh(void) {
     u8 i;
     entity_t *p = entities;
     for (i = MAX_ENTITIES; i; --i, ++p)
         if (p->type == ENT_PROJECTILE && p->ai_data[6] == KIT_MARKER
-            && p->state_timer == 240 && !p->ai_data[5]) {
+            && p->state_timer == 240 && !p->ai_data[5])
+            p->ai_data[5] = WR_HELD;
+}
+
+static void mark_new(void) {
+    u8 i;
+    entity_t *p = entities;
+    for (i = MAX_ENTITIES; i; --i, ++p) {
+        if (p->type != ENT_PROJECTILE || p->ai_data[6] != KIT_MARKER) continue;
+        if (p->ai_data[5] == WR_HELD) { p->ai_data[5] = 0; continue; }
+        if (p->state_timer == 240 && !p->ai_data[5]) {
             p->ai_data[5] = WR_TAG;
             if (p->state == KIT_NEEDLE)
                 p->sprite_tile = (u8)(p->sprite_tile - 23u + WR_T_THORN);
@@ -124,6 +135,7 @@ static void mark_new(void) {
                 if (boss_act == 2) p->palette = PAL_GOLD;
             }
         }
+    }
 }
 
 static void fly(u8 style) {
@@ -131,6 +143,8 @@ static void fly(u8 style) {
     entity_t *f;
     wr_flew = 1;
     kit_damage = BR_HIT;
+    // A shard an orb drops this tick is fresh too, and her volley's.
+    hold_fresh();
     for (k = 0; k < wr_n; ++k) {
         if (!ours(k)) continue;
         f = &entities[wr_fx[k]];
