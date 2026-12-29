@@ -20,6 +20,7 @@ entity_enemy_cells = 0;
 // measured frame budget, skip the call entirely.
 if (!(entity_anim_counter & 15) && entity_enemy_count && !hexa_boss_active)
     enemy_anim_tick();
+oam_cap_gen_lo = 0;   // #1991: golem_cells_first may set it, with the bar drawn
 if (large_boss_index != 255) oam = large_boss_draw(oam);
 /* Hexa's cues and markers own OAM 4..9 (hexa_boss.h), her death beat's debris
    4..23. They are written after this pass, so a projectile hide cannot punch
@@ -27,11 +28,15 @@ if (large_boss_index != 255) oam = large_boss_draw(oam);
 if (hexa_boss_active && oam < HEXA_OAM_END) oam = hexa_fall_t ? HEXA_FALL_OAM_END : HEXA_OAM_END;
 // The (mini)boss HP overlay (#314) takes the first generic cells, so a
 // crowded frame rotates bullets, never the bar.
-if (boss_bar_on) oam = boss_bar_draw(oam);
 // oam_cap (#1145): OBJs this pass writes from here may flicker on a crowded
 // line, except a Colossus body (the boss range below). The art before this
-// cell (large boss, Hexa limbs, the bar) and the hero are never hidden.
-oam_cap_gen_lo = oam;
+// cell (large boss, Hexa limbs, the bar) and the hero are never hidden. The
+// Sun Golem's fists are not such art: golem_cells_first drew the bar ahead
+// of them and set the range's start (#1991).
+if (!oam_cap_gen_lo) {
+    if (boss_bar_on) oam = boss_bar_draw(oam);
+    oam_cap_gen_lo = oam;
+}
 oam_cap_boss_hi = 0;
 // #1294: a Blind hero sees about half the enemies only when they wink back
 // in. They are taken off screen for this pass alone, so both the C body and
