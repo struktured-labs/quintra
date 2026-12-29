@@ -839,7 +839,7 @@ static void render_intermission(void) {
 static void render_solmar(void) {
     gotoxy(4, 0); text_write(R->first ? "PRACTICE" : "RUSH CLEARED");
     gotoxy(4, 7); text_write("NEXT  ? ? ?");
-    gotoxy(1, 15); text_write("START  GO IN");
+    gotoxy(1, 15); text_write("A      GO IN");
     gotoxy(1, 16); text_write("B      STOP HERE");
 }
 
@@ -979,7 +979,7 @@ static screen_id_t tick_body(u8 pressed) {
             return next_fight();
         }
     } else if (R->page == RUSH_PAGE_SOLMAR) {
-        if (pressed & J_START) {
+        if (pressed & (J_START | J_A)) {
             // The eleventh fight: his arena, the rush's hero and gear, equal hearts.
             sfx_play_cue(SFX_CUE_CONFIRM);
             R->solmar = RUSH_SOLMAR_LOST;          // until he falls

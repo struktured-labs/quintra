@@ -8,7 +8,7 @@ then marked as a ranked run), and she falls:
   * unlocked, a page says NEXT ? ? ?, and the rush is already stored as cleared:
     10 fights, one try and one clear more;
   * B there stops: the results, without his line, and the record as it was;
-  * START: his arena with the rush's own hero, five hearts each, his acts short
+  * START or A: his arena with the rush's own hero, five hearts each, his acts short
     (DUEL_RUSH_HITS); the paused adventure is not touched;
       - he wins: the results show his line as FELL, the record keeps the ten
         and counts no second try;
@@ -117,7 +117,7 @@ def against_him(wins, old=None):
     m = e.m
     save = e.sram_bytes(0, 64)
     stored = e.rec()
-    e.tap("start")
+    e.tap("a" if wins else "start")            # either goes in
     ok(e.until(lambda: e.scr() == ROOM and m[d.D["on"]], 600) >= 0, "START: no arena")
     until(e.pb, WALK, 400)
     ok(m[PL + 1] == 10 and m[PL + PL_HP] == 10, f"his greeting: the hero has {m[PL + PL_HP]} of {m[PL + 1]}")

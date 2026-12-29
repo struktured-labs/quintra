@@ -287,9 +287,10 @@ def run_rush(task: dict) -> list[dict]:
                         cur["outcome"] = "cleared"
                         cur["hp_kill"] = mem[pl + 2]
                 if page == PAGE_SOLMAR:
-                    # #1915: NEXT ? ? ? once he is unlocked; the rush ends at Hexa.
+                    # #1915: NEXT ? ? ? once he is unlocked. By default the rush ends
+                    # at Hexa, so remeasures stay comparable; --solmar goes in.
                     if total % 8 == 0:
-                        env._set_action(ACTION_B)
+                        env._set_action(ACTION_A if task.get("solmar") else ACTION_B)
                     continue
                 if page == PAGE_RESULTS:
                     if cur is not None:
@@ -364,12 +365,14 @@ def main() -> int:
     ap.add_argument("--save-states", type=Path, default=None,
                     help="write a PyBoy state at the entry of each --save-fights fight")
     ap.add_argument("--save-fights", type=int, nargs="+", default=[9])
+    ap.add_argument("--solmar", action="store_true",
+                    help="#1915: go in on NEXT ? ? ? (Solmar unlocked); default stops at Hexa")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/rush.csv")
     args = ap.parse_args()
     if args.difficulty == "easy" and not args.heroes:
         ap.error("--difficulty easy needs --heroes: Easy is a build screen row")
-    tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy,
+    tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy, solmar=args.solmar,
                   seed=args.seed_base + i * 7919, fight_frames=args.fight_frames,
                   finisher=args.finisher, **{"continue": args.cont},
                   max_frames=args.max_frames, hero=h, difficulty=args.difficulty,
