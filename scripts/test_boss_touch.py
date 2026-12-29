@@ -32,10 +32,10 @@ from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E4
 
 # Parts that hurt only while they strike.
 STRIKES = {(6, "fist"), (7, "head")}
-# Half a touch: the Kilnbacks (#1828). The pack throws nobody. The Sun Golem's
-# shut body costs the full price since #1997.
+# Half a touch: the Kilnbacks (#1828) and the Sun Golem's shut body (#1823,
+# #1997). The pack throws nobody.
 PACK, GOLEM_BODY = (2, "pack"), (6, "body")
-GRAZES = {PACK}
+GRAZES = {PACK, GOLEM_BODY}
 # Briar's crown: half a touch crawled over, the whole one walked into (#1997).
 CROWN = (1, "crown")
 CORVIN, WOLFKIN = 2, 0

@@ -80,8 +80,10 @@ u8 large_boss_contact(const entity_t *boss) BANKED {
     if (boss->ai_data[2] == DUEL_SKIN) return TOUCH_NONE;      // only his blade hurts
     if(boss->ai_data[2]==GOLEM_SKIN) {
         if(golem_huge_contact()) return TOUCH_BODY;
-        // His shut body costs the full price too (#1997; #1823 made it half).
-        return SOLID_NEAR() && boss_touch_solid(GOLEM_SKIN) ? TOUCH_BODY : TOUCH_NONE;
+        // His shut body grazes (half a touch, one heart), his fists the full
+        // price (#1823). At the full price an average strong build won 1 of 10
+        // where it had won 7 (#1997).
+        return SOLID_NEAR() && boss_touch_solid(GOLEM_SKIN) ? TOUCH_GRAZE : TOUCH_NONE;
     }
     if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();
     if(boss->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_contact();

@@ -84,7 +84,10 @@ static u8 spared(u8 taken) {
 }
 
 u8 boss_touch_taken(u8 taken, u8 touch) BANKED {
-    u8 cost = touch == TOUCH_GRAZE ? graze() : boss_touch_cost(touch);
+    u8 cost;
+    // The descent keeps the full price for a graze too (#1823).
+    if (touch == TOUCH_GRAZE && run_state.bosses_beaten >= BOSSES_TO_WIN) touch = TOUCH_BODY;
+    cost = touch == TOUCH_GRAZE ? graze() : boss_touch_cost(touch);
     if (RUN_IS_EASY() || touch == TOUCH_GRAZE) return spared(cost);
     if (run_state.bosses_beaten == HYDRA_SKIN) return spared(cost);   // a bite is no more
     // Half a hit, as before, where that is more.
