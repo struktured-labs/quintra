@@ -55,6 +55,8 @@ The call: **on Normal, one scythe hit takes at most half the hero's max HP.**
 - At half or less, the hero still drops to one heart, as before.
 - At one heart or less, the hit is still lethal (#1089), and a revive item
   such as Phoenix Thread still answers it.
-- Easy is unchanged: the scythe takes the hero to one heart and never kills.
+- Easy (#1988) takes the same hit as Normal above one heart, so an Easy hero
+  never loses more than a Normal one. At one heart or less the scythe never
+  kills on Easy: the hero keeps what it has.
 
 `scripts/test_reaper_scythe_lethal.py` pins each of these HP outcomes.

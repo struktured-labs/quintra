@@ -209,14 +209,14 @@ void stage_reaper_mortal_hit(u8 projectile_idx) BANKED {
     // combat_resolve's death check, so Phoenix Thread, Last Light and the
     // Farfold Crown answer it like any other killing blow. Easy keeps the
     // old floor: the scythe never kills there.
-    // #1144: on Normal one hit takes at most half the hero's max HP, so a
-    // full-health hero keeps half; only a hero already at half or less
-    // falls to one heart or dies. Easy keeps its floor, unchanged.
-    if (RUN_IS_EASY()) {
-        if (player.hp > 2) player.hp = 2;
-    } else {
+    // #1144: one hit takes at most half the hero's max HP, so a full-health
+    // hero keeps half; only a hero already at half or less falls to one
+    // heart. #1988: Easy takes the same hit, never a bigger one. The two
+    // differ only at one heart or less, where Normal kills and Easy spares.
+    {
         u8 cap = (u8)(player.hp_max >> 1);
         u8 floor_hp = player.hp > 2 ? 2 : 0;
+        if (RUN_IS_EASY() && !floor_hp) floor_hp = player.hp;
         if ((u8)(player.hp - floor_hp) > cap) player.hp = (u8)(player.hp - cap);
         else player.hp = floor_hp;
     }
