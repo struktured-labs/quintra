@@ -34,6 +34,7 @@ void new_monsters_draw(void) BANKED;
 #include "content.h"
 #include "game/oam_cap.h"
 #include "game/oam_guard.h"
+#include "game/entity_draw_cells.h"
 
 void facet_ram_draw(entity_t *e, u8 oam, u8 bx, u8 by, u8 pal) BANKED;
 

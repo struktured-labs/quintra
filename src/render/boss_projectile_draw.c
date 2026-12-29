@@ -121,9 +121,9 @@ u8 boss_projectile_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED __naked {
         add a, b
         jp  c, 30090$
         ld  h, a
-        ld  a, (_entity_oam_cap)
+        ld  a, (_entity_shot_cap)
         cp  a, h
-        jp  c, 30090$           ; oam + count > entity_oam_cap
+        jp  c, 30090$           ; oam + count > entity_shot_cap (#1990)
         ld  a, b
         ld  (_bp_n), a
         ld  hl, #22
@@ -387,7 +387,7 @@ u8 boss_projectile_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED __naked {
         ret
     30120$:                     ; fuse bomb: one plain cell
         ldhl sp, #8
-        ld  a, (_entity_oam_cap)
+        ld  a, (_entity_shot_cap)
         ld  b, a
         ld  a, (hl+)            ; oam
         cp  a, b

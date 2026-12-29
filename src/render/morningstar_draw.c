@@ -13,7 +13,7 @@ u8 morningstar_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED {
     i16 hx, hy, sx, sy, lx, ly;
     pal = e->palette;
     tile = SPR_ITEM_MORNINGSTAR_BIG;
-    for (i = 0; i < 4 && oam < entity_oam_cap; ++i) {
+    for (i = 0; i < 4 && oam < entity_shot_cap; ++i) {
         px = x + ((i & 1) ? 4 : (u8)-4);
         py = y + ((i & 2) ? 4 : (u8)-4);
         set_sprite_tile(oam, (u8)(tile + i));
