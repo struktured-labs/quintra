@@ -53,19 +53,6 @@ static u8 pad_dir8(u8 keys) {
     return 6;
 }
 
-extern u8 aim_release_grace;
-
-void room_update_aim(u8 pad) BANKED {
-    u8 n = pad_dir8(pad);
-    // Hold Aim ignores a trailing contact for four input passes.
-    if (n & 1) aim_release_grace = 5;
-    else if (aim_release_grace) aim_release_grace--;
-    if (player_penta_aim && aim_release_grace && (player_aim_dir & 1)
-        && (n == (u8)((player_aim_dir - 1) & 7)
-            || n == (u8)((player_aim_dir + 1) & 7))) return;
-    player_aim_dir = n;
-}
-
 u8 room_input_dir8(u8 keys, u8 facing) BANKED {
     // room_tick has already filtered this sample. Reading the raw pad
     // first would aim a shot along the last contact of a diagonal while

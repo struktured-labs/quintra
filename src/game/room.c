@@ -1317,10 +1317,14 @@ static screen_id_t room_apply_foyer_warp(void) {
     return SCREEN_SELF;
 }
 
-void room_update_aim(u8 pad) BANKED;
+// The low nibble is Right, Left, Up, Down (low to high). Match the
+// movement code's precedence even for opposing contacts.
+static const u8 aim_by_pad[16] = {
+    4, 2, 6, 2,  0, 1, 7, 1,  4, 3, 5, 3,  4, 3, 5, 3
+};
 
 screen_id_t room_tick(u8 keys, u8 pressed) {
-    u8 slow_pad = 0;
+    u8 aim_pad = 0;
     if (new_monsters_in_room && pending_foyer_warp)
         return room_apply_foyer_warp();
     // Projectile-triggered Law altars finish on the next resident room tick;
@@ -1421,11 +1425,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // Slow drops movement every other tick. A held diagonal on that
     // tick is still a real aim sample, not a release (#2012).
     if (player_status_kind == QSTATUS_SLOW)
-        slow_pad = keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN);
+        aim_pad = keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN);
     if (player_status_kind >= QSTATUS_SLOW)
         status_player_filter_input(&keys, &pressed);
     if (new_monsters_in_room && vault_hand_holding) {
-        slow_pad = 0;
+        aim_pad = 0;
         keys &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
         pressed &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
     }
@@ -1561,10 +1565,22 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (keys & J_UP)    { dy = -1; player.facing = FACE_N; moved = 1; }
         if (keys & J_DOWN)  { dy = +1; player.facing = FACE_S; moved = 1; }
 
-        if (dx || dy || slow_pad)
-            room_update_aim(keys | slow_pad);
-        else
-            aim_release_grace = 0;
+        // Keep the heading lookup local to this bank on every moving pass.
+        aim_pad |= keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN);
+        if (aim_pad) {
+            u8 n = aim_by_pad[aim_pad];
+            if (n & 1) {
+                aim_release_grace = 5;
+                player_aim_dir = n;
+            } else {
+                if (aim_release_grace) aim_release_grace--;
+                // A trailing contact is one eighth-turn either side of the
+                // diagonal. Other turns and new presses take effect at once.
+                if (!player_penta_aim || !aim_release_grace
+                    || (u8)((n - player_aim_dir + 1) & 7) > 2)
+                    player_aim_dir = n;
+            }
+        } else aim_release_grace = 0;
 
         // The cardinal facing byte still prefers the previous heading when an
         // A-only diagonal includes it. Shots read player_aim_dir instead.
