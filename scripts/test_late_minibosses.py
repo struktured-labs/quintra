@@ -292,6 +292,9 @@ def check_patterns(pb, e, tiles, out, ti=0, enraged=False, tag=""):
             pb.memory[PL + 2] = pb.memory[PL + 1]
             pb.memory[PL + 15] = 0
             pb.memory[e + 14] = hold
+        # The hero is held on one spot, and #1928 answers that with a lobbed blast.
+        # When it lands is chance here, and it is no shot of the pattern's.
+        pb.memory[addr("_miniboss_lob_t")] = 0
         hp_before = pb.memory[PL + 2]
         shots_before = enemy_shots(pb)
         pos_before = (g16(pb, e + 3), g16(pb, e + 7))

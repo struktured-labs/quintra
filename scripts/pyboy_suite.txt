@@ -33,6 +33,7 @@ scripts/test_boss_body_art.py
 scripts/test_boss_gallery_body_count.py
 scripts/test_boss_contact.py
 scripts/test_boss_defeat_art.py
+scripts/test_hud_gives_back.py
 scripts/test_boss_falls_clean.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
@@ -123,6 +124,7 @@ scripts/test_bogheart.py
 scripts/test_bog_swallow.py
 scripts/test_duskharrow.py
 scripts/test_dusk_voids.py
+scripts/test_dusk_pull.py
 scripts/test_bullet_kit.py
 scripts/test_hydra_volley.py
 scripts/test_hydra_warning.py
@@ -434,6 +436,7 @@ scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
 scripts/test_trap_guardians.py timeout=900
 scripts/test_guardian_pilots.py
+scripts/test_guardian_sounds.py
 scripts/test_sentry_turret.py
 scripts/test_pit_look.py
 scripts/test_room_entry_veil.py

@@ -31,6 +31,8 @@ void hud_redraw_mp(void) BANKED;     // call when player.mp changes (blue digits
 extern u8 hud_lent;
 void hud_lent_check(void) BANKED;    // note them and redraw what they touch
 void hud_lent_reset(void) BANKED;    // hud_init
+extern u8 hud_lent_room;             // magic_room_serial they are lent in
+void hud_lent_back(void) BANKED;     // the first tick in another room (#1972)
 extern u8 hud_lane_palette;          // hud.c: the palette cols 12..15 are on
 void hud_lent_floor(void) BANKED;    // the body's see-through colour, live
 #define HUD_MP_PAL_1 BGR555(10, 14, 20)   // both magic palettes' colour 1

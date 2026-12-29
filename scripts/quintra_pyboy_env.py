@@ -408,7 +408,7 @@ class QuintraPyBoyEnv:
         # #1907: Duskharrow's black holes, cracked (1) or open (2), as pits.
         # Drawn on the floor like any patch, and gone with him.
         if "_dv_spot" in a and self.DUSK_SKIN in skins:
-            for i in range(4):                   # DV_SLOTS
+            for i in range(6):                   # DV_SLOTS
                 spot = mem[a["_dv_spot"] + i]
                 if spot < 12 and mem[a["_dv_look"] + i]:
                     out.append((self.VOID_COL[spot & 3], self.VOID_ROW[spot >> 2],
@@ -416,6 +416,16 @@ class QuintraPyBoyEnv:
         return out
 
     VOID_COL, VOID_ROW = (4, 10, 15, 21), (2, 7, 12)   # dusk_voids.c
+
+    def _void_wells(self, mem) -> list[tuple[int, int]]:
+        """#1967: the middles of the open black holes, px. They pull, and the dust
+        that streams into them says so; a crack does not."""
+        a = self.addrs
+        if "_dv_spot" not in a or not self._floor_patches(mem):
+            return []
+        return [(self.VOID_COL[s & 3] * 8 + 12, self.VOID_ROW[s >> 2] * 8 + 12)
+                for s, look in ((mem[a["_dv_spot"] + i], mem[a["_dv_look"] + i]) for i in range(6))
+                if s < 12 and look == 2]
 
     def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
         """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.
@@ -680,6 +690,7 @@ class QuintraPyBoyEnv:
             # or live: a person sees the cracked warning and the molten
             # floor, but the cart leaves the collision tile plain floor.
             "floor_patches": self._floor_patches(mem),
+            "void_wells": self._void_wells(mem),
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
             # #1495: trap_holes.count (trap_holes.h: cell, state and timer
