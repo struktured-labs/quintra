@@ -14,6 +14,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/prism_toggle.h"
+#include "game/procgen_spawn.h"
 #include "game/puzzle.h"
 #include "game/room.h"
 #include "game/sun_lattice.h"
@@ -172,15 +173,32 @@ static u8 fix_y(u8 at) { return (u8)(PRISM_Y0 + 2 * (at / PRISM_W)); }
 
 // Bring every gate's tiles in line with prism_raised, or lower them all.
 static void prism_paint_gates(u8 open_all) {
-    u8 n;
+    u8 n, i;
+    u32 caught = 0;
     for (n = 0; n < prism_fix_n; ++n) {
         u8 at = prism_fix[n];
         u8 cls = (&prism_class[0][0])[at];
         u8 tx = fix_x(at), ty = fix_y(at), want;
         if (PRISM_KIND(cls) != PRISM_KIND_GATE) continue;
         want = (!open_all && gate_up(cls)) ? BGT_PILLAR : BGT_FLOOR2;
-        if (room_tile_at_px((i16)tx * 8, (i16)ty * 8) != want)
-            prism_put(tx, ty, want, PRISM_ATTR_OF(cls));
+        if (room_tile_at_px((i16)tx * 8, (i16)ty * 8) == want) continue;
+        prism_put(tx, ty, want, PRISM_ATTR_OF(cls));
+        // A roaming guard can be standing in the gate as it rises (#1838).
+        // Collect overlapping 16px boxes now, then check each actual body
+        // after all coupled gates have their final shape.
+        if (want == BGT_PILLAR) {
+            u8 x = tx * 8, y = ty * 8;
+            for (i = 0; i < MAX_ENTITIES; ++i) {
+                entity_t *e = &entities[i];
+                if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
+                    && (u8)(FIX8_TO_INT(e->x) - x + 15) < 31
+                    && (u8)(FIX8_TO_INT(e->y) - y + 15) < 31)
+                    caught |= (u32)1 << i;
+            }
+        }
+    }
+    for (i = 0; caught; ++i, caught >>= 1) {
+        if (caught & 1) procgen_settle_spawn(i);
     }
 }
 
