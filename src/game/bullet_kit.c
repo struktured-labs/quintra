@@ -56,18 +56,13 @@ static void kit_fill(entity_t *e) __naked {
         add hl, de
         set 7, (hl)             ; EF_BOSS_PROJECTILE
         ld  a, (bc)
-        ld  hl, #_boss_pace_slow
-        bit 0, (hl)             ; #1997: Duskharrow keeps the old pace,
-        jr  z, 24100$           ; 13/16 of the paced row: a - a/8 - a/16
+        ld  hl, #_boss_pace_golem
+        bit 0, (hl)             ; #1997: the Sun Golem keeps a quarter,
+        jr  z, 24100$           ; 9/8 of the paced row's 9/8: a + a/8
         ld  h, a
         srl a
         srl a
         srl a
-        ld  l, a
-        srl a
-        add a, l
-        cpl
-        inc a
         add a, h
     24100$:
         ld  hl, #_kt_speed
@@ -216,7 +211,7 @@ void kit_shot(u8 x, u8 y, u8 angle, u8 style) BANKED {
     entity_t *e;
     if (!kit_room()) return;
     i = entity_spawn(ENT_PROJECTILE);
-    boss_pace_slow = BOSS_PACE_SLOW();
+    boss_pace_golem = BOSS_PACE_GOLEM();
     kt_speed = style;
     kt_k = style &= 15u;
     kt_a = angle & 31u;

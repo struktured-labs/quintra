@@ -22,6 +22,10 @@ static const i8 bp_pace[32] = {
     BOSS_PACED(0),BOSS_PACED(3),BOSS_PACED(6),BOSS_PACED(9),BOSS_PACED(11),BOSS_PACED(13),BOSS_PACED(15),BOSS_PACED(16),BOSS_PACED(16),BOSS_PACED(16),BOSS_PACED(15),BOSS_PACED(13),BOSS_PACED(11),BOSS_PACED(9),BOSS_PACED(6),BOSS_PACED(3),
     0,-BOSS_PACED(3),-BOSS_PACED(6),-BOSS_PACED(9),-BOSS_PACED(11),-BOSS_PACED(13),-BOSS_PACED(15),-BOSS_PACED(16),-BOSS_PACED(16),-BOSS_PACED(16),-BOSS_PACED(15),-BOSS_PACED(13),-BOSS_PACED(11),-BOSS_PACED(9),-BOSS_PACED(6),-BOSS_PACED(3)
 };
+static const i8 bp_golem[32] = {
+    BOSS_GOLEM_PACED(0),BOSS_GOLEM_PACED(3),BOSS_GOLEM_PACED(6),BOSS_GOLEM_PACED(9),BOSS_GOLEM_PACED(11),BOSS_GOLEM_PACED(13),BOSS_GOLEM_PACED(15),BOSS_GOLEM_PACED(16),BOSS_GOLEM_PACED(16),BOSS_GOLEM_PACED(16),BOSS_GOLEM_PACED(15),BOSS_GOLEM_PACED(13),BOSS_GOLEM_PACED(11),BOSS_GOLEM_PACED(9),BOSS_GOLEM_PACED(6),BOSS_GOLEM_PACED(3),
+    0,-BOSS_GOLEM_PACED(3),-BOSS_GOLEM_PACED(6),-BOSS_GOLEM_PACED(9),-BOSS_GOLEM_PACED(11),-BOSS_GOLEM_PACED(13),-BOSS_GOLEM_PACED(15),-BOSS_GOLEM_PACED(16),-BOSS_GOLEM_PACED(16),-BOSS_GOLEM_PACED(16),-BOSS_GOLEM_PACED(15),-BOSS_GOLEM_PACED(13),-BOSS_GOLEM_PACED(11),-BOSS_GOLEM_PACED(9),-BOSS_GOLEM_PACED(6),-BOSS_GOLEM_PACED(3)
+};
 /* floor(sine[angle] * radius / 16), preserving signed shift rounding. */
 static const i8 spiral_offset[25][32] = {
     {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
@@ -90,13 +94,13 @@ u8 boss_projectile_has_room(u8 cost) BANKED {
         && room_sprites + cost <= (large_boss_index < MAX_ENTITIES ? 10 : 12);
 }
 
-u8 boss_pace_slow;
+u8 boss_pace_golem;
 
 u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
                         u8 generation, u8 damage) BANKED {
     u8 i, shape;
     entity_t *e;
-    boss_pace_slow = BOSS_PACE_SLOW();
+    boss_pace_golem = BOSS_PACE_GOLEM();
     if (pattern > BOSS_SHOT_LANE) return 0xFF;
     shape = shapes[pattern];
     if (!procgen_current_room_is_boss) shape = BOSS_SHAPE_PELLET;
@@ -336,11 +340,11 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
     (void)angle; (void)e;
     __asm
         ld  c, a
-        ld  hl, #_boss_pace_slow
-        bit 0, (hl)             ; #1997: Duskharrow keeps the old pace
+        ld  hl, #_boss_pace_golem
+        bit 0, (hl)             ; #1997: the Sun Golem keeps a quarter
         ld  hl, #_bp_pace
         jr  z, 21095$
-        ld  hl, #_sine
+        ld  hl, #_bp_golem
     21095$:
         add a, l
         ld  l, a
@@ -351,11 +355,11 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
         ld  a, c
         add a, #8
         and a, #31
-        ld  hl, #_boss_pace_slow
+        ld  hl, #_boss_pace_golem
         bit 0, (hl)
         ld  hl, #_bp_pace
         jr  z, 21096$
-        ld  hl, #_sine
+        ld  hl, #_bp_golem
     21096$:
         add a, l
         ld  l, a
