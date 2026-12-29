@@ -265,6 +265,12 @@ void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED {
 
 // ---- results ---------------------------------------------------------------
 
+// Solmar's line on the ladder's bottom edge (#1915): gold if he fell, red if not.
+void rush_gift_dress_solmar(u8 won) BANKED {
+    put_tile(1, 12, won ? T_GEM : T_SKULL);
+    paint(1, 12, 18, won ? P_GOLD : P_RED);
+}
+
 void rush_gift_dress_results(u8 beaten, u8 failed, u8 first) BANKED {
     u8 k, y, edge = failed ? P_RED : P_GOLD;
     u8 base = (u8)(SPR_CLASS_BASE + (u8)((player.class_id < 5u ? player.class_id : 0u)

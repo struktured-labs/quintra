@@ -96,6 +96,7 @@ scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
 scripts/test_golem_bears.py
+scripts/test_golem_lines.py
 scripts/test_huge_hydra.py
 scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
@@ -608,6 +609,7 @@ scripts/test_harkstone_feedback.py
 scripts/test_harkstone_crack_warning.py
 scripts/test_boss_hit_flash.py
 scripts/test_rush_practice.py
+scripts/test_solmar_rush.py
 scripts/test_rush_results_names.py
 scripts/test_rush_volleys.py
 scripts/test_wyrm_counter.py

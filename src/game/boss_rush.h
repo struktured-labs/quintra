@@ -9,10 +9,17 @@
 #include "core/types.h"
 #include "game/screen.h"
 
+// #1910: the hit floor's bonus in The Unnamer's rush fight (enemy_curve.c).
+#ifndef RUSH_UNNAMER_HIT_BONUS
+#define RUSH_UNNAMER_HIT_BONUS 1u
+#endif
 #define RUSH_BOSSES 10u          // 9 Colossi + Hexa Dragmar
 #define RUSH_PAGE_REVEAL 0u
 #define RUSH_PAGE_INTERMISSION 1u
 #define RUSH_PAGE_RESULTS 2u
+#define RUSH_PAGE_SOLMAR 3u        // after Hexa, once he is unlocked: NEXT ? ? ? (#1915)
+#define RUSH_SOLMAR_LOST 1u
+#define RUSH_SOLMAR_WON  2u
 #define RUSH_POST_KILL_FRAMES 180u
 
 // One WRAM byte (#572: WRAM sits at the stack floor). 0 = no rush;
@@ -33,6 +40,8 @@ screen_id_t rush_start_from_title(void) BANKED;
 void rush_on_run_init(void) BANKED;
 void rush_on_boss_down(void) BANKED;
 screen_id_t rush_on_death(void) BANKED;
+// The eleventh fight, Solmar, is over (duel.c duel_exit): the results.
+screen_id_t rush_after_solmar(u8 won) BANKED;
 // #757: the HP a rush fight keeps, from the campaign value. Stages 0..8
 // are the Colossi (procgen's boss spawn); 9 is Hexa Dragmar, fight 10
 // (hexa_sanctum_enter, #813).

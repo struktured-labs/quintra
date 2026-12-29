@@ -29,6 +29,9 @@
 #ifndef UB_PHASE_HP_SAURAN
 #define UB_PHASE_HP_SAURAN 45
 #endif
+#ifndef UB_PHASE_HP_VESPINE
+#define UB_PHASE_HP_VESPINE 45     // #1910: Vespine won in 6 min; 4 at 45
+#endif
 #ifndef UB_PHASE_HP_RUSH
 #define UB_PHASE_HP_RUSH 8       // #1910
 #endif

@@ -69,6 +69,7 @@ def fight(easy):
         track, start, walks, first = [], None, 0, True
         guard, windows, bad_guard = 0, 0, []
         unseen, by_claw = [], 0
+        last_dmg = {}       # slot -> damage byte read last frame
         passes, frames, prev, was = m[LFC] | m[LFC + 1] << 8, 0, kit(m), None
         for f in range(4200):
             m[core + 14] = hp
@@ -117,12 +118,18 @@ def fight(easy):
                 dx, dy = abs(x + 4 - m[PL + 9] - 8), abs(y + 4 - m[PL + 11] - 12)
                 if max(dx, dy) < 50:              # it has moved up to a few px
                     near.append((NAMES[kind], round(dx), round(dy)))
+            # A slot read once is not enough: a loop pass takes more than one
+            # frame, so a read can land while a bullet is being set up in a
+            # slot that held the last one, with its damage byte still 0 (#2001:
+            # one read in Normal act 4, 1 on the next frame). A damage counts
+            # once two frames running agree on it.
+            dmg = {i: m[EN + i * ENT + 26] for i in now}
             for i, v in now.items():
-                if i not in fresh:
-                    dealt.add(m[EN + i * ENT + 26])
+                if i not in fresh and last_dmg.get(i) == dmg[i]:
+                    dealt.add(dmg[i])
                     if beat and STYLES[v[2]] not in set().union(*STYLE):
                         wrong.append(STYLES[v[2]])
-            prev, peak = now, max(peak, len(now))
+            prev, peak, last_dmg = now, max(peak, len(now)), dmg
             hostile = max(hostile, sum(m[EN + i * ENT] == 1 and m[EN + i * ENT + 1] & 0x11 == 1
                                        for i in range(32)))
             low = max(low, m[A["claw_y"]], m[A["claw_y"] + 1])

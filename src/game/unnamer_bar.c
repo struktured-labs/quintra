@@ -96,7 +96,8 @@ static void act_change(entity_t *e) {
     // As the Blood Hydra does (#1659).
     if (boss_act > ub_act && ub_force != 0xFF && full_fight()) {
         u16 h = (u16)e->hp + (rush_active ? UB_PHASE_HP_RUSH
-                                 : player.class_id == 1 ? UB_PHASE_HP_SAURAN : UB_PHASE_HP);
+                                 : player.class_id == 1 ? UB_PHASE_HP_SAURAN
+                                 : player.class_id == 4 ? UB_PHASE_HP_VESPINE : UB_PHASE_HP);
         u8 top = e->ai_data[6];
         e->hp = h > top ? top : (u8)h;
     }

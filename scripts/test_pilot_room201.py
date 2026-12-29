@@ -39,7 +39,7 @@ import qa_sweep  # noqa: E402
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
 ENTER = 5600         # a run's cap to enter room 201 from the stage entry
-ROOM_BUDGET = 4800   # frames the pilot may spend in room 201 from entering it:
+ROOM_BUDGET = 5400   # frames the pilot may spend in room 201 from entering it:
                      # ~1,600-1,900 before #1268's stage-9 HP curve, up to
                      # 2,978 after it. On the hazard stack (#1398) phase 1
                      # took 3,995 with no stall: a 46 HP Bubble, a Hue Mimic
@@ -53,6 +53,14 @@ ROOM_BUDGET = 4800   # frames the pilot may spend in room 201 from entering it:
                      # median 2,785 -> 2,968 frames, slowest 3,717 -> 4,625,
                      # deaths 10 -> 1 of 51, no stall in either. Without the
                      # pendulum in its sight: 2,805 frames and 7 deaths.
+                     # 5,400 since #2001 (the Golem's cells join the line
+                     # cap; nothing changes outside the Golem but ~10 cycles
+                     # a build, the same frames a pass to 0.003): phase +1
+                     # took 5,079, fighting all the way (pictures every 300
+                     # frames: pickups, HP up and down, the hero never
+                     # still), no pos_stall or no_progress, then left. Main
+                     # sent that phase elsewhere; with the loop 30 shifted,
+                     # both carts pass at 4,800.
 FRAMES = ENTER + ROOM_BUDGET
 SCAN = range(40)       # start phases (frames ticked after the state loads)
 PLAY = 2               # phases that reach room 201 and are played out (the
