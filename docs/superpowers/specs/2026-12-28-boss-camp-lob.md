@@ -64,6 +64,16 @@ on the Golem. The Hydra already kills a camper in about 30 s (its heads and the
 Bloodtide), so the ring takes little from that camper's damage. What it takes is
 the Hydra's one standing spot.
 
+The other two big bosses get no ring: the camper already loses there. On main,
+typical build, five heroes, five spots each (`camper_probe.py --stages 6 9`):
+
+| | HP removed | on its spot | outcome |
+|---|---|---|---|
+| Duskharrow (6) | median 40%, up to 66% | 46% | 20 deaths, 5 timeouts, no clear; lives 101 s |
+| The Unnamer (9) | median 25.5%, up to 62.5% | 55% (spots 1 to 3) | 20 of 20 dead in 26 to 53 s |
+
+Stages 1 to 5 are lane 6's, on this rule (#1996).
+
 ## Tests
 
 `scripts/test_boss_camp_lob.py`, for the Golem and the Hydra (Corvin, pinned):
