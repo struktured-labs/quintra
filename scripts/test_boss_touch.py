@@ -12,8 +12,9 @@ audit_boss_touch.py's poses, on every boss's every part:
    the Kilnbacks half that. It throws the hero at least 8 px. Never twice inside the safety time.
  - Easy: exactly one heart, with 180 i-frames.
  - A ward blocks it all.
- - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
-   King's open door, one still safe inside his brick.
+ - Moved clear for half a touch: a hero Briar's crown crawls over (#1997).
+   Free, and moved clear: one at the Kiln King's open door, one still safe
+   inside his brick.
  - The bosses drawn as sprites and the solid bodies do not hurt at the empty
    corners of their boxes.
 
@@ -35,6 +36,8 @@ STRIKES = {(6, "fist"), (7, "head")}
 # shut body costs the full price since #1997.
 PACK, GOLEM_BODY = (2, "pack"), (6, "body")
 GRAZES = {PACK}
+# Briar's crown: half a touch crawled over, the whole one walked into (#1997).
+CROWN = (1, "crown")
 CORVIN, WOLFKIN = 2, 0
 BOSSES_BEATEN = 11                    # in run_state_t
 
@@ -136,12 +139,12 @@ def free(stage, x, y, setup=None, safe=0):
 def walked_over():
     """A hero pays for walking in, not for being walked over; an open body is
     free, and nobody is left inside the Kiln King's brick."""
-    for what, args in (("Briar's crown over a still hero", (1, 8, 8)),
-                       ("the Kiln King's open door", (2, 24, 24, 1)),
-                       ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60))):
+    for what, args, cost in (("Briar's crown over a still hero", (1, 8, 8), NORMAL[1] // 2),   # #1997: a graze
+                             ("the Kiln King's open door", (2, 24, 24, 1), 0),
+                             ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60), 0)):
         lost, moved = free(*args)
         print(f"  {what}: costs {lost}, moved {moved} px")
-        assert lost == 0 and moved >= 8, (what, lost, moved)
+        assert lost == cost and moved >= 8, (what, lost, moved)
 
 
 def descent(pb):
@@ -153,8 +156,9 @@ def descent(pb):
 def descent_briar():
     rows = audit.job((1, WOLFKIN, False, ""), defs=(10,), before=descent)
     print("  Briar in the descent:", [(r[1], r[5], r[7], r[8]) for r in rows])
-    assert all(r[5] and r[7] >= NORMAL[1] for r in rows), rows
-    assert min(r[7] for r in rows) < 2 or NORMAL[1] >= 2, rows
+    # The crown also grazes a hero it crawls over (#1997): half a touch at the
+    # least, the whole one for walking in.
+    assert all(r[5] and r[7] >= NORMAL[1] // 2 and r[8] >= NORMAL[1] for r in rows), rows
 
 
 def descent_golem():
@@ -210,7 +214,7 @@ def main():
                     continue
                 if graze and high > want // 2:
                     bad.append(f"{who}: cost {high}, not half a touch")
-                if low < (want // 2 if graze else want):
+                if low < (want // 2 if graze or (s, part) == CROWN else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")

@@ -230,19 +230,19 @@ static u8 sprite_hit(const entity_t *e) {
         y += 15 - b[2];
         if (x <= 0 || x >= (i16)(b[1] + 6) || y <= 0 || y >= (i16)(b[3] + 6))
             return TOUCH_NONE;
-        // Briar's crown crawls the whole arena, over whoever stands there. As
-        // with a wall of a body that slides up: the hero is thrown clear for
-        // nothing, unless they walked into it or it lunged. It comes 8 px at
-        // a time: a hero who walked in was outside it a step ago.
+        // Briar's crown crawls the whole arena, over whoever stands there. A
+        // hero it crawls over is grazed (half a touch) and thrown clear; who
+        // walked into it, or met its lunge, pays the whole touch. It comes 8 px
+        // at a time: a hero who walked in was outside it a step ago. #1828 let
+        // the crawl cost nothing: 72% of the crown's touches on a strong build
+        // were free, and #1997 asks that exceptions not swallow most of them.
         if (input_keys & J_RIGHT) x -= WALKED_IN;
         if (input_keys & J_LEFT) x += WALKED_IN;
         if (input_keys & J_DOWN) y -= WALKED_IN;
         if (input_keys & J_UP) y += WALKED_IN;
         if (sprite_skin[k] == 1 && e->state != BRIAR_ST_DASH
-            && x > 0 && x < (i16)(b[1] + 6) && y > 0 && y < (i16)(b[3] + 6)) {
-            boss_touch_throw(e->x + 16, e->y + 12);
-            return TOUCH_NONE;
-        }
+            && x > 0 && x < (i16)(b[1] + 6) && y > 0 && y < (i16)(b[3] + 6))
+            return TOUCH_GRAZE;
         return TOUCH_BODY;
     }
     return TOUCH_NONE;

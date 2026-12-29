@@ -213,13 +213,17 @@ def main():
                 e = a['_entities']+i*28
                 if e != boss and pb.memory[e] == 2:
                     pb.memory[e] = pb.memory[e+1] = 0
+            # #1828: only a hero who walks into the hedge pays. A player holds the
+            # pad before they reach it: pressed a pass early, so that the hedge's
+            # first look at the pad does not depend on where in the frame the
+            # hero was put (#1997 moved it by shortening boss_touch.c).
+            if offset == 7:
+                pb.button_press("left")
+                pb.tick(1)
             put16(pb, pl+9, 84+offset-8)
             put16(pb, pl+11, 68-12)
             pb.memory[pl+2] = 10
             pb.memory[pl+15] = pb.memory[pl+20] = 0
-            # #1828: only a hero who walks into the hedge pays.
-            if offset == 7:
-                pb.button_press("left")
             pb.tick(3)
             pb.button_release("left")
             hp = pb.memory[pl+2]
