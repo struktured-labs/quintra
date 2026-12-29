@@ -178,9 +178,9 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    # #1997: one and a half hearts on the sweeping bodies (Harkstone, Briar, the
-    # Kiln King), two on the rest, one on Easy; all above #1828's heart.
-    assert set(EASY) == {2} and NORMAL == [3, 3, 3] + [4] * 7, (NORMAL, EASY)
+    # #1997: one and a half hearts on Harkstone and the Kiln King, one on Briar
+    # Crown, two on the rest, one on Easy; all above #1828's prices.
+    assert set(EASY) == {2} and NORMAL == [3, 2, 3] + [4] * 7, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)

@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include "game/boss_projectile.h"
 #include "game/boss_pace.h"
+#include "game/run_state.h"
 #include "game/hexa_boss.h"
 #include "game/projectile.h"
 #include "game/procgen.h"
@@ -89,10 +90,13 @@ u8 boss_projectile_has_room(u8 cost) BANKED {
         && room_sprites + cost <= (large_boss_index < MAX_ENTITIES ? 10 : 12);
 }
 
+u8 boss_pace_slow;
+
 u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
                         u8 generation, u8 damage) BANKED {
     u8 i, shape;
     entity_t *e;
+    boss_pace_slow = BOSS_PACE_SLOW();
     if (pattern > BOSS_SHOT_LANE) return 0xFF;
     shape = shapes[pattern];
     if (!procgen_current_room_is_boss) shape = BOSS_SHAPE_PELLET;
@@ -332,7 +336,12 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
     (void)angle; (void)e;
     __asm
         ld  c, a
+        ld  hl, #_boss_pace_slow
+        bit 0, (hl)             ; #1997: Duskharrow keeps the old pace
         ld  hl, #_bp_pace
+        jr  z, 21095$
+        ld  hl, #_sine
+    21095$:
         add a, l
         ld  l, a
         adc a, h
@@ -342,7 +351,12 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
         ld  a, c
         add a, #8
         and a, #31
+        ld  hl, #_boss_pace_slow
+        bit 0, (hl)
         ld  hl, #_bp_pace
+        jr  z, 21096$
+        ld  hl, #_sine
+    21096$:
         add a, l
         ld  l, a
         adc a, h

@@ -128,6 +128,7 @@ void fight_stop_thaw(void) BANKED {
 #ifndef UNNAMER_NORMAL_PCT
 #define UNNAMER_NORMAL_PCT 53
 #endif
+static const u8 boss_shot_hurt[COLOSSUS_HIT_STAGES] = BOSS_SHOT_HURT;   // #1997
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     HARKSTONE_PCT, 27, 50,  32, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; Wyrm 32 (15 before it opened after every bite); #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
@@ -291,7 +292,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
                 break;
             }
     }
-    if (!RUN_IS_EASY()) v = (u16)((v * BOSS_SHOT_HURT) >> 1);   // #1997
+    // #1997. Not `stage`: the table above renumbers it.
+    if (!RUN_IS_EASY()) v = (u16)((v * boss_shot_hurt[run_state.bosses_beaten]) >> 2);
     return soak(v, taken);
 }
 

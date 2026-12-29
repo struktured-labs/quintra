@@ -39,8 +39,11 @@
 // two hearts average players won 1, 1 and 4 fights of 10 where they had won
 // 8, 4 and 7 (strong build, seeds 9201-9202).
 #define BOSS_TOUCH_SWEEPS 3
+// Briar Crown one heart, still double #1828's half: with the faster bullets the
+// pilot met her crown twice a minute and won 0 fights of 10 at one and a half.
+#define BOSS_TOUCH_BRIAR 2
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { BOSS_TOUCH_SWEEPS, BOSS_TOUCH_SWEEPS, BOSS_TOUCH_SWEEPS,  4, 4, 4,  4, 4, 4,  4 }
+#define BOSS_TOUCH_NORMAL { BOSS_TOUCH_SWEEPS, BOSS_TOUCH_BRIAR, BOSS_TOUCH_SWEEPS,  4, 4, 4,  4, 4, 4,  4 }
 #endif
 #ifndef BOSS_TOUCH_EASY
 #define BOSS_TOUCH_EASY   { 2, 2, 2,  2, 2, 2,  2, 2, 2,  2 }
