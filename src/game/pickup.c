@@ -87,8 +87,12 @@ static void pickup_make_position_safe(fix8_t *x, fix8_t *y) {
     *y = FIX8(player.y);
 }
 
+u8 boss_hearts_left = HEARTS_UNLIMITED;
+
 u8 pickup_spawn(u8 kind, fix8_t x, fix8_t y) BANKED {
-    u8 idx = entity_spawn(ENT_PICKUP);
+    u8 idx;
+    if (kind == PICKUP_HEART_HALF && !boss_hearts_left) return 0xFF;
+    idx = entity_spawn(ENT_PICKUP);
     if (idx == 0xFF) return 0xFF;
     if (pickup_kind_collectible(kind)) pickup_make_position_safe(&x, &y);
     snap_major_pickup_to_reachable(kind, &x, &y);
@@ -107,6 +111,7 @@ u8 pickup_spawn(u8 kind, fix8_t x, fix8_t y) BANKED {
         // Specialized pickup constructors replace this default art below;
         // only hearts differ from the coin/orb placeholder here.
         if (kind == PICKUP_HEART_HALF) {
+            if (boss_hearts_left != HEARTS_UNLIMITED) --boss_hearts_left;
             e->sprite_tile = SPR_HEART;
             e->palette     = 0x04;   // OBJ palette 4 (heart red)
         } else {
@@ -1023,13 +1028,6 @@ u8 pickup_check_player_collision(void) BANKED {
                         hud_redraw_hp();
                         hud_show_heal(heal);
                         sfx_play(SFX_HEART);
-                    }
-                    // A stacked Cinder heart (#527 budget) stays until it
-                    // has given every heal it holds.
-                    if (entities[i].ai_data[2]) {
-                        entities[i].ai_data[2]--;
-                        any = 1;
-                        continue;
                     }
                     break;
                 case PICKUP_COIN_1:
