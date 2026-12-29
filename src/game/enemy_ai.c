@@ -569,6 +569,8 @@ static void boss_tick(entity_t *e) {
     if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
     // The giant bit is set at spawn and never cleared here; read it once.
     giant = e->ai_data[3] & 1;
+    // #1996: a hero who fires at it from one spot gets a ring there.
+    if (giant && e->ai_data[2] < 8 && ((1u << e->ai_data[2]) & BOSS_CAMP_SKINS)) boss_camp_tick(e);
     // The floor attacks' wind-up goes by the boss's own clock (#1903), and no
     // other room pays for it.
     if (giant && (sfx_floor_left | sfx_floor_hold)) sfx_floor_tick();

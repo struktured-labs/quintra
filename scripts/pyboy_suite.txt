@@ -130,6 +130,7 @@ scripts/test_dusk_pull.py
 scripts/test_bullet_kit.py
 scripts/test_hydra_volley.py
 scripts/test_hydra_warning.py
+scripts/test_boss_camp_lob.py
 scripts/test_briar_volley.py
 scripts/test_briar_wreath.py
 scripts/test_briar_fair.py
