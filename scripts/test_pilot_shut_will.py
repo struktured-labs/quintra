@@ -13,6 +13,9 @@ Live ROM, closed loop, Vespine in each of the other four arenas for FRAMES
 frames, with a level banked and the health held:
 
   * no MAX beat while the body is shut, by the cart's own bytes;
+  * the body is shut long enough to tempt it: over 200 frames, The Unnamer over
+    400 across three starts (how fast the pilot breaks his ring is chance: 151
+    to 423 frames over six starts on one cart);
   * the body opens in that time, and the beat comes then. Not at Blood Hydra:
     the beat aims at the core in the coil, where no lane leads, so his level
     goes with an ordinary press;
@@ -41,6 +44,7 @@ SYM = {m[1]: int(m[2], 16) for m in re.finditer(
 PL = SYM["_player"]
 HP, WILL_LEVEL = PL + 2, PL + 48
 FRAMES = 3600
+UNNAMER_STARTS = (0, 13, 29)     # idle frames before the pilot takes over
 BOSSES = {2: "Briar Crown", 4: "Rimeweaver", 5: "Bogheart", 8: "Blood Hydra", 9: "The Unnamer"}
 RULES = {  # each *_shut, and the byte its answer hangs on
     "wyrm": ("frost_wyrm.c", r"return !wy_open;"),
@@ -50,13 +54,15 @@ RULES = {  # each *_shut, and the byte its answer hangs on
     "unnamer": ("unnamer_refuse.c", r"return rf_state >= RF_GATHER && rf_state != RF_DONE")}
 
 
-def play(stage):
+def play(stage, idle=0):
     """(frames shut, frames open, beats while shut, beats while open)"""
     env = QuintraPyBoyEnv(ROM)
     obs = env.load_state(STATES / f"quintra-stage-{stage:02d}-boss-vespine.pyboy")
     mem, asked, count = env.pb.memory, [], [0, 0, 0, 0]
     real = rpc.will_max_lane
     rpc.will_max_lane = lambda o: asked.append(real(o)) or asked[-1]
+    for _ in range(idle):                  # another start: the pilot's phase moves
+        obs, *_ = env.step(0, 1)
     rpc.reset_pilot()
     try:
         for frame in range(FRAMES):
@@ -90,8 +96,9 @@ def main():
 
     report = []
     for stage, name in BOSSES.items():
-        shut, opened, bad, good = play(stage)
-        assert shut > 200, f"{name} was shut for only {shut} frames"
+        runs = [play(stage, idle) for idle in (UNNAMER_STARTS if stage == 9 else (0,))]
+        shut, opened, bad, good = (sum(r[k] for r in runs) for k in range(4))
+        assert shut > (400 if stage == 9 else 200), f"{name} was shut for only {[r[0] for r in runs]} frames"
         assert not bad, f"{name}: the pilot tried a MAX on the shut body {bad} times in {shut} frames"
         assert opened and (good or stage == 8), f"{name}: open {opened} frames, and no MAX tried then"
         report.append(f"{name} {shut}/{opened} frames shut/open, {good} beats")
