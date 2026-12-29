@@ -94,13 +94,15 @@ u8 boss_projectile_has_room(u8 cost) BANKED {
         && room_sprites + cost <= (large_boss_index < MAX_ENTITIES ? 10 : 12);
 }
 
-u8 boss_pace_golem;
+u8 boss_pace;
+static const i8 *bp_table = sine;
 
 u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
                         u8 generation, u8 damage) BANKED {
     u8 i, shape;
     entity_t *e;
-    boss_pace_golem = BOSS_PACE_GOLEM();
+    boss_pace = BOSS_PACE();
+    bp_table = boss_pace == 1u ? bp_pace : boss_pace ? bp_golem : sine;
     if (pattern > BOSS_SHOT_LANE) return 0xFF;
     shape = shapes[pattern];
     if (!procgen_current_room_is_boss) shape = BOSS_SHAPE_PELLET;
@@ -340,12 +342,11 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
     (void)angle; (void)e;
     __asm
         ld  c, a
-        ld  hl, #_boss_pace_golem
-        bit 0, (hl)             ; #1997: the Sun Golem keeps a quarter
-        ld  hl, #_bp_pace
-        jr  z, 21095$
-        ld  hl, #_bp_golem
-    21095$:
+        ld  hl, #_bp_table      ; #1997: main's, an eighth or a quarter faster
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a
+        ld  a, c
         add a, l
         ld  l, a
         adc a, h
@@ -355,12 +356,12 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
         ld  a, c
         add a, #8
         and a, #31
-        ld  hl, #_boss_pace_golem
-        bit 0, (hl)
-        ld  hl, #_bp_pace
-        jr  z, 21096$
-        ld  hl, #_bp_golem
-    21096$:
+        ld  hl, #_bp_table
+        ld  c, a                ; b holds dx; c is free until dy
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a
+        ld  a, c
         add a, l
         ld  l, a
         adc a, h

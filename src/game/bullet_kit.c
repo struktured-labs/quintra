@@ -20,12 +20,12 @@ static const i8 kit_sine[32] = {
 // By style: speed (1/16 px a frame), then five entity bytes: hitbox, life,
 // draw shape, tile (OBJ bank 1; the 16x16 pair is the boss atlas, bank 0)
 // and palette (| 8 for bank 1).
-#define SMALL(speed, tile, pal) { BOSS_PACED(speed), 0x55, 240, BOSS_SHAPE_PELLET, tile, pal }
-#define BIG(pal) { BOSS_PACED(10), 0xEE, 88, BOSS_SHAPE_SEED, 210, pal }
+#define SMALL(speed, tile, pal) { speed, 0x55, 240, BOSS_SHAPE_PELLET, tile, pal }
+#define BIG(pal) { 10, 0xEE, 88, BOSS_SHAPE_SEED, 210, pal }
 static const u8 kit_style[KIT_STYLES][6] = {
     SMALL(36, 23, 0x0D), SMALL(32, 34, 0x0C), SMALL(24, 36, 0x0B), SMALL(24, 39, 0x08),
     SMALL(20, 32, 0x0F), SMALL(16, 30, 0x0D), BIG(3), BIG(4),
-    { BOSS_PACED(16), 0xEE, 240, BOSS_SHAPE_SEED, 0, 0x0A }        // KIT_PEARL
+    { 16, 0xEE, 240, BOSS_SHAPE_SEED, 0, 0x0A }        // KIT_PEARL
 };
 // The two that point: tile offset and flips by eighth of a turn from north
 // (0 vertical, 1 horizontal, 2 diagonal).
@@ -56,11 +56,19 @@ static void kit_fill(entity_t *e) __naked {
         add hl, de
         set 7, (hl)             ; EF_BOSS_PROJECTILE
         ld  a, (bc)
-        ld  hl, #_boss_pace_golem
-        bit 0, (hl)             ; #1997: the Sun Golem keeps a quarter,
-        jr  z, 24100$           ; 9/8 of the paced row's 9/8: a + a/8
+        ld  hl, #_boss_pace     ; #1997: 1 an eighth faster, 2 a quarter
+        bit 0, (hl)
+        jr  z, 24099$
         ld  h, a
         srl a
+        srl a
+        srl a
+        add a, h
+        jr  24100$
+    24099$:
+        bit 1, (hl)
+        jr  z, 24100$
+        ld  h, a
         srl a
         srl a
         add a, h
@@ -211,7 +219,7 @@ void kit_shot(u8 x, u8 y, u8 angle, u8 style) BANKED {
     entity_t *e;
     if (!kit_room()) return;
     i = entity_spawn(ENT_PROJECTILE);
-    boss_pace_golem = BOSS_PACE_GOLEM();
+    boss_pace = BOSS_PACE();
     kt_speed = style;
     kt_k = style &= 15u;
     kt_a = angle & 31u;

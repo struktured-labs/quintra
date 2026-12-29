@@ -5,22 +5,25 @@
 // just had faster bullets in general, that would probably help with the
 // difficulty level. And things should just probably hurt more").
 
-// Speed, in eighths of the speeds each boss was tuned at: 8 is as before.
-// Scales the pattern shots (boss_projectile.c) and the bullet kit's styles
-// (bullet_kit.c) alike, so the mix of slow curtains and fast needles keeps its
-// shape; warnings and gaps between volleys are untouched. Plain enemy shots
-// (projectile_enemy.c) move in whole pixels and are left alone. An eighth
-// faster everywhere: five quarters with a quarter more damage won an average
-// strong build 26 fights of 90 against main's 59.
-#ifndef BOSS_SHOT_PACE
+// Speed on Normal, in eighths of the speeds each boss was tuned at: 8 is as
+// before. Scales the pattern shots (boss_projectile.c's bp_pace table) and the
+// bullet kit's styles (bullet_kit.c adds an eighth as each shot is made) alike,
+// so the mix of slow curtains and fast needles keeps its shape; warnings and
+// gaps between volleys are untouched. Plain enemy shots (projectile_enemy.c)
+// move in whole pixels and are left alone. An eighth faster everywhere: five
+// quarters with a quarter more damage won an average strong build 26 fights of
+// 90 against main's 59. Easy keeps main's speed: its curtains are tuned to
+// leave a hero 4 px (test_bullet_kit), and Duskharrow's third act did not.
 #define BOSS_SHOT_PACE 9
-#endif
 #define BOSS_PACED(v) ((v) * BOSS_SHOT_PACE / 8)
 // The Sun Golem keeps a quarter: his touches barely rose, and his rays are
-// slow. Set at each shot's making from the fight in hand, read by both movers.
+// slow.
 #define BOSS_GOLEM_PACED(v) ((v) * 5 / 4)
-extern u8 boss_pace_golem;
-#define BOSS_PACE_GOLEM() (run_state.bosses_beaten == 6 || run_state.bosses_beaten == 15)
+// Set as each shot is made, from the fight in hand, read by both movers:
+// 0 main's speed, 1 an eighth faster, 2 a quarter.
+extern u8 boss_pace;
+#define BOSS_PACE() (RUN_IS_EASY() ? 0u \
+    : (run_state.bosses_beaten == 6 || run_state.bosses_beaten == 15) ? 2u : 1u)
 
 // Damage on Normal, by boss, in quarters of each fight's tuned share of a
 // bullet (fight_relief.c's colossus_hit_pct, after the heroes' own cuts): 4 is
