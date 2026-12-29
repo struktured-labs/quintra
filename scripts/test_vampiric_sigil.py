@@ -42,8 +42,7 @@ def clear_entities(pb):
         pb.memory[EN + i] = 0
 
 
-def lethal_crawler(pb):
-    """Resolve one normal player projectile kill through the cartridge."""
+def plant_crawler(pb):
     clear_entities(pb)
     px = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
     py = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
@@ -68,6 +67,30 @@ def lethal_crawler(pb):
     pb.memory[shot + 16] = 30
     pb.memory[shot + 25] = 0x77
     pb.memory[shot + 26] = 20
+
+
+def lethal_crawler(pb):
+    """Inject at a pass boundary. A frame can end with the previous
+    enemy's coordinates still in registers, about to overwrite our slot."""
+    hook = addr("_input_poll")
+    planted = False
+
+    def plant(_):
+        nonlocal planted
+        if not planted:
+            plant_crawler(pb)
+            planted = True
+
+    pb.hook_register(0, hook, plant, None)
+    try:
+        for _ in range(12):
+            pb.tick()
+            if planted:
+                break
+        assert planted, "no input poll for the crawler fixture"
+    finally:
+        pb.hook_deregister(0, hook)
+    enemy, shot = EN, EN + ENTITY_SIZE
     frames = []
     for _ in range(8):
         pb.tick()
