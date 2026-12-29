@@ -169,6 +169,7 @@ scripts/test_convergence_transform.py
 scripts/test_convergence_shapes.py
 scripts/test_corner_slide.py
 scripts/test_corvin_colossus_soak.py
+scripts/test_boss_shot_hurt.py
 scripts/test_corvin_corona_oam.py
 scripts/test_corvin_max_boss.py
 scripts/test_corvin_hp_bar.py
