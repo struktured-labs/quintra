@@ -9,6 +9,10 @@
 #include "core/types.h"
 #include "game/screen.h"
 
+// #1910: the hit floor's bonus in The Unnamer's rush fight (enemy_curve.c).
+#ifndef RUSH_UNNAMER_HIT_BONUS
+#define RUSH_UNNAMER_HIT_BONUS 1u
+#endif
 #define RUSH_BOSSES 10u          // 9 Colossi + Hexa Dragmar
 #define RUSH_PAGE_REVEAL 0u
 #define RUSH_PAGE_INTERMISSION 1u

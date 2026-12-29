@@ -5,6 +5,7 @@
 #include <gb/gb.h>
 
 #include "core/types.h"
+#include "game/boss_rush.h"
 #include "game/enemy_curve.h"
 #include "game/entity.h"
 #include "game/dungeon_director.h"
@@ -74,7 +75,12 @@ u8 enemy_curve_hit_bonus(void) BANKED {
     // Easy, and the Colossus arena: a Colossus carries its own per-stage
     // boss_dmg_bonus, and the combined sweep with #1276's lower max HP made
     // the stage 6-9 fights lopsided with both.
-    if (RUN_IS_EASY() || procgen_current_room_is_boss) return 0;
+    if (RUN_IS_EASY()) return 0;
+    // #1910: in Boss Rush, The Unnamer's shots cost at least a whole heart. A
+    // rush kit's DEF turned all of them into half-hearts, and his own blows
+    // are capped already: the pilot won 14 of 15 fights at either skill.
+    if (procgen_current_room_is_boss)
+        return rush_active && run_state.bosses_beaten == 8 ? RUSH_UNNAMER_HIT_BONUS : 0;
     return bonus[stage_index()];
 }
 
