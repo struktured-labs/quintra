@@ -241,9 +241,9 @@ static u8 room_beat_pass;
 // South matches the champion's room-entry facing. Hold Aim fires this after
 // the D-pad is released; a later direction replaces it and then sticks.
 u8 player_aim_dir = 4;
-// Allow six staggered release samples (~100 ms at one pass per frame).
+// Allow five staggered release samples (~84 ms at one pass per frame).
 // The countdown ticks before the retained heading is checked.
-#define AIM_RELEASE_GRACE 7
+#define AIM_RELEASE_GRACE 6
 u8 aim_release_grace;
 // Continue drops the player straight into the suspended room, with no
 // walk-in vignette to orient them. The title arms this hold; every hostile
@@ -1293,8 +1293,8 @@ static void room_retain_aim(i8 dx, i8 dy) {
     // replacing a retained diagonal with one of its own components.
     if (n & 1) {
         aim_release_grace = AIM_RELEASE_GRACE;
-    } else {
-        if (aim_release_grace && player_penta_aim
+    } else if (aim_release_grace) {
+        if (player_penta_aim
             && (n == (u8)((player_aim_dir - 1) & 7)
                 || n == (u8)((player_aim_dir + 1) & 7))) return;
         aim_release_grace = 0;
