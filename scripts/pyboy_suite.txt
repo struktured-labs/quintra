@@ -436,6 +436,7 @@ scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
 scripts/test_trap_guardians.py timeout=900
 scripts/test_guardian_pilots.py
+scripts/test_guardian_sounds.py
 scripts/test_sentry_turret.py
 scripts/test_pit_look.py
 scripts/test_room_entry_veil.py
