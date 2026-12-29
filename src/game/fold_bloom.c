@@ -62,6 +62,8 @@ static const u8 cell_lookup[7][7] = {
     { 0xFF, 6,    0xFF, 0xFF, 0xFF, 0xFF, 0xFF },
     { 0xFF, 0xFF, 9,    0xFF, 0xFF, 0xFF, 0xFF },
 };
+// Precompute 1 << level for the per-cell repaint loop.
+static const u8 level_bit[4] = { 1, 2, 4, 8 };
 static const u8 level_len[4] = { 0, 3, 2, 1 };
 static const u8 level_ghost[4] = { 0, 24, 20, 20 };
 static const u8 level_retract[4] = { 0, 12, 8, 8 };
@@ -210,7 +212,7 @@ static void paint_arm(entity_t *e, const bloom_plan_t *p, u8 arm, u8 t, u8 was,
         if (tile != BGT_FLOOR && tile != BGT_FLOOR2 && tile != BGT_FLOOR3)
             continue;
         ok[c] = 1;
-        if (!(mask & (u8)(1u << l))) continue;
+        if (!(mask & level_bit[l])) continue;
         st = cell_state(p, c, t);
         if (!force && st == cell_state(p, c, was)) continue;
         kind = arm_kind[c];
