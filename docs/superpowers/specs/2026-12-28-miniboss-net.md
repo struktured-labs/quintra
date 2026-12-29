@@ -21,7 +21,7 @@ What the walk cannot solve, the warp does.
 |---|---|
 | when | it wants to move, has come no nearer the hero for 45 ticks (Easy 60), or has gone along walls for about twice that, and was hurt in the last 90 |
 | never | in a close fight (36 px; 24 px for the Featherbarb and the Bubble Bolt, which shoot), while it winds up or attacks, or within 5 seconds of the last one |
-| where | a flank of the hero or behind them, 44 to 62 px off: floor under all of it, no pit or magma, off the room's edge (so no doorway), in view, nothing between it and the hero |
+| where | a flank of the hero or behind them, 44 to 62 px off: floor under all of it, no pit or magma, off the room's edge (so no doorway), in view, and a straight way to the hero that a 14x14 body fits every 8 px along (only the midpoint was checked before #1986's contract red: a warp across a Riftwild wall left a Warden in a pocket the hero could not reach) |
 | cue | 36 ticks: it blinks, a ring stands on the spot, and the portal sounds. 21 ticks to see it, and a step |
 | hits | a hit during the cue counts at once, also the one that starts the enraged phase |
 | landing | no attack for 40 ticks. If the hero stands on the mark it stays put, and may try again 1 second later |

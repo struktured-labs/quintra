@@ -157,6 +157,23 @@ static u8 lands(const entity_t *e, i16 x, i16 y) {
 
 // A flank of the hero, or the way they would run: beside them or behind, seen
 // from the body, with nothing between it and them. 1 and the spot, or 0.
+// 1: a 14x14 body fits at every 8 px on the line from (x, y) to the hero
+// (hx, hy), up to the last 16 px, where the hero stands.
+static u8 way_clear(i16 x, i16 y, i16 hx, i16 hy) {
+    i16 dx = hx - x, dy = hy - y;
+    i16 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    i16 m = ax > ay ? ax : ay;                           // the far spots are 33..62 px
+    u8 n, k;
+    if (m <= 16) return 1;
+    n = (u8)((m - 16) >> 3);
+    for (k = 1; k <= n; ++k) {
+        i16 px = x + (i16)(dx * (i16)k) / (i16)(n + 2);
+        i16 py = y + (i16)(dy * (i16)k) / (i16)(n + 2);
+        if (!enemy_grid_clear((u8)px, (u8)py, 14, 14)) return 0;
+    }
+    return 1;
+}
+
 static u8 pick(const entity_t *e) {
     static const i8 round[5] = { 2, -2, 0, 1, -1 };     // eighths off "behind"
     static const u8 far[3] = { 52, 62, 44 };
@@ -178,8 +195,10 @@ static u8 pick(const entity_t *e) {
         x = hx + (i16)dir8_dx[n] * d;
         y = hy + (i16)dir8_dy[n] * d;
         if (!lands(e, x, y)) continue;
-        // It must be able to come from there.
-        if (!enemy_grid_clear((u8)((x + hx) >> 1), (u8)((y + hy) >> 1), 14, 14)) continue;
+        // It must be able to come from there: a straight, body-wide way to
+        // the hero. Only the middle was looked at before, and a warp across a
+        // wall left the body in a pocket the hero could not reach (#1986).
+        if (!way_clear(x, y, hx, hy)) continue;
         if (apart((u8)x, (u8)FIX8_TO_INT(e->x)) < 32 && apart((u8)y, (u8)FIX8_TO_INT(e->y)) < 32)
             continue;
         miniboss_warp_x = (u8)x;
