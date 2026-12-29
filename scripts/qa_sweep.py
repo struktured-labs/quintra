@@ -74,13 +74,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 CHAMPIONS = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 TITLE, CLASS_SELECT, ROOM, BOSS, DIALOG, GAMEOVER, VICTORY = 1, 2, 5, 7, 10, 11, 12
 PLAY = (ROOM,)
+# 71 is the bomb wall until it opens (#1880).
 # 124 is BGT_SPAWN_LIVE (#1838). Only the dormant source (123) is walkable.
 # 125 is BGT_ARROW_TRAP (render/tiles.h). 97-99 and 108-110 are the solid
 # Riftwild terrain pieces (BGT_WILD_WATER/STONE/STUMP/HOLE/MOUNTAIN/REEDS):
 # without them every Riftwild task flagged unknown_tile (85 of lane 2's
 # Normal sweep events).
 KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38, 39,
-               97, 98, 99, 108, 109, 110, 124, 125}
+               71, 97, 98, 99, 108, 109, 110, 124, 125}
 # Bit 7 of a room_tilemap cell is procgen's temporary reachability mark
 # (mark_spawn_reachable). It stays set for the frames a room build takes and
 # the cart's collision masks it (room_collision.c), so the detectors do too:
@@ -218,6 +219,11 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
             or not (0 <= cx < tw and 0 <= cy < th)):
         return None
     slot = h.get("slot", -1)
+    # enemy_odd.c leap_tick stores the lifted sprite position during
+    # phase 2. It can pause above a pillar for the whole window (#1880).
+    if h.get("kind") == 45 and h.get("pattern") == 2:
+        counts[slot] = 0
+        return None
     if h.get("latched"):
         counts[slot] = 0        # #1675: a Gloam Leech riding the hero
         return None

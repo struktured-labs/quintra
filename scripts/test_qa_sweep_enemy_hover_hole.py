@@ -28,7 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import qa_sweep  # noqa: E402
 
-FLOOR, WALL, VOID, PIT = 1, 2, 0, 5
+FLOOR, WALL, VOID, PIT, PILLAR = 1, 2, 0, 5, 21
+CINDER_HOPPER = 45
 FOLD_STAR, FLUTTERBAT, FACET_RAM, PLAIN, HORNET = 11, 12, 33, 4, 2
 failures: list[str] = []
 
@@ -39,7 +40,7 @@ def check(ok: bool, what: str) -> None:
         failures.append(what)
 
 
-def flags(kind: int, tile: int, wide: bool) -> bool:
+def flags(kind: int, tile: int, wide: bool, pattern: int = 0) -> bool:
     """Hold one body on ``tile`` for ENEMY_WALL_FRAMES frames; True when the
     detector names it."""
     if wide:
@@ -55,13 +56,14 @@ def flags(kind: int, tile: int, wide: bool) -> bool:
                "world_width": 248, "world_height": 248, "world_mode": False}
         h = {"kind": kind, "x": 161, "y": 81, "hitbox": 0x66, "slot": 3,
              "on_screen": True}
-        if kind == FACET_RAM:
+        if kind in (FACET_RAM, CINDER_HOPPER):
             h.update(x=160, y=72, hitbox=0)
     else:
         tiles = [FLOOR] * (20 * 17)
         tiles[9 * 20 + 9] = tile           # (x + 8) // 8 at (64, 64)
         obs = {"tiles": tiles, "world_mode": False}
         h = {"kind": kind, "x": 64, "y": 64, "hitbox": 0, "slot": 3}
+    h["pattern"] = pattern
     counts: dict = {}
     poses: dict = {}
     hit = None
@@ -73,6 +75,10 @@ def flags(kind: int, tile: int, wide: bool) -> bool:
 def main() -> int:
     for wide in (True, False):
         room = "wide court" if wide else "compact room"
+        check(not flags(CINDER_HOPPER, PILLAR, wide, pattern=2),
+              f"{room}: a Hopper paused mid-leap above a pillar is clear")
+        check(flags(CINDER_HOPPER, PILLAR, wide, pattern=3),
+              f"{room}: a Hopper recovering inside a pillar is flagged")
         check(not flags(FOLD_STAR, VOID, wide),
               f"{room}: a Fold Star over a fading-floor hole is not in a wall")
         check(not flags(FOLD_STAR, PIT, wide),
