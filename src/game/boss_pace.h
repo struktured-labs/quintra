@@ -20,9 +20,11 @@
 // slow.
 #define BOSS_GOLEM_PACED(v) ((v) * 5 / 4)
 // Set as each shot is made, from the fight in hand, read by both movers:
-// 0 main's speed, 1 an eighth faster, 2 a quarter.
+// 0 main's speed, 1 an eighth faster, 2 a quarter. Only in a boss's own room
+// (the Colossus arenas, Hexa Dragmar): rooms, courts, rare enemies, duels and
+// the Reaper fire through the same movers and keep main's speed.
 extern u8 boss_pace;
-#define BOSS_PACE() (RUN_IS_EASY() ? 0u \
+#define BOSS_PACE() ((RUN_IS_EASY() || !(run_state_is_boss_room() || hexa_boss_active)) ? 0u \
     : (run_state.bosses_beaten == 6 || run_state.bosses_beaten == 15) ? 2u : 1u)
 
 // Damage on Normal, by boss, in quarters of each fight's tuned share of a

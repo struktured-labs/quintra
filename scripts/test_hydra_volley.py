@@ -155,7 +155,9 @@ def fight(easy, stage=7, force=FORCE, want=WANT, spots=((104, 104), (48, 96)), s
               f"{name}: fires {[STYLES[k] for k in sorted(seen)]}, {len(born)} bullets")
         check(walks >= 4 and not stuck, f"{name}: a hero walks through all {walks} curtains with "
               f"{margin} px to spare (stuck: {stuck})")
-        check((6 if act == 0 and tag == "Normal" else 8) <= peak <= cap and spare >= 6, f"{name}: {peak} hostile shots at most, "
+        # Normal's shots fly an eighth faster since #1997, so the same volleys
+        # hold 6 or 7 on screen at once where main held 8.
+        check((6 if tag == "Normal" else 8) <= peak <= cap and spare >= 6, f"{name}: {peak} hostile shots at most, "
               f"{spare} slots left by a bullet")
         check(line <= 10 and shown <= 40, f"{name}: {line} OBJs a line, {shown} in all")
         check(drawn >= drawn_min * live_n, f"{name}: {100 * drawn / max(1, live_n):.0f}% of the bullets drawn")

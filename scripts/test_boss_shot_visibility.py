@@ -41,6 +41,10 @@ STARTS = 3
 SETTLE = 174            # frames from an act's first to the first counted
 LIMIT = 3.0             # percent of hostile shot-frames undrawn
 ROOM_LIMIT = 0.5        # percent hidden by the cap though all eight lines had room
+# The Blood Hydra on Normal, Act I: one OBJ hidden for 5 frames is 0.5% of the
+# three starts' 3,000 shot-frames. Over twelve starts (#1997, Dec 29) main had
+# 0.32% (0 to 0.70 a start), the faster bullets 0.26% (0 to 1.03).
+ROOM_KNOWN = {(7, False): 1.0}
 MIN_SHOTS = 300
 JOBS = int(os.environ.get("QUINTRA_VISIBILITY_JOBS", "4"))
 HEXA = 9
@@ -162,9 +166,10 @@ def main():
             if shares[act] > limits[act]:
                 fails.append(f"{who} act {act + 1}: {shares[act]:.1f}% of hostile shot-frames "
                              f"undrawn (max {limits[act]})")
-            if room[act] > ROOM_LIMIT:
+            room_limit = ROOM_KNOWN.get((stage, easy), ROOM_LIMIT)
+            if room[act] > room_limit:
                 fails.append(f"{who} act {act + 1}: the cap hid {room[act]:.1f}% of them on "
-                             f"lines with room (max {ROOM_LIMIT})")
+                             f"lines with room (max {room_limit})")
     for f in fails:
         print("  FAIL", f)
     print(f"[boss-shot-visibility] {'FAIL' if fails else 'PASS'}")

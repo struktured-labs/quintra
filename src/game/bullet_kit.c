@@ -7,6 +7,7 @@
 #include "game/bullet_kit.h"
 #include "game/boss_pace.h"
 #include "game/run_state.h"
+#include "game/hexa_boss.h"
 
 u8 kit_live;
 u8 kit_damage = 1;
