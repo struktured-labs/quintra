@@ -49,14 +49,18 @@
 // The Colossi it answers, by skin (ai_data[2]): the Blood Hydra (7), and
 // Harkstone (0, only its own stone: skin 0 is every giant's default) and the
 // Briar Crown (1), the two early bosses a camper still beat (lane 6, #1996).
-// The Sun Golem (6) joins once #1997's harder hits are on main and his HP is
-// measured with both (#1996); boss_camp_tick already pauses for his Solar Grid.
+// The Sun Golem (6) too, with a ring that only moves the hero (below), and
+// it pauses for his Solar Grid.
 // A compare, not a mask: SDCC shifts `1u << skin` in a loop, and every
 // Colossus pays this each frame (test_arena_frame_time.py, #1075).
-#define BOSS_CAMPS(skin) ((skin) == 7 || (skin) <= 1u)
+#define BOSS_CAMPS(skin) ((skin) == 7 || (skin) <= 1u || (skin) == 6)
 // Harkstone's and the Briar Crown's ring hits with the boss's own hit
 // (e->damage: HK_HIT, BR_HIT), not BOSS_LOB_DMG: a stage-1 hero has 6 to 10 HP.
 #define BOSS_LOB_OWN_HIT(skin) ((skin) <= 1u)
+// The Sun Golem's ring lands with no strike (#1996): with #1997's harder hits a
+// ring that hurt cost the average tier its fights (6 of 20 to 0 or 1, dead at
+// about 145 s, whatever his HP); it still moves a camper off its spot.
+#define BOSS_LOB_HARMLESS(skin) ((skin) == 6)
 
 // OBJ tiles 108..111, bank 1: no mini-boss room has anything there (the Wardens'
 // art ends at 103, the stone guardians have 104..107, Rex's room loads its own).

@@ -251,9 +251,10 @@ static void lob_tick(entity_t *e) {
         // It lands as an ordinary hit: a ward, armour and i-frames all count.
         // A Colossus's own damage is its body's: the area strike's 2 is the
         // size of a hit on a spot (#1996).
-        slot = projectile_spawn_enemy_v((i16)miniboss_lob_x, (i16)miniboss_lob_y, 1, 0,
-            (e->ai_data[3] & 1) && !BOSS_LOB_OWN_HIT(e->ai_data[2])
-                ? BOSS_LOB_DMG : e->damage);
+        slot = ((e->ai_data[3] & 1) && BOSS_LOB_HARMLESS(e->ai_data[2])) ? 0xFF
+            : projectile_spawn_enemy_v((i16)miniboss_lob_x, (i16)miniboss_lob_y, 1, 0,
+                (e->ai_data[3] & 1) && !BOSS_LOB_OWN_HIT(e->ai_data[2])
+                    ? BOSS_LOB_DMG : e->damage);
         if (slot != 0xFF) {
             entity_t *s = &entities[slot];
             s->x = (ppos_t)(miniboss_lob_x - LOB_R);
