@@ -8,11 +8,13 @@
 #include "game/boss_doom.h"
 #include "game/enemy_grid.h"
 #include "game/golem_huge.h"
+#include "game/briar_crown.h"
 #include "game/entity.h"
 #include "game/late_miniboss.h"
 #include "game/magic.h"
 #include "game/miniboss_net.h"
 #include "game/player.h"
+#include "game/procgen.h"
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -250,7 +252,8 @@ static void lob_tick(entity_t *e) {
         // A Colossus's own damage is its body's: the area strike's 2 is the
         // size of a hit on a spot (#1996).
         slot = projectile_spawn_enemy_v((i16)miniboss_lob_x, (i16)miniboss_lob_y, 1, 0,
-            (e->ai_data[3] & 1) ? BOSS_LOB_DMG : e->damage);
+            (e->ai_data[3] & 1) && !BOSS_LOB_OWN_HIT(e->ai_data[2])
+                ? BOSS_LOB_DMG : e->damage);
         if (slot != 0xFF) {
             entity_t *s = &entities[slot];
             s->x = (ppos_t)(miniboss_lob_x - LOB_R);
@@ -405,6 +408,13 @@ void boss_camp_tick(entity_t *e) BANKED {
         camp_t = 0;
         return;
     }
+    // Harkstone's skin is every giant's default: only its own stone counts.
+    if (e->ai_data[2] == HARK_SKIN_NET && !(procgen_current_room_is_boss
+        && gh_statue == GH_STATUE_UP && gh_statue_skin == HARK_SKIN_NET)) return;
+    // The payback windows hold the count (they don't clear it): Harkstone's
+    // open core and the Briar Crown's open mouth are there to be shot, and
+    // the Thorn Wreath already moves a hero at the mouth (#1968).
+    if ((e->ai_data[2] == HARK_SKIN_NET && hk_window) || (e->ai_data[2] == BRIAR_SKIN && br_bloom)) return;
     if (boss_camp(dt)) {
         miniboss_lob_x = (u8)(player.x + 8);
         miniboss_lob_y = (u8)(player.y + 10);

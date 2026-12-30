@@ -17,6 +17,7 @@ rows y 53, 63, 71, then the bottom row), three shots (26..28). Screen line
   stagger11  the bottom row at y 80/81, as drawn;
   flat11     the bottom row at y 80 (the case that already worked): the
              control that the scene is a real 11 the cap handles.
+  packed11   Duskharrow with the hem in four skipped slots (#1495).
 Every build: no line over 10, and the hero and the body never hidden.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
@@ -63,7 +64,22 @@ def line_count(cs: dict, line: int) -> int:
     return sum(1 for y, *_ in cs.values() if y - 16 <= line <= y - 9)
 
 
-SCENES = {"stagger11": scene(1), "flat11": scene(0)}
+def packed_dusk() -> dict:
+    """Wolfkin, stage 6 sanctuary seed 3, frame 911. The four hem cells
+    replace blanks at indices 0, 3, 4 and 8 of the body (dusk_draw.c).
+    Line 79 crosses the hem, both hero cells, three shots and two FX."""
+    packed = (19, 1, 2, 18, 17, 5, 6, 7, 16, 9, 10, 11, 12, 13, 14, 15)
+    cloak = {8 + i: (57 + 8 * (cell // 4), 80 + 8 * (cell % 4), 40 + cell, 0x0C)
+             for i, cell in enumerate(packed)}
+    return dict(state={**STATE, GEN_LO: 8, BOSS_LO: 8, BOSS_HI: 24, HIGH: 34},
+                cells=cells(at((0, 1), HERO, 90, 92), at((2, 3), HERO, 90, 100),
+                            at(range(4, 8), BAR, BAR_X, 18), cloak,
+                            at(range(24, 27), SHOT, 65, 95),
+                            {30: (94, 92, *FX), 33: (89, 94, *FX)}),
+                keep=tuple(range(24)), bar_lo=4)
+
+
+SCENES = {"stagger11": scene(1), "flat11": scene(0), "packed11": packed_dusk()}
 
 
 def main() -> int:

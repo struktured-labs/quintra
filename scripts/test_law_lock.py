@@ -9,8 +9,10 @@ For Stages 2, 5 and 8 (one gate, two gates, three gates on most seeds):
 * a gated doorway is a solid pillar pair while closed, tinted with the
   colour of the state that opens it, and an ordinary door while open;
   presetting the other Law state opens it (both states checked);
-* an altar room holds a BGT_SWITCH three tiles inside its first doorway,
-  in its state's colour with a switch-gold pulse (#1092);
+* an altar room holds a 2x2 face of BGT_SWITCH three tiles inside its first
+  doorway (#2007): steadily in its state's colour, never flashing gold, drawn
+  from VRAM bank 1 with that state's art (a gem for WAX, a ring for WANE),
+  also after the Compass;
   contextual A flips the persistent Law bit and the save byte (no new SRAM);
 * the Spirit Compass shows the LAW legend in the active state's colour.
 
@@ -24,6 +26,7 @@ from pathlib import Path
 from quintra_sram import SUSPEND_BANK, sram_byte
 from quintra_topology import dungeon_predecessor, dungeon_size
 from test_stage_archetypes import generated_room, addr
+from test_law_switch_hitbox import face_art, shining_art
 
 ROOT = Path(__file__).resolve().parent.parent
 DUMP = ROOT / "target/release/lawlock-dump"
@@ -70,20 +73,39 @@ def tile(pb, x, y):
     return pb.memory[BOTTOM + (y - 17) * 31 + x] & 0x7F
 
 
+def full_attr(pb, x, y):
+    ox = pb.memory[addr("_room_bg_origin_x")]
+    oy = pb.memory[addr("_room_bg_origin_y")]
+    return pb.memory[1, 0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)]
+
+
 def attr(pb, x, y):
     ox = pb.memory[addr("_room_bg_origin_x")]
     oy = pb.memory[addr("_room_bg_origin_y")]
     return pb.memory[1, 0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)] & 7
 
 
-def altar_colours(pb, ax, ay, frames=64):
-    """#1092: an altar keeps its state colour and flashes switch gold for 16
-    of every 64 frames. Sample a full cycle and return the colours seen."""
-    seen = set()
+def altar_colours(pb, ax, ay, frames=128):
+    """#2007: the altar's four tiles over 128 frames (a whole glint cycle):
+    the palettes seen, and whether every tile kept bank 1 and its flips."""
+    seen, steady = set(), True
     for _ in range(frames):
         pb.tick()
-        seen.add(attr(pb, ax, ay))
-    return seen
+        for dx in (0, 1):
+            for dy in (0, 1):
+                a = full_attr(pb, ax + dx, ay + dy)
+                seen.add(a & 7)
+                steady &= a & 0x68 == (0x08 | (0x20 if dx else 0) | (0x40 if dy else 0))
+    return seen, steady
+
+
+def bank1_face(pb):
+    return [pb.memory[1, 0x9000 + SWITCH * 16 + k] for k in range(16)]
+
+
+def shows_art(pb, name):
+    """Bank-1 BG 33 holds this art, or the same with the glint's two pixels."""
+    return bank1_face(pb) in (face_art(name), shining_art(name))
 
 
 def door_cells(pb, d):
@@ -224,18 +246,21 @@ def run_stage(stage, want_gates):
         assert pb.memory[sym("_law_lock_has_altar")], f"{tag}: no altar in {altar}"
         ax = pb.memory[sym("_law_lock_altar_x")]
         ay = pb.memory[sym("_law_lock_altar_y")]
-        assert tile(pb, ax, ay) == SWITCH, f"{tag}: altar tile {tile(pb, ax, ay)}"
-        wax = altar_colours(pb, ax, ay)
-        assert wax == {BGPAL_CRYSTAL, BGPAL_DOOR}, \
-            f"WAX altar should be cyan with a gold pulse (#1092), saw {sorted(wax)}"
+        face = [tile(pb, ax + dx, ay + dy) for dy in (0, 1) for dx in (0, 1)]
+        assert face == [SWITCH] * 4, f"{tag}: altar face tiles {face}"
+        wax, steady = altar_colours(pb, ax, ay)
+        assert wax == {BGPAL_CRYSTAL} and steady, \
+            f"WAX altar should be steadily cyan, one face (#2007), saw {sorted(wax)} steady={steady}"
+        assert shows_art(pb, "WAX"), f"{tag}: the WAX altar's art {bank1_face(pb)}"
         pb.screen.image.save(OUT / f"law-lock-{tag}-altar-wax.png")
         before = pb.memory[RS + RS_LAW]
         for i in range(32):  # this test owns the altar, not combat
             e = addr("_entities") + i * 28
             if pb.memory[e] == 2:
                 pb.memory[e] = pb.memory[e + 1] = 0
-        put16(pb, PL + 9, ax * 8 - 4)
-        put16(pb, PL + 11, ay * 8 - 8)
+        # Put the feet on the last pixel of the lower-right quarter.
+        put16(pb, PL + 9, ax * 8 + 15 - 8)
+        put16(pb, PL + 11, ay * 8 + 15 - 12)
         pb.memory[PL + PL_IFRAMES] = 120
         pb.button_press("a")
         pb.tick(24)
@@ -245,15 +270,17 @@ def run_stage(stage, want_gates):
         assert law == before ^ WANE, f"{tag}: altar did not flip ({before:#x}->{law:#x})"
         saved = sram_byte(pb, SUSPEND_BANK, 0xA005 + RS_LAW)
         assert saved == law, "Law flip was not suspend-saved"
-        wane = altar_colours(pb, ax, ay)
-        assert wane == {BGPAL_CRACK, BGPAL_DOOR}, \
-            f"WANE altar should be warm with a gold pulse (#1092), saw {sorted(wane)}"
+        wane, steady = altar_colours(pb, ax, ay)
+        assert wane == {BGPAL_CRACK} and steady, \
+            f"WANE altar should be steadily warm, one face (#2007), saw {sorted(wane)} steady={steady}"
+        assert shows_art(pb, "WANE"), f"{tag}: the WANE altar's art {bank1_face(pb)}"
         pb.screen.image.save(OUT / f"law-lock-{tag}-altar-wane.png")
         legend = open_compass(pb, OUT / f"law-lock-{tag}-compass-wane.png")
         assert legend == [BGPAL_CRACK] * 3, f"WANE LAW legend palette {legend}"
         # Flip back to WAX and check the legend follows.
         pb.tick(60)
         assert pb.memory[sym("_law_lock_has_altar")], "altar lost after Compass"
+        assert shows_art(pb, "WANE"), f"{tag}: the altar's art after the Compass {bank1_face(pb)}"
         put16(pb, PL + 9, ax * 8 - 4)
         put16(pb, PL + 11, ay * 8 - 8)
         pb.memory[PL + PL_IFRAMES] = 120
@@ -287,6 +314,20 @@ def run_stage(stage, want_gates):
         assert pb.memory[RS + RS_LAW] == before, "flip back after DISARM failed"
         legend = open_compass(pb, OUT / f"law-lock-{tag}-compass-wax.png")
         assert legend == [BGPAL_DOOR] * 3, f"WAX LAW legend palette {legend}"
+
+        # Stage 8 has Sun Turn unlocked. Cast from outside the face so
+        # contextual A cannot mask a broken remote activation.
+        if stage == 7:
+            from test_oath_arts import chord, PL_OATH, PL_ACTIVE_CHARGE, PL_MP, PL_MP_MAX
+            pb.tick(60)
+            put16(pb, PL + 9, 72)
+            put16(pb, PL + 11, 60)
+            pb.memory[PL + PL_OATH] = 6
+            pb.memory[PL + PL_ACTIVE_CHARGE] = 0
+            pb.memory[PL + PL_MP] = pb.memory[PL + PL_MP_MAX] - 1
+            chord(pb, settle=60)
+            assert pb.memory[RS + RS_LAW] == before ^ WANE, "Sun Turn missed the altar"
+            assert shows_art(pb, "WANE"), "Sun Turn left stale altar art"
 
     generated_room(stage, seed, local_room=altar, probe=altar_probe)
     print(f"  {tag} seed {seed:#010x}: {len(gates)} gate(s) {gates}, altars "
