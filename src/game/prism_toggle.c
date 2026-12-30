@@ -14,6 +14,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/prism_toggle.h"
+#include "game/prism_gate_catch.h"
 #include "game/puzzle.h"
 #include "game/room.h"
 #include "game/sun_lattice.h"
@@ -179,9 +180,13 @@ static void prism_paint_gates(u8 open_all) {
         u8 tx = fix_x(at), ty = fix_y(at), want;
         if (PRISM_KIND(cls) != PRISM_KIND_GATE) continue;
         want = (!open_all && gate_up(cls)) ? BGT_PILLAR : BGT_FLOOR2;
-        if (room_tile_at_px((i16)tx * 8, (i16)ty * 8) != want)
-            prism_put(tx, ty, want, PRISM_ATTR_OF(cls));
+        if (room_tile_at_px((i16)tx * 8, (i16)ty * 8) == want) continue;
+        prism_put(tx, ty, want, PRISM_ATTR_OF(cls));
+        // A roaming guard can be standing in the gate as it rises (#1838):
+        // note it now, settle it once every coupled gate has its shape.
+        if (want == BGT_PILLAR) prism_gate_catch((u8)(tx * 8), (u8)(ty * 8));
     }
+    prism_gate_settle();
 }
 
 // Would this strike raise a gate under the hero? Then it does nothing. A
