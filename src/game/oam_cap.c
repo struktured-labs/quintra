@@ -337,8 +337,8 @@ static void add_seg(void) __naked {
 // A grid body (a Colossus, the large boss) is rows of OBJs 8 apart. Charged
 // one by one, two rows fall in every pair of bands, though a line crosses
 // only one: the 6-wide spider would leave no room on its rows at all.
-// grid_fix takes each on-screen row's charge back off (the cells are row
-// major, w to a row) and charges w to every other band over the body's span
+// grid_fix takes each on-screen group of w cells off its bands and
+// charges w to every other band over the body's span
 // (its least to greatest y) instead, so each pair on it holds w once (and
 // at most one band below it, w too many). #1263: a row need not share one
 // y. The stage-9 Colossus staggers its bottom row (y 80/81, bands 9/10):
@@ -351,7 +351,11 @@ static void add_seg(void) __naked {
 // are free until low_take and lines_pairs.
 static void grid_fix(void) __naked {
     __asm
+    // Duskharrow packs the hem into earlier blank cells (#1495).
+    // Even the leading cells of successive groups can go backwards.
     xor a, a
+    ld  (0xFFF5), a                 ; bottom
+    ld  a, #160
     ld  (0xFFF4), a                 ; top: none yet
     ld  a, (0xFFF3)
     ld  d, a
@@ -376,13 +380,17 @@ static void grid_fix(void) __naked {
     sub a, e
     ldh (c), a                      ; the row charge, undone
     ld  a, (0xFFF4)
-    or  a, a
-    jr  nz, 00321$
+    cp  a, b
+    jr  c, 00321$
     ld  a, b
     ld  (0xFFF4), a
 00321$:
+    ld  a, (0xFFF5)
+    cp  a, b
+    jr  nc, 00332$
     ld  a, b
     ld  (0xFFF5), a
+00332$:
     dec e
     jr  z, 00328$                   ; a 1-wide row
 00327$:                             ; the row's other cells
@@ -448,7 +456,7 @@ static void grid_fix(void) __naked {
     jr  00326$
 00330$:
     ld  a, (0xFFF4)
-    or  a, a
+    cp  a, #160
     ret z                           ; all off screen
     dec a
     rrca
