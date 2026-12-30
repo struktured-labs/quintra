@@ -515,7 +515,7 @@ class QuintraPyBoyEnv:
                     projectiles.append({
                         "x": x, "y": y,
                         "vx": vx, "vy": vy,
-                        "damage": mem[base + 14], "ttl": mem[base + 18],
+                        "damage": mem[base + 26], "ttl": mem[base + 16],
                         "kit": mem[base + 23] == KIT_MARKER,
                         # entity_t.hitbox, the box entity.c's
                         # aabb_overlap_player tests: width, height from (x, y).

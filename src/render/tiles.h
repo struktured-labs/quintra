@@ -144,7 +144,7 @@
 // restores the bomb-wall pattern when play resumes. Solid by default
 // (outside room_tile_walkable ranges). Distinct from boulder gate slots
 // 100-104 reserved for #172.
-#define BGT_WALL_BOMB   71
+#define BGT_WALL_BOMB   71   // solid until blasted open
 
 // Combat-time HUD alphabet extensions temporarily reuse map-only slots. The
 // Compass reloads its own glyph atlas; returning to play reloads these.

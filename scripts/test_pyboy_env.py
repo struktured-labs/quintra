@@ -87,8 +87,11 @@ def main():
         env.pb.memory[shot + 8] = 0
         env.pb.memory[shot + 10] = 0xFE
         env.pb.memory[shot + 11] = 3
-        env.pb.memory[shot + 14] = 2
-        env.pb.memory[shot + 18] = 40
+        # Keep pierce and AI scratch distinct from damage and lifetime (#1880).
+        env.pb.memory[shot + 14] = 1       # pierce
+        env.pb.memory[shot + 16] = 40      # state_timer
+        env.pb.memory[shot + 18] = 3       # ai_data[1]
+        env.pb.memory[shot + 26] = 2       # damage
         env.pb.memory[shot + 25] = 0xE6     # hitbox: 14 wide, 6 high (#1693)
         assert {"x": 24, "y": 32, "vx": -2, "vy": 3, "damage": 2, "ttl": 40,
                 "w": 14, "h": 6, "kit": False, "pearl": False} \
