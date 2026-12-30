@@ -127,5 +127,7 @@ u8 sun_pillar_blocks(i16 x, i16 y) BANKED;
 void sun_fall(void) BANKED;
 // combat_shot_hit.c: a shot on the open heart lands double.
 u8 sun_dealt(u8 j, u8 dmg) BANKED;
+// 1 while the Solar Grid warns or burns (#1996: the camp lob waits for it).
+u8 sun_grid_up(void) BANKED;
 
 #endif

@@ -822,7 +822,10 @@ static void render_cards(void) {
 static void render_intermission(void) {
     u16 t = R->split[R->k - 1];
     if (R->first) {
-        gotoxy(2, 0); text_write("PRACTICE  "); text_u16(R->k); text_write(" OF 10");
+        // Inside the title rule, which keeps columns 3 to 16 (#2008): 13 or
+        // 14 cells, so a two-digit count fits too.
+        gotoxy(R->k > 9u ? 3u : 4u, 0);
+        text_write("PRACTICE "); text_u16(R->k); text_write("/10");
     } else {
         gotoxy(4, 0); text_u16(R->k); text_write(" OF 10 DOWN");
     }

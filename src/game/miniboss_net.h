@@ -37,6 +37,22 @@
 #define LOB_R     7u       // half its 14 px strike
 #define LOB_AGAIN 240u     // of CAMP_T is behind you when one lands
 
+// #1996: the lob for a Colossus (boss_camp_tick). Only firing counts, 5 a tick:
+// BOSS_CAMP_T is about a second of it. One that lands leaves BOSS_LOB_AGAIN
+// behind; so does a new camp within BOSS_LOB_NEAR px of the last ring, less
+// than BOSS_LOB_NEAR_T ticks after it landed.
+#define BOSS_CAMP_T     300u
+#define BOSS_LOB_AGAIN  150u
+#define BOSS_LOB_NEAR   24u
+#define BOSS_LOB_NEAR_T 240u
+#define BOSS_LOB_DMG    2u   // boss_phase.c's area strike hurts 2 too
+// The Colossi it answers, by skin (ai_data[2]): the Blood Hydra. The Sun
+// Golem (6) joins once #1997's harder hits are on main and his HP is measured
+// with both (#1996); boss_camp_tick already pauses for his Solar Grid.
+// A compare, not a mask: SDCC shifts `1u << skin` in a loop, and every
+// Colossus pays this each frame (test_arena_frame_time.py, #1075).
+#define BOSS_CAMPS(skin) ((skin) == 7)
+
 // OBJ tiles 108..111, bank 1: no mini-boss room has anything there (the Wardens'
 // art ends at 103, the stone guardians have 104..107, Rex's room loads its own).
 #define NET_TILE_MARK   108u
@@ -53,4 +69,6 @@ BANKREF_EXTERN(miniboss_chase)
 void miniboss_chase(entity_t *e) BANKED;
 // Once a mini-boss's update, before its own. 1: it is warping, nothing else runs.
 u8 miniboss_net_tick(entity_t *e) BANKED;
+// Once a Colossus's update, for the skins BOSS_CAMPS names (#1996).
+void boss_camp_tick(entity_t *e) BANKED;
 #endif

@@ -130,6 +130,7 @@ scripts/test_dusk_pull.py
 scripts/test_bullet_kit.py
 scripts/test_hydra_volley.py
 scripts/test_hydra_warning.py
+scripts/test_boss_camp_lob.py
 scripts/test_briar_volley.py
 scripts/test_briar_wreath.py
 scripts/test_briar_fair.py
@@ -471,6 +472,7 @@ scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
 scripts/test_pack_slots.py
 scripts/test_will_max.py
+scripts/test_max_art_cells.py
 scripts/test_vortex_cels.py
 scripts/test_vortex_leaves_enemies.py
 scripts/test_unnamer_leaves_enemies.py
@@ -611,6 +613,7 @@ scripts/test_harkstone_crack_warning.py
 scripts/test_boss_hit_flash.py
 scripts/test_rush_practice.py
 scripts/test_solmar_rush.py
+scripts/test_rush_headers.py
 scripts/test_rush_results_names.py
 scripts/test_rush_volleys.py
 scripts/test_wyrm_counter.py
