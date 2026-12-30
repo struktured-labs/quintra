@@ -10,6 +10,7 @@ from boss_touch_table import touch_cost
 from test_boss_identity import authored_fight
 from quintra_briar import keep_open  # noqa: E402
 from quintra_vram import vram
+from loop_sync import LoopSync
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
 
@@ -190,6 +191,7 @@ def main():
         pb.screen.image.save(str(out / 'body-and-twelve-shots.png'))
 
         report['collision_probes'] = []
+        sync = LoopSync(pb, noi)
         for offset in (7, 8):
             for e in slots:
                 pb.memory[e] = pb.memory[e+1] = 0
@@ -220,11 +222,18 @@ def main():
             if offset == 7:
                 pb.button_press("left")
                 pb.tick(1)
-            put16(pb, pl+9, 84+offset-8)
-            put16(pb, pl+11, 68-12)
-            pb.memory[pl+2] = 10
-            pb.memory[pl+15] = pb.memory[pl+20] = 0
-            pb.tick(3)
+
+            # #2006 lane 2: planted at the end of a game frame (loop_sync.py).
+            # A pass that runs past the frame's end had already taken its step
+            # from the last probe's spot: it wrote 190 over the planted 83, and
+            # the hero never reached the hedge (#2032 moved that boundary).
+            def plant(pb):
+                put16(pb, pl+9, 84+offset-8)
+                put16(pb, pl+11, 68-12)
+                pb.memory[pl+2] = 10
+                pb.memory[pl+15] = pb.memory[pl+20] = 0
+            sync.run(1, plant)
+            sync.run(3)
             pb.button_release("left")
             hp = pb.memory[pl+2]
             report['collision_probes'].append([offset, hp])
