@@ -753,7 +753,12 @@ void briar_motion(entity_t *e) BANKED {
     // for a tail that never filled: a 900-frame stall).
     // Open, she skips one step in four (#1968): her wreath and volley both fly
     // then. A ripe bud keeps the half pace above.
-    if (bud_ripe() ? (br_brace ^= 1) : (br_bloom && !(++br_brace & 3u))) { serpent_tail_update(e); return; }
+    // The open pace can leave higher bits set. Only bit 0 alternates
+    // while braced, or e.g. 118 and 119 both skip the step forever.
+    if (bud_ripe() ? ((br_brace ^= 1) & 1u) : (br_bloom && !(++br_brace & 3u))) {
+        serpent_tail_update(e);
+        return;
+    }
     // Open, she does not burst either: her wreath stands where it was read.
     if (br_bloom) { br_burst_t = 0; n = 1; }
     else n = briar_snake_steps(e);
