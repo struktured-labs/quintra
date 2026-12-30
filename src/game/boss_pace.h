@@ -37,8 +37,12 @@ extern u8 boss_pace;
 // his pack's seven left an average strong build 0 wins in 10 on Normal. At
 // half, 13 of 40 (wins 1.9-5.0 min, median 4.1); at three quarters 6 of 40;
 // main's bullet speed with full damage 3 of 40. His touch stays one heart.
+// Briar Crown's hurt three quarters (#1823): an average strong build won 11
+// of 40 at full damage. At three quarters 23 of 40 (15 fights won only there,
+// 3 only at full, p = 0.008); her bullets at main's speed 14 of 40, no
+// different from full (p = 0.65). Her touch stays one heart.
 #ifndef BOSS_SHOT_HURT
-#define BOSS_SHOT_HURT { 4, 4, 2,  4, 4, 4,  4, 4, 4 }
+#define BOSS_SHOT_HURT { 4, 3, 2,  4, 4, 4,  4, 4, 4 }
 #endif
 
 #endif
