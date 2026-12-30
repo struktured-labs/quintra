@@ -272,7 +272,7 @@ def main():
           "shots and never lash, the hedge regrows, a fire shot burns to the crown")
 
 
-def brace_check():
+def brace_check(initial):
     """Step 7: an unpinned fight with a bud held ripe throughout. The tail
     grows only on ticks where entity_anim_counter & 3 == 0. The test pins
     the worst phase: the counter is 0 on braced ticks and 1 on the others,
@@ -281,6 +281,9 @@ def brace_check():
     pb, boss = enter_boss(1, keep_open=True)
     pb.memory[boss + 14] = 200
     hero = PL + 9
+    # An open crown increments this same counter. A ripe bud can take
+    # over with bit 1 still set, as in skilled Vespine's seed 7008.
+    pb.memory[BRACE] = initial
     grown = constricted = False
     moves = set()
     for _ in range(3000):
@@ -291,7 +294,7 @@ def brace_check():
         put16(pb, hero, 16)                # parked, out of the hedge's way
         put16(pb, hero + 2, 120)
         pb.memory[PL + 15] = 60
-        pb.memory[ANIM] = 0 if pb.memory[BRACE] == 0 else 1
+        pb.memory[ANIM] = 0 if (pb.memory[BRACE] & 1) == 0 else 1
         pb.tick()
         moves.add((pb.memory[boss + 3], pb.memory[boss + 7]))
         grown = grown or pb.memory[VISIBLE] >= 48
@@ -355,7 +358,8 @@ def drift_check():
 
 if __name__ == "__main__":
     main()
-    brace_check()
+    brace_check(0)
+    brace_check(2)
     drift_check()
     print("[briar-crown] PASS a moving withered hedge stays withered on screen")
     print("[briar-crown] PASS a braced hedge still grows and constricts")
