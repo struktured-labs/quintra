@@ -1,5 +1,6 @@
 #pragma bank 25
 
+#include "game/boss_hearts.h"
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -96,6 +97,7 @@ static u8 cinder_try_heart_at(i16 x, i16 y) {
     if (!cinder_heart_spot_ok(ax, ay)
         || cinder_heart_overlaps_sibling(ax, ay, idx)) {
         entity_kill(idx);
+        boss_heart_refund();             // #2011: never seen, not spent
         return 0xFF;
     }
     pickup_mark_persistent(idx);
@@ -117,6 +119,7 @@ static u8 cinder_stack_heart(void) {
     if (live < CINDER_HEART_BUDGET || best == 0xFF
         || entities[best].ai_data[2] == 0xFF) return 0;
     entities[best].ai_data[2]++;
+    boss_heart_used();                   // #2011: a stacked heal is a heart
     return 1;
 }
 
@@ -128,6 +131,9 @@ static u8 cinder_place_heart(u8 preferred_x, u8 preferred_y) {
         0, 0, 0, -16, 16, -16, -16, 16, 16, 0, 0, 16, -16
     };
     u8 i;
+    // #2011: the fight's budget is spent. Say placed, so no fallback spot is
+    // tried (each would clear a hostile shot to make room for nothing).
+    if (boss_heart_capped()) return 1;
     if (cinder_stack_heart()) return 1;
     for (i = 0; i < 13; ++i) {
         if (cinder_try_heart_at((i16)preferred_x + dx[i],

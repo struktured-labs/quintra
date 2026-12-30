@@ -7,6 +7,7 @@
 // (bank 29) so this file stays inside bank 20's remaining room.
 // See docs/superpowers/specs/2026-11-16-temporary-powerups.md.
 
+#include "game/boss_hearts.h"
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "core/rng.h"
@@ -176,8 +177,11 @@ static void powerup_roll_roulette_drop(fix8_t x, fix8_t y) {
 // Capsules and Roulettes.
 void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
     u8 r = rng_next_u8();
+    // #2011: in a live boss fight half the heart band pays a coin instead
+    // (an odd roll), on top of the fight's heart budget. No extra draw.
+    u8 lean = (u8)((r & 1u) && boss_hearts_fight());
     if (RUN_IS_EASY()) {
-        if (r < 72) pickup_spawn(PICKUP_HEART_HALF, x, y);
+        if (r < 72) pickup_spawn(lean ? PICKUP_COIN_1 : PICKUP_HEART_HALF, x, y);
         else if (r < 179) pickup_spawn(PICKUP_COIN_1, x, y);
         else if (r < 179 + STAT_ORB_DROP_EASY)
             pickup_spawn_item(pickup_roll_stat_relic(), x, y);
@@ -194,7 +198,8 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
         // Bands from stat_curve.h (#1268). Normal pays no stat relic for an
         // ordinary kill: stat relics come from secrets, Colossi and shops,
         // and the freed band is the nothing band.
-        if (r < DROP_HEART_END) pickup_spawn(PICKUP_HEART_HALF, x, y);
+        if (r < DROP_HEART_END)
+            pickup_spawn(lean ? PICKUP_COIN_1 : PICKUP_HEART_HALF, x, y);
         else if (r < DROP_COIN_END) pickup_spawn(PICKUP_COIN_1, x, y);
         else if (r < DROP_ORB_END) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
         else if (r < DROP_SURGE_END) pickup_spawn_surge(x, y);

@@ -2,6 +2,7 @@
 // Hexa Dragmar. Five class limbs tick independently. The spotlight and the
 // fairness shunt never pause another limb's state machine.
 
+#include "game/boss_hearts.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -268,6 +269,7 @@ void hexa_refresh_attrs(void) BANKED {
 }
 
 void hexa_boss_clear(void) BANKED {
+    boss_hearts_reset();   // #2011: every room entry passes here (room_enter)
     hexa_boss_active = 0;
     hexa_fall_t = 0;   // a death beat never outlives its room
 }

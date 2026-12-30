@@ -1,4 +1,5 @@
 #pragma bank 5
+#include "game/boss_hearts.h"
 #include "game/bark.h"
 #include <gb/gb.h>
 #include <stddef.h>
@@ -88,8 +89,12 @@ static void pickup_make_position_safe(fix8_t *x, fix8_t *y) {
 }
 
 u8 pickup_spawn(u8 kind, fix8_t x, fix8_t y) BANKED {
-    u8 idx = entity_spawn(ENT_PICKUP);
+    u8 idx;
+    // #2011: a boss fight's hearts come out of its budget.
+    if (kind == PICKUP_HEART_HALF && boss_heart_capped()) return 0xFF;
+    idx = entity_spawn(ENT_PICKUP);
     if (idx == 0xFF) return 0xFF;
+    if (kind == PICKUP_HEART_HALF) boss_heart_used();
     if (pickup_kind_collectible(kind)) pickup_make_position_safe(&x, &y);
     snap_major_pickup_to_reachable(kind, &x, &y);
     {

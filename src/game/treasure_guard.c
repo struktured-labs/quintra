@@ -5,6 +5,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/pickup.h"
+#include "game/boss_hearts.h"
 #include "game/run_state.h"
 #include "game/boss_rush.h"
 #include "game/room.h"
@@ -20,6 +21,9 @@ u8 pickup_boss_relic_for_class(void) BANKED {
 
 void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
     boss_flash_off();      // #1738: the wreck keeps no white
+    // #2011: the fight's heart budget ends with the fight. Hexa Dragmar is
+    // still "active" through his fall, so lift it before his spoils.
+    boss_hearts_used = BOSS_HEARTS_OFF;
     pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, x - FIX8(8), y));
     pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, x + FIX8(16), y));
     pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, x, y - FIX8(8)));
