@@ -344,20 +344,27 @@ def run_once(cls_i, name, bases, items, pools, k, rng, vaults_pay, boons_pool, i
     return out
 
 
-def model(trials=400, seed=1268, root=None, header=None):
-    """Median stats per class after each stage. root: the source tree to read
+def at(values, q):
+    """The q-quantile of sorted values; 0.5 is statistics.median's answer."""
+    if q == 0.5:
+        return statistics.median(values)
+    return values[min(len(values) - 1, int(q * len(values)))]
+
+
+def model(trials=400, seed=1268, root=None, header=None, quantile=0.5):
+    """Stats per class after each stage, at `quantile` of the runs (0.5: the median). root: the source tree to read
     (default this one); header: its stat_curve.h, for a tree without one."""
     global ROOT
     saved = ROOT
     if root is not None:
         ROOT = Path(root).resolve()
     try:
-        return _model(trials, seed, header)
+        return _model(trials, seed, header, quantile)
     finally:
         ROOT = saved
 
 
-def _model(trials, seed, header):
+def _model(trials, seed, header, quantile=0.5):
     k = header_consts(Path(header) if header else ROOT / "src/game/stat_curve.h")
     # Class relics steer by headroom where the C does (#1268), read from it.
     k["steer"] = "pickup_relic_room" in (ROOT / "src/game/treasure_guard.c").read_text()
@@ -369,7 +376,7 @@ def _model(trials, seed, header):
         runs = [run_once(ci, name, bases, items, pools, k, rng, pay, boons_pool, iron) for _ in range(trials)]
         per_stage = []
         for stage in range(STAGES):
-            row = {stat: statistics.median(r[stage][stat] for r in runs) for stat in CAP}
+            row = {stat: at(sorted(r[stage][stat] for r in runs), quantile) for stat in CAP}
             row["coins"] = statistics.median(r[stage]["coins"] for r in runs)
             row["pct"] = {stat: round(100 * row[stat] / CAP[stat]) for stat in CAP}
             # The headline: mean percent of cap over the combat stats.

@@ -110,8 +110,9 @@ def edges(f, stage, was, now):
         one_shot = name in ("lance", "icicle", "surface", "signature", "collapse", "circle")
         if name == "stoke" and old == 2:
             continue                      # the furnace door shuts
-        if name == "surface" and old == 1 and was["cracking"] < WY_CRACK - 2:
-            continue                      # called off: he rises without a bite
+        if name == "surface" and old == 1 and (was["cracking"] < WY_CRACK - 2 or now["clock"] < 4):
+            continue                      # called off: he rises without a bite,
+                                          # or a new act brought him up (frost_wyrm.c)
         if name == "circle" and old == 1 and now["clock"] != 96:
             continue                      # called off
         if name == "lance" and stage == 8 and now["act"] != was["act"]:
@@ -217,6 +218,10 @@ def fight(stage):
     if stage == 0 and choir > lands:
         fails.append(f"Harkstone: {choir} of {2 * lands} landing cues are missing")
     for f, n, _ in calls:
+        # A landing's wind-up is explained by a landing CRACK frames on (give
+        # or take its 30 of hold), which may fall past the last frame read.
+        if f + CRACK + 32 > frames:
+            continue
         if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in want):
             fails.append(f"{NAMES[stage]}: frame {f}, a {n} nothing explains")
     for name in seen:

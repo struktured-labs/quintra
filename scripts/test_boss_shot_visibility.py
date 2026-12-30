@@ -41,6 +41,11 @@ STARTS = 3
 SETTLE = 174            # frames from an act's first to the first counted
 LIMIT = 3.0             # percent of hostile shot-frames undrawn
 ROOM_LIMIT = 0.5        # percent hidden by the cap though all eight lines had room
+# Starts where three are too few to read ROOM_LIMIT: the Blood Hydra on
+# Normal, Act I, hides an OBJ 5 frames at a time, 0.17% of three starts'
+# shot-frames. Over twelve (#1997, Dec 29) main had 0.32% (0 to 0.70 a start),
+# the faster bullets 0.26% (0 to 1.03); three read 0.16% and 0.52%.
+MORE_STARTS = {(7, False): 12}
 MIN_SHOTS = 300
 JOBS = int(os.environ.get("QUINTRA_VISIBILITY_JOBS", "4"))
 HEXA = 9
@@ -142,7 +147,8 @@ def run(job):
 
 def main():
     total = collections.defaultdict(lambda: [collections.Counter() for _ in range(4)])
-    jobs = [(s, e, k) for s in range(len(NAMES)) for e in (False, True) for k in range(STARTS)]
+    jobs = [(s, e, k) for s in range(len(NAMES)) for e in (False, True)
+            for k in range(MORE_STARTS.get((s, e), STARTS))]
     with ProcessPoolExecutor(JOBS) as pool:
         for (stage, easy, _k), acts in pool.map(run, jobs):
             for act, tally in enumerate(acts):

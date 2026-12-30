@@ -138,6 +138,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_kiln_mode",
                  # #1445: Harkstone's well and open window (_harkstone).
                  "_hk_well", "_hk_window", "_boss_act",
+                 # #1996: the camp lob's ring (miniboss_net.c), a mini-boss's
+                 # or the Sun Golem's and the Blood Hydra's.
+                 "_miniboss_lob_t", "_miniboss_lob_x", "_miniboss_lob_y",
                  # #1582: Duskharrow's Harvest (its omen's safe cells are
                  # the Doom Strike's, reach_queue + 614).
                  "_dk_mode", "_boss_link_active", "_sg_mode", "_sg_live", "_sun_state",
@@ -1295,6 +1298,19 @@ class QuintraPyBoyEnv:
         return [{"kind": "body", "x0": core["x"] + x - 2, "x1": core["x"] + x + w + 3,
                  "y0": core["y"] + y - 2, "y1": core["y"] + y + h + 3, "delay": 0}]
 
+    def _camp_lob(self, mem) -> list[dict[str, int]]:
+        """#1996: the ring a mini-boss (#1928) or the Sun Golem and the Blood
+        Hydra put on a spot the hero has kept to: drawn round its middle from
+        the first tick, then a 14x14 strike there when miniboss_lob_t runs
+        out. In hero-centre space, against the hero box x+5..x+11, y+9..y+15.
+        A "mark", so a person sees it after their reaction time."""
+        a = self.addrs
+        if "_miniboss_lob_t" not in a or not mem[a["_miniboss_lob_t"]]:
+            return []
+        x, y = mem[a["_miniboss_lob_x"]], mem[a["_miniboss_lob_y"]]
+        return [{"kind": "mark", "x0": x - 9, "x1": x + 10, "y0": y - 9, "y1": y + 10,
+                 "delay": mem[a["_miniboss_lob_t"]]}]
+
     def _area_strike(self, mem, hostiles: list[dict]) -> list[dict[str, int]]:
         """#1872: the ring The Unnamer marks where the hero stood (boss_phase.c
         area_tick), 48 ticks before it strikes an 18 px circle. The pilot never
@@ -1794,6 +1810,7 @@ class QuintraPyBoyEnv:
         out.extend(getattr(self, "_hydra_hazards", ()))
         out.extend(self._golem_fists(mem))
         out.extend(self._duel(mem))
+        out.extend(self._camp_lob(mem))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         out.extend(self._room_trap_cells(mem))

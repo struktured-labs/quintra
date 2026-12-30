@@ -27,7 +27,10 @@ from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
 STATES = Path(os.environ.get("QUINTRA_STAGE_STATE_DIR", ROOT / "tmp/stage-states"))
 STATE = STATES / "quintra-stage-07-boss-wolfkin.pyboy"
 SPOTS = ((145, 30), (145, 23), (137, 68), (60, 30))
-LIMIT = 1200
+# On main the slowest spot hit at frame 828. #1997's Sun Golem rays fly a
+# quarter faster, and the pilot from (137, 68) waits them out across the arena
+# (moving; never held at the statue) to hit at 1370.
+LIMIT = 1800
 
 
 def frames_to_hit(spot):
