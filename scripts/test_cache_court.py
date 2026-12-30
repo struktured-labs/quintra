@@ -39,12 +39,15 @@ FLOOR, WALL, DOOR, PILLAR, CRYSTAL, RUBBLE, SPIKES, SWITCH = (
 WALKABLE = {FLOOR, DOOR, 19, 20, RUBBLE, SPIKES, SWITCH}
 RELIC = 19
 CORNERS = ("NW", "NE", "SW", "SE")
+CI_SEEDS = 4
 DOORWAY = 32
 WALKERS, FACET_RAM, FLUTTERBAT = (0, 2, 3, 13, 32), 33, 12
-# dungeon_law.c: the Law switch's 2x2 face on the open west lane (#2007). It
-# may stand on the court's floor, never on its walls.
-LAW_FACE = {(3, 8), (4, 8), (3, 9), (4, 9)}
-CI_SEEDS = 4
+
+
+def law_face(m, x, y, expected):
+    """Only a complete #2007 face may replace floor on the west lane."""
+    return (expected == FLOOR and x in (3, 4) and y in (8, 9)
+            and all(m[j][i] == SWITCH for j in (8, 9) for i in (3, 4)))
 
 
 def walks_like_the_hero(kind):
@@ -259,8 +262,7 @@ def judge(shot, corner, frame, stage, rows, relic_at, walls=()):
         bad.append(f"relic at {relics}, not {want}")
     off = [(xy, m[xy[1]][xy[0]], t) for xy, t in
            expected_tiles(corner, frame, stage, rows).items()
-           if m[xy[1]][xy[0]] != t
-           and not (xy in LAW_FACE and m[xy[1]][xy[0]] == SWITCH and t in WALKABLE)]
+           if m[xy[1]][xy[0]] != t and not law_face(m, *xy, t)]
     gone = [xy for xy in walls if m[xy[1]][xy[0]] != PILLAR]
     if gone:
         bad.append(f"large walls broken at {gone[:4]} ({len(gone)} tiles)")

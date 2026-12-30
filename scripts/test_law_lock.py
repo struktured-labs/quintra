@@ -26,6 +26,7 @@ from pathlib import Path
 from quintra_sram import SUSPEND_BANK, sram_byte
 from quintra_topology import dungeon_predecessor, dungeon_size
 from test_stage_archetypes import generated_room, addr
+from test_law_switch_hitbox import face_art, shining_art
 
 ROOT = Path(__file__).resolve().parent.parent
 DUMP = ROOT / "target/release/lawlock-dump"
@@ -98,23 +99,13 @@ def altar_colours(pb, ax, ay, frames=128):
     return seen, steady
 
 
-def face_art(name):
-    import re
-    text = (ROOT / "src/game/dungeon_law.c").read_text()
-    m = re.search(rf"#define FACE_ART_{name} \{{([^}}]*)\}}", text)
-    return [int(v, 16) for v in re.findall(r"0x(..)", m.group(1))]
-
-
 def bank1_face(pb):
     return [pb.memory[1, 0x9000 + SWITCH * 16 + k] for k in range(16)]
 
 
 def shows_art(pb, name):
     """Bank-1 BG 33 holds this art, or the same with the glint's two pixels."""
-    want, got = face_art(name), bank1_face(pb)
-    glint = int(__import__("re").search(r"#define FACE_GLINT_BITS (0x..)",
-                (ROOT / "src/game/dungeon_law.c").read_text()).group(1), 16)
-    return all(g == w or (k in (4, 5) and g == w | glint) for k, (g, w) in enumerate(zip(got, want)))
+    return bank1_face(pb) in (face_art(name), shining_art(name))
 
 
 def door_cells(pb, d):
@@ -267,8 +258,9 @@ def run_stage(stage, want_gates):
             e = addr("_entities") + i * 28
             if pb.memory[e] == 2:
                 pb.memory[e] = pb.memory[e + 1] = 0
-        put16(pb, PL + 9, ax * 8 - 4)
-        put16(pb, PL + 11, ay * 8 - 8)
+        # Put the feet on the last pixel of the lower-right quarter.
+        put16(pb, PL + 9, ax * 8 + 15 - 8)
+        put16(pb, PL + 11, ay * 8 + 15 - 12)
         pb.memory[PL + PL_IFRAMES] = 120
         pb.button_press("a")
         pb.tick(24)
@@ -322,6 +314,20 @@ def run_stage(stage, want_gates):
         assert pb.memory[RS + RS_LAW] == before, "flip back after DISARM failed"
         legend = open_compass(pb, OUT / f"law-lock-{tag}-compass-wax.png")
         assert legend == [BGPAL_DOOR] * 3, f"WAX LAW legend palette {legend}"
+
+        # Stage 8 has Sun Turn unlocked. Cast from outside the face so
+        # contextual A cannot mask a broken remote activation.
+        if stage == 7:
+            from test_oath_arts import chord, PL_OATH, PL_ACTIVE_CHARGE, PL_MP, PL_MP_MAX
+            pb.tick(60)
+            put16(pb, PL + 9, 72)
+            put16(pb, PL + 11, 60)
+            pb.memory[PL + PL_OATH] = 6
+            pb.memory[PL + PL_ACTIVE_CHARGE] = 0
+            pb.memory[PL + PL_MP] = pb.memory[PL + PL_MP_MAX] - 1
+            chord(pb, settle=60)
+            assert pb.memory[RS + RS_LAW] == before ^ WANE, "Sun Turn missed the altar"
+            assert shows_art(pb, "WANE"), "Sun Turn left stale altar art"
 
     generated_room(stage, seed, local_room=altar, probe=altar_probe)
     print(f"  {tag} seed {seed:#010x}: {len(gates)} gate(s) {gates}, altars "

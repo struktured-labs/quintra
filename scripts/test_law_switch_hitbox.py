@@ -36,13 +36,21 @@ ROOM_W, ROOM_WIDE_EXT_W = 20, 11
 SW_X, SW_Y = 3, 8                      # the face's top-left (LAW_SWITCH_X / _Y)
 FX, FY = SW_X * 8, SW_Y * 8            # the face's top-left corner, px
 OFFSETS = (-5, -1, 0, 8, 15, 16, 20)   # feet from that corner
+failures: list[str] = []
 SRC = ROOT / "src/game/dungeon_law.c"
 
 
 def face_art(name: str) -> list[int]:
     m = re.search(rf"#define FACE_ART_{name} \{{([^}}]*)\}}", SRC.read_text())
     return [int(v, 16) for v in re.findall(r"0x(..)", m.group(1))]
-failures: list[str] = []
+
+
+def shining_art(name: str) -> list[int]:
+    art = face_art(name)
+    mask = int(re.search(r"#define FACE_GLINT_BITS (0x..)", SRC.read_text()).group(1), 16)
+    art[4] |= mask
+    art[5] |= mask
+    return art
 
 
 def addr(name: str) -> int:
@@ -110,15 +118,6 @@ def zap(pb, entities: int, x: int, y: int) -> None:
     pb.tick(40)
 
 
-def cart(pb):
-    import test_sound_slides as ts
-    c = ts.Cart.__new__(ts.Cart)
-    c.pb, c.m = pb, pb.memory
-    c.sym = {k: int(v, 16) for k, v in re.findall(r"DEF (\S+) 0x([0-9A-Fa-f]+)", NOI.read_text())}
-    c.at = c.sym["s__HEAP"] + 48
-    return c
-
-
 def main() -> int:
     player, entities, tilemap = addr("_player"), addr("_entities"), addr("_room_tilemap")
     ext, lsx, lsy = addr("_room_world_extension"), addr("_law_switch_x"), addr("_law_switch_y")
@@ -178,21 +177,21 @@ def main() -> int:
 
     print("[law-switch] no flashing: the face over 256 frames")
     seen_attrs, arts, shine, shots = set(), {}, 0, {}
+    plain = tuple(face_art("SWITCH"))
     for f in range(256):
         pb.tick()
         o = (pb.memory[ox], pb.memory[oy])
         seen_attrs.add(tuple(cell_attr(pb, *o, x, y) for x, y in face))
         a = tuple(pb.memory[1, 0x9000 + BGT_SWITCH * 16 + k] for k in range(16))
         arts[a] = arts.get(a, 0) + 1
-        if a != tuple(face_art("SWITCH")):
+        if a != plain:
             shine += 1
-        key = "shine" if a != tuple(face_art("SWITCH")) else "plain"
+        key = "shine" if a != plain else "plain"
         if key not in shots and f > 2:
             shots[key] = pb.screen.image.copy()
-    check(len(seen_attrs) == 1, f"its palette and flips never change ({len(seen_attrs)} sets)")
-    check(len(arts) == 2 and 16 <= shine <= 40, f"the art shines now and then ({shine} of 256 frames)")
-    first = next(iter(arts))
-    diff = [sum(bin(x ^ y).count("1") for x, y in zip(a, face_art("SWITCH"))) for a in arts]
+    check(seen_attrs == {tuple(want)}, f"its palette and flips never change ({len(seen_attrs)} sets)")
+    check(set(arts) == {plain, tuple(shining_art("SWITCH"))} and 16 <= shine <= 40, f"the art shines now and then ({shine} of 256 frames)")
+    diff = [sum(bin(x ^ y).count("1") for x, y in zip(a, plain)) for a in arts]
     check(max(diff) <= 8, f"the shine is a few pixels, not a new picture ({max(diff)} bits)")
 
     cap = os.environ.get("QUINTRA_CAPTURE_DIR")
