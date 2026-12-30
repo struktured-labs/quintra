@@ -190,6 +190,25 @@ def main():
         pb.screen.image.save(str(out / 'body-and-twelve-shots.png'))
 
         report['collision_probes'] = []
+        # Each probe places the hero as a pass begins (input_poll, bank 0).
+        # A pass with Briar moving runs past the VBlank line a PyBoy tick
+        # stops at, so a write between ticks lands mid-pass and the pass
+        # writes back the x it read: on #2019's CI cart (#2032 on main) the
+        # hero put at 83 came back at 190 and never reached the hedge.
+        poll = int(re.search(r'DEF _input_poll 0x([0-9A-Fa-f]+)',
+                             ROM.with_suffix('.noi').read_text()).group(1), 16)
+        placing = []
+
+        def place_hero(_):
+            if not placing:
+                return
+            x, y = placing.pop()
+            put16(pb, pl+9, x)
+            put16(pb, pl+11, y)
+            pb.memory[pl+2] = 10
+            pb.memory[pl+15] = pb.memory[pl+20] = 0
+
+        pb.hook_register(poll >> 16, poll & 0xFFFF, place_hero, None)
         for offset in (7, 8):
             for e in slots:
                 pb.memory[e] = pb.memory[e+1] = 0
@@ -220,10 +239,12 @@ def main():
             if offset == 7:
                 pb.button_press("left")
                 pb.tick(1)
-            put16(pb, pl+9, 84+offset-8)
-            put16(pb, pl+11, 68-12)
-            pb.memory[pl+2] = 10
-            pb.memory[pl+15] = pb.memory[pl+20] = 0
+            placing.append((84+offset-8, 68-12))
+            for _ in range(8):
+                pb.tick(1)
+                if not placing:
+                    break
+            assert not placing, 'no pass began to place the hero'
             pb.tick(3)
             pb.button_release("left")
             hp = pb.memory[pl+2]

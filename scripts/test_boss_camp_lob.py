@@ -9,7 +9,10 @@ cartridge, a hero pinned to one spot in the arena, firing:
     a hero who stays is hurt, one who has stepped 24 px off is not;
   * stay, and the next ring comes in half the time;
   * a hero who stands there without firing gets none;
-  * the Sun Golem and Harkstone (not in BOSS_CAMPS) never do it.
+  * Harkstone and the Briar Crown do it too (lane 6), with their own hit of 1,
+    and hold it while their payback window is open: Harkstone's core, the
+    Briar Crown's mouth. Outside the windows the test holds them shut;
+  * the Sun Golem (not in BOSS_CAMPS yet) never does it.
 
   PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
       uv run --with pyboy==2.7.0 --with pillow python scripts/test_boss_camp_lob.py
@@ -26,6 +29,8 @@ H = (ROOT / "src/game/miniboss_net.h").read_text()
 NUM = {k: int(v) for k, v in re.findall(r"#define (\w+)\s+(\d+)u?\b", H)}
 WARN, CAMP_T, AGAIN = NUM["LOB_WARN"], NUM["BOSS_CAMP_T"], NUM["BOSS_LOB_AGAIN"]
 LOB = addr("_miniboss_lob_t")
+HK_WINDOW, BR_BLOOM = addr("_hk_window"), addr("_br_bloom")
+SHUT = {0: HK_WINDOW, 1: BR_BLOOM}   # skin: its payback window, held at 0
 EN = addr("_entities")
 HP, IFRAMES = PL + 2, PL + 15
 SPOT = (40, 96)                 # well clear of every body
@@ -40,6 +45,7 @@ def check(cond, what):
 
 class Fight:
     def __init__(self, skin, easy=False):
+        self.skin = skin
         self.pb, slot = enter_boss(skin, keep_open=True, authored_hp=True, easy=easy, hero=2)   # Corvin shoots
         self.m = self.pb.memory
         self.boss = EN + slot * 28 if isinstance(slot, int) and slot < 32 else next(
@@ -50,7 +56,7 @@ class Fight:
         for _ in range(30):
             self.frame(fire=False)
 
-    def frame(self, fire=True, guard=True):
+    def frame(self, fire=True, guard=True, window=0):
         """One frame pinned at self.at: A every other frame while firing. The
         boss's own shots are cleared and its HP held (no act change); with
         `guard` the hero has i-frames, so only an unguarded frame can hurt."""
@@ -60,6 +66,8 @@ class Fight:
         m[PL + 13] = 1                       # facing right, at the floor
         m[IFRAMES] = 255 if guard else 0
         m[self.boss + 14] = self.boss_hp
+        if self.skin in SHUT:
+            m[SHUT[self.skin]] = window
         self.clear_shots()
         if fire and self.t % 2 == 0:
             self.pb.button_press("a")
@@ -110,6 +118,10 @@ class Fight:
                         for i in range(32) if self.m[EN + i * 28]]
                 print(f"     hit {hp - self.m[HP]} at {self.at}, lob {left}, strike {out}, entities {near}")
             lost += max(0, hp - self.m[HP])
+            # A strike whose slot runs before the hero's can land and go in
+            # the one tick (the Briar Crown's room): a hit on the landing
+            # tick is the strike's, the only tick the hero is unguarded.
+            seen |= left == 1 and hp > self.m[HP]
         self.m[HP] = self.m[PL + 1]
         self.at = SPOT
         return ring, seen, lost
@@ -129,6 +141,8 @@ def colossus(skin, name):
           f"({f.m[LOB + 1]}, {f.m[LOB + 2]})")
     _, seen, lost = f.land(step_off=False)
     check(seen and lost > 0, f"{name}: a hero who stays is hit by its strike ({lost} HP)")
+    if skin in SHUT:
+        check(lost == 1, f"{name}: the strike is the boss's own hit of 1 ({lost} HP)")
     again = f.until_ring(240)
     check(again is not None and again <= (CAMP_T - AGAIN) // 5 + 20 and again < n,
           f"{name}: stay, and the next comes sooner ({again} frames against {n})")
@@ -139,6 +153,11 @@ def colossus(skin, name):
         f.frame(fire=False)
     idle = f.until_ring(400, fire=False)
     check(idle is None, f"{name}: standing without firing for 400 frames draws none")
+    if skin in SHUT:
+        held = f.until_ring(240, window=60)
+        check(held is None, f"{name}: none while its payback window is open")
+        n2 = f.until_ring(240)
+        check(n2 is not None, f"{name}: the count goes on once the window shuts ({n2} frames)")
     f.stop()
 
 
@@ -151,13 +170,14 @@ def main():
         start = f.m[LOB]
         check(start >= WARN + WARN // 2 - 2, f"Blood Hydra, Easy: it stands half again as long ({start} ticks)")
     f.stop()
-    for skin, name in ((6, "Sun Golem"), (0, "Harkstone")):
-        f = Fight(skin)
-        check(f.until_ring(300) is None, f"{name}: none in 300 frames of firing")
-        f.stop()
+    colossus(0, "Harkstone")
+    colossus(1, "Briar Crown")
+    f = Fight(6)
+    check(f.until_ring(300) is None, "Sun Golem: none in 300 frames of firing")
+    f.stop()
     if fails:
         sys.exit(f"FAIL: {len(fails)} check(s)")
-    print("PASS: the Blood Hydra answers a hero who fires from one spot")
+    print("PASS: the Blood Hydra, Harkstone and the Briar Crown answer a hero who fires from one spot")
 
 
 if __name__ == "__main__":

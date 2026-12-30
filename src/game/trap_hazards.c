@@ -1264,8 +1264,8 @@ void trap_pit_flips(u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
         } else if (plates && (t == BGT_VOID || t == BGT_SWITCH)) {
             // A Law altar is a switch too, and stays one.
             i = (u8)((u8)(p - rotate) & 31);
-            if (t == BGT_SWITCH && law_switch_x == (column ? line : i)
-                && law_switch_y == (column ? i : line)) continue;
+            if (t == BGT_SWITCH && (column ? LAW_FACE_AT(line, i) : LAW_FACE_AT(i, line)))
+                continue;
             *tp = t == BGT_VOID ? PIT_ART_PLATE : PIT_ART_WARN;
             *ap = BGA_PIT;
         }
