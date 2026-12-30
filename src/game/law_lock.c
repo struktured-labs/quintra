@@ -153,6 +153,11 @@ void law_lock_apply_room(u8 live) BANKED {
         static const u8 pref[4] = { DIR_W, DIR_N, DIR_E, DIR_S };
         u8 dir = pref[d], step;
         if (run_state_dungeon_cell_neighbor(cell, dir) == 0xFF) continue;
+        // #2007: the altar is a 2x2 face on the apron's third and fourth
+        // steps, both halves; its top-left tile names it.
+        law_lock_has_altar = 1;
+        law_lock_altar_x = dir == DIR_W ? 3 : dir == DIR_E ? (u8)(law_lock_east - 4) : 9;
+        law_lock_altar_y = dir == DIR_N ? 3 : dir == DIR_S ? (u8)(law_lock_south - 4) : 8;
         for (step = 1; step <= 4; ++step)
             for (half = 0; half < 2; ++half) {
                 u8 x = door_x(dir, half), y = door_y(dir, half);
@@ -160,11 +165,8 @@ void law_lock_apply_room(u8 live) BANKED {
                 else if (dir == DIR_E) x = (u8)(law_lock_east - step);
                 else if (dir == DIR_N) y = step;
                 else y = (u8)(law_lock_south - step);
-                if (step == 3 && half == 0) {
-                    law_lock_has_altar = 1;
-                    law_lock_altar_x = x;
-                    law_lock_altar_y = y;
-                    law_lock_set(x, y, BGT_SWITCH, law_state_attr(state), live);
+                if (step >= 3) {
+                    law_lock_set(x, y, BGT_SWITCH, law_lock_attr_at(x, y), live);
                 } else if (!live) {
                     law_lock_set(x, y, BGT_FLOOR, BGPAL_FLOOR, 0);
                 }
@@ -174,8 +176,11 @@ void law_lock_apply_room(u8 live) BANKED {
 }
 
 u8 law_lock_attr_at(u8 x, u8 y) BANKED {
-    if (law_lock_has_altar && x == law_lock_altar_x && y == law_lock_altar_y)
-        return law_state_attr(law_state());
+    // #2007: the altar is a 2x2 face in its state's colour (dungeon_law.h).
+    if (law_lock_has_altar && (u8)(x - law_lock_altar_x) < 2u
+        && (u8)(y - law_lock_altar_y) < 2u)
+        return (u8)(law_state_attr(law_state()) | 0x08u
+            | (x != law_lock_altar_x ? 0x20u : 0u) | (y != law_lock_altar_y ? 0x40u : 0u));
     // Each gated doorway wears the colour of the state that opens it (two
     // gates in one room may open in different states).
     {

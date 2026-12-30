@@ -22,6 +22,9 @@ moves the pilot without flipping the verdict.
 How long the pilot stays with the Basilisk turns on the phase too: 42 to 601
 frames over 24 replays on two carts that differ only in time (#1954). Four of
 them fell short of COVERAGE by luck, so it replays on until it has them.
+On #1984 the +1 replay first reaches a Basilisk just after frame 2100.
+Give an empty replay one longer run at the same phase. A missing spawn
+still fails that phase regardless of how much the others saw.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_basilisk_pillar.py
@@ -40,6 +43,7 @@ from quintra_tmp import tmp_path  # noqa: E402
 ROM = ROOT / "rom/working/quintra.gbc"
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-court-wolfkin.pyboy"
 FRAMES = 2100
+LATE_FRAMES = 2700
 HOLD = 30                         # qa_sweep's ENEMY_WALL_FRAMES
 PHASES = 4                        # replays at 0, 1, 2.. extra ticks (#1197), at least
 MOST_PHASES = 10                  # and on, until COVERAGE frames were seen
@@ -65,8 +69,8 @@ def blocked(o: dict, x: int, y: int) -> list:
     return bad
 
 
-def run(phase: int) -> dict:
-    res = {"frames": 0, "seen": 0, "worst": 0, "where": None}
+def run(phase: int, frames: int = FRAMES) -> dict:
+    res = {"first": None, "seen": 0, "worst": 0, "where": None}
     held: dict[int, int] = {}
     n = {"f": 0}
     orig = env_mod.QuintraPyBoyEnv.observe
@@ -82,6 +86,8 @@ def run(phase: int) -> dict:
                 continue
             slot = h.get("slot", -1)
             live.add(slot)
+            if res["first"] is None:
+                res["first"] = n["f"]
             res["seen"] += 1
             bad = blocked(o, h["x"], h["y"])
             held[slot] = held.get(slot, 0) + 1 if bad else 0
@@ -106,7 +112,7 @@ def run(phase: int) -> dict:
     try:
         qa_sweep.run_task(dict(
             rom=str(ROM), state=str(STATE), kind="court", name="basilisk-pillar",
-            run_seed=None, frames=FRAMES, shot_every=100000,
+            run_seed=None, frames=frames, shot_every=100000,
             out=str(tmp_path("basilisk-pillar"))))
     finally:
         env_mod.QuintraPyBoyEnv.observe = orig
@@ -126,8 +132,11 @@ def main() -> int:
             break
         phases += 1
         r = run(phase)
+        if not r["seen"]:
+            print(f"  phase +{phase}: empty at {FRAMES}, retrying through {LATE_FRAMES}")
+            r = run(phase, LATE_FRAMES)
         total += r["seen"]
-        print(f"  phase +{phase}: {r['seen']} Basilisk frames; longest run on a "
+        print(f"  phase +{phase}: {r['seen']} Basilisk frames (first {r['first']}); longest run on a "
               f"wall {r['worst']} (frame, x, y, tiles: {r['where']})")
         # #1291: one phase's pilot can leave the court early (it walked out at
         # frame 937 with the Basilisk alive), so the per-phase check is only
