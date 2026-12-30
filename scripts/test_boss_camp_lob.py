@@ -9,7 +9,7 @@ cartridge, a hero pinned to one spot in the arena, firing:
     a hero who stays is hurt, one who has stepped 24 px off is not;
   * stay, and the next ring comes in half the time;
   * a hero who stands there without firing gets none;
-  * the Sun Golem and Harkstone (no BOSS_CAMP_SKINS bit) never do it.
+  * the Sun Golem and Harkstone (not in BOSS_CAMPS) never do it.
 
   PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
       uv run --with pyboy==2.7.0 --with pillow python scripts/test_boss_camp_lob.py

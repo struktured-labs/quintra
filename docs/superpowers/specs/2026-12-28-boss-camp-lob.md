@@ -13,7 +13,7 @@ are in `miniboss_net.h`.
 
 | | mini-boss lob | Colossus lob |
 |---|---|---|
-| which | every mini-boss | the skins in `BOSS_CAMP_SKINS`: the Blood Hydra (7); the Sun Golem (6) to follow |
+| which | every mini-boss | the skins `BOSS_CAMPS` names: the Blood Hydra (7); the Sun Golem (6) to follow |
 | what counts | a tick on the spot counts 2, or 5 while the weapon cools | only firing ticks count, 5 each |
 | how long | 480: 4 s standing, 1.6 s firing | `BOSS_CAMP_T` 300: about 1 s of firing |
 | close fight | never starts it | counts: a giant's body is no wall to hide behind |
@@ -96,7 +96,7 @@ its damage (113 -> 85 a minute). A slower ring (2 s of firing) gave the camper i
 damage back and the pilot still 1 of 20. With #1997's harder hits (#2003) merged
 in as well and a fifth off his HP pool (act refill 140 -> 81), the average tier
 cleared 0 of 20 and died at 144 s with 64% left, so a small HP cut can't close it.
-He joins `BOSS_CAMP_SKINS` once #2003 is on main, with his HP measured there so
+He joins `BOSS_CAMPS` once #2003 is on main, with his HP measured there so
 the pair keeps about 3 in 10 at the average tier and main's fight length.
 
 ## Not explained: the ring slows the Hydra's heads (#2006)

@@ -49,7 +49,9 @@
 // The Colossi it answers, by skin (ai_data[2]): the Blood Hydra. The Sun
 // Golem (6) joins once #1997's harder hits are on main and his HP is measured
 // with both (#1996); boss_camp_tick already pauses for his Solar Grid.
-#define BOSS_CAMP_SKINS (1u << 7)
+// A compare, not a mask: SDCC shifts `1u << skin` in a loop, and every
+// Colossus pays this each frame (test_arena_frame_time.py, #1075).
+#define BOSS_CAMPS(skin) ((skin) == 7)
 
 // OBJ tiles 108..111, bank 1: no mini-boss room has anything there (the Wardens'
 // art ends at 103, the stone guardians have 104..107, Rex's room loads its own).
@@ -67,6 +69,6 @@ BANKREF_EXTERN(miniboss_chase)
 void miniboss_chase(entity_t *e) BANKED;
 // Once a mini-boss's update, before its own. 1: it is warping, nothing else runs.
 u8 miniboss_net_tick(entity_t *e) BANKED;
-// Once a Colossus's update, for the skins in BOSS_CAMP_SKINS (#1996).
+// Once a Colossus's update, for the skins BOSS_CAMPS names (#1996).
 void boss_camp_tick(entity_t *e) BANKED;
 #endif
