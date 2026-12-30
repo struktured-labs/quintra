@@ -86,7 +86,9 @@ static void heat_off(void) {
 
 // The tile and attribute a patch shows at one of its cells.
 static void look(u8 i, u8 cx, u8 cy, u8 *t, u8 *a) {
-    u8 kind = bf_kind[i], live = bf_painted[i] == LIVE;
+    u8 kind = bf_kind[i];
+    // Flash the live art without giving a warning priority over a real hit.
+    u8 live = bf_painted[i] == LIVE || (bf_warn[i] <= 8 && bf_warn[i] > 4);
     u8 ft, fa;
     room_floor_cell(cx, cy, &ft, &fa);
     fa &= 0xF8;                          // keep bank, flips and priority
@@ -120,13 +122,20 @@ static u8 covers(u8 j, u8 x, u8 y) {
         && (u8)(x - bf_tx[j]) < bf_w[j] && (u8)(y - bf_ty[j]) < bf_h[j];
 }
 
-// A cell under a live patch keeps showing it while a newer patch warns
-// over it: the hero must still see the water (or lava) they stand in.
-static u8 live_owner(u8 i, u8 x, u8 y) {
-    u8 j;
-    for (j = 0; j < BF_SLOTS; ++j)
-        if (j != i && bf_painted[j] == LIVE && covers(j, x, y)) return j;
-    return 0xFF;
+// Match the damage loop: the highest live slot owns the cell. Otherwise
+// show the warning being stamped, or a remaining warning on expiry.
+static u8 owner(u8 i, u8 x, u8 y) {
+    u8 j = BF_SLOTS, warning = BF_SLOTS;
+    while (j) {
+        --j;
+        if (j == i) {
+            if (bf_painted[i] == LIVE) return i;
+        } else if (covers(j, x, y)) {
+            if (bf_painted[j] == LIVE) return j;
+            warning = j;
+        }
+    }
+    return bf_painted[i] ? i : warning;
 }
 
 static void stamp(u8 i) {
@@ -134,28 +143,18 @@ static void stamp(u8 i) {
     for (cy = 0; cy < bf_h[i]; ++cy)
         for (cx = 0; cx < bf_w[i]; ++cx) {
             u8 x = (u8)(bf_tx[i] + cx), y = (u8)(bf_ty[i] + cy);
-            u8 j = bf_painted[i] == LIVE ? 0xFF : live_owner(i, x, y);
-            look(j == 0xFF ? i : j, x, y, &t, &a);
-            vram_poke(0, x, y, t);
-            vram_poke(1, x, y, a);
-        }
-}
-
-// Floor back under one patch; a cell another patch covers shows that one.
-static void unstamp(u8 i) {
-    u8 cx, cy, j, t, a;
-    if (!bf_painted[i]) return;
-    bf_painted[i] = 0;
-    for (cy = 0; cy < bf_h[i]; ++cy)
-        for (cx = 0; cx < bf_w[i]; ++cx) {
-            u8 x = (u8)(bf_tx[i] + cx), y = (u8)(bf_ty[i] + cy);
-            for (j = 0; j < BF_SLOTS; ++j)
-                if (covers(j, x, y)) break;
+            u8 j = owner(i, x, y);
             if (j < BF_SLOTS) look(j, x, y, &t, &a);
             else room_floor_cell(x, y, &t, &a);
             vram_poke(0, x, y, t);
             vram_poke(1, x, y, a);
         }
+}
+
+static void unstamp(u8 i) {
+    if (!bf_painted[i]) return;
+    bf_painted[i] = 0;
+    stamp(i);
 }
 
 // ------------------------------------------------------------ the table
@@ -262,11 +261,7 @@ u8 boss_floor_tick(void) BANKED {
         if (bf_painted[i] == WARN) {
             if (--bf_warn[i]) {
                 // The last eight ticks flash the live look.
-                if (bf_warn[i] == 8 || bf_warn[i] == 4) {
-                    bf_painted[i] = bf_warn[i] == 8 ? LIVE : WARN;
-                    stamp(i);
-                    bf_painted[i] = WARN;
-                }
+                if (bf_warn[i] == 8 || bf_warn[i] == 4) stamp(i);
                 continue;
             }
             bf_painted[i] = LIVE;

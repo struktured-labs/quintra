@@ -454,6 +454,13 @@ def enter_miniboss(env, stage: int, kind: str) -> dict:
     return env.observe()
 
 
+def input_mode(action: int) -> str:
+    """Pad and A on the observed frame (#1437). B is independent of both."""
+    if action & DIRMASK:
+        return "tap" if action & A_A else "walk"
+    return "fire" if action & A_A else "still"
+
+
 def run_slice(task: dict) -> dict:
     from quintra_pyboy_env import QuintraPyBoyEnv
     from run_pyboy_checkpoints import (controller_action, door_lip_sidestep,
@@ -483,6 +490,14 @@ def run_slice(task: dict) -> dict:
             mem[wg] = (mem[wg] & ~0x07) | ((1 << (task["will_cap"] - 1)) - 1)
             obs = env.observe()
         entities = env.addrs["_entities"]
+        # Optional damage hooks need the obj listings matching this ROM.
+        # Delay the import: balance_rooms itself imports the arena model.
+        sources = None
+        if task.get("input_stats"):
+            from balance_rooms import hook_hit_sources
+            sources = hook_hit_sources(env.pb, syms, entities, hp_addr=env.addrs["_player"] + 2)
+            inputs = {mode: {"frames": 0, "hits": {}}
+                      for mode in ("tap", "walk", "fire", "still")}
         human = HumanFilter(task["skill"], task["seed"], task["cls"])
         # Seed the cartridge-independent variety: idle frames before the
         # first decision desynchronise enemy and lag phase (#967).
@@ -538,6 +553,10 @@ def run_slice(task: dict) -> dict:
                 # the fight to the next cell (stage 3, cell 10 into a
                 # Prism Toggle whose penned inmate never clears).
                 action = (action & ~0x0F) | door_lip_sidestep(obs, action & 0x0F)
+            if sources is not None:
+                sources.clear()
+                bucket = inputs[input_mode(action)]
+                bucket["frames"] += 1
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
             hp, hp_max = obs["hp"], obs["hp_max"]
@@ -550,6 +569,10 @@ def run_slice(task: dict) -> dict:
                 if boss_alive:
                     boss_last = core_hp
             if hp < last_hp:
+                if sources is not None:
+                    source, _ = sources.attribute(last_hp)
+                    by_source = bucket["hits"]
+                    by_source[source] = by_source.get(source, 0) + 1
                 taken = last_hp - hp
                 dmg += taken
                 hits += 1
@@ -630,6 +653,8 @@ def run_slice(task: dict) -> dict:
                    death_burst_2s=burst if died else 0,
                    missed_dodges=human.missed, lapses=human.lapses,
                    status_exposed_frames=exposed, start_idle=idle)
+        if sources is not None:
+            row["input_stats"] = json.dumps(inputs, sort_keys=True)
         row["class"] = row.pop("cls")
         return row
     finally:
@@ -674,6 +699,9 @@ def build_parser() -> argparse.ArgumentParser:
                          "reproduces older sweeps seed for seed")
     ap.add_argument("--jitter-span", type=int, default=DEFAULT_JITTER_SPAN,
                     help="start phases a jittered seed draws from (default %(default)s frames)")
+    ap.add_argument("--input-stats", action="store_true",
+                    help="boss, hexa or duel: add JSON counts of frames and HP losses by "
+                         "pad/A input and damage source (requires matching obj listings)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/arena.csv")
     return ap
@@ -682,6 +710,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     ap = build_parser()
     args = ap.parse_args()
+    if args.input_stats and any(k in MINIBOSS_KINDS or k == "entry" for k in args.kinds):
+        ap.error("--input-stats requires --kinds boss, hexa or duel")
     if args.jitter_span < 1:
         ap.error("--jitter-span must be at least 1")
     suffix = "-easy" if args.difficulty == "easy" else ""
@@ -703,20 +733,21 @@ def main() -> int:
                                           seed=args.seed_base + i,
                                           frames=slice_cap(kind, args.boss_frames, args.room_frames),
                                           will_cap=args.will_cap, start=args.start,
-                                          jitter_span=args.jitter_span))
+                                          jitter_span=args.jitter_span, input_stats=args.input_stats))
     started = time.time()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     # Rows stream to the CSV as slices finish, so a long sweep can be read
     # (or reported on) before it ends.
     with args.out.open("w", newline="") as f, ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        fields = FIELDS + ["input_stats"] if args.input_stats else FIELDS
+        w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         futures = [pool.submit(run_slice, t) for t in tasks]
         for n, fut in enumerate(as_completed(futures), 1):
             r = fut.result()
             rows.append(r)
-            w.writerow({k: r[k] for k in FIELDS})
+            w.writerow({k: r[k] for k in fields})
             f.flush()
             if n % 50 == 0 or n == len(tasks):
                 print(f"[arena] {n}/{len(tasks)} slices, {round(time.time() - started)}s", flush=True)

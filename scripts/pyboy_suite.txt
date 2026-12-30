@@ -102,6 +102,7 @@ scripts/test_golem_lines.py
 scripts/test_huge_hydra.py
 scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
+scripts/test_hydra_beam_latch.py
 scripts/test_hydra_flanks.py
 scripts/test_hydra_reach.py
 scripts/test_pilot_link_blade.py
@@ -311,6 +312,7 @@ scripts/test_hero_clones.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
+scripts/test_prism_gate_enemy.py
 scripts/test_prism_burrows.py
 scripts/test_puzzle_overlay.py
 scripts/test_boss_overlay.py
@@ -519,6 +521,7 @@ scripts/test_pilot_dither_1186.py
 scripts/test_pilot_room_traps.py
 scripts/test_pilot_fading_floor.py
 scripts/test_boss_floor_wall.py
+scripts/test_boss_floor_overlap.py
 scripts/test_pilot_floor_patch.py
 scripts/test_pilot_strike_exit.py
 scripts/test_pilot_wyrm_stance.py

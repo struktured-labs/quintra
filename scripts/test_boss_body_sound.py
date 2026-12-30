@@ -27,6 +27,7 @@ from test_sound_slides import ROM, Cart
 
 NR12, NR42, NR43 = 0xFF12, 0xFF21, 0xFF22
 BURST, GRIT, STING, HURT_ENV = 0x55, 0x4D, 0xF3, 0xE1
+BODY_NOISE = ((BURST, 0xF2), (GRIT, 0xE3))   # body_sfx.c: (poly, envelope)
 CH1, WILL, LAYERS, HOLD = addr("_sfx_ch1_busy"), addr("_sfx_will_active"), addr("_music_layers"), addr("_music_drum_hold")
 SHAKE = addr("_shake_mag")
 HP = PL + 2
@@ -117,7 +118,11 @@ def main():
     for _ in range(4):
         pb.tick()
         got.append(regs(pb))
-    ok(got[0][0] == HURT_ENV and not any(g[0] == STING or g[1] in (BURST, GRIT) for g in got),
+    # The body's noise by its whole voice: its polynomial and envelope. The
+    # music's drums use 0x55 too (envelope 0xC1): a beat in these frames is
+    # not the body sound, and once failed #2040's suite.
+    ok(got[0][0] == HURT_ENV
+       and not any(g[0] == STING or (g[1], g[2]) in BODY_NOISE for g in got),
        f"an ordinary hit keeps the ordinary hurt sound ({[hex(g[0]) for g in got]})")
 
     # Giving way, called directly. The helper zeroes the channel-1 claim to
