@@ -33,6 +33,13 @@ def probe(stage):
         call(addr("_combat_defeat_enemy"), (slot, 1), ((slot + 1) % 32, 1), (0, 1))
         assert m[budget] == 255, "victory did not lift the limit"
         assert len(heart_pickups(pb)) >= 2, (stage, "missing victory hearts")
+        # And they stay. The Kiln King's first spoil heart took his freed
+        # slot, cinder_draw still read it as the boss, and it was gone
+        # within about ten frames.
+        for _ in range(30):
+            m[PL + 2] = m[PL + 1]
+            pb.tick()
+        assert len(heart_pickups(pb)) >= 2, (stage, "a victory heart vanished")
     finally:
         pb.stop(save=False)
 

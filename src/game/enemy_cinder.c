@@ -560,7 +560,10 @@ void cinder_draw(void) BANKED {
     u8 i, oam = 4, pal, flash, hurt;
     if (!cinder_pack_active || cinder_boss_index >= MAX_ENTITIES) return;
     e = &entities[cinder_boss_index];
-    if (!(e->flags & EF_ACTIVE)) {
+    // #2011: the kill frees the boss's slot and the first spoil heart can
+    // take it. Read as the boss, the heart lost its keep mark to the
+    // hit-flash countdown and vanished, and the wreck waited for it.
+    if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) {
         // Defeated: the Kiln King leaves its wreck in the arena.
         if (cinder_phase == 2) kiln_fall();
         cinder_pack_retire();
