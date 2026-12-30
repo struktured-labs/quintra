@@ -1,20 +1,46 @@
 """Record an attract-mode demo (spec 2026-11-17 attract addendum).
 
-A small bot plays an ordinary run with a fixed class, stage warp and seed in
-headless PyBoy. The joypad byte the game actually saw each loop iteration,
-from the first room frame on, is saved as (keys, frames) pairs; the ROM
-replays them through attract_demo_frame(). Playback is deterministic, so the
-recording is real gameplay. Rerun after big gameplay changes if the demo
-drifts (scripts/test_attract_mode.py reports the drift).
+A small bot plays a demo run with a fixed class, stage warp and seed in
+headless PyBoy. The run is started the way the cart starts a demo: the title
+sits idle until attract_begin() picks this demo's slot, on a scratch copy of
+the cart whose slot header carries the new class, warp and seed. While the
+demo plays, attract_demo_frame() reads the bot's key out of its own RLE state
+(demo_keys / demo_left), poked at its entry, instead of the shipped pairs.
+The joypad stays untouched, exactly as in playback. So everything a demo run
+does differently from a played run (no index gear, no rifts, no records, no
+foyer vignette, easy mode off, attract_mute clear, the slots that play before
+this one) is the same while recording and while playing back. The trace
+saved with the pairs is the hero position at each attract_demo_frame() call,
+which is what test_attract_mode.py compares at each input_poll (#2044).
 
-  python3 scripts/record_attract_demo.py ROM CLASS SEED OUT.json [FRAMES] [WARP]
+  python3 scripts/record_attract_demo.py ROM CLASS SEED OUT.json [FRAMES] [WARP] [--slot K]
   python3 scripts/record_attract_demo.py --emit   # JSONs -> attract_demo_data.h
+
+The slot defaults to OUT's place in DEMOS (else 0). Slot 1 plays after the
+shipped slot 0 and an intro replay, as on the cart, so rerecord slot 0 first,
+--emit and rebuild, then slot 1. The cart must be built from the current
+JSONs: the slot's shipped bytes are looked up in it. Run under the suite's
+PYTHONPATH (scripts/quintra_sitecustomize); the script adds it if missing.
 """
-import sys, re, json
+import os
+import sys
+import re
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMOS = ["assets/attract/demo_wolfkin_crystal.json", "assets/attract/demo_picsean_verdant.json"]
+TITLE, ROOM, DIALOG, INTRO = 1, 5, 10, 4
+DEMO_FRAMES = 900          # ATTRACT_DEMO_FRAMES: calls of attract_demo_frame()
+RUN_MAX = 254              # one pair's count; 255 reads as "ended" (demo_left 0xFF)
+
+
+def demo_bytes(d):
+    """The bytes --emit writes for one demo JSON (header, pairs, 0 0)."""
+    data = [d["class"], d["warp"], d["seed"] & 0xFF, d["seed"] >> 8]
+    for k, n in d["pairs"]:
+        data += [k, n]
+    return bytes(data + [0, 0])
 
 
 def emit():
@@ -30,11 +56,9 @@ def emit():
     names = []
     for i, rel in enumerate(DEMOS):
         d = json.loads((ROOT / rel).read_text())
-        data = [d["class"], d["warp"], d["seed"] & 0xFF, d["seed"] >> 8]
-        for k, n in d["pairs"]:
-            data += [k, n]
-        data += [0, 0]
+        data = demo_bytes(d)
         assert len(d["pairs"]) < 4000
+        assert all(0 < n <= RUN_MAX for _, n in d["pairs"]), f"{rel}: a pair of 0 or 255 frames"
         names.append(f"attract_demo{i}")
         out.append(f"// {rel}: {d['n']} frames")
         out.append(f"static const u8 attract_demo{i}[{len(data)}] = {{")
@@ -46,159 +70,237 @@ def emit():
     (ROOT / "src/game/attract_demo_data.h").write_text("\n".join(out))
 
 
-if __name__ == "__main__" and sys.argv[1:2] == ["--emit"]:
-    emit()
-    sys.exit(0)
-from pyboy import PyBoy
-from PIL import Image
-rom, cls, seed, out = sys.argv[1], int(sys.argv[2]), int(sys.argv[3], 0), sys.argv[4]
-N = int(sys.argv[5]) if len(sys.argv) > 5 else 1200
-WARP = int(sys.argv[6]) if len(sys.argv) > 6 else 0xFF
-noi = open(rom[:-4] + ".noi").read()
-def sym(n): return int(re.search(rf"DEF {n} 0x([0-9A-F]+)", noi).group(1), 16)
-SCR, CNT, KEYS = sym("_loop_current_screen"), sym("_loop_frame_counter"), sym("_input_keys")
-MUTE, RS, PL, EN = sym("_attract_mute"), sym("_run_state"), sym("_player"), sym("_entities")
-pb = PyBoy(rom, window="null", sound_emulated=False)
-m = pb.memory
-def s16(a):
-    v = m[a] | (m[a + 1] << 8)
-    return v - 65536 if v & 0x8000 else v
-def tick(n=1):
-    for _ in range(n):
-        pb.tick(); m[MUTE] = 1; m[RS + 60] = 0xFF; m[RS + 61] = 0xFF
-def tap(b, n=4):
-    pb.button_press(b); tick(n); pb.button_release(b); tick(2)
-tick(1)
-while m[SCR] != 1: tick()
-tick(30); tap("start"); tick(40)
-for _ in range(cls): tap("down"); tick(10)
-v = (seed - 1) & 0xFFFF
-m[CNT] = v & 0xFF; m[CNT + 1] = v >> 8
-m[sym("_title_stage_warp")] = WARP
-pb.button_press("a"); tick(1); pb.button_release("a")
-print("rs after init:", [m[RS + i] for i in range(8)])
-BTN = {0x01: "right", 0x02: "left", 0x04: "up", 0x08: "down", 0x10: "a", 0x20: "b"}
-held = 0
-def setkeys(k):
-    global held
-    for bit, name in BTN.items():
-        if (k & bit) and not (held & bit): pb.button_press(name)
-        if not (k & bit) and (held & bit): pb.button_release(name)
-    held = k
-trace = []
-rec = []           # joypad per loop iteration from the first ROOM/DIALOG iteration
-started = False
+def slot_offset(rom, slot):
+    """File offset of the slot's array in the cart (its shipped bytes, once)."""
+    want = demo_bytes(json.loads((ROOT / DEMOS[slot]).read_text()))
+    at = rom.find(want)
+    if at < 0 or rom.find(want, at + 1) >= 0:
+        sys.exit(f"slot {slot}: {DEMOS[slot]} is not in the cart exactly once; "
+                 "rebuild it from the current JSONs (--emit, make)")
+    return at, len(want)
 
 
-def on_poll(_ctx):
-    # input_poll entry: this iteration ticks loop_current_screen and is about
-    # to read the joypad, which holds exactly the bot's buttons. The player
-    # position is the previous iteration's result. Ticks and iterations do
-    # not line up one to one, so sampling here (not per tick) is exact.
-    global started
-    if m[SCR] in (5, 10):
-        started = True
-    if started and len(rec) < N:
-        rec.append(held); trace.append((s16(PL + 9), s16(PL + 11), m[SCR]))
+def demo_statics(noi, sym_file):
+    """WRAM addresses of intro.c's static demo_left / demo_keys.
+
+    Statics are not in the .noi; intro.o's .sym gives their offsets in its
+    _DATA area, whose base follows from the globals the .noi does list.
+    """
+    rel = {}
+    for line in Path(sym_file).read_text().splitlines():
+        m = re.match(r"\s*\d+\s+(_\w+)\s+([0-9A-Fa-f]{8})\s", line)
+        if m:
+            rel[m.group(1)] = int(m.group(2), 16)
+    def g(n): return int(re.search(rf"DEF {n} 0x([0-9A-F]+)", noi).group(1), 16)
+    base = g("_attract_mute") - rel["_attract_mute"]
+    if g("_attract_demo") - rel["_attract_demo"] != base:
+        sys.exit(f"{sym_file} does not match the cart's .noi; rebuild")
+    return base + rel["_demo_left"], base + rel["_demo_keys"]
 
 
-pb.hook_register(0, sym("_input_poll"), on_poll, None)
-# The bot (#426). It used to stand still for 300+ frames shooting a wall:
-# its stuck check only counted frames with a direction held, and the
-# aligned-but-out-of-range case alternates direction and no direction, so the
-# count kept resetting. Now:
-#   - stuck = the hero has not moved 2 px in STUCK_WIN frames, whatever the
-#     keys; it triggers a detour and bans the current target for a while;
-#   - each target gets at most ENGAGE_CAP frames, then it is banned too
-#     (an enemy behind a wall or out of reach is not worth the demo time);
-#   - with no target left, the bot heads for an exit, and switches exits
-#     each time it gets stuck;
-#   - it only fires when lined up with the target it is facing.
-STUCK_WIN, ENGAGE_CAP, BAN = 30, 240, 360
-EXITS = (0x04, 0x01, 0x02, 0x08)          # up, right, left, down
-detour = 0; detour_k = 0; t = 0
-hist = []                                 # hero positions, last STUCK_WIN frames
-ban = {}                                  # entity slot -> frame the ban ends
-target = None; engaged = 0
-exit_i = 0
-hp_log = []; frames = []
+def patched_rom(rom_path, slot, cls, warp, seed):
+    """A scratch copy of the cart whose slot header plays CLASS/WARP/SEED."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from quintra_tmp import tmp_path
+    rom = bytearray(Path(rom_path).read_bytes())
+    at, _ = slot_offset(rom, slot)
+    rom[at:at + 4] = bytes([cls, warp, seed & 0xFF, seed >> 8])
+    out = tmp_path(f"attract_rec_{os.getpid()}.gbc")
+    out.write_bytes(rom)
+    return out
 
 
-def toward(dx, dy):
-    if abs(dx) >= abs(dy):
-        return 0x02 if dx < 0 else 0x01
-    return 0x04 if dy < 0 else 0x08
+def ensure_env():
+    """Same PyBoy shims as the suite, intro and attract kept (re-exec once)."""
+    shim = str(ROOT / "scripts/quintra_sitecustomize")
+    pp = os.environ.get("PYTHONPATH", "")
+    if shim not in pp.split(os.pathsep) or os.environ.get("QUINTRA_KEEP_INTRO") != "1":
+        env = dict(os.environ, QUINTRA_KEEP_INTRO="1",
+                   PYTHONPATH=os.pathsep.join(p for p in (shim, pp) if p))
+        os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
 
-while len(rec) < N:
-    # decide keys for the next frame
-    k = 0
-    if m[SCR] == 5:
-        px, py = s16(PL + 9), s16(PL + 11)
-        en = []
-        for i in range(32):
-            b = EN + 28 * i
-            if m[b] == 2 and (m[b + 1] & 1) and ban.get(i, 0) <= t:
-                en.append((i, s16(b + 3), s16(b + 7)))
-        t += 1
-        hist.append((px, py))
-        if len(hist) > STUCK_WIN:
-            hist.pop(0)
-        while en:
-            slot, ex, ey = min(en, key=lambda e: abs(e[1] - px) + abs(e[2] - py))
-            if slot != target:
-                target, engaged = slot, 0
-            engaged += 1
-            if engaged <= ENGAGE_CAP:
-                break
-            # Time is up: ban it and re-pick from the rest this same frame,
-            # so the hero does not twitch toward an exit for one frame.
-            ban[slot] = t + BAN
-            en = [e for e in en if e[0] != slot]
-            target = None
-        if not en:
-            target = None
-        if detour:
-            detour -= 1; k = detour_k
-        elif en and target is not None:
-            dx, dy = ex - px, ey - py
-            if abs(dx) <= 6 or abs(dy) <= 6:
-                # Lined up: face it, keep a 20-36 px gap, fire.
-                vert = abs(dx) <= 6
-                gap = abs(dy) if vert else abs(dx)
-                d = (0x04 if dy < 0 else 0x08) if vert else (0x02 if dx < 0 else 0x01)
-                back = {0x04: 0x08, 0x08: 0x04, 0x01: 0x02, 0x02: 0x01}[d]
-                k = d if gap > 36 else back if gap < 20 else (d if (t // 12) % 3 == 0 else 0)
-                if (t // 4) % 2: k |= 0x10
+def record(argv):
+    ensure_env()
+    args = list(argv[1:])
+    SLOT = None
+    if "--slot" in args:
+        i = args.index("--slot"); SLOT = int(args[i + 1]); del args[i:i + 2]
+    rom, cls, seed, out = args[0], int(args[1]), int(args[2], 0), args[3]
+    N = min(int(args[4]) if len(args) > 4 else DEMO_FRAMES, DEMO_FRAMES)
+    WARP = int(args[5]) if len(args) > 5 else 0xFF
+    if SLOT is None:
+        rels = [str((ROOT / r).resolve()) for r in DEMOS]
+        SLOT = rels.index(str(Path(out).resolve())) if str(Path(out).resolve()) in rels else 0
+    from pyboy import PyBoy  # noqa: E402
+    from PIL import Image  # noqa: E402,F401
+    noi = open(rom[:-4] + ".noi").read()
+    def sym(n): return int(re.search(rf"DEF {n} 0x([0-9A-F]+)", noi).group(1), 16)
+    SCR, CNT = sym("_loop_current_screen"), sym("_loop_frame_counter")
+    DEMO, PL, EN, RS = sym("_attract_demo"), sym("_player"), sym("_entities"), sym("_run_state")
+    LEFT, DKEYS = demo_statics(noi, os.environ.get("QUINTRA_INTRO_SYM", ROOT / "obj/src/game/intro.sym"))
+    FRAME_FN = sym("_attract_demo_frame")
+    scratch = patched_rom(rom, SLOT, cls, WARP, seed)
+    pb = PyBoy(str(scratch), window="null", sound_emulated=False, cgb=True)
+    scratch.unlink()   # PyBoy holds the cart in memory
+    m = pb.memory
+    def s16(a):
+        v = m[a] | (m[a + 1] << 8)
+        return v - 65536 if v & 0x8000 else v
+    def tick(n=1):
+        for _ in range(n):
+            pb.tick()
+    def until(pred, limit):
+        for _ in range(limit):
+            if pred():
+                return True
+            tick()
+        return pred()
+    def tap(b, n=3):
+        pb.button_press(b); tick(n); pb.button_release(b); tick(2)
+    # Boot as test_attract_mode does: skip the power-on intro, then let the title
+    # idle into attract. Slot 1 waits out slot 0 and the intro replay.
+    until(lambda: m[SCR] == INTRO and (m[CNT] | m[CNT + 1] << 8) > 4, 400)
+    tap("start")
+    assert until(lambda: m[SCR] == TITLE, 30), "no title after skipping the intro"
+    for _ in range(SLOT):
+        assert until(lambda: m[DEMO] == 1, 840) and until(lambda: m[DEMO] == 0, 3000)
+        assert until(lambda: m[SCR] == INTRO, 840) and until(lambda: m[SCR] == TITLE, 1700)
+    assert until(lambda: m[DEMO] == 1, 840), "attract never started a demo"
+    print(f"slot {SLOT}: class {cls}, warp {WARP}, seed {seed}")
+    held = 0
+    trace = []
+    rec = []           # the key attract_demo_frame() applied, per ROOM/DIALOG call
+    started = False
+    calls = [0]        # every call; the 900th ends the demo (DEMO_FRAMES)
+
+
+    def on_demo_frame(_ctx):
+        # attract_demo_frame() entry, called from input_poll: the position is the
+        # previous iteration's result, as test_attract_mode samples it. A ROOM or
+        # DIALOG call takes its key from demo_keys while demo_left is neither 0
+        # (read the next pair) nor 0xFF (pairs ended): hand it the bot's key.
+        nonlocal started
+        calls[0] += 1
+        if m[SCR] in (ROOM, DIALOG):
+            started = True
+        if started and len(rec) < N:
+            m[LEFT] = 2
+            m[DKEYS] = held
+            rec.append(held); trace.append((s16(PL + 9), s16(PL + 11), m[SCR]))
+        elif started:
+            m[LEFT] = 2
+            m[DKEYS] = 0
+
+
+    pb.hook_register(FRAME_FN >> 16, FRAME_FN & 0xFFFF, on_demo_frame, None)
+    # The bot (#426). It used to stand still for 300+ frames shooting a wall:
+    # its stuck check only counted frames with a direction held, and the
+    # aligned-but-out-of-range case alternates direction and no direction, so the
+    # count kept resetting. Now:
+    #   - stuck = the hero has not moved 2 px in STUCK_WIN frames, whatever the
+    #     keys; it triggers a detour and bans the current target for a while;
+    #   - each target gets at most ENGAGE_CAP frames, then it is banned too
+    #     (an enemy behind a wall or out of reach is not worth the demo time);
+    #   - with no target left, the bot heads for an exit, and switches exits
+    #     each time it gets stuck;
+    #   - it only fires when lined up with the target it is facing.
+    STUCK_WIN, ENGAGE_CAP, BAN = 30, 240, 360
+    EXITS = (0x04, 0x01, 0x02, 0x08)          # up, right, left, down
+    detour = 0; detour_k = 0; t = 0
+    hist = []                                 # hero positions, last STUCK_WIN frames
+    ban = {}                                  # entity slot -> frame the ban ends
+    target = None; engaged = 0
+    exit_i = 0
+    hp_log = []; frames = []
+
+
+    def toward(dx, dy):
+        if abs(dx) >= abs(dy):
+            return 0x02 if dx < 0 else 0x01
+        return 0x04 if dy < 0 else 0x08
+
+
+    wall = 0
+    while m[DEMO] and len(rec) < N and wall < 4000:
+        wall += 1
+        # decide keys for the next frame
+        k = 0
+        if m[SCR] == 5:
+            px, py = s16(PL + 9), s16(PL + 11)
+            en = []
+            for i in range(32):
+                b = EN + 28 * i
+                if m[b] == 2 and (m[b + 1] & 1) and ban.get(i, 0) <= t:
+                    en.append((i, s16(b + 3), s16(b + 7)))
+            t += 1
+            hist.append((px, py))
+            if len(hist) > STUCK_WIN:
+                hist.pop(0)
+            while en:
+                slot, ex, ey = min(en, key=lambda e: abs(e[1] - px) + abs(e[2] - py))
+                if slot != target:
+                    target, engaged = slot, 0
+                engaged += 1
+                if engaged <= ENGAGE_CAP:
+                    break
+                # Time is up: ban it and re-pick from the rest this same frame,
+                # so the hero does not twitch toward an exit for one frame.
+                ban[slot] = t + BAN
+                en = [e for e in en if e[0] != slot]
+                target = None
+            if not en:
+                target = None
+            if detour:
+                detour -= 1; k = detour_k
+            elif en and target is not None:
+                dx, dy = ex - px, ey - py
+                if abs(dx) <= 6 or abs(dy) <= 6:
+                    # Lined up: face it, keep a 20-36 px gap, fire.
+                    vert = abs(dx) <= 6
+                    gap = abs(dy) if vert else abs(dx)
+                    d = (0x04 if dy < 0 else 0x08) if vert else (0x02 if dx < 0 else 0x01)
+                    back = {0x04: 0x08, 0x08: 0x04, 0x01: 0x02, 0x02: 0x01}[d]
+                    k = d if gap > 36 else back if gap < 20 else (d if (t // 12) % 3 == 0 else 0)
+                    if (t // 4) % 2: k |= 0x10
+                else:
+                    # Line up on the shorter axis first.
+                    k = (0x02 if dx < 0 else 0x01) if abs(dx) < abs(dy) else (0x04 if dy < 0 else 0x08)
             else:
-                # Line up on the shorter axis first.
-                k = (0x02 if dx < 0 else 0x01) if abs(dx) < abs(dy) else (0x04 if dy < 0 else 0x08)
-        else:
-            e = EXITS[exit_i % 4]
-            if e in (0x04, 0x08):
-                k = toward(80 - px, 0) if abs(px - 80) > 4 else e
-            else:
-                k = toward(0, 72 - py) if abs(py - 72) > 4 else e
-        if (not detour and len(hist) == STUCK_WIN
-                and max(abs(x - hist[0][0]) + abs(y - hist[0][1]) for x, y in hist) < 2):
-            # No progress: sidestep, give up on this target, try another exit.
-            if target is not None:
-                ban[target] = t + BAN; target = None
-            exit_i += 1
-            detour = 20
-            detour_k = (0x01, 0x08, 0x02, 0x04)[(t // 7) % 4]
-            hist.clear()
-        if t % 30 == 0: hp_log.append(m[PL + 2])
-    setkeys(k)
-    tick()
-    if started and len(frames) < len(rec) // 4: frames.append(pb.screen.image.convert("RGB").resize((320, 288)).copy())
-print("hp", hp_log)
-print("screen end", m[SCR], "rooms", m[RS + 0] if False else "")
-# RLE
-pairs = []
-for kk in rec:
-    if pairs and pairs[-1][0] == kk and pairs[-1][1] < 255: pairs[-1][1] += 1
-    else: pairs.append([kk, 1])
-json.dump({"class": cls, "seed": seed, "warp": WARP, "pairs": pairs, "n": len(rec), "trace": trace}, open(out, "w"))
-print("pairs", len(pairs))
-frames[0].save(out.replace(".json", ".gif"), save_all=True, append_images=frames[1:], duration=67, loop=0)
+                e = EXITS[exit_i % 4]
+                if e in (0x04, 0x08):
+                    k = toward(80 - px, 0) if abs(px - 80) > 4 else e
+                else:
+                    k = toward(0, 72 - py) if abs(py - 72) > 4 else e
+            if (not detour and len(hist) == STUCK_WIN
+                    and max(abs(x - hist[0][0]) + abs(y - hist[0][1]) for x, y in hist) < 2):
+                # No progress: sidestep, give up on this target, try another exit.
+                if target is not None:
+                    ban[target] = t + BAN; target = None
+                exit_i += 1
+                detour = 20
+                detour_k = (0x01, 0x08, 0x02, 0x04)[(t // 7) % 4]
+                hist.clear()
+            if t % 30 == 0: hp_log.append(m[PL + 2])
+        held = k
+        tick()
+        if started and len(frames) < len(rec) // 4: frames.append(pb.screen.image.convert("RGB").resize((320, 288)).copy())
+    print("hp", hp_log)
+    # RLE
+    pairs = []
+    for kk in rec:
+        if pairs and pairs[-1][0] == kk and pairs[-1][1] < RUN_MAX: pairs[-1][1] += 1
+        else: pairs.append([kk, 1])
+    if len(rec) < N and calls[0] < DEMO_FRAMES:
+        sys.exit(f"the demo ended after {calls[0]} of {DEMO_FRAMES} calls "
+                 "(hero stuck 2 s, or a death): not written")
+    json.dump({"class": cls, "seed": seed, "warp": WARP, "pairs": pairs, "n": len(rec), "trace": trace}, open(out, "w"))
+    print("pairs", len(pairs))
+    frames[0].save(out.replace(".json", ".gif"), save_all=True, append_images=frames[1:], duration=67, loop=0)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--emit"]:
+        emit()
+    else:
+        record(sys.argv)
