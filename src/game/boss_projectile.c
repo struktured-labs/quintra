@@ -1,6 +1,8 @@
 #pragma bank 15
 #include <stddef.h>
 #include "game/boss_projectile.h"
+#include "game/boss_pace.h"
+#include "game/run_state.h"
 #include "game/hexa_boss.h"
 #include "game/projectile.h"
 #include "game/procgen.h"
@@ -13,6 +15,16 @@
 static const i8 sine[32] = {
     0,3,6,9,11,13,15,16,16,16,15,13,11,9,6,3,
     0,-3,-6,-9,-11,-13,-15,-16,-16,-16,-15,-13,-11,-9,-6,-3
+};
+// The same, at BOSS_SHOT_PACE (#1997): a shot's step each pass. The wave's
+// offsets still use sine.
+static const i8 bp_pace[32] = {
+    BOSS_PACED(0),BOSS_PACED(3),BOSS_PACED(6),BOSS_PACED(9),BOSS_PACED(11),BOSS_PACED(13),BOSS_PACED(15),BOSS_PACED(16),BOSS_PACED(16),BOSS_PACED(16),BOSS_PACED(15),BOSS_PACED(13),BOSS_PACED(11),BOSS_PACED(9),BOSS_PACED(6),BOSS_PACED(3),
+    0,-BOSS_PACED(3),-BOSS_PACED(6),-BOSS_PACED(9),-BOSS_PACED(11),-BOSS_PACED(13),-BOSS_PACED(15),-BOSS_PACED(16),-BOSS_PACED(16),-BOSS_PACED(16),-BOSS_PACED(15),-BOSS_PACED(13),-BOSS_PACED(11),-BOSS_PACED(9),-BOSS_PACED(6),-BOSS_PACED(3)
+};
+static const i8 bp_golem[32] = {
+    BOSS_GOLEM_PACED(0),BOSS_GOLEM_PACED(3),BOSS_GOLEM_PACED(6),BOSS_GOLEM_PACED(9),BOSS_GOLEM_PACED(11),BOSS_GOLEM_PACED(13),BOSS_GOLEM_PACED(15),BOSS_GOLEM_PACED(16),BOSS_GOLEM_PACED(16),BOSS_GOLEM_PACED(16),BOSS_GOLEM_PACED(15),BOSS_GOLEM_PACED(13),BOSS_GOLEM_PACED(11),BOSS_GOLEM_PACED(9),BOSS_GOLEM_PACED(6),BOSS_GOLEM_PACED(3),
+    0,-BOSS_GOLEM_PACED(3),-BOSS_GOLEM_PACED(6),-BOSS_GOLEM_PACED(9),-BOSS_GOLEM_PACED(11),-BOSS_GOLEM_PACED(13),-BOSS_GOLEM_PACED(15),-BOSS_GOLEM_PACED(16),-BOSS_GOLEM_PACED(16),-BOSS_GOLEM_PACED(16),-BOSS_GOLEM_PACED(15),-BOSS_GOLEM_PACED(13),-BOSS_GOLEM_PACED(11),-BOSS_GOLEM_PACED(9),-BOSS_GOLEM_PACED(6),-BOSS_GOLEM_PACED(3)
 };
 /* floor(sine[angle] * radius / 16), preserving signed shift rounding. */
 static const i8 spiral_offset[25][32] = {
@@ -82,10 +94,15 @@ u8 boss_projectile_has_room(u8 cost) BANKED {
         && room_sprites + cost <= (large_boss_index < MAX_ENTITIES ? 10 : 12);
 }
 
+u8 boss_pace;
+static const i8 *bp_table = sine;
+
 u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
                         u8 generation, u8 damage) BANKED {
     u8 i, shape;
     entity_t *e;
+    boss_pace = BOSS_PACE();
+    bp_table = boss_pace == 1u ? bp_pace : boss_pace ? bp_golem : sine;
     if (pattern > BOSS_SHOT_LANE) return 0xFF;
     shape = shapes[pattern];
     if (!procgen_current_room_is_boss) shape = BOSS_SHAPE_PELLET;
@@ -318,14 +335,18 @@ static u8 bp_edges(entity_t *e) __naked {
     __endasm;
 }
 
-/* angle in A, e in DE: dx/dy from sine[], state 1 halves and state 3 adds
+/* angle in A, e in DE: dx/dy from bp_pace[], state 1 halves and state 3 adds
    half, then each axis does delta = frac + d; v = (i8)(delta >> 4);
    frac = delta & 15; pos += v, and the edges run on the new position. */
 static u8 bp_move(u8 angle, entity_t *e) __naked {
     (void)angle; (void)e;
     __asm
         ld  c, a
-        ld  hl, #_sine
+        ld  hl, #_bp_table      ; #1997: main's, an eighth or a quarter faster
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a
+        ld  a, c
         add a, l
         ld  l, a
         adc a, h
@@ -335,7 +356,12 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
         ld  a, c
         add a, #8
         and a, #31
-        ld  hl, #_sine
+        ld  hl, #_bp_table
+        ld  c, a                ; b holds dx; c is free until dy
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a
+        ld  a, c
         add a, l
         ld  l, a
         adc a, h

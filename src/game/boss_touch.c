@@ -31,24 +31,21 @@
 // ------------------------------------------------------------ the numbers
 
 // Half-hearts, by fight: stages 1 to 9, then Hexa Dragmar. A floor after DEF
-// and every other cut. One full heart (the coordinator, Dec 25; a
-// first table of 2, 3 and 4 by stage left the skilled pilot no win on stages
-// 2 and 4 to 7). Raise a fight here.
-// Briar Crown alone costs half a heart (the coordinator, Dec 26): at a full
-// one the skilled pilot's Corvin won 3 fights of 32 and Vespine 2, against 9
-// and 8 before; at half, 9 and 8.
-#define BOSS_TOUCH_BRIAR 1
-// The Kiln King too (the coordinator, Dec 27, #1823): average players won 10
-// fights of 80, and he walks and charges into a hero more than any other body.
-#define BOSS_TOUCH_KILN 1
-// And the Blood Hydra (#1909): his bites and coil, under no hero's share, cost an
-// average player 1.2 HP a minute and a skilled one 0.3.
-#define BOSS_TOUCH_HYDRA 1
+// and every other cut. Two hearts on most bosses, one on Easy (#1997: "if you
+// take damage from touching a boss, that should be pretty painful"). #1828 set
+// one heart, and half for Briar Crown, the Kiln King and the Blood Hydra.
+// Harkstone's sweeping body costs one and a half: at two hearts average players
+// with a strong build won 4 fights of 10 where they had won 7.
+#define BOSS_TOUCH_SWEEPS 3
+// Briar Crown and the Kiln King one heart, still double #1828's half: their
+// bodies fill the arena, and at one and a half they won 0 and 1 fights of 10
+// (strong build, seeds 9201-9202) where main won 8 and 4.
+#define BOSS_TOUCH_WIDE 2
 #ifndef BOSS_TOUCH_NORMAL
-#define BOSS_TOUCH_NORMAL { 2, BOSS_TOUCH_BRIAR, BOSS_TOUCH_KILN,  2, 2, 2,  2, BOSS_TOUCH_HYDRA, 2,  2 }
+#define BOSS_TOUCH_NORMAL { BOSS_TOUCH_SWEEPS, BOSS_TOUCH_WIDE, BOSS_TOUCH_WIDE,  4, 4, 4,  4, 4, 4,  4 }
 #endif
 #ifndef BOSS_TOUCH_EASY
-#define BOSS_TOUCH_EASY   { 1, 1, 1,  1, 1, 1,  1, 1, 1,  1 }
+#define BOSS_TOUCH_EASY   { 2, 2, 2,  2, 2, 2,  2, 2, 2,  2 }
 #endif
 // On Normal, above a plain touch: a body strike (the Golem's fused slam), and
 // a signature attack (Rimeweaver's fangs, #1756: two hearts).
@@ -75,17 +72,29 @@ u8 boss_touch_cost(u8 touch) BANKED {
     return (u8)(k + curse_incoming_bonus());
 }
 
+// A graze (a landing the cracks warned of, a Kilnback): half a touch.
+static u8 graze(void) {
+    u8 k = (u8)(boss_touch_cost(TOUCH_BODY) >> 1);
+    return k ? k : 1;
+}
+
+// Never all of a full life at once (#1997): a hero at full health keeps half a
+// heart, whatever the touch costs. Then the throw and the safety time.
+static u8 spared(u8 taken) {
+    if (player.hp == player.hp_max && taken >= player.hp) return (u8)(player.hp - 1);
+    return taken;
+}
+
 u8 boss_touch_taken(u8 taken, u8 touch) BANKED {
-    u8 cost = boss_touch_cost(touch);
-    if (RUN_IS_EASY()) return cost;
-    // Only the Sun Golem's shut body asks this way (large_boss.c). Wolfkin
-    // fights him from 32 px, and at three half-hearts a slip of the pad was
-    // most of what killed them. The descent keeps the full price.
-    if (touch == TOUCH_GRAZE && run_state.bosses_beaten < BOSSES_TO_WIN) return 1;
-    if (run_state.bosses_beaten == HYDRA_SKIN) return cost;   // a bite is no more
+    u8 cost;
+    // The descent keeps the full price for a graze too (#1823).
+    if (touch == TOUCH_GRAZE && run_state.bosses_beaten >= BOSSES_TO_WIN) touch = TOUCH_BODY;
+    cost = touch == TOUCH_GRAZE ? graze() : boss_touch_cost(touch);
+    if (RUN_IS_EASY() || touch == TOUCH_GRAZE) return spared(cost);
+    if (run_state.bosses_beaten == HYDRA_SKIN) return spared(cost);   // a bite is no more
     // Half a hit, as before, where that is more.
     taken = (u8)((taken + 1) >> 1);
-    return taken > cost ? taken : cost;
+    return spared(taken > cost ? taken : cost);
 }
 
 u8 boss_touch_iframes(void) BANKED {
@@ -95,7 +104,7 @@ u8 boss_touch_iframes(void) BANKED {
 u8 boss_touch_hurt(u8 touch) BANKED {
     u8 taken;
     if (player.iframes || player.shield_timer) return 0;
-    taken = touch == TOUCH_GRAZE ? 1 : boss_touch_cost(touch);
+    taken = spared(touch == TOUCH_GRAZE ? graze() : boss_touch_cost(touch));
     player.hp = player.hp > taken ? (u8)(player.hp - taken) : 0;
     player.iframes = boss_touch_iframes();
     if (fight_hurt_feedback(taken, SFX_HURT)) boss_touch_felt();
@@ -240,8 +249,10 @@ static u8 sprite_hit(const entity_t *e) {
             return TOUCH_NONE;
         // Briar's crown crawls the whole arena, over whoever stands there. As
         // with a wall of a body that slides up: the hero is thrown clear for
-        // nothing, unless they walked into it or it lunged. It comes 8 px at
-        // a time: a hero who walked in was outside it a step ago.
+        // nothing, unless they walked into it or it lunged (#1857: a hero pays
+        // for walking into a boss, not for being walked over; #1997 tried a
+        // graze here and the crown won 0 fights of 10). It comes 8 px at a
+        // time: a hero who walked in was outside it a step ago.
         if (input_keys & J_RIGHT) x -= WALKED_IN;
         if (input_keys & J_LEFT) x += WALKED_IN;
         if (input_keys & J_DOWN) y -= WALKED_IN;
