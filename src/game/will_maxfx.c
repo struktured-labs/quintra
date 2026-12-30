@@ -1039,24 +1039,4 @@ void will_maxfx_tick(void) BANKED {
     will_maxfx_t = (u8)(t + 1);
 }
 
-void will_maxfx_draw(void) BANKED {
-    will_maxfx_oam_lo = WILL_MAXFX_OAM_LO;
-    // Corvin's corona: ticks 41.. of the L4 art (the snap's tick has just
-    // been counted). A step past 7 parks its cells.
-    if (will_maxfx_live == 3 && fx_level == 4 && will_maxfx_t > 40)
-        will_maxfx_oam_lo = will_corona_draw(fx_px, fx_py,
-            (u8)(will_maxfx_t - 41));
-    if (will_maxfx_live == 1 && fx_level == 4) will_wolfkin_draw_scars();
-    // The entity pass uses 32..35 as well (a Golem's fists, Hexa's limbs, the
-    // Cinder Rex): where no cel is lit, clear only our own last one (#1736).
-    {
-        u8 k;
-        const u8 *src = will_maxfx_oam;
-        OAM_item_t *o = &shadow_OAM[WILL_MAXFX_OAM_LO];
-        for (k = 0; k < WILL_MAXFX_OAM_N; ++k, src += 4, ++o) {
-            if (*src) memcpy(o, src, 4);
-            else if ((u8)(o->tile - WILL_MAXFX_TILE) < 4u && !(o->prop & 0x08))
-                o->y = 0;
-        }
-    }
-}
+// will_maxfx_draw lives in will_maxfx_draw.c (bank 68, #2005).
