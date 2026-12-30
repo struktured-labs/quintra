@@ -46,6 +46,7 @@ off (FIGHT_SOAK_OFF) for the raw loss T, then the same shot with an empty
 carry. The cut keeps floor(T * pct / 100) and carries the rest, so
 pct = (100 * loss + carry) / T exactly.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -94,6 +95,17 @@ RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40, and on stage 1 70% of Harkstone's 19.
 HIT_PCT = {0: 13, 1: 27, 2: 50, 3: 25, 4: 26, 5: 42, 6: 72, 7: 40, 8: 53}
+# #1997/#2011: on Normal, BOSS_SHOT_HURT (boss_pace.h, in quarters) scales each
+# fight's share after the heroes' own cuts, as fight_relief.c does
+# (v * hurt >> 2). The pins above are the shares at 4; Easy is never scaled.
+SHOT_HURT = [int(v) for v in re.search(
+    r"#define BOSS_SHOT_HURT \{([^}]*)\}",
+    (Path(__file__).resolve().parent.parent / "src/game/boss_pace.h")
+    .read_text()).group(1).split(",")]
+
+
+def normal(stage, pct):
+    return (pct * SHOT_HURT[stage]) >> 2
 
 
 def put_fix8(pb, address, pixels):
@@ -195,13 +207,15 @@ def main():
             raw, lost, carry = measure(pb)
             assert raw > 0, f"stage {stage + 1}: the control shot did no damage"
             pct = (100 * lost + carry) / raw
-            ok = pct == HIT_PCT[stage]
+            want = normal(stage, HIT_PCT[stage])
+            ok = pct == want
             print(f"[colossus-relief] stage {stage + 1} raw {raw} -> lost {lost} "
-                  f"carry {carry}: {pct:g}% (want {HIT_PCT[stage]}%) "
+                  f"carry {carry}: {pct:g}% (want {want}%) "
                   f"{'ok' if ok else 'FAIL'}")
             if not ok:
-                bad.append(f"stage {stage + 1} hit share {pct:g}% != {HIT_PCT[stage]}%")
+                bad.append(f"stage {stage + 1} hit share {pct:g}% != {want}%")
             for cls, want in enumerate(CLASS_PCT.get(stage, ())):
+                want = normal(stage, want)
                 home = pb.memory[PL]
                 pb.memory[PL] = cls
                 raw, lost, carry = measure(pb)
