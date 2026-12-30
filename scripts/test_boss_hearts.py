@@ -6,7 +6,7 @@ live boss fight (a minion's roll, an elite's recovery, a Kilnback, a broken
 idol, a phase gift) comes out of one budget a fight: BOSS_HEARTS_NORMAL, or
 BOSS_HEARTS_EASY on Easy (boss_hearts.h). A stacked Kilnback heal counts as
 a heart. The budget refills on every room entry (the next arena in a rush, a
-CONTINUE retry). The Colossus spoils are not in it: the two spoil hearts
+CONTINUE retry, Hexa Dragmar's sanctum). The Colossus spoils are not in it: the two spoil hearts
 still drop after a spent budget.
 
 The Kiln King is the probe: his pack and transform pay 5 + 2 heals, more
@@ -17,6 +17,9 @@ from pathlib import Path
 
 from test_boss_identity import EN, PL, addr, enter_boss, put16
 from test_cinder_phase_heal import HP, heart_pickups
+from test_hexa_dragmar import (
+    boot_room, enter_sanctum, offer_victory, skip_to_results,
+)
 from test_colossal_cinder import (
     CINDER_ALIVE, CINDER_PHASE, KILN_DEAD, KILN_DOOR, KILN_MODE, KILN_ON,
     KILN_T, KILN_TX, KILN_TY, clear_hostiles, keep_alive, place_player_shot,
@@ -128,15 +131,30 @@ def spoils_after_spent_budget(pb, boss, before):
         f"counted {pb.memory[USED]}")
 
 
+def sanctum_refills():
+    """Hexa Dragmar's sanctum (post-win, Boss Rush's tenth fight) is entered
+    on room_enter's early path, which skips hexa_boss_clear: it refills too."""
+    pb = boot_room()
+    offer_victory(pb, reaper=True, companion=True)
+    skip_to_results(pb)
+    pb.memory[USED] = 2               # what the last fight left
+    enter_sanctum(pb)
+    got = pb.memory[USED]
+    pb.stop(save=False)
+    assert got == 0, f"sanctum: {got} hearts already counted on entry"
+
+
 def main():
     pb, boss, normal = fight(easy=False)
     spoils_after_spent_budget(pb, boss, normal)
     pb.stop(save=False)
     pb, _, easy = fight(easy=True)
     pb.stop(save=False)
+    sanctum_refills()
     print(f"[boss-hearts] PASS Kiln King drops {normal} heals on Normal "
           f"(budget {NORMAL}) and {easy} on Easy (budget {EASY}) of main's "
-          f"{PACK_HEALS}; the spoils' two hearts still drop")
+          f"{PACK_HEALS}; the spoils' two hearts still drop; Hexa's sanctum "
+          f"starts a fresh count")
 
 
 if __name__ == "__main__":

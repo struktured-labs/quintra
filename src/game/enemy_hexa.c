@@ -276,6 +276,7 @@ void hexa_boss_clear(void) BANKED {
 
 void hexa_sanctum_enter(void) BANKED {
     u8 i, idx;
+    boss_hearts_reset();   // #2011: room_enter's sanctum path skips hexa_boss_clear
     // #1300 step 4: the 248x248 sanctum, the whole beast coiled around it.
     room_world_width = ROOM_WIDE_W_PX;
     room_world_height = ROOM_WIDE_H_PX;
