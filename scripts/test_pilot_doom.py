@@ -235,7 +235,7 @@ BRAMBLE_SPOTS = ((16, 17), (64, 104))
 def bramble_case():
     import io
     import test_briar_bar as T
-    from test_briar_crown import vram_cell
+    from test_briar_crown import T_DEAD, vram_cell
     f = T.Fight()
     pb, boss = f.pb, f.boss
     try:
@@ -266,12 +266,12 @@ def bramble_case():
                     ph = pb.memory[T.PHASE]
                     if ph in (2, 3):
                         if out_at_live is None:
-                            # The first live frame: the warned band, whatever
-                            # its delay, must no longer hold the feet.
-                            o = env.observe()
-                            out_at_live = not any(
-                                h["kind"] == "thorn" and h["x0"] <= o["x"] + 8 < h["x1"]
-                                and h["y0"] <= o["y"] + 12 < h["y1"] for h in o["hazards"])
+                            # The observation adds a one-cell safety margin
+                            # around the warning. Check the actual dry or
+                            # live twigs underfoot as the first band grows.
+                            tile, attr = vram_cell(pb, rpc.doom_feet_cell(env.observe()))
+                            out_at_live = not (T_DEAD <= tile <= T_DEAD + 2
+                                               and attr in (0x08, T.ATTR_LIVE))
                         frames += 1
                         _, a = vram_cell(pb, rpc.doom_feet_cell(env.observe()))
                         # Two frames running: a throw off the hedge tries its
@@ -292,6 +292,8 @@ def bramble_case():
                     check(out_at_live, f"bramble {spot}: the pilot left the band in its "
                           f"warning, before the thorns went live")
                 else:
+                    check(out_at_live is False, f"bramble {spot}: the stationary control "
+                          "starts the live phase on the warning")
                     check(on_thorn > 0, f"bramble {spot}: control, a hero standing there is "
                           f"on live thorn ({on_thorn} frames)")
     finally:

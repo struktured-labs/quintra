@@ -46,12 +46,17 @@
 #define BOSS_LOB_NEAR   24u
 #define BOSS_LOB_NEAR_T 240u
 #define BOSS_LOB_DMG    2u   // boss_phase.c's area strike hurts 2 too
-// The Colossi it answers, by skin (ai_data[2]): the Blood Hydra. The Sun
-// Golem (6) joins once #1997's harder hits are on main and his HP is measured
-// with both (#1996); boss_camp_tick already pauses for his Solar Grid.
+// The Colossi it answers, by skin (ai_data[2]): the Blood Hydra (7), and
+// Harkstone (0, only its own stone: skin 0 is every giant's default) and the
+// Briar Crown (1), the two early bosses a camper still beat (lane 6, #1996).
+// The Sun Golem (6) joins once #1997's harder hits are on main and his HP is
+// measured with both (#1996); boss_camp_tick already pauses for his Solar Grid.
 // A compare, not a mask: SDCC shifts `1u << skin` in a loop, and every
 // Colossus pays this each frame (test_arena_frame_time.py, #1075).
-#define BOSS_CAMPS(skin) ((skin) == 7)
+#define BOSS_CAMPS(skin) ((skin) == 7 || (skin) <= 1u)
+// Harkstone's and the Briar Crown's ring hits with the boss's own hit
+// (e->damage: HK_HIT, BR_HIT), not BOSS_LOB_DMG: a stage-1 hero has 6 to 10 HP.
+#define BOSS_LOB_OWN_HIT(skin) ((skin) <= 1u)
 
 // OBJ tiles 108..111, bank 1: no mini-boss room has anything there (the Wardens'
 // art ends at 103, the stone guardians have 104..107, Rex's room loads its own).
@@ -71,4 +76,9 @@ void miniboss_chase(entity_t *e) BANKED;
 u8 miniboss_net_tick(entity_t *e) BANKED;
 // Once a Colossus's update, for the skins BOSS_CAMPS names (#1996).
 void boss_camp_tick(entity_t *e) BANKED;
+// Harkstone's (harkstone.h brings the arena's reach_queue bytes, which this
+// bank has no row for). Its stone is up when the boss room's statue is
+// skin 0: HK_LIVE() less the test part body, which never runs a boss_tick.
+#define HARK_SKIN_NET 0u
+extern u8 hk_window;             // ticks Harkstone's core stays open
 #endif

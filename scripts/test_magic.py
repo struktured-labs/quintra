@@ -7,7 +7,7 @@ never casts a spell.
 """
 
 from test_will_max import (ENTITIES, ENTITY_SIZE, PLAYER, addr, boot, put16,
-                           reset_shot_box)
+                           MAXWILL_OFFSET, MAXWILL_XP_OFFSET, reset_shot_box)
 
 HEROES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 SPELLS = ("MOONFIRE", "FLAME WARD", "THUNDER", "STONESKIN", "HEX",
@@ -19,7 +19,7 @@ PL_HP_MAX, PL_HP, PL_MP_MAX, PL_MP = 1, 2, 3, 4
 PL_X, PL_Y, PL_FACING, PL_IFRAMES = 9, 11, 13, 15
 PL_ITEM, PL_ACTIVE_CHARGE, PL_SHIELD, PL_WILL = 18, 19, 20, 42
 PL_ATK, PL_LCK, PL_WAYGEAR, PL_LEVEL = 5, 8, 44, 48
-RS_BOSSES = 11
+RS_BOSSES, RS_KILLS = 11, 16
 
 LAST = addr("_magic_last_spell")
 CASTS = addr("_magic_casts")
@@ -386,6 +386,41 @@ def check_drain(pb, c, waygear):
     pb.tick(40)
     assert m[PLAYER + PL_LEVEL] == 2, f"{name} live ward kept draining Will"
     m[PLAYER + PL_WAYGEAR] = waygear
+
+
+def check_spell_xp(pb, c):
+    """#1684: casting cannot farm mastery. A spell kill still pays one XP."""
+    m = pb.memory
+    name = HEROES[c]
+    level, xp = PLAYER + MAXWILL_OFFSET, PLAYER + MAXWILL_XP_OFFSET
+    # boot() normally pins mastery at L4, where even a stray XP award
+    # would be invisible. Start one ordinary kill short of the first pip.
+    m[level] = 1
+    put16(pb, xp, 79)
+    for tier in (0, 3):
+        for cast in (tap, hold):
+            tier_arena(pb, tier)
+            m[PLAYER + PL_HP] = m[PLAYER + PL_HP_MAX] - 2  # Cure needs a wound
+            casts = m[CASTS]
+            cast(pb)
+            label = f"{name} {cast.__name__} from tier {tier}"
+            assert m[CASTS] == (casts + 1) & 0xFF, f"{label} refused"
+            # A hold can charge the first partial bar before the ward fires.
+            if tier == 3 or cast is tap:
+                assert m[LAST_TIER] == tier, f"{label} cast at tier {m[LAST_TIER]}"
+            pb.tick(40)
+            assert (m[level], get16(pb, xp)) == (1, 79), f"{label} gave XP"
+
+    tier_arena(pb, 3, hero_x=16)
+    foe = entity(pb, 0, 2, 49, 64, hp=1)
+    kills, casts = m[RUN + RS_KILLS], m[CASTS]
+    tap(pb)
+    assert m[CASTS] == (casts + 1) & 0xFF, f"{name} killing tap refused"
+    assert run_until(pb, 90, lambda: m[RUN + RS_KILLS] != kills), f"{name} spell missed"
+    pb.tick(4)  # a frame can end between recording the kill and paying XP
+    assert m[RUN + RS_KILLS] == (kills + 1) & 0xFF, f"{name} expected one kill"
+    assert m[foe] != 2 or not (m[foe + 1] & 1), f"{name} sentry survived"
+    assert (m[level], get16(pb, xp)) == (2, 0), f"{name} spell kill should give one XP"
 
 
 def first_loss(pb, e, frames):
@@ -788,6 +823,7 @@ def main():
         pb.memory[PLAYER + PL_WAYGEAR] = waygear
         if c == 0:
             check_wolfkin_claw(pb)
+        check_spell_xp(pb, c)
         pb.stop(save=False)
         print(f"[magic] {name}: {SPELLS[c * 2]} / {SPELLS[c * 2 + 1]} / A+B ok")
     print("[magic] PASS tap spell, hold ward and A+B for all five heroes")

@@ -60,8 +60,8 @@ class SongRender:
     def play(self, stage: int, rows: int) -> dict:
         """Start a stage's boss theme; record every row the driver plays
         until row 0 of the second pass has sounded. A play is a change of
-        music_row by one (the driver bumps it once a row); the row it played is
-        music_song_row - 1 after it (count - 1 on the wrap; loop row 0)."""
+        music_row by one (the driver bumps it once a row). The bar and row within it
+        identify the event independently of the next-row cursor."""
         m = self.pb.memory
         m[self.sym["_player"] + 1] = 20
         m[self.sym["_player"] + 2] = 20
@@ -89,10 +89,13 @@ class SongRender:
             if m[self.sym["_music_layers"]] & 0x08 and ((mr - prev_mr) & 0xFF == 1 or first):
                 if start is None:
                     start = frame
-                after = self.u16("_music_song_row")
+                # music_song_frame publishes these before bumping music_row.
+                # A frame can end at that bump, before the 16-bit next-row
+                # cursor advances or wraps. Reading it here can repeat a row.
+                shift = m[self.sym["_music_song_bar_shift"]]
+                idx = (m[self.sym["_music_form_step"]] << shift) + m[self.sym["_music_pattern_row"]]
                 if m[self.sym["_music_song_loop"]] or m[self.sym["_music_song_loop"] + 1]:
                     raise RuntimeError("render assumes loop row 0")
-                idx = after - 1 if after else rows - 1
                 cur = [m[self.sym["_music_song_cur"] + k] for k in range(4)]
                 # What the APU holds after the row and a frame later:
                 # NR52's channel-on bits and the start volumes of CH2 (NR22)
