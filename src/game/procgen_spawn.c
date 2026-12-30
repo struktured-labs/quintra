@@ -121,13 +121,18 @@ void procgen_repair_enemy_spawns(void) BANKED {
 // so a 16-slot table made the final two silently stack on earlier monsters.
 // Steps 1/3/7/9 are each coprime with 20: every formation visits every anchor
 // exactly once without consuming or perturbing combat RNG.
+// Anchors 7 and 8 stand at y = 48, below row 5: the Dungeon Law lays its wall
+// on row 5, x 21..27 (dungeon_law.c), after this. At y = 40 a body there was
+// repaired one tile up, into the side hall's alcove (rows 3-4), which the
+// wall and an Inner-district pillar pair can close to an 8px slit: a sealed
+// room's last Fold Star sat there out of every lane (#2037).
 void procgen_place_wide_enemies(u8 formation) BANKED {
     static const u8 spawn_x[20] = {
         72, 72, 72, 24, 120, 176, 216, 176, 216, 120,
         168, 216, 192, 224, 192, 224, 72, 72, 144, 192,
     };
     static const u8 spawn_y[20] = {
-        24, 112, 200, 64, 64, 64, 64, 40, 40, 152,
+        24, 112, 200, 64, 64, 64, 64, 48, 48, 152,
         152, 152, 200, 200, 224, 224, 176, 224, 160, 160,
     };
     static const u8 steps[4] = { 1, 3, 7, 9 };

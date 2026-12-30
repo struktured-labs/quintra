@@ -386,6 +386,7 @@ verify: all check-balance-bot
 	python3 scripts/test_qa_sweep_seeds.py
 	python3 scripts/test_qa_sweep_pos_stall.py
 	python3 scripts/test_qa_sweep_law_wall.py
+	python3 scripts/test_wide_anchor_law.py
 	uv run --quiet --with numpy python scripts/test_qa_sweep_lcd_blank.py
 	python3 scripts/test_qa_sweep_tone.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_shuttle_column.py

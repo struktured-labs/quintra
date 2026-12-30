@@ -595,6 +595,7 @@ scripts/test_oam_line_cap_fx.py
 scripts/test_pilot_spike_cost.py
 scripts/test_pilot_charge_lane.py
 scripts/test_qa_sweep_law_wall.py
+scripts/test_wide_anchor_law.py
 scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py
 scripts/test_jingle_once.py
