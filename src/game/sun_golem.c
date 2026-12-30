@@ -821,3 +821,5 @@ u8 sun_dealt(u8 j, u8 dmg) BANKED {
     S(SS_CARRY) = (u8)sum;
     return out;
 }
+
+u8 sun_grid_up(void) BANKED { return sun_state[SS_GRID] ? 1 : 0; }

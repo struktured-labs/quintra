@@ -22,10 +22,11 @@
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
        uv run --with pyboy python scripts/test_briar_snake.py
 """
-from test_boss_identity import addr, enter_boss, put16, EN, PL
+from test_boss_identity import addr, enter_boss, put16, EN, NOI, PL
 from test_briar_acts import Fight, DASH, SNAG, TELL
 from test_briar_crown import (DIRTY, BUD_GAP, BUD_HITS, BUD_PHASE, BURN_SEG, cell_of,
                               fire, pin, run, vram_cell, RIPE)
+from loop_sync import LoopSync
 from quintra_vram import vram
 
 A = {n: addr("_" + n) for n in (
@@ -111,16 +112,30 @@ def wall():
     assert m[A["br_wall"]], "a 48-segment tail is no wall"
     hard = bytes(vram(pb, 0, 0x9370, 0x9400))
 
+    sync = LoopSync(pb, NOI)
+
+    def place(x, y, button, fixture):
+        """Put the hero at x, y between two game ticks. A PyBoy frame can end
+        inside room_player_corner_slide, which then writes back the x it had
+        read before the poke."""
+        def at(_pb):
+            fixture()
+            put16(pb, PL + 9, x)
+            put16(pb, PL + 11, y)
+        sync.run(1, at)
+        pb.button_press(button)
+
+    def hedge():
+        pin(pb, boss)
+        m[DIRTY] = 1                  # the pin moves the trail, not the map
+        m[PL + 15] = 120
+        m[PL + 2] = 10
+
     def push(start, button, frames=60):
         """Walk from start; the hero's x, y after."""
-        put16(pb, PL + 9, start[0])
-        put16(pb, PL + 11, start[1])
-        pb.button_press(button)
+        place(start[0], start[1], button, hedge)
         for _ in range(frames):
-            pin(pb, boss)
-            m[DIRTY] = 1                  # the pin moves the trail, not the map
-            m[PL + 15] = 120
-            m[PL + 2] = 10
+            hedge()
             pb.tick(1, render=True, sound=False)
         pb.button_release(button)
         return m[PL + 9], m[PL + 11]
@@ -139,18 +154,18 @@ def wall():
         cells = ([(76, 36 + 8 * k) for k in range(11)] + [(36 + 8 * k, 76) for k in range(11)]
                  if shape == "plus" else
                  [(68 + 8 * c, 36 + 8 * k) for c in range(3) for k in range(11)])
-        def hold():
+        def shape_fixture():
             pin(pb, boss)
             for i in range(1, 49):
                 m[A["serpent_tail_x"] + i], m[A["serpent_tail_y"] + i] = cells[(i - 1) % len(cells)]
             m[DIRTY] = 1
             m[PL + 15], m[PL + 2] = 120, 10
+        def hold():
+            shape_fixture()
             pb.tick(1, render=True, sound=False)
         for fx, fy in ((62, 64), (68, 64), (70, 64), (72, 68), (66, 61), (76, 64), (62, 72)):
             for button in ("left", "right", "up", "down"):
-                put16(pb, PL + 9, fx)
-                put16(pb, PL + 11, fy)
-                pb.button_press(button)
+                place(fx, fy, button, shape_fixture)
                 for _ in range(12):
                     hold()
                 pb.button_release(button)

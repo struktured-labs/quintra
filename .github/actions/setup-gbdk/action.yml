@@ -1,0 +1,27 @@
+name: Setup GBDK
+description: Install GBDK 4.5.0 and export GBDK for the Makefile.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: gbdk-cache
+      with:
+        path: ${{ runner.tool_cache }}/gbdk
+        key: gbdk-2020-4.5.0-linux64-v1
+
+    - name: Install GBDK
+      if: steps.gbdk-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL -o "$RUNNER_TEMP/gbdk.tar.gz" https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-linux64.tar.gz
+        mkdir -p "$RUNNER_TOOL_CACHE"
+        tar -xzf "$RUNNER_TEMP/gbdk.tar.gz" -C "$RUNNER_TOOL_CACHE"
+
+    - name: Export and check GBDK
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -x "$RUNNER_TOOL_CACHE/gbdk/bin/lcc"
+        echo "GBDK=$RUNNER_TOOL_CACHE/gbdk" >> "$GITHUB_ENV"

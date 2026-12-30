@@ -933,7 +933,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: ./.github/actions/setup-native
+      # PyBoy runs the ROM and lupa runs the Lua unit tests. The full
+      # mGBA/Qt install alone took an hour of this job's budget on #2009.
+      - uses: ./.github/actions/setup-gbdk
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
