@@ -20,7 +20,12 @@ u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
     if (PROJ_IS_WOLFKIN_BLADE(shot) || aux == PROJ_AUX_SWORD_BEAM) {
         if (aux != PROJ_AUX_SWORD_BEAM && !wolfkin_sword_live(shot)) return 0;
         if (wolfkin_sword_already_hit(j)) return 0;
-        wolfkin_sword_mark_hit(j);
+        // #2006: a beam (1 hp) dies here, so it never needs the latch to
+        // spark once. It outlives its swing (36 ticks against a 12-22 tick
+        // cooldown) and the latch is the newest swing's: a beam the coil
+        // catches after the next swing fired, from a slot before that
+        // stab's, locked the Hydra out of the whole new stab without a hit.
+        if (aux != PROJ_AUX_SWORD_BEAM) wolfkin_sword_mark_hit(j);
     } else if (aux == PROJ_AUX_WOLFKIN_FANG || (!aux && MAGIC_IS_SHOT(shot))) {
         if (shot->ai_data[5] == j) return 0;
         shot->ai_data[5] = j;

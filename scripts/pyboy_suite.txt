@@ -102,6 +102,7 @@ scripts/test_golem_lines.py
 scripts/test_huge_hydra.py
 scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
+scripts/test_hydra_beam_latch.py
 scripts/test_hydra_flanks.py
 scripts/test_hydra_reach.py
 scripts/test_pilot_link_blade.py
