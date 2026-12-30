@@ -229,9 +229,9 @@ MAXWILL_PRIOR_XP = (0, 120, 265, 410, 575, 750)
 TYPICAL_BUILD: dict | None = None
 
 
-def load_typical_build(model_root: Path | None, header: Path | None) -> dict:
+def load_typical_build(model_root: Path | None, header: Path | None, quantile: float = 0.5) -> dict:
     import balance_stat_curve as curve
-    res = curve.model(400, root=model_root, header=header)
+    res = curve.model(400, root=model_root, header=header, quantile=quantile)
     return {CHAMPIONS.index(name): r["after_stage"] for name, r in res.items()}
 
 
@@ -246,6 +246,11 @@ def apply_typical_build(pyboy: PyBoy, player: int, stage: int) -> None:
     pyboy.memory[player + 7] = int(row["spd"])
     pyboy.memory[player + 8] = int(row["lck"])
     pyboy.memory[player + 3] = pyboy.memory[player + 4] = int(row["mp"])
+
+
+# #1997: a thorough player finds both of a region's heart containers (its
+# Riftwild vault's and its first dungeon's hidden one, #1276), not one.
+STRONG_HEARTS = False
 
 
 def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int,
@@ -289,7 +294,7 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int,
     pack = []
     for i in range(stage):
         item = rewards[i % len(rewards)]
-        heart = i in (1, 4, 7) and not (arrival and i == stage - 1)
+        heart = i in ((1, 2, 4, 5, 7, 8) if STRONG_HEARTS else (1, 4, 7)) and not (arrival and i == stage - 1)
         for held in (item, IRON_HEART) if heart else (item,):
             if held not in pack:
                 pack.append(held)
@@ -970,8 +975,9 @@ def verify_state(rom: Path, addrs: dict[str, int], path: Path,
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, default=DEFAULT_ROM)
-    parser.add_argument("--build", choices=("guaranteed", "typical"), default="guaranteed",
-                        help="typical: the stat model's median build per stage (#1268)")
+    parser.add_argument("--build", choices=("guaranteed", "typical", "strong"), default="guaranteed",
+                        help="typical: the stat model's median build per stage (#1268); strong: its "
+                             "90th percentile, with every heart container a region holds (#1997)")
     parser.add_argument("--model-root", type=Path,
                         help="source tree the stat model reads (default: this one)")
     parser.add_argument("--model-header", type=Path,
@@ -986,8 +992,11 @@ def main() -> None:
     args = parser.parse_args()
     args.rom = args.rom.resolve()
     select_rom_topology(args.rom)
-    if args.build == "typical":
-        global TYPICAL_BUILD
+    global TYPICAL_BUILD, STRONG_HEARTS
+    if args.build == "strong":
+        STRONG_HEARTS = True
+        TYPICAL_BUILD = load_typical_build(args.model_root, args.model_header, 0.9)
+    elif args.build == "typical":
         TYPICAL_BUILD = load_typical_build(args.model_root, args.model_header)
     stages = args.stages or list(range(1, 10))
     difficulties = args.difficulty or ["normal", "easy"]

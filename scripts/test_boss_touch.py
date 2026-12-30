@@ -8,12 +8,13 @@ nothing.
 
 audit_boss_touch.py's poses, on every boss's every part:
  - Normal, DEF 10, the two heroes with the smallest share of a hit: each touch
-   costs at least the table (boss_touch.c): one full heart, Briar, the Kiln
-   King and the Sun Golem's shut body half. It throws the hero at least 8 px. Never twice inside the safety time.
- - Easy: exactly one half-heart, with 180 i-frames.
+   costs at least the table (boss_touch.c): two hearts on most bosses (#1997),
+   one and a half on Harkstone, one on Briar Crown and the Kiln King; the
+   Kilnbacks and the Sun Golem's shut body half that. It throws the hero at least 8 px. Never twice inside the safety time.
+ - Easy: exactly one heart, with 180 i-frames.
  - A ward blocks it all.
- - Free, and moved clear: a hero Briar's crown crawls over, one at the Kiln
-   King's open door, one still safe inside his brick.
+ - Free, and moved clear: a hero Briar's crown crawls over (#1857), one at
+   the Kiln King's open door, one still safe inside his brick.
  - The bosses drawn as sprites and the solid bodies do not hurt at the empty
    corners of their boxes.
 
@@ -31,8 +32,8 @@ from boss_touch_table import EASY, NORMAL, touch_cost, touch_iframes  # noqa: E4
 
 # Parts that hurt only while they strike.
 STRIKES = {(6, "fist"), (7, "head")}
-# One half-heart: the Kilnbacks (#1828), and the Sun Golem's shut body (#1823).
-# The pack throws nobody.
+# Half a touch: the Kilnbacks (#1828) and the Sun Golem's shut body (#1823,
+# #1997). The pack throws nobody.
 PACK, GOLEM_BODY = (2, "pack"), (6, "body")
 GRAZES = {PACK, GOLEM_BODY}
 CORVIN, WOLFKIN = 2, 0
@@ -136,12 +137,12 @@ def free(stage, x, y, setup=None, safe=0):
 def walked_over():
     """A hero pays for walking in, not for being walked over; an open body is
     free, and nobody is left inside the Kiln King's brick."""
-    for what, args in (("Briar's crown over a still hero", (1, 8, 8)),
-                       ("the Kiln King's open door", (2, 24, 24, 1)),
-                       ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60))):
+    for what, args, cost in (("Briar's crown over a still hero", (1, 8, 8), 0),
+                             ("the Kiln King's open door", (2, 24, 24, 1), 0),
+                             ("a safe hero inside the Kiln King", (2, 24, 24, 0, 60), 0)):
         lost, moved = free(*args)
         print(f"  {what}: costs {lost}, moved {moved} px")
-        assert lost == 0 and moved >= 8, (what, lost, moved)
+        assert lost == cost and moved >= 8, (what, lost, moved)
 
 
 def descent(pb):
@@ -154,7 +155,6 @@ def descent_briar():
     rows = audit.job((1, WOLFKIN, False, ""), defs=(10,), before=descent)
     print("  Briar in the descent:", [(r[1], r[5], r[7], r[8]) for r in rows])
     assert all(r[5] and r[7] >= NORMAL[1] for r in rows), rows
-    assert min(r[7] for r in rows) < 2 or NORMAL[1] >= 2, rows
 
 
 def descent_golem():
@@ -174,8 +174,9 @@ def main():
     walked_over()
     descent_briar()
     descent_golem()
-    assert set(EASY) == {1} and NORMAL == [2, 1, 1, 2, 2, 2, 2, 1, 2, 2], \
-        (NORMAL, EASY)                          # Briar, the Kiln King, the Hydra
+    # #1997: one and a half hearts on Harkstone, one on Briar Crown and the
+    # Kiln King, two on the rest, one on Easy; all above #1828's prices.
+    assert set(EASY) == {2} and NORMAL == [3, 2, 2] + [4] * 7, (NORMAL, EASY)
     bad, struck = [], set()
     with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         runs = [(s, h, e, w) for s in range(10)
@@ -208,9 +209,9 @@ def main():
                     if (s, part) not in STRIKES:
                         bad.append(f"{who}: never hurt")
                     continue
-                if graze and high > 1:
-                    bad.append(f"{who}: cost {high}, not half a heart")
-                if low < (1 if graze else want):
+                if graze and high > max(1, want // 2):
+                    bad.append(f"{who}: cost {high}, not half a touch")
+                if low < (max(1, want // 2) if graze else want):
                     bad.append(f"{who}: a touch cost {low}, table {want}")
                 if e and high > want:
                     bad.append(f"{who}: a touch cost {high} on Easy, table {want}")

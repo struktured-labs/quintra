@@ -6,7 +6,8 @@ Live ROM, Normal and Easy:
   * pack: between the drills a Kilnback walks over whoever stands in its way,
     and nothing on the floor says so. That costs nothing; walking into one
     costs half a heart. In a drill's marked charge it costs a still hero too;
-  * body: his shut kiln costs half a heart, on both difficulties;
+  * body: his shut kiln costs boss_touch.c's price for him, one heart on both
+    difficulties since #1997 (half a heart before);
   * orb: in Act IV it is spat only at a hero at least NEAR px from its mouth, on
     one axis or the other. Under the kiln it used to start 10 px away. From
     further off it still comes.
@@ -21,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_boss_identity import PL, addr, enter_boss, put16  # noqa: E402
 from test_bullet_kit import kit  # noqa: E402
 from test_kiln_curtain import ACT, FORCE, TX, TY, hold, kiln  # noqa: E402
+from boss_touch_table import EASY, NORMAL  # noqa: E402
 
 PATTERN, TIMER, ALIVE = (addr(s) for s in ("_cinder_pattern", "_cinder_timer", "_cinder_pack_alive"))
 PX, PY, OPEN = addr("_cinder_pack_x"), addr("_cinder_pack_y"), addr("_kiln_door")
@@ -127,8 +129,8 @@ def main():
         check(got == 1, f"{tag}: walking into one costs half a heart ({got})")
         got = touch(easy, WALL, False)
         check(got == 1, f"{tag}: a drill's marked charge costs a still hero half a heart ({got})")
-        got = body(easy)
-        check(got == 1, f"{tag}: the shut kiln costs half a heart ({got})")
+        got, want = body(easy), (EASY if easy else NORMAL)[2]
+        check(got == want, f"{tag}: the shut kiln costs {want} half-hearts ({got})")
         near, far = orbs(easy)
         check(near >= NEAR, f"{tag}: no orb starts within {NEAR} px of a hero under the kiln (nearest {near:.0f})")
         check(far > 0, f"{tag}: from further off it still comes ({far})")

@@ -199,6 +199,7 @@ verify: all check-balance-bot
 	cargo build --release -q -p quintra-procgen
 	bash scripts/test_smoke.sh
 	$(PYBOY_RUN) scripts/test_persistent_aim.py
+	$(PYBOY_RUN) scripts/test_boss_aim.py
 	uv run --quiet --with pyboy python scripts/test_procgen_parity.py
 	uv run --quiet --with pyboy python scripts/test_town.py
 	$(PYBOY_RUN) scripts/test_exit_confirm.py
@@ -266,6 +267,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_law_lock_readable.py
 	$(PYBOY_RUN) scripts/test_speed_cap.py
 	$(PYBOY_RUN) scripts/test_will_max.py
+	$(PYBOY_RUN) scripts/test_max_art_cells.py
 	$(PYBOY_RUN) scripts/test_will_tiers.py
 	$(PYBOY_RUN) scripts/test_picsean_tide_vortex.py
 	$(PYBOY_RUN) scripts/test_will_max_levels.py

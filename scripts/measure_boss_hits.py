@@ -94,6 +94,9 @@ def measure(stage, class_id, atk, frames=3600, will=False, phase=0):
             else:
                 put16(pb, PL + 9, pb.memory[head])
                 put16(pb, PL + 11, pb.memory[head + 1] + 24)
+            # #1996: the Blood Hydra's camp ring answers this very hero, who
+            # fires from one spot; this measures the guard, not camping.
+            pb.memory[addr('_miniboss_lob_t')] = 0
             pb.memory[PL + 13] = 2               # FACE_N
             pb.memory[PL + 15] = 200
             pb.memory[PL + 2] = pb.memory[PL + 1]

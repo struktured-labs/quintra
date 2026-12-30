@@ -5,6 +5,9 @@
 
 #include "game/boss_projectile.h"
 #include "game/bullet_kit.h"
+#include "game/boss_pace.h"
+#include "game/run_state.h"
+#include "game/hexa_boss.h"
 
 u8 kit_live;
 u8 kit_damage = 1;
@@ -54,6 +57,23 @@ static void kit_fill(entity_t *e) __naked {
         add hl, de
         set 7, (hl)             ; EF_BOSS_PROJECTILE
         ld  a, (bc)
+        ld  hl, #_boss_pace     ; #1997: 1 an eighth faster, 2 a quarter
+        bit 0, (hl)
+        jr  z, 24099$
+        ld  h, a
+        srl a
+        srl a
+        srl a
+        add a, h
+        jr  24100$
+    24099$:
+        bit 1, (hl)
+        jr  z, 24100$
+        ld  h, a
+        srl a
+        srl a
+        add a, h
+    24100$:
         ld  hl, #_kt_speed
         bit 7, (hl)             ; KIT_PETAL: three quarters
         jr  z, 24101$
@@ -200,6 +220,7 @@ void kit_shot(u8 x, u8 y, u8 angle, u8 style) BANKED {
     entity_t *e;
     if (!kit_room()) return;
     i = entity_spawn(ENT_PROJECTILE);
+    boss_pace = BOSS_PACE();
     kt_speed = style;
     kt_k = style &= 15u;
     kt_a = angle & 31u;
