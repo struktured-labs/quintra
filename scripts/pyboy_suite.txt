@@ -89,6 +89,7 @@ scripts/test_cartographer_scout.py
 scripts/test_champion_animation.py
 scripts/test_cinder_hit_feedback.py
 scripts/test_cinder_kill_hearts.py
+scripts/test_boss_hearts.py
 scripts/test_cinder_kite.py
 scripts/test_cinder_phase_heal.py
 scripts/test_claw_forms.py

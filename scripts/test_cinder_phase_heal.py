@@ -10,9 +10,16 @@ code path (no difficulty branch).
 Each Kilnback kill also drops its own half-heart (issue #248, covered by
 test_cinder_kill_hearts.py). This contract is about the transform pair, so
 it collects the kill hearts and checks the two that arrive after them.
+
+#2011: a boss fight drops at most BOSS_HEARTS_NORMAL hearts (boss_hearts.h),
+so the kills spend the budget and in a straight fight the pair drops nothing.
+Where it lands still matters (a kill heart that could not be placed leaves
+budget), so this test clears the count before the transform and checks the
+placement; test_boss_hearts.py pins the budget.
 """
 from pathlib import Path
 import os
+import re
 
 from test_boss_identity import EN, PL, TM, addr, enter_boss, put16
 from test_colossal_cinder import (
@@ -25,6 +32,9 @@ ENT_PICKUP = 3
 EF_ACTIVE = 0x01
 PICKUP_HEART_HALF = 0
 HP = 14
+HEARTS = int(re.search(r"#define BOSS_HEARTS_NORMAL (\d+)", (
+    Path(__file__).resolve().parent.parent / "src/game/boss_hearts.h")
+    .read_text()).group(1))
 ROOM_W, ROOM_H = 20, 17
 BGT_WALL, BGT_WALL_CRACK = 2, 24
 
@@ -157,14 +167,16 @@ def drive_to_transform(pb, boss):
             # count heals (1 + ai_data[2] each), not pickups.
             kill_hearts = set(heart_pickups(pb))
             heals = sum(1 + pb.memory[ep + 19] for ep in kill_hearts)
-            assert heals == 5, (
-                f"expected one heal per Kilnback kill, found {heals} on "
-                f"{len(kill_hearts)} hearts")
+            assert heals == min(5, HEARTS), (
+                f"expected one heal per Kilnback kill up to the budget "
+                f"{HEARTS}, found {heals} on {len(kill_hearts)} hearts")
             # The champion collects them, as a hurt player would, so the
             # transform pair drops onto its own seats (an uncollected floor
             # stacks the pair instead: test_cinder_kill_hearts.py).
             for ep in kill_hearts:
                 pb.memory[ep + 1] = 0
+            # A fresh budget, so the pair drops and its seats are checked.
+            pb.memory[addr("_boss_hearts_used")] = 0
             return set()
     raise AssertionError(
         f"pack did not begin metamorphosis "
