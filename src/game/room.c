@@ -241,8 +241,9 @@ static u8 room_beat_pass;
 // South matches the champion's room-entry facing. Hold Aim fires this after
 // the D-pad is released; a later direction replaces it and then sticks.
 u8 player_aim_dir = 4;
-// Thumbs almost never release both diagonal keys on the same frame. Keep the
-// stored diagonal for this many leftover-cardinal frames, then accept it.
+// Allow five staggered release samples (~84 ms at one pass per frame).
+// The countdown ticks before the retained heading is checked.
+#define AIM_RELEASE_GRACE 6
 u8 aim_release_grace;
 // Continue drops the player straight into the suspended room, with no
 // walk-in vignette to orient them. The title arms this hold; every hostile
@@ -1286,8 +1287,19 @@ void room_exit(void) {
 // dir8 index for a live step. dx, dy are -1, 0, or +1.
 // A table avoids SDCC's expensive signed comparisons (was ~98 bytes).
 static const u8 room_aim_step_table[9] = {7, 0, 1, 6, 4, 2, 5, 4, 3};
-static u8 room_aim_from_step(i8 dx, i8 dy) {
-    return room_aim_step_table[(u8)((dy + 1) * 3 + (dx + 1))];
+static void room_retain_aim(i8 dx, i8 dy) {
+    u8 n = room_aim_step_table[(u8)((dy + 1) * 3 + (dx + 1))];
+    // A live cardinal still steers ranged fire immediately. Delay only
+    // replacing a retained diagonal with one of its own components.
+    if (n & 1) {
+        aim_release_grace = AIM_RELEASE_GRACE;
+    } else if (aim_release_grace) {
+        if (player_penta_aim
+            && (n == (u8)((player_aim_dir - 1) & 7)
+                || n == (u8)((player_aim_dir + 1) & 7))) return;
+        aim_release_grace = 0;
+    }
+    player_aim_dir = n;
 }
 
 
@@ -1419,6 +1431,13 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         rush_swap();   // one arena, no map: swap the B tool instead (#1758)
     }
     if (rush_swap_ticks) rush_swap_tick();
+    // Slow masks movement on alternate passes. Only a real neutral pad
+    // ends release grace early, so thawing a held axis cannot look like a
+    // fresh press (#2012). Count masked passes too, to bound turn latency.
+    if (aim_release_grace) {
+        if (!(keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN))) aim_release_grace = 0;
+        else if (!g_hitstop) aim_release_grace--;
+    }
     // Screen controls stay trustworthy; only in-world movement/actions are
     // slowed, stopped, or adaptively remapped by an active condition.
     // The filter itself ignores every status but Slow, Stop, Confusion and
@@ -1561,21 +1580,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (keys & J_UP)    { dy = -1; player.facing = FACE_N; moved = 1; }
         if (keys & J_DOWN)  { dy = +1; player.facing = FACE_S; moved = 1; }
 
-        // Any live direction, including a diagonal, becomes the retained aim.
-        // Releasing the pad leaves player_aim_dir untouched, including the
-        // one-frame cardinal a staggered diagonal release produces.
-        if (dx || dy) {
-            u8 n = room_aim_from_step(dx, dy);
-            if (dx && dy) aim_release_grace = 5;
-            else if (aim_release_grace) aim_release_grace--;
-            if (!(player_penta_aim && aim_release_grace
-                  && (player_aim_dir & 1)
-                  && (n == (u8)((player_aim_dir - 1) & 7)
-                      || n == (u8)((player_aim_dir + 1) & 7))))
-                player_aim_dir = n;
-        } else {
-            aim_release_grace = 0;
-        }
+        if (dx || dy) room_retain_aim(dx, dy);
 
         // The cardinal facing byte still prefers the previous heading when an
         // A-only diagonal includes it. Shots read player_aim_dir instead.
