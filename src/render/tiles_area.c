@@ -5,6 +5,7 @@
 
 #include "game/dungeon_director.h"
 #include "game/room.h"
+#include "game/dungeon_law.h"
 #include "game/law_lock.h"
 #include "game/puzzle.h"
 #include "game/procgen.h"
@@ -146,6 +147,10 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
     {
         u8 gate = LAW_LOCK_ATTR_OVERRIDE(x, y, tile);
         if (gate != 0xFF) return gate;
+    }
+    {
+        u8 face = LAW_SWITCH_ATTR_OVERRIDE(x, y, tile);   // #2007
+        if (face != 0xFF) return face;
     }
     if (tile == BGT_DOOR) {
         if ((y == 0 && room_objective_dir == DIR_N)
@@ -388,7 +393,7 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
     u8 origin = ROOM_BG_MAP_X(0);
     u8 live = PUZZLE_ATTR_LIVE() ? 1 : 0;
     u8 law_pillar = law_lock_gate_dirs ? BGT_PILLAR : BGT_DOOR;
-    u8 law_switch = law_lock_has_altar ? BGT_SWITCH : BGT_DOOR;
+    u8 law_switch = (law_lock_has_altar || law_switch_x != 0xFF) ? BGT_SWITCH : BGT_DOOR;
     u8 px, n;
     const u8 *t;
     u8 *a;
