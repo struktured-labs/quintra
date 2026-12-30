@@ -136,7 +136,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
     if (e->ai_data[2]==DUEL_SKIN) return duel_draw(oam);
     if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(golem_cells_first(oam));   /* #1991 */
-    if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
+    if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(boss_cells_first(oam));   /* #1880 */
     if (e->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_draw(oam);
     if (e->ai_data[2]==WYRM_SKIN && WYRM_LIVE()) return wyrm_draw(oam);
     if (e->ai_data[2]==BOG_SKIN && BOG_LIVE()) return bog_draw(oam);
