@@ -1,6 +1,7 @@
 #ifndef QUINTRA_GOLEM_CELLS_H
 #define QUINTRA_GOLEM_CELLS_H
-// The Sun Golem's fists, bear and idols may flicker on a crowded line (#1991).
+// The Sun Golem's fists, bear and idols may flicker on a crowded line (#1991),
+// and so may the Blood Hydra's necks and heads (#1880).
 //
 // They were drawn before the generic pass, where oam_cap never hides a cell.
 // #1742 kept the resting fists on rows that left every line at 10 OBJs or
@@ -20,5 +21,12 @@
 #include "core/types.h"
 
 u8 golem_cells_first(u8 oam) BANKED;
+
+// The same for a boss drawn wholly in sprites that are not a body: the bar
+// first, then the generic range starts. The Blood Hydra's necks, heads and
+// stump glows (#1880): the hero, five neck segments, a head's open-jaw row
+// and a stump glow came to 11 on a line in the Normal Picsean fight, and
+// none of them could be hidden.
+u8 boss_cells_first(u8 oam) BANKED;
 
 #endif
