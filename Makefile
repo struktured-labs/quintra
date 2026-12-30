@@ -266,6 +266,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_law_lock_readable.py
 	$(PYBOY_RUN) scripts/test_speed_cap.py
 	$(PYBOY_RUN) scripts/test_will_max.py
+	$(PYBOY_RUN) scripts/test_max_art_cells.py
 	$(PYBOY_RUN) scripts/test_will_tiers.py
 	$(PYBOY_RUN) scripts/test_picsean_tide_vortex.py
 	$(PYBOY_RUN) scripts/test_will_max_levels.py

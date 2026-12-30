@@ -62,9 +62,11 @@ def run(pb, level, case):
             crawler(pb, s, 8 + (s - 4) * 12, 64)
     pb.button_press(pad)
     pb.button_press("a")
+    started = False
     cap_hid = 0
     for f in range(1200):
         pb.tick()
+        started |= bool(live(pb))
         if any(pb.memory[CAP_HID + k] for k in range(4, 40)):
             cap_hid = 1
         if case == "hit" and f == 6:
@@ -103,6 +105,7 @@ def run(pb, level, case):
                     pb.memory[CAP_HIDDEN] = 1
         if f > 8 and not live(pb):
             break
+    assert started, f"L{level} {case}: the art never started"
     assert not live(pb), f"L{level} {case}: the art never ended"
     # Let go and let a last ordinary shot (fired as A is released) leave
     # with the rest of the room, then settle an empty room.
