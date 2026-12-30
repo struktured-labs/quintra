@@ -3882,6 +3882,7 @@ _CONFUSION_REMAP = (
     {0x01: 0x04, 0x04: 0x01, 0x08: 0x02, 0x02: 0x08},
     {0x01: 0x08, 0x08: 0x01, 0x04: 0x02, 0x02: 0x04},
 )
+STATUS_SLOW = 3        # QSTATUS_SLOW
 STATUS_CONFUSION = 6   # QSTATUS_CONFUSION
 
 
@@ -4560,6 +4561,20 @@ def doom_action(obs: dict) -> int | None:
         _doom.update(key=key, target=target)
     if doom_feet_cell(obs) == target:
         return 0
+    # #1581: Slow leaves a speed-4 hero only 60 walking pixels before
+    # Absolute Zero. The far corner is 72 px by the cardinal route. Walk
+    # both axes together where the entire rectangle to shelter is clear.
+    # Stop each axis by the feet the strike checks. The route grid can
+    # enter the target up to 6 px before the feet do when walking left.
+    if (obs.get("status_kind") == STATUS_SLOW
+            and any(h.get("wyrm_target") for h in obs["hostiles"])):
+        x0, x1 = sorted((start[0], target[0]))
+        y0, y1 = sorted((start[1], target[1]))
+        if all((x, y) in dist and free((x, y))
+               for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)):
+            fx, fy = doom_feet_cell(obs)
+            dx, dy = target[0] - fx, target[1] - fy
+            return (axis_action(dx, 0) if dx else 0) | (axis_action(0, dy) if dy else 0)
     if start == target:
         px, py = _doom_pose(target)
         return axis_action(px - obs["x"], py - obs["y"])
