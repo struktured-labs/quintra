@@ -4923,6 +4923,19 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pilot_puzzles.puzzle_action(obs, elapsed)
     if action is None:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
+        # A lone Fold Star can bob behind a pillar beyond Tail Spike's
+        # firing lanes. Once the stall breaker has marked it unreachable,
+        # Sauran can tap Thunder through cover during a contraction.
+        # Keep the routed step. Thunder targets the only body in range.
+        # Leave 8 px of its 104 px range for the centre offsets (magic.c).
+        if (obs.get("class_id") == 1 and len(obs["hostiles"]) == 1
+                and elapsed % 24 < 4 and obs.get("mp", 0)):
+            star = obs["hostiles"][0]
+            if (fold_open(star) and star.get("on_screen")
+                    and _shunned.get(_target_key(obs, star), -1) > elapsed
+                    and not hostile_firing_action(obs, star, SAURAN_ROOM_FIRE)
+                    and abs(star["x"] - obs["x"]) + abs(star["y"] - obs["y"]) <= 96):
+                action = (action & 0x0F) | ACTION_B
         if (not action & 0x0F and obs["hostiles"]
                 and not corner_holding(obs, elapsed)):
             action |= unstick_step(obs)

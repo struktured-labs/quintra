@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_pyboy_checkpoints as pilot  # noqa: E402
-from quintra_pyboy_env import ACTION_A, ACTION_RIGHT  # noqa: E402
+from quintra_pyboy_env import ACTION_A, ACTION_B, ACTION_RIGHT  # noqa: E402
 
 FOLD = pilot.ENEMY_FOLD_STAR
 TILES = [1] * (20 * 17)
@@ -132,6 +132,35 @@ def engage() -> None:
     pilot.reset_pilot()
 
 
+def thunder() -> None:
+    """Room 212 after the Easy Hydra. A pillar blocks the last Fold Star."""
+    target = dict(star(2, 72, 32, 0, 50), on_screen=True)
+    tiles = TILES.copy()
+    tiles[5 * 20 + 9] = 21
+    room = dict(obs(72, 55, [target]), tiles=tiles, mp=3, room=212)
+
+    def beat(frame=312, marked=True, **changes):
+        pilot.reset_pilot()
+        if marked:
+            pilot._shun(room, target, 300)
+        return pilot.controller_action({**room, **changes}, frame)
+
+    check(not beat(marked=False) & ACTION_B, "try the usual route first")
+    check(not beat(tiles=TILES) & ACTION_B, "use Tail Spike on a clear lane")
+    actions = [beat()] + [pilot.controller_action(room, t) for t in range(313, 317)]
+    check([a & (ACTION_A | ACTION_B) for a in actions] == [ACTION_B] * 4 + [0],
+          f"tap Thunder through cover and release without A ({actions})")
+    for changes in (dict(state=1), dict(phase_timer=5), dict(on_screen=False),
+                    dict(y=160)):
+        check(not beat(hostiles=[{**target, **changes}]) & ACTION_B,
+              f"save MP outside the Thunder window {changes}")
+    check(not beat(mp=0) & ACTION_B, "skip Thunder without MP")
+    check(not beat(class_id=4) & ACTION_B, "Vespine keeps the ordinary route")
+    check(not beat(hostiles=[target, dict(target, slot=3)]) & ACTION_B,
+          "save Thunder while a second target could take it")
+    pilot.reset_pilot()
+
+
 def main() -> int:
     print("[fold-window] target_cost")
     costs()
@@ -139,6 +168,7 @@ def main() -> int:
     picks()
     print("[fold-window] _controller_action inside the retreat radius")
     engage()
+    thunder()
     if failures:
         print(f"[fold-window] FAIL {len(failures)}")
         return 1
