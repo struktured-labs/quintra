@@ -44,14 +44,17 @@ static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
 // later stage scenery. Validate each complete champion-sized body, then peel
 // outward in deterministic tile rings if a biome pillar occupies that site.
 // This is generation-time only, so the cold collision calls never tax play.
-static void place_wide_enemy_clear(entity_t *e, i16 px, i16 py) {
-    i8 radius, dx, dy;
+// Each ring is tried top row first; with down set, bottom row first, so
+// the cell one tile below beats the cell one tile above (#2045).
+static void place_wide_enemy_clear_dir(entity_t *e, i16 px, i16 py, i8 down) {
+    i8 radius, dx, dy, ry;
     if (enemy_spawn_position_clear(e, px, py)) {
         e->x = FIX8(px); e->y = FIX8(py);
         return;
     }
     for (radius = 1; radius <= 8; ++radius) {
-        for (dy = (i8)-radius; dy <= radius; ++dy) {
+        for (ry = (i8)-radius; ry <= radius; ++ry) {
+            dy = down ? (i8)-ry : ry;
             for (dx = (i8)-radius; dx <= radius; ++dx) {
                 i8 ax = dx < 0 ? (i8)-dx : dx;
                 i8 ay = dy < 0 ? (i8)-dy : dy;
@@ -74,11 +77,22 @@ static void place_wide_enemy_clear(entity_t *e, i16 px, i16 py) {
     }
 }
 
+static void place_wide_enemy_clear(entity_t *e, i16 px, i16 py) {
+    place_wide_enemy_clear_dir(e, px, py, 0);
+}
+
 void procgen_settle_spawn(u8 idx) BANKED {
     entity_t *e = &entities[idx];
     i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
     if (!enemy_spawn_position_clear(e, px, py))
         place_wide_enemy_clear(e, px, py);
+}
+
+void procgen_settle_spawn_down(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
+    if (!enemy_spawn_position_clear(e, px, py))
+        place_wide_enemy_clear_dir(e, px, py, 1);
 }
 
 u8 procgen_spawn_clear(u8 idx) BANKED {
