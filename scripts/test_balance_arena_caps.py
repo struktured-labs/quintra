@@ -28,13 +28,25 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from balance_arena import (BOSS_FRAMES_DEFAULT, BOSS_KILL_FRAMES_MAX, FIELDS,  # noqa: E402
                            HEXA_STEP7_KILL_FRAMES_MAX, MINIBOSS_FRAMES_DEFAULT,
                            KIND_FRAMES_DEFAULT, KINDS, build_parser, outcome_summary,
-                           slice_cap)
+                           slice_cap, input_mode, A_A, A_B, A_LEFT, A_UP)
 from quintra_tmp import tmp_root  # noqa: E402
 from test_balance_harness import synthetic  # noqa: E402
 
 FPS = 60
 # #1473: a step-7 Hexa kill takes 4.0-4.6 minutes in the issue's sweeps.
 HEXA_KILL_MIN_REPORTED = int(4.6 * 60 * FPS)
+
+
+def test_input_stats_are_opt_in():
+    assert not build_parser().parse_args([]).input_stats
+    assert build_parser().parse_args(["--kinds", "hexa", "--input-stats"]).input_stats
+    assert "input_stats" not in FIELDS
+    for extra in (0, A_B):
+        assert input_mode(extra) == "still"
+        assert input_mode(extra | A_A) == "fire"
+        for pad in (A_UP, A_LEFT | A_UP):
+            assert input_mode(extra | pad) == "walk"
+            assert input_mode(extra | pad | A_A) == "tap"
 
 
 def test_hexa_cap_clears_the_step7_kill():
