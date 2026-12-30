@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "core/types.h"
+#include "game/bullet_kit.h"
 #include "game/entity.h"
 #include "game/magic.h"
 #include "game/player.h"
@@ -22,6 +23,7 @@ void entity_init_room(void) BANKED {
     u8 large;
     memset(entities, 0, sizeof(entities));
     boss_hearts_left = procgen_current_room_is_boss ? BOSS_HEART_LIMIT : HEARTS_UNLIMITED;
+    kit_cap_room = 0;               // #1910: The Unnamer sets his own
     pickup_list_ok = 0;    // a new room, a new pickup list (pickup.c)
     magic_room_serial++;   // spells drop room-bound state (magic.c)
     status_clear_enemies();

@@ -155,10 +155,11 @@ void kit_tick(void) BANKED {
 }
 
 u8 kit_room(void) BANKED {
+    u8 cap = RUN_IS_EASY() ? KIT_CAP_EASY
+        : hexa_boss_active ? KIT_CAP_HEXA : KIT_CAP;
     // The boss engine's own count of free slots and hostile shots.
     boss_projectile_batch(1);
     boss_projectile_batch(0);
-    return SCRATCH_BOSS_BATCH[0] > KIT_SPARE
-        && SCRATCH_BOSS_BATCH[1] < (RUN_IS_EASY() ? KIT_CAP_EASY
-            : hexa_boss_active ? KIT_CAP_HEXA : KIT_CAP);
+    if (kit_cap_room && kit_cap_room < cap) cap = kit_cap_room;   // #1910
+    return SCRATCH_BOSS_BATCH[0] > KIT_SPARE && SCRATCH_BOSS_BATCH[1] < cap;
 }

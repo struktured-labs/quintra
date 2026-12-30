@@ -53,6 +53,13 @@
 #define KIT_CAP      18u
 #define KIT_CAP_EASY 12u
 #define KIT_CAP_HEXA 24u        // her body is background: the OBJs are free (#1765)
+// The Unnamer (#1910): of the 40 OBJ the hero takes 4, the boss bar 4 and his
+// 4x4 body 16 (no blank cell to spare), leaving 16 for shots, sparks and two
+// Void Halos. At 18, 5-7% of his shots' frames after the Refusal had no OBJ:
+// bullets nobody could see. finale_volley sets kit_cap_room; a new room
+// clears it (entity_init_room).
+#define KIT_CAP_UNNAMER 14u
+extern u8 kit_cap_room;          // 0: the usual cap
 #define KIT_SPARE     6u
 
 // A pearl on its way back (ai_data[6]): the hero's shot, flown by kit_bat_tick.

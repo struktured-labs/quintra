@@ -10,6 +10,7 @@
 #include "game/hexa_boss.h"
 
 u8 kit_live;
+u8 kit_cap_room;                 // #1910
 u8 kit_damage = 1;
 static u8 kt_x, kt_y, kt_a, kt_k, kt_speed;   // kit_fill's arguments
 
