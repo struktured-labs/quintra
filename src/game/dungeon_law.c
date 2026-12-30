@@ -212,6 +212,9 @@ static u32 law_bodies_clear(void) {
     return mask;
 }
 
+// The first pixel row below the row-5 wall (dungeon_law.c, law_apply_room).
+#define LAW_ROW_WALL_BELOW_PX 48
+
 static u8 law_try_toggle_at(u8 tx, u8 ty) {
     u32 before;
     u8 i;
@@ -221,8 +224,14 @@ static u8 law_try_toggle_at(u8 tx, u8 ty) {
     if (law_lock_has_altar) dungeon_law_apply_room(1);
     else law_apply_room(1);
     for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((before & ((u32)1 << i)) && !procgen_spawn_clear(i))
-            procgen_settle_spawn(i);
+        if ((before & ((u32)1 << i)) && !procgen_spawn_clear(i)) {
+            // #2045: a body the row-5 wall closed over (its top is on row 5
+            // or above; the column wall starts at row 24) settles downward,
+            // into the court, never up into the side hall's alcove.
+            if (FIX8_TO_INT(entities[i].y) < LAW_ROW_WALL_BELOW_PX)
+                procgen_settle_spawn_down(i);
+            else procgen_settle_spawn(i);
+        }
     dungeon_law_toggle_pending = 1;
     return 1;
 }

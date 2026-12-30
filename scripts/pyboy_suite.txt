@@ -462,6 +462,7 @@ scripts/test_veil_magus_reappear.py
 scripts/test_wizrobe_casters.py
 scripts/test_basilisk_wall.py
 scripts/test_law_toggle_settles_bodies.py
+scripts/test_law_toggle_alcove.py
 scripts/test_victory.py
 scripts/test_village_chart.py
 scripts/test_vignette_walkin.py
