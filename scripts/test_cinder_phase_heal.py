@@ -1,15 +1,7 @@
 #!/usr/bin/env python3
-"""ROM contract: the Kilnback pack drops two reachable half-hearts as it fuses
-into the Kiln King (#1480).
-
-Phase 1 can chip the champion down, and the 64-tick metamorphosis used to
-heal nothing. This locks the mid-transform pair: both hearts spawn, sit on
-reachable floor, and stay clear of live fire pools. Easy mode is the same
-code path (no difficulty branch).
-
-Each Kilnback kill also drops its own half-heart (issue #248, covered by
-test_cinder_kill_hearts.py). This contract is about the transform pair, so
-it collects the kill hearts and checks the two that arrive after them.
+"""#2011: The transform still leaves one accessible half-heart after
+the midway Kilnback drop has been collected. It must stay clear of fire
+through the unfold. test_cinder_kill_hearts leaves both on the floor.
 """
 from pathlib import Path
 import os
@@ -119,10 +111,10 @@ def reachable_from_player(pb, x, y):
     return False
 
 
-def assert_hearts_ok(pb, when, kill_hearts=()):
-    hearts = [ep for ep in heart_pickups(pb) if ep not in kill_hearts]
-    assert len(hearts) == 2, (
-        f"{when}: expected 2 half-hearts, found {len(hearts)} at "
+def assert_hearts_ok(pb, when):
+    hearts = heart_pickups(pb)
+    assert len(hearts) == 1, (
+        f"{when}: expected 1 half-heart, found {len(hearts)} at "
         f"{[entity_xy(pb, ep) for ep in hearts]}"
     )
     positions = [entity_xy(pb, ep) for ep in hearts]
@@ -138,8 +130,6 @@ def assert_hearts_ok(pb, when, kill_hearts=()):
             f"{when}: heart at {(x, y)} is not reachable from the champion "
             f"at {(pb.memory[PL+9], pb.memory[PL+11])}"
         )
-    # The pair should be distinct seats, not two stacked drops.
-    assert positions[0] != positions[1], f"{when}: both hearts stacked at {positions[0]}"
     return positions
 
 
@@ -147,25 +137,22 @@ def drive_to_transform(pb, boss):
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     clear_hostiles(pb)
-    pb.memory[boss + HP] = 180     # 3/4 of 240: the pack's last band ends
+    # Cross three bodies at once. Observe the first drop before asking
+    # for the transform, since a frame can end inside pickup_spawn.
+    pb.memory[boss + HP] = 204
+    for _ in range(80):
+        keep_alive(pb, 1)
+        if pb.memory[CINDER_ALIVE] == 2:
+            break
+    assert pb.memory[CINDER_ALIVE] == 2
+    kill_hearts = heart_pickups(pb)
+    assert len(kill_hearts) == 1 and not pb.memory[kill_hearts[0] + 19]
+    pb.memory[kill_hearts[0] + 1] = 0
+    pb.memory[boss + HP] = 180
     for _ in range(80):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 1:
-            # The pack's last tick drops the kill hearts; the transform
-            # pair only arrives on the first metamorphosis tick.
-            # Past the #527 floor budget the later kill hearts stack, so
-            # count heals (1 + ai_data[2] each), not pickups.
-            kill_hearts = set(heart_pickups(pb))
-            heals = sum(1 + pb.memory[ep + 19] for ep in kill_hearts)
-            assert heals == 5, (
-                f"expected one heal per Kilnback kill, found {heals} on "
-                f"{len(kill_hearts)} hearts")
-            # The champion collects them, as a hurt player would, so the
-            # transform pair drops onto its own seats (an uncollected floor
-            # stacks the pair instead: test_cinder_kill_hearts.py).
-            for ep in kill_hearts:
-                pb.memory[ep + 1] = 0
-            return set()
+            return
     raise AssertionError(
         f"pack did not begin metamorphosis "
         f"(phase={pb.memory[CINDER_PHASE]} alive={pb.memory[CINDER_ALIVE]})"
@@ -175,10 +162,10 @@ def drive_to_transform(pb, boss):
 def main():
     pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     assert pb.memory[CINDER_PHASE] == 0, "Cinder fight did not start in pack phase"
-    kill_hearts = drive_to_transform(pb, boss)
+    drive_to_transform(pb, boss)
     assert pb.memory[CINDER_PHASE] == 1
 
-    # The transform pair drops on the first metamorphosis tick. Crossing
+    # The transform heart drops on the first metamorphosis tick. Crossing
     # 3/4 HP (the five 12-HP Kilnbacks are the first 60, #1480) runs the
     # shared Colossus phase beat, which holds the Cinder driver for ~40
     # frames; depending on frame phase it lands before or after the pack's
@@ -192,17 +179,17 @@ def main():
         f"metamorphosis never ticked (phase={pb.memory[CINDER_PHASE]} "
         f"timer={pb.memory[timer]})")
     # Park the champion on open floor so the reachability flood-fill is
-    # honest and the preview shows both drops.
+    # honest and the preview shows the drop.
     put16(pb, PL + 9, 80)
     put16(pb, PL + 11, 112)
     pb.memory[PL + 15] = 255
     # The Ember arena is 224px wide. Park the camera on the shared
-    # 160px window so both drops are on-screen for the preview.
+    # 160px window so the drop are on-screen for the preview.
     cam_x, cam_y = addr("_room_camera_x"), addr("_room_camera_y")
     pb.memory[cam_x] = pb.memory[cam_y] = 0
     pb.memory[0xFF43] = pb.memory[0xFF42] = 0
     keep_alive(pb, 2)
-    positions = assert_hearts_ok(pb, "during transform", kill_hearts)
+    positions = assert_hearts_ok(pb, "during transform")
 
     PREVIEW.parent.mkdir(parents=True, exist_ok=True)
     pb.screen.image.save(str(PREVIEW))
@@ -213,10 +200,10 @@ def main():
             break
         keep_alive(pb, 1)
     assert pb.memory[CINDER_PHASE] == 2, "Cinder Rex did not unfold"
-    assert_hearts_ok(pb, "as phase 2 begins", kill_hearts)
+    assert_hearts_ok(pb, "as phase 2 begins")
 
     print(
-        f"[cinder-phase-heal] PASS two half-hearts at {positions} "
+        f"[cinder-phase-heal] PASS one half-heart at {positions} "
         f"during transform, still present and clear of fire as Rex unfolds; "
         f"preview={PREVIEW}",
         flush=True,

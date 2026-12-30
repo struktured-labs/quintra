@@ -24,7 +24,7 @@ FLOORS = {
     # raise them as the boss renderers land).
     "boss S1": (52.0, 44.0),
     # S3 and S5 re-pinned by #527's phase-2 budget call: at most
-    # CINDER_HEART_BUDGET (2) Cinder hearts on the floor, extra drops stack;
+    # two Cinder hearts on the floor (#2011 also caps total drops at two);
     # volleys count the entity table once. Measured S3 41.7/26 (was 34.1/22)
     # and S5 44.3/32 (was 40.8/26) on main a43f1886.
     "boss S3 Cinder Rex (S3)": (39.0, 24.0),

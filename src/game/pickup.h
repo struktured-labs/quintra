@@ -6,6 +6,12 @@
 #include "core/types.h"
 #include "game/entity.h"
 
+// #2011: every in-fight source shares two heart drops. Room entry sets
+// the allowance and the boss fall lifts it before the victory spoils.
+#define BOSS_HEART_LIMIT 2
+#define HEARTS_UNLIMITED 0xFF
+extern u8 boss_hearts_left;
+
 // Pickup kinds (ai_data[0])
 #define PICKUP_HEART_HALF 0
 #define PICKUP_COIN_1     1

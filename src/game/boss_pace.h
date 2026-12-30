@@ -33,8 +33,12 @@ extern u8 boss_pace;
 // at five bosses and a quarter less at three cost 30 wins of 90 to 28.
 // Stages 1 to 9: Harkstone, Briar Crown, the Kiln King, Rimeweaver, Bogheart,
 // Duskharrow, the Sun Golem, the Blood Hydra, The Unnamer.
+// The Kiln King's bullets hurt half (#2011): two hearts a fight instead of
+// his pack's seven left an average strong build 0 wins in 10 on Normal. At
+// half, 13 of 40 (wins 1.9-5.0 min, median 4.1); at three quarters 6 of 40;
+// main's bullet speed with full damage 3 of 40. His touch stays one heart.
 #ifndef BOSS_SHOT_HURT
-#define BOSS_SHOT_HURT { 4, 4, 4,  4, 4, 4,  4, 4, 4 }
+#define BOSS_SHOT_HURT { 4, 4, 2,  4, 4, 4,  4, 4, 4 }
 #endif
 
 #endif

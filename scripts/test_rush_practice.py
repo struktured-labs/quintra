@@ -3,7 +3,7 @@ import re
 
 from test_title_version import font_tiles
 import quintra_rush_page as page
-from test_boss_rush import (ROOT, Emu, BOSS, ROOM, TITLE, IS_BOSS, HEXA_ON, RS,
+from test_boss_rush import (ROOT, Emu, sym, BOSS, ROOM, TITLE, IS_BOSS, HEXA_ON, RS,
                             RS_ROOM, BOSS_ROOMS, PL, PL_HP, RS_BB, RUSH_STATE)
 
 
@@ -54,6 +54,7 @@ def practice(k):
         assert e.until(lambda: e.scr() == ROOM and e.m[HEXA_ON if k == 9 else IS_BOSS], 1200) >= 0
         e.tick(35)
         assert e.m[RS + RS_BB] == k
+        assert e.m[sym("_boss_hearts_left")] == 2, f"practice {k}: heart allowance"
         if k < 9:
             assert e.m[RS + RS_ROOM] == BOSS_ROOMS[k] and e.giant()[0] == k
         assert e.m[PL + 16] == k * 10 and e.m[PL + 50] == k * 8, list(e.m[PL:PL+55])

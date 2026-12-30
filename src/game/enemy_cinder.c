@@ -323,8 +323,10 @@ static void cinder_update_alive(entity_t *e) {
         u8 fallen = (u8)(cinder_pack_alive - 1);
         cinder_hazard_add((u8)(cinder_pack_x[fallen] + 8),
             (u8)(cinder_pack_y[fallen] + 8), 0, 40);
-        // Guaranteed half-heart beside the fallen body, clear of its pool.
-        cinder_drop_kill_heart(cinder_pack_x[fallen], cinder_pack_y[fallen]);
+        // Crossing the middle of the pack pays once, even if one blow
+        // took several bodies. Save the other drop for the transform.
+        if (fallen == CINDER_KILNBACKS / 2)
+            cinder_drop_kill_heart(cinder_pack_x[fallen], cinder_pack_y[fallen]);
         cinder_pack_alive--;
         room_shake(1, 14);
         sfx_play(SFX_DEATH);
@@ -422,7 +424,7 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
 
 static void cinder_transform_tick(entity_t *e) {
     u8 i;
-    if (cinder_timer == 0) cinder_drop_phase_hearts();
+    if (cinder_timer == 0) cinder_drop_phase_heart();
     for (i = 0; i < CINDER_KILNBACKS; ++i)
         cinder_move_member(i, (u8)(80 + i * 8), 58, 2);
     if ((cinder_timer & 7) == 0) {
@@ -558,7 +560,10 @@ void cinder_draw(void) BANKED {
     u8 i, oam = 4, pal, flash, hurt;
     if (!cinder_pack_active || cinder_boss_index >= MAX_ENTITIES) return;
     e = &entities[cinder_boss_index];
-    if (!(e->flags & EF_ACTIVE)) {
+    // #2011: the kill frees the boss's slot and the first spoil heart can
+    // take it. Read as the boss, the heart lost its keep mark to the
+    // hit-flash countdown and vanished, and the wreck waited for it.
+    if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) {
         // Defeated: the Kiln King leaves its wreck in the arena.
         if (cinder_phase == 2) kiln_fall();
         cinder_pack_retire();
