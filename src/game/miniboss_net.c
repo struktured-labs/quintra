@@ -5,7 +5,9 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/enemy_ai.h"
+#include "game/boss_doom.h"
 #include "game/enemy_grid.h"
+#include "game/golem_huge.h"
 #include "game/entity.h"
 #include "game/late_miniboss.h"
 #include "game/magic.h"
@@ -15,6 +17,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/status.h"
+#include "game/sun_golem.h"
 #include "game/trap_magma.h"
 #include "render/tiles.h"
 
@@ -244,7 +247,10 @@ static void lob_tick(entity_t *e) {
     u8 slot, fly = LOB_FLY;
     if (--miniboss_lob_t == 0) {
         // It lands as an ordinary hit: a ward, armour and i-frames all count.
-        slot = projectile_spawn_enemy_v((i16)miniboss_lob_x, (i16)miniboss_lob_y, 1, 0, e->damage);
+        // A Colossus's own damage is its body's: the area strike's 2 is the
+        // size of a hit on a spot (#1996).
+        slot = projectile_spawn_enemy_v((i16)miniboss_lob_x, (i16)miniboss_lob_y, 1, 0,
+            (e->ai_data[3] & 1) ? BOSS_LOB_DMG : e->damage);
         if (slot != 0xFF) {
             entity_t *s = &entities[slot];
             s->x = (ppos_t)(miniboss_lob_x - LOB_R);
@@ -353,4 +359,58 @@ u8 miniboss_net_tick(entity_t *e) BANKED {
         sfx_play(SFX_TICK);
     }
     return 0;
+}
+
+// ----------------------------------------------- the lob, for a Colossus (#1996)
+
+// A hero who fires from one spot at a Colossus: only firing counts, about a
+// second of it. A camp that starts near the last ring, soon after it, starts
+// half way. Nothing counts while a Doom Strike omen or the Sun Golem's grid
+// is up: the boss has handed out the safe squares then.
+static u8 boss_lob_ago;          // ticks since the last one landed, to 255
+
+static u8 boss_camp(u8 dt) {
+    if (player_status_kind == QSTATUS_STOP || apart(camp_x, (u8)player.x) > CAMP_BOX
+        || apart(camp_y, (u8)player.y) > CAMP_BOX) {
+        camp_x = (u8)player.x;
+        camp_y = (u8)player.y;
+        camp_t = boss_lob_ago < BOSS_LOB_NEAR_T && apart(camp_x, (u8)(miniboss_lob_x - 8)) < BOSS_LOB_NEAR
+            && apart(camp_y, (u8)(miniboss_lob_y - 10)) < BOSS_LOB_NEAR ? BOSS_LOB_AGAIN : 0;
+    } else if (player.fire_cooldown) {
+        while (dt--) camp_t += 5;
+    }
+    return camp_t >= (EASY ? BOSS_CAMP_T + BOSS_CAMP_T / 2 : BOSS_CAMP_T);
+}
+
+void boss_camp_tick(entity_t *e) BANKED {
+    u8 dt = (u8)(entity_anim_counter - net_clock) > 1 ? 2 : 1;
+    net_clock = entity_anim_counter;
+    if (net_room != magic_room_serial) {
+        net_room = magic_room_serial;
+        miniboss_warp_t = miniboss_lob_t = 0;
+        camp_t = 0;
+        boss_lob_ago = 255;
+    }
+    if (boss_lob_ago < 255) boss_lob_ago += dt;
+    if (miniboss_lob_t) {
+        if (dt > 1 && miniboss_lob_t > 1) lob_tick(e);
+        lob_tick(e);
+        if (!miniboss_lob_t) {
+            boss_lob_ago = 0;
+            camp_t = BOSS_LOB_AGAIN;
+        }
+        return;
+    }
+    if (boss_doom_live() || (e->ai_data[2] == GOLEM_SKIN && sun_grid_up())) {
+        camp_t = 0;
+        return;
+    }
+    if (boss_camp(dt)) {
+        miniboss_lob_x = (u8)(player.x + 8);
+        miniboss_lob_y = (u8)(player.y + 10);
+        miniboss_lob_t = EASY ? LOB_WARN + LOB_WARN / 2 : LOB_WARN;
+        camp_t = 0;
+        art();
+        sfx_play(SFX_TICK);
+    }
 }
