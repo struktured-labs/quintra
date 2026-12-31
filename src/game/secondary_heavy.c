@@ -16,6 +16,7 @@
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "content.h"
+#include "game/tool_rider.h"
 
 /* 2 MP: trickle regen (25/min, 37.5 Picsean) plus a mid-run pool
  * used to outpace a 1 MP bomb even at the 72-frame throw cap.
@@ -88,7 +89,7 @@ static void bomb_spawn_frag(i16 x, i16 y, u8 dir, u8 damage, u8 gold) {
         f->vy = (i8)(dy * 3);
     }
     f->sprite_tile = SPR_BOMB_FRAG;
-    f->palette = gold ? SPR_BOMB_FX_GOLD : SPR_BOMB_FX_PROP;
+    f->palette = gold ? SPR_BOMB_FX_GOLD : TOOL_HERO_PROP_B1;
     f->hp = 1;
     f->state_timer = 14;
     f->hitbox = 0x66;
@@ -109,7 +110,7 @@ static void bomb_explode(i16 x, i16 y, u8 damage, u8 tier) {
     /* Visuals first so a crystal-rich room cannot spend every entity slot
      * on wisps before the blast exists. Tile breaks follow; each break
      * waits a vblank, so a packed field may not finish a 7x7 in one fuse. */
-    projectile_spawn_splash(x, y, damage, 0xFF);
+    projectile_spawn_splash(x, y, damage, TOOL_BOMB_CENTRE);  /* #2052 */
     n = bomb_splash_d[tier];
     if (n) {
         projectile_spawn_splash(x + (i16)n, y, damage, 0xFF);
@@ -117,11 +118,11 @@ static void bomb_explode(i16 x, i16 y, u8 damage, u8 tier) {
         projectile_spawn_splash(x, y + (i16)n, damage, 0xFF);
         projectile_spawn_splash(x, y - (i16)n, damage, 0xFF);
     }
-    if (tier == 0) {
-        fx_spawn(SPR_FX_IMPACT, 4, x - 14, y - 14, 16);
-        fx_spawn(SPR_FX_IMPACT, 4, x + 10, y - 14, 16);
-        fx_spawn(SPR_FX_IMPACT, 4, x - 14, y + 10, 16);
-        fx_spawn(SPR_FX_IMPACT, 4, x + 10, y + 10, 16);
+    if (tier == 0) {    /* #2052: the hero's colours (OBJ 1, VRAM bank 0) */
+        fx_spawn(SPR_FX_IMPACT, TOOL_HERO_PROP, x - 14, y - 14, 16);
+        fx_spawn(SPR_FX_IMPACT, TOOL_HERO_PROP, x + 10, y - 14, 16);
+        fx_spawn(SPR_FX_IMPACT, TOOL_HERO_PROP, x - 14, y + 10, 16);
+        fx_spawn(SPR_FX_IMPACT, TOOL_HERO_PROP, x + 10, y + 10, 16);
     } else {
         rr = (i8)bomb_ring_r[tier];
         for (dir = 0; dir < 8; dir = (u8)(dir + 1)) {
@@ -137,7 +138,7 @@ static void bomb_explode(i16 x, i16 y, u8 damage, u8 tier) {
                 tile = SPR_BOMB_WAVE;
                 rad = rr;
             }
-            prop = (tier >= 3) ? SPR_BOMB_FX_GOLD : SPR_BOMB_FX_PROP;
+            prop = (tier >= 3) ? SPR_BOMB_FX_GOLD : TOOL_HERO_PROP_B1;
             if (dx < 0) prop |= S_FLIPX;
             if (dy > 0) prop |= S_FLIPY;
             fx_spawn(tile, prop,
@@ -208,7 +209,8 @@ u8 secondary_heavy_fire(u8 dir,u8 moving) BANKED {
     e->flags |= EF_PLAYER_PROJ;
     e->x=player.x+4; e->y=player.y+4;
     e->sprite_tile=bomb ? SPR_ITEM_BOMB_BAG : SPR_ITEM_MORNINGSTAR;
-    e->palette=bomb ? SPR_BOMB_BAG_PROP : SPR_MORNINGSTAR_PROP;
+    e->palette=TOOL_HERO_PROP_B1;     /* #2052: the hero's colours */
+    if (!bomb) tool_rider_swing();
     e->hp=8;
     e->ai_data[0]=dir*2;
     e->ai_data[2]=1;
@@ -266,7 +268,7 @@ void secondary_heavy_update(entity_t *e,u8 idx) BANKED {
         if (tier>=3 && !(e->state_timer&3)) {
             fx_spawn(SPR_FX_IMPACT, 6, e->x+4, e->y+4, 6);
             // Keep VRAM bank 1 so the 16x16 head tiles stay in view.
-            e->palette=(e->state_timer&4) ? (u8)(8+6) : SPR_MORNINGSTAR_PROP;
+            e->palette=(e->state_timer&4) ? (u8)(8+6) : TOOL_HERO_PROP_B1;
         }
         return;
     }
@@ -276,7 +278,7 @@ void secondary_heavy_update(entity_t *e,u8 idx) BANKED {
         e->x+=e->vx; e->y+=e->vy;
     }
     if (e->state_timer<16) {
-        e->palette=(e->state_timer&2) ? SPR_BOMB_BAG_PROP : SPR_BOMB_BAG_FLASH;
+        e->palette=(e->state_timer&2) ? TOOL_HERO_PROP_B1 : SPR_BOMB_BAG_FLASH;
         if (!(e->state_timer&7)) sfx_play(SFX_TICK);
     }
     if (!e->state_timer) {

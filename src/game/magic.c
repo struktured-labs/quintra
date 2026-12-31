@@ -54,6 +54,7 @@ void secondary_fire(u8 dir, u8 moving, u8 damage) BANKED;
 u8 room_input_dir8(u8 keys, u8 facing) BANKED;
 
 #include "game/magic_art.inc"
+#include "game/tool_rider.h"
 
 u8 magic_hold;
 u8 magic_last_spell;
@@ -494,6 +495,8 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
             && (i == carrier
                 || magic_conv_hit(j, i, survives, is_heavy(ej, j)))) return;
         if (!survives) return;
+        // #2052: a B tool's hit carries its hero's element instead.
+        if (tool_rider_hit(j, i)) return;
         status_try_player_shot(j, i);
         // Wolfkin's Fang Claw (slow contact arc, see projectile.c) shoves
         // light bodies 1 px beyond the ordinary knockback, so they stay

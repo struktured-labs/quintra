@@ -10,6 +10,7 @@
 #include "game/projectile.h"
 #include "game/will.h"
 #include "render/tiles.h"
+#include "game/tool_rider.h"
 
 // Outbound frames at 3 px/tick for will_b_tier 0..3: 84 / 108 / 132 / 168 px.
 static const u8 boom_outbound[4] = {28, 36, 44, 56};
@@ -44,8 +45,9 @@ u8 projectile_throw_boomerang(u8 dir) BANKED {
     e->vx = (i8)(dir8_dx[dir] * 3);
     e->vy = (i8)(dir8_dy[dir] * 3);
     e->sprite_tile = SPR_ITEM_BOOMERANG;
-    e->palette = 6;
+    e->palette = TOOL_HERO_PROP;     // #2052: the hero's colours
     e->hp = 255;
+    tool_rider_throw();
     e->state_timer = 180;
     // Wider sweep at higher Will; range still follows boom_outbound.
     {
