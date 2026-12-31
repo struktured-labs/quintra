@@ -11,7 +11,17 @@ balance_arena once per arm with two measurement-only changes:
   * the same B-tap overlay on every arm: about once a second (frames 0-1 of
     each TAP_PERIOD), when the pilot's own hostile_firing_action finds a
     hostile in a lane within the arm's reach and MP covers the cost, the
-    beat becomes lane + B (A up, so it is never the A+B Oath).
+    beat becomes lane + B (A up, so it is never the A+B Oath);
+  * no ward in any arm. The pilot holds B for a ward only when a spell is
+    on B (ward_wanted refuses a tool), and a ward hold stalls its attacks,
+    so with the ward left in, the magic arm alone paid for it: the
+    Morningstar held on B and never swung beat magic by 7 s a room for
+    Vespine. The cart cannot ward with a tool on B, so the arms are made
+    equal by taking the ward out of all of them (--keep-ward restores it).
+
+The "held" arm is the control: the Morningstar on B, never swung. A tool's
+own effect is its gap to "held"; "held" against "magic" is what the spell
+taps are worth.
 
 Each arm writes its own arena CSV; --report prints win/clear rate, time and
 damage dealt per hero and arm from them.
@@ -40,16 +50,20 @@ ARMS = {
     "hook": (46, 72, 0),
     "star": (47, 36, 0),
     "bombs": (48, 28, 2),
+    "held": (47, 0, 256),       # the Morningstar on B; MP never covers 256
 }
 TAP_PERIOD = 60
 PL_ITEM, PL_CHARGE, PL_KEYS = 18, 19, 44
 
 
-def install(arm: str) -> None:
+def install(arm: str, keep_ward: bool = False) -> None:
     """Patch the env and the pilot entry point in this process; the arena's
     fork workers inherit both."""
     import run_pyboy_checkpoints as rpc
     from quintra_pyboy_env import QuintraPyBoyEnv
+
+    if not keep_ward:
+        rpc.ward_wanted = lambda obs: False
 
     item, reach, cost = ARMS[arm]
     load = QuintraPyBoyEnv.load_state
@@ -82,13 +96,13 @@ def install(arm: str) -> None:
     rpc.controller_action = controller_action
 
 
-def run(arms, out_dir: Path, arena_args) -> int:
+def run(arms, out_dir: Path, arena_args, keep_ward: bool = False) -> int:
     import multiprocessing as mp
     out_dir.mkdir(parents=True, exist_ok=True)
     rc = 0
     for arm in arms:
         ctx = mp.get_context("fork")
-        proc = ctx.Process(target=_arm_main, args=(arm, out_dir, arena_args))
+        proc = ctx.Process(target=_arm_main, args=(arm, out_dir, arena_args, keep_ward))
         proc.start()
         proc.join()
         print(f"[tool-parity] arm {arm}: exit {proc.exitcode}", flush=True)
@@ -96,8 +110,8 @@ def run(arms, out_dir: Path, arena_args) -> int:
     return rc
 
 
-def _arm_main(arm, out_dir, arena_args):
-    install(arm)
+def _arm_main(arm, out_dir, arena_args, keep_ward=False):
+    install(arm, keep_ward)
     import balance_arena
     sys.argv = ["balance_arena.py", *arena_args, "--out", str(out_dir / f"{arm}.csv")]
     sys.exit(balance_arena.main())
@@ -131,13 +145,15 @@ def main() -> int:
     ap.add_argument("--arms", nargs="+", choices=list(ARMS), default=list(ARMS))
     ap.add_argument("--out-dir", type=Path, default=ROOT / "tmp/tool-parity")
     ap.add_argument("--report", type=Path, default=None)
+    ap.add_argument("--keep-ward", action="store_true",
+                    help="leave the pilot's ward in (magic arm only can ward)")
     ap.add_argument("arena", nargs=argparse.REMAINDER,
                     help="after --, the balance_arena arguments")
     args = ap.parse_args()
     if args.report:
         return report(args.report)
     arena = [a for a in args.arena if a != "--"]
-    return run(args.arms, args.out_dir, arena)
+    return run(args.arms, args.out_dir, arena, args.keep_ward)
 
 
 if __name__ == "__main__":

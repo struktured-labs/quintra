@@ -32,7 +32,11 @@ static const i8 mstar_sx[16] = {
 static const u8 mstar_reach[4] = {24, 29, 34, 39};
 static const u8 mstar_life[4] = {40, 40, 44, 48};
 static const u8 mstar_box[4]  = {0xAA, 0xAA, 0xCC, 0xDD};
-static const u8 mstar_bonus[4] = {3, 3, 4, 5};
+// #2052: was {3, 3, 4, 5}. With the ward out of every arm of
+// balance_tool_parity.py, the Morningstar cleared rooms 5.2 s faster than
+// the same hero holding it unused for Sauran (2.2-2.9 s for the others);
+// the cut keeps the Will tiers' steps.
+static const u8 mstar_bonus[4] = {0, 0, 1, 2};
 
 static i16 mstar_offset(i8 base, u8 reach) {
     return (i16)(((i16)base * (i16)reach) / 24);

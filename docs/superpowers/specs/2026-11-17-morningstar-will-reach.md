@@ -43,7 +43,7 @@ per-target i-frames).
 |---|---|---|---|---|
 | Peak radius | 24 px | 27 px | 33 px | **39 px** (~2.5 tiles) |
 | Hitbox | `0xAA` 10×10 | `0xAA` | `0xCC` 12×12 | `0xDD` 13×13 |
-| Damage | `atk + 3` | `atk + 3` | `atk + 4` | `atk + 5` |
+| Damage | `atk + 0` | `atk + 0` | `atk + 1` | `atk + 2` (#2052; was +3/+3/+4/+5) |
 | Lifetime | 40 | 40 | 44 | 48 |
 | Pierce / cooldown | 8 / 56 | 8 / 56 | 8 / 56 | 8 / 56 |
 | Visual | Current 16×16 head | Current | One chain link toward the hero | Two chain links, impact sparks, gold/violet flicker, `room_shake(1, 8)` on press |
