@@ -21,6 +21,7 @@
 #include "game/sun_lattice.h"
 #include "game/will.h"
 #include "render/tiles.h"
+#include "game/tool_rider.h"
 
 void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED {
     u8 used=0;
@@ -114,7 +115,7 @@ static u8 hook_strike(entity_t *e, u8 idx, u8 i) {
     if (!(t->flags & EF_ACTIVE) || t->type != ENT_ENEMY) return 0;
     if (t->ai_data[7] != 4 && t->ai_data[7] != 7
         && !(tough && t->hp == hp)) return 0;    // a Colossus guard: no damage
-    status_enemy_apply(i, QSTATUS_STOP, tough ? 4 : hook_stun[tier]);
+    tool_stun(i, tough ? 4 : hook_stun[tier]);    // #2052: and its rider
     return 1;
 }
 
@@ -136,7 +137,7 @@ u8 projectile_throw_hookshot(u8 dir) BANKED {
     e->x=player.x+4; e->y=player.y+4;
     e->vx=dir8_dx[dir&7]; e->vy=dir8_dy[dir&7];
     e->sprite_tile=SPR_WAYGEAR_HOOK;
-    e->palette=6; e->hitbox=hook_box[tier]; e->hp=255;
+    e->palette=TOOL_HERO_PROP; e->hitbox=hook_box[tier]; e->hp=255;
     e->state_timer=hook_life[tier];
     e->ai_data[1]=tier;
     e->ai_data[6]=PROJ_AUX_HOOKSHOT;

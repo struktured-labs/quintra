@@ -47,6 +47,7 @@
 #include "game/duskharrow.h"
 #include "game/sun_golem.h"
 #include "game/boss_bar.h"
+#include "game/tool_rider.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -126,16 +127,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     }
     // #316: a note crawler is not a target at all; every shot flies on.
     if (ENEMY_IS_NOTE_CRAWLER(ej)) return 0;
-    if (shot->ai_data[6] == PROJ_AUX_BOOMERANG) {
-        if (!(ej->flags & (EF_ELITE | EF_ALPHA | EF_RARE))
-            && eid != ENEMY_STONE_SENTINEL
-            && eid != ENEMY_STAGE_REAPER
-            && ej->ai_data[2] != ENEMY_AUX_BELLWARDEN
-            && enemy_status_kind[j] != QSTATUS_STOP) {
-            status_enemy_apply(j, QSTATUS_STOP, 14);
-        }
-        return 0;
-    }
+    // The boomerang stuns, deals nothing, and may carry its rider (#2052).
+    if (shot->ai_data[6] == PROJ_AUX_BOOMERANG) return tool_boomerang_hit(j);
     if (eid == ENEMY_BUBBLE && ej->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL) {
         if (bubble_reject_hit(i, j)) return 1;
     }

@@ -32,6 +32,7 @@
 #include "game/enemy_curve.h"
 #include "game/harkstone.h"
 #include "game/hydra_huge.h"
+#include "game/tool_rider.h"
 
 u8 player_status_kind;
 u8 status_apply_req;
@@ -709,8 +710,13 @@ void status_tick(void) BANKED {
             e->ai_data[7] = 6;
         }
         if (enemy_status_ticks[i] == 0) {
+            // #2052: a tool's Stop may hold its rider until now.
+            u8 rider = (kind == QSTATUS_STOP
+                && (enemy_status_aux[i] & TOOL_RIDER_PENDING))
+                ? (u8)(enemy_status_aux[i] & 0x7F) : QSTATUS_NONE;
             enemy_status_kind[i] = QSTATUS_NONE;
             enemy_status_aux[i] = 0;
+            if (rider != QSTATUS_NONE) tool_rider_land(i, rider);
         }
     }
 }
