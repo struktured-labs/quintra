@@ -23,9 +23,13 @@ visible OBJ sits within 10 px of it. Two things are asked:
 
   * the undrawn share of each act stays within LIMIT, or within KNOWN where a
     boss still fails: those limits are what the act measures today, so that it
-    gets no worse. The Unnamer really runs out of the 40 OBJ: his body would
-    have to give some up, as Duskharrow's did;
+    gets no worse;
   * the cap hides next to no bullet that would have fitted: ROOM_LIMIT.
+
+The Unnamer's Acts III and IV open with the Refusal's ring, which no other
+bullet joins, so holding HP there watched the ring and never the fight after
+it, where 6.3% of his shots went undrawn (#1910). Those two acts are counted
+from the moment the ring breaks (RF_DONE, his own end of it).
 """
 import collections
 import os
@@ -36,6 +40,7 @@ from test_boss_identity import PL, addr, enter_boss
 
 EN, CX, CY = addr("_entities"), addr("_room_camera_x"), addr("_room_camera_y")
 HID, ACT = addr("_oam_cap_hid_y"), addr("_boss_act")
+RF_STATE, RF_DONE, UNNAMER = addr("_rf_state"), 5, 8
 FRAMES = 700
 STARTS = 3
 SETTLE = 174            # frames from an act's first to the first counted
@@ -54,13 +59,11 @@ NAMES = ("Harkstone", "Briar Crown", "Kiln King", "Rimeweaver", "Bogheart",
 # (boss, easy): the four acts' limits, where an act is over LIMIT or close to it.
 # A little over the worst of five sets of seeds on Dec 27: Duskharrow Normal
 # 0.9, 1.0, 1.5, 4.3 (all fifteen runs together 2.2 in Act IV; 6 to 15 before he
-# stopped taking OBJ for blank cells, dusk_draw.c); The Unnamer Normal 0.0, 3.1,
-# 7.0, 4.6; the Kiln King Normal 0.0, 0.7, 2.8, 2.9 (a shot's first frame or
+# stopped taking OBJ for blank cells, dusk_draw.c); the Kiln King Normal 0.0, 0.7, 2.8, 2.9 (a shot's first frame or
 # two, before its sprite, on few shots).
 KNOWN = {
     (2, False): (3.0, 3.0, 3.5, 3.5),
     (5, False): (3.0, 3.0, 3.0, 6.0),
-    (8, False): (3.0, 4.0, 8.0, 6.0),
 }
 
 
@@ -114,6 +117,8 @@ def colossus(stage, easy, k):
         play(SETTLE + 67 * k, hp)
         if m[ACT] != act:
             raise SystemExit(f"{NAMES[stage]}: act {act + 1} never began (boss_act {m[ACT]})")
+        if stage == UNNAMER and act >= 2:
+            m[RF_STATE] = RF_DONE                  # count the fight after the ring
         acts.append(collections.Counter())
         play(FRAMES, hp, acts[-1])
     pb.stop(save=False)

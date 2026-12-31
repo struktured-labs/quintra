@@ -222,6 +222,11 @@ def fight(stage):
         # or take its 30 of hold), which may fall past the last frame read.
         if f + CRACK + 32 > frames:
             continue
+        # A patch whose warning ends on the tick a Doom begins lands (and
+        # sounds) before the Doom clears the floor in that same tick, so the
+        # once-a-frame read sees it go from warning to nothing (#1910).
+        if n == "strike" and any(0 <= d - f <= 1 for d in dooms):
+            continue
         if n != "stop" and not any(abs(g - f) <= late.get((k, c), 2) and c == n for g, k, c in want):
             fails.append(f"{NAMES[stage]}: frame {f}, a {n} nothing explains")
     for name in seen:

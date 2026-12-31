@@ -102,7 +102,9 @@ u8 finale_volley(entity_t *e) BANKED {
     // rifts it marked.
     u8 state = e->ai_data[4] & 15u, marked = 0;
     const u8 *b;
-    if (e->ai_data[2] != 8 || state == 1) return 0;
+    if (e->ai_data[2] != 8) return 0;
+    kit_cap_room = KIT_CAP_UNNAMER;      // #1910: every shot he fires gets an OBJ
+    if (state == 1) return 0;
     if (state) state--;
     b = cycle[boss_act & 3u][state];
     if (!b[0] || !kit_ready()) {
