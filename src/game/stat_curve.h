@@ -84,11 +84,14 @@
 // Enemy side of the curve (#1268), by stage index (run_state.bosses_beaten).
 // An ordinary body's species HP is scaled by quarters before the depth bonus.
 // Tuned on the combined #1268 + #1276 typical-build sweep (lane1/b1268):
-// stage 1 softens to 3/4 and stage 2, where the slower stat curve bites
-// first, to 1/2; 3-4 hold; Shadow Keep (stage 6) takes 2.25x so a mid-run
+// stage 1 softens to 3/4 (plus a Normal-only +1, enemy_curve.c); 2-4 hold
+// at 1x. #2104: stage 2 was 1/2, which left every Verdant Hollow body with
+// less HP than the same species in stage 1, and a hero who grew in stage 1
+// one-shot 83% of its pool; test_stage_hits_to_kill.py holds hits-to-kill
+// from falling over stages 1-6. Shadow Keep (stage 6) takes 2.25x so a mid-run
 // build needs 2-4 hits; 7-8 hold at 1.75x, since with the late hit floor
 // their rooms already cost 2.4-3.5 hearts; stage 9 takes 2.75x.
-#define STAGE_HP_QUARTERS  { 3, 2, 4, 4, 6, 9, 7, 7, 11 }
+#define STAGE_HP_QUARTERS  { 3, 4, 4, 4, 6, 9, 7, 7, 11 }
 // Raises the floor of what a hostile hit costs on Normal after DEF (1 + this)
 // from Shadow Keep on, outside the Colossus arena (enemy_curve_hit_bonus).
 // DEF subtracts and enemies hit for 1-2, so a pre-DEF ramp vanished into

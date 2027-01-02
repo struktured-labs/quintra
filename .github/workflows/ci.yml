@@ -840,6 +840,7 @@ jobs:
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_stat_max_pickup.py
           python3 scripts/test_stat_drop_curve.py
           python3 scripts/test_stat_curve.py
+          python3 scripts/test_stage_hits_to_kill.py
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_pickup_feedback.py
 
       - name: PyBoy temporary power-ups
