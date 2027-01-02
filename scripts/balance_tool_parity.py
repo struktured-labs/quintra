@@ -19,9 +19,12 @@ balance_arena once per arm with two measurement-only changes:
     Vespine. The cart cannot ward with a tool on B, so the arms are made
     equal by taking the ward out of all of them (--keep-ward restores it).
 
-The "held" arm is the control: the Morningstar on B, never swung. A tool's
-own effect is its gap to "held"; "held" against "magic" is what the spell
-taps are worth.
+The frozen pilot also presses B on its own: a four-beat tap every 180
+frames when MP allows, and dodge + B against a threatening shot. Only the
+overlay's taps are left out of "held" (the Morningstar on B) and "none" (the
+hero's spell on B); the pilot's own presses still swing or cast. "nob"
+strips B from every room beat, the real no-B control (#2056): "magic"
+against "nob" is what B is worth to a hero.
 
 Each arm writes its own arena CSV; --report prints win/clear rate, time and
 damage dealt per hero and arm from them.
@@ -51,7 +54,13 @@ ARMS = {
     "star": (47, 36, 0),
     "bombs": (48, 28, 2),
     "held": (47, 0, 256),       # the Morningstar on B; MP never covers 256
+    "none": (None, 0, 256),     # the hero's own spell on B, no overlay taps
+    "nob": (None, 0, 256),      # the hero's own spell on B, B never pressed
 }
+# Arms whose every room beat has B stripped. The frozen pilot taps B on its
+# own (a four-beat tap every 180 frames with MP, and dodge + B), so "none"
+# and "held" still press B: with the Morningstar owned, held swings it.
+NO_B = {"nob"}
 TAP_PERIOD = 60
 PL_ITEM, PL_CHARGE, PL_KEYS = 18, 19, 44
 
@@ -83,6 +92,10 @@ def install(arm: str, keep_ward: bool = False) -> None:
 
     def controller_action(obs: dict, elapsed: int) -> int:
         action = pilot(obs, elapsed)
+        if arm in NO_B:
+            if obs.get("screen", rpc.SCREEN_ROOM) == rpc.SCREEN_DIALOG:
+                return action
+            return action & ~rpc.ACTION_B
         if action & rpc.ACTION_B or elapsed % TAP_PERIOD >= 2:
             return action
         if obs.get("mp", 0) < cost or not obs.get("hostiles"):
