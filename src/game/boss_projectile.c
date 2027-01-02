@@ -445,6 +445,10 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
     __endasm;
 }
 
+// A tile a boss shot dies on (#2083: the Doom harassment starts its lane on
+// the last open tile, so a walled shelter still sees it coming).
+u8 boss_shot_solid(u8 tile) BANKED { return solid_tiles[tile & 0x7F]; }
+
 /* #1226: x and y are the shot's position after edges_c's bounds check,
    which keeps x + width and y + height below the world's 8-px border, so
    they fit a u8 and the box's tile edges need no i16 arithmetic. */

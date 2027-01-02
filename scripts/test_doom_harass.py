@@ -16,7 +16,8 @@ middle of a safe cell. Asked of every boss, on Normal:
   * each lane crosses the hero's cell along the cell's shorter side, and the
     cell is at least two tiles long the other way, so one step dodges it;
   * none starts in the omen's first H_GRACE frames (time to reach a cell).
-On Easy (the Frost Wyrm) the warning is longer and the lanes fewer.
+On Easy (the Frost Wyrm) the warning is longer and the lanes fewer. A hit
+costs HP but no knockback: it never throws the hero off the cell.
 
   PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
       uv run --with pyboy --with pillow python scripts/test_doom_harass.py
@@ -146,6 +147,35 @@ def sanctum():
     pb.stop(save=False)
 
 
+def sting():
+    """A hit costs HP but throws nobody off the cell (no knockback)."""
+    pb, _b = tiles.omen(3)
+    rect = max(rects(pb), key=lambda r: min(r[2], r[3]) * 8 + max(r[2], r[3]))
+    for _ in range(300):                       # hold still until a lane's shot flies
+        stand(pb, rect)
+        tiles.alive(pb)
+        if scan(pb)[0]:
+            break
+    x, y = (pb.memory[PL + 9] | pb.memory[PL + 10] << 8), (pb.memory[PL + 11] | pb.memory[PL + 12] << 8)
+    pb.memory[PL + 15] = 0
+    pb.memory[PL + 2] = hp = max(pb.memory[PL + 2], 8)
+    hit = False
+    for _ in range(60):
+        pb.memory[PL + 15] = 0
+        pb.tick()
+        # A hit grants i-frames; the Colossus soak (fight_colossus_soak) may
+        # cut its one point to a block, so HP alone cannot tell.
+        if pb.memory[PL + 15] or pb.memory[PL + 2] < hp:
+            hit = True
+            for _ in range(12):
+                pb.tick()
+            break
+    nx, ny = (pb.memory[PL + 9] | pb.memory[PL + 10] << 8), (pb.memory[PL + 11] | pb.memory[PL + 12] << 8)
+    check(hit, "Frost Wyrm: a hero standing in the lane is hit")
+    check((nx, ny) == (x, y), f"Frost Wyrm: the hit leaves the hero where they stood ({x},{y} -> {nx},{ny})")
+    pb.stop(save=False)
+
+
 def easy():
     pb, b = enter_boss(3, keep_open=True, easy=True)
     tiles.alive(pb, 90)
@@ -172,6 +202,7 @@ def main():
     if not only:
         sanctum()
         easy()
+        sting()
     print(f"[doom-harass] FAIL {len(FAILS)}" if FAILS else
           "[doom-harass] PASS every omen harasses the held cell: warned lanes, one step to dodge")
     sys.exit(1 if FAILS else 0)

@@ -27,7 +27,7 @@
 
 #define H_GRACE      40   // ticks to reach a cell (Easy 60)
 #define H_WARN       24   // the spark before the shot (Easy 36)
-#define H_LEAD       5    // tiles from the cell's edge to the shot's start
+#define H_LEAD       5    // open tiles from the cell's edge to the shot's start
 #define H_TAIL       16   // no new lane this close to the strike
 
 static u8 h_at;           // ticks until the pending lane fires; 0 = none
@@ -47,16 +47,27 @@ static u8 period(void) {
     return p;
 }
 
-static u8 clamp_tile(i16 t, u8 limit) {
-    if (t < 1) return 1;
-    if (t > (i16)limit - 2) return (u8)(limit - 2);
-    return (u8)t;
+static u8 open_tile(u8 tx, u8 ty) {
+    return !boss_shot_solid(room_tile_at_px((i16)tx << 3, (i16)ty << 3));
+}
+
+// The lane's start: up to H_LEAD open tiles out from the cell's edge `edge`,
+// stepping by -dir; the edge itself when a wall stands next to the cell.
+static u8 lane_start(u8 edge, i8 dir, u8 lane, u8 across, u8 limit) {
+    u8 t = edge, n, next;
+    for (n = 0; n < H_LEAD + 1; ++n) {
+        next = (u8)(t - dir);
+        if (next < 1 || next > (u8)(limit - 2)) break;
+        if (!(across ? open_tile(lane, next) : open_tile(next, lane))) break;
+        t = next;
+    }
+    return t;
 }
 
 // Open a lane through the cell the hero stands on, or through the hero.
 static void open_lane(u8 warn) {
-    u8 tx = (u8)((u8)(player.x + 8) >> 3), ty = (u8)((u8)(player.y + 12) >> 3);
-    u8 x0 = tx, y0 = ty, w = 1, h = 1, spark;
+    u8 tx = (u8)((u8)(player.x + 8) >> 3);
+    u8 x0 = tx, y0 = (u8)((u8)(player.y + 9) >> 3), w = 1, h = 1, spark;   // in the open: the body
     u8 wt = (u8)(room_world_width >> 3), ht = (u8)(room_world_height >> 3);
     boss_doom_hero_cell(&x0, &y0, &w, &h);
     // Across the longer side: a tall cell is crossed by a row.
@@ -65,14 +76,18 @@ static void open_lane(u8 warn) {
     h_side ^= 1;
     h_dir = h_side ? 1 : -1;
     if (!h_axis) {
-        h_lane = ty;
+        // The body's row (its hurtbox is y+5..y+13), kept inside the cell:
+        // the feet's row let a shot pass under a hero standing still.
+        h_lane = (u8)((u8)(player.y + 9) >> 3);
+        if (h_lane < y0) h_lane = y0;
+        if (h_lane >= (u8)(y0 + h)) h_lane = (u8)(y0 + h - 1);
         spark = h_dir > 0 ? (u8)(x0 - 1) : (u8)(x0 + w);
-        h_from = clamp_tile(h_dir > 0 ? (i16)x0 - 1 - H_LEAD : (i16)x0 + w + H_LEAD, wt);
+        h_from = lane_start(h_dir > 0 ? x0 : (u8)(x0 + w - 1), h_dir, h_lane, 0, wt);
         fx_spawn(SPR_FX_IMPACT, 7, (i16)spark * 8, (i16)h_lane * 8, warn);
     } else {
         h_lane = tx;
         spark = h_dir > 0 ? (u8)(y0 - 1) : (u8)(y0 + h);
-        h_from = clamp_tile(h_dir > 0 ? (i16)y0 - 1 - H_LEAD : (i16)y0 + h + H_LEAD, ht);
+        h_from = lane_start(h_dir > 0 ? y0 : (u8)(y0 + h - 1), h_dir, h_lane, 1, ht);
         fx_spawn(SPR_FX_IMPACT, 7, (i16)h_lane * 8, (i16)spark * 8, warn);
     }
     h_at = warn;
