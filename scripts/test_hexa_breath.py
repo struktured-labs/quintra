@@ -61,9 +61,16 @@ def hero_at(pb, cell):
 
 
 def hostile_shots(pb):
+    """The boss's shots: not the hero's, nor the Doom omen's harassment
+    (#2083, ai_data[5] == DOOM_HARASS_TAG; test_doom_harass.py judges it)."""
     return [i for i in range(32) if pb.memory[h.EN + i * h.ENTITY] == 1
             and pb.memory[h.EN + i * h.ENTITY + 1] & 1
-            and not pb.memory[h.EN + i * h.ENTITY + 1] & PLAYER_SHOT]
+            and not pb.memory[h.EN + i * h.ENTITY + 1] & PLAYER_SHOT
+            and pb.memory[h.EN + i * h.ENTITY + 22] != HARASS_TAG]
+
+
+HARASS_TAG = int(re.search(r"#define DOOM_HARASS_TAG\s+(0x[0-9A-Fa-f]+)",
+                           (ROOT / "src/game/boss_doom_harass.h").read_text()).group(1), 16)
 
 
 def player_flag():
@@ -83,6 +90,13 @@ def run(pb, n, cell=None, hp=None):
         pb.tick()
 
 
+def clear_harassment(pb):
+    for i in range(32):
+        e = h.EN + i * h.ENTITY
+        if pb.memory[e] == 1 and pb.memory[e + 22] == HARASS_TAG:
+            pb.memory[e] = pb.memory[e + 1] = 0
+
+
 def begin(pb, cell=IN_LOOP):
     """Force one; it waits for an area attack to burn out."""
     pb.memory[CURTAIN] = 0xFF               # a curtain would end first (#1765)
@@ -95,10 +109,12 @@ def begin(pb, cell=IN_LOOP):
 
 
 def strike(pb, cell, hp):
-    """Hold a cell with `hp` to the strike; the HP it leaves."""
+    """Hold a cell with `hp` to the strike; the HP it leaves. The omen's
+    harassment (#2083) is cleared: this measures the strike alone."""
     for _ in range(900):
         if pb.memory[DOOM] != 1:
             break
+        clear_harassment(pb)
         hero_at(pb, cell)
         pb.memory[HP], pb.memory[IFRAMES] = hp, 0
         pb.tick()
