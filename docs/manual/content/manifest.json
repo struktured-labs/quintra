@@ -1,7 +1,7 @@
 {
   "title": "Quintra",
   "work_title": "Instruction Manual",
-  "version_label": "v0.20.20",
+  "version_label": "v0.20.57",
   "status": "In development",
   "blurb": "nine-stage action roguelike for Game Boy Color, five monster-human champions, procedural dungeons, bullet-hell bosses",
   "base_path": "/games/quintra/manual/",
@@ -73,7 +73,7 @@
     },
     {
       "slug": "champions",
-      "title": "Champions",
+      "title": "Heroes",
       "source": "champions.md",
       "web": true,
       "pdf": "body"

@@ -32,6 +32,6 @@ The people who remain say the same things, in the rooms below.
 
 The bellkeeper, the lorekeeper, the wayfarers, and the stones along Riftwild do not agree on every cause. They agree that names are how the dark is refused. Learn the names. The next run will not draw the same rooms, but it will still answer to them.
 
-![Five sparks in the champion colors](images/five-sparks.png)
+![Five sparks in the hero colors](images/five-sparks.png)
 
-Caption: Fang, scale, wing, fin, and sting, in the order of the class screen.
+Caption: Fang, scale, wing, fin, and sting, in the order of the vessel screen.

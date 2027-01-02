@@ -10,4 +10,4 @@ The three introductions, as they introduce themselves:
 - Aether Echo. “Your spark summoned me. I restore two magic.” Same ask.
 - Way Echo. “The road called me. I reveal near paths.” The ask also grants a short invulnerable beat. In a dungeon it marks neighboring cells. In Riftwild it marks the exits of the screen you stand on. In a town it opens a wider reveal.
 
-They are not a second champion. Do not plan a boss around the shot. Plan it around the ask, and around the fact that you only meet one of them.
+They are not a second hero. Do not plan a boss around the shot. Plan it around the ask, and around the fact that you only meet one of them.

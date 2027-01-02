@@ -14,7 +14,7 @@ Controls
 
 The Window
 
-Champions
+Heroes
 
 Road Echoes
 

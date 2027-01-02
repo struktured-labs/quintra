@@ -6,8 +6,8 @@ nine-stage action roguelike for Game Boy Color, five monster-human champions, pr
 
 Status: In development.
 
-Cartridge title: v0.20.20.
+Cartridge title: v0.20.57.
 
 struktured labs.
 
-The dungeons are dealt again each run. Items change the champion for that expedition only. There is no experience grind. You get better because you remember.
+The dungeons are dealt again each run. Items change the hero for that expedition only. There is no experience grind. You get better because you remember.

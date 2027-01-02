@@ -17,14 +17,22 @@ Boons are the other half of the same language. Surge, a raised shield, a tempora
 
 ## Conditions
 
-A condition is shorter than a curse and you carry only one at a time: a new one replaces the old. The window names it when it lands, names it again every couple of seconds while it lasts, and says CURED when it ends. Your champion takes its color, and the Pack's Status page prints it.
+A condition is shorter than a curse and you carry only one at a time: a new one replaces the old. The window names it when it lands, names it again every couple of seconds while it lasts, and says CURED when it ends. Your hero takes its color, and the Pack's Status page prints it.
 
-Three conditions drain hearts. None of them can kill you. They stop at your last half-heart; only a hit finishes a run.
+Each hero shrugs one condition entirely, and the vessel screen names it: Wolfkin Blind, Sauran Burn, Corvin Confusion, Picsean Slow, Vespine Poison.
 
-- Poison, green. Half a heart every two seconds for sixteen seconds: four hearts at most. Mire Spores, Bramble Sprites, and a rare enemy's touch.
-- Burn, red. Half a heart every second and a half for eight seconds: two and a half hearts at most. Cinder Maws and Cinder Kites.
-- Bleed, red. Half a heart for every two seconds you spend moving, for eight seconds: a hard sprint costs a heart and a half. Stand still and it costs nothing. Ropes and Facet Rams.
+Three conditions drain hearts.
 
-The Antidote cures all three, from the Pack or on its own at the half-heart floor. The town healer and the Riftwell cure any condition.
+- Poison, green. Half a heart about every two seconds for sixteen seconds. Poison can take the last half-heart. Mire Spores, Bramble Sprites, and a rare enemy's touch.
+- Burn, red. Half a heart about every second and a half for eight seconds, and attack is halved while it lasts, never below 1. Burn stops at your last half-heart; a hit has to finish the run. Cinder Maws and Cinder Kites.
+- Bleed, red. Half a heart for about every two seconds you spend moving, for eight seconds. Standing still costs nothing: the wound only counts frames in which you change place. A full sprint can cost three half-hearts. In Crystal Caverns and Verdant Hollow, Bleed stops at your last half-heart. From Ember Depths on, Bleed can finish a run. Ropes and Facet Rams.
 
-The rest cost you control, not hearts, and simply run out. Slow halves your step. Stop freezes you for two seconds. Blind darkens the room. Confuse turns the pad and changes the turn when you adapt. Mute stops your power. Brittle makes every hit one worse. Invert swaps your best stat with your worst. Easy halves every condition’s length.
+The Antidote cures all three, from the Pack or on its own when a tick would take the last half-heart. It also ends Tired, and it does not heal. The town healer and the Riftwell cure any condition.
+
+## Quick conditions
+
+- Poison: keep moving if you must, but watch the last half-heart. An Antidote is the clean answer.
+- Burn: the drain is faster, and your attack is weaker. It will not kill you by itself.
+- Bleed: stand still. The eight seconds still run out. Walking is what spends the hearts.
+
+The rest cost you control, not hearts, and simply run out. Slow halves your step for a few seconds. Stop freezes you for well under a second, and a hit breaks the freeze. Blind darkens the room. Confuse turns the pad and changes the turn when you adapt. Mute stops your power. Brittle makes every hit one worse. Invert swaps your best stat with your worst. Tired slows Will. Easy halves every hostile condition’s length.

@@ -1,12 +1,12 @@
 # Arms and Relics
 
-A weapon orb is permanent until you swap it. Stand on the red orb and press A. The old weapon drops where you stand. Anything that only lasts for the run is still only for the run. Death clears the pack.
+A weapon orb is permanent until you swap it. Stand on the red orb and press A. The old weapon drops where you stand. Anything that only lasts for the run is still only for the run. Death clears the pack, except a Colossus fall that CONTINUE can retry.
 
 ## Opening weapons
 
 The Longblade (Claw Sword) is Wolfkin’s A: a stab with the pad, a slash when you are still, a slower cadence that speed can quicken. It grows a form each time a Waygear tool raises the Will ladder (Titan Glove, Tide Raft, Rift Hook), and the HUD names it. Fangclaw (steel) is the start. Rendclaw (crimson) bleeds ordinary foes on every hit. Shardclaw (bone) bites elites and giants for one more and opens the amber cracked walls it touches. Reapclaw (dark brown) drags small foes in with the spin, while the stab still pushes. The full-heart flick carries the form too: a Rendclaw flick bleeds and a Shardclaw flick bites harder. The Pack page names the current form under the weapon. Every form after Fangclaw marks its hits with its own mark lifting off the foe: a crimson rake for Rendclaw, a bone shard for Shardclaw, a dark scythe for Reapclaw. Tail Spike hits harder and recovers longer. Featherbarb is the returning shot. BubbleBolt is the slow pierce. Stinger is the fast strike.
 
-Two later A weapons can come from a mini-boss or a vault, for any champion. Rift Flail is a slow three-pierce sweep, the widest of the heavy arms. Astral Spear is the opposite: one long precise thrust. Line it up. Do not spray it.
+Two later A weapons can come from a mini-boss or a vault, for any hero. Rift Flail is a slow three-pierce sweep, the widest of the heavy arms. Astral Spear is the opposite: one long precise thrust. Line it up. Do not spray it.
 
 ## The B spells
 
@@ -14,16 +14,17 @@ Tap B for the attack spell, 1 magic. Hold B until the ring of motes closes, then
 
 ## Secondaries, once you own them
 
-The Aim page cycles only what is in the pack.
+The Aim page cycles only what is in the pack. These four tools draw in the hero’s own colors. A hit can carry that hero’s magic condition, less often than the spell itself. Traversal and puzzle uses stay as they were. A tool hit never lays a condition on a Colossus, a mini-boss, or the Bellwarden, and it takes no weakness bonus.
 
-- Boomerang. The shop line is “B: stun and fetch.” It goes out, stops ordinary monsters for a moment, cuts hostile shots, and brings loose hearts, coins, magic, and relics home. Elites, mini-bosses, colossi, stock, and terrain ignore the stun. Dungeon price 30.
-- Hookshot. “Latch and pull self.” Price 35. This is a weapon, not the Rift Hook that crosses holes. In a sun lattice it snags a Helio Vane, turns it a quarter, and comes back without pulling you.
+- Wolfkin: Burn. Sauran: Stop. Corvin: Blind, Confusion, Mute, or Invert, in turn. Picsean: Slow. Vespine: Poison.
+- Boomerang. The shop line is “B: stun and fetch.” It goes out, stops ordinary monsters for a moment, cuts hostile shots, and brings loose hearts, coins, magic, and relics home. Elites, mini-bosses, colossi, stock, and terrain ignore the stun. Dungeon price 30. A rider from the Boomerang waits until that stun ends.
+- Hookshot. “Latch and pull self.” Price 35. This is a weapon, not the Rift Hook that crosses holes. In a sun lattice it snags a Helio Vane, turns it a quarter, and comes back without pulling you. A rider from the Hookshot waits until that latch’s stop ends.
 - Morningstar. “Swing around you.” Price 30.
-- Bomb Bag. The pack prints that name. The shelf says “1 MP: throw or drop.” Stand still to drop, or hold a direction to throw. Price 30. The consumable Rift Bomb is a different, single-use pack item: it breaks cover and bursts the nearby lanes.
+- Bomb Bag. The pack prints that name. The shelf says “B: BOMB / 2 MP.” Stand still to drop, or hold a direction to throw. Each bomb costs 2 magic. Price 30. The consumable Rift Bomb is a different, single-use pack item: it breaks cover and bursts the nearby lanes.
 
 ## Relics that change the body
 
-Iron Heart, maximum health +2; it is the gold heart, never the pale one. At the eight-heart limit it mends two health instead, or waits on the floor if you are already full. Speed Ring, speed +1 (speed stops at 12). Power Stone, attack +1. Tough Skin, defense +1. Lucky Coin, luck +1. Mana Gem, maximum magic +2. Ward Charm, defense +1 and luck +1, and it is a real ward: a curse from a monster is stopped, and a curse you accept from a Wildcard is softened. Swift Fang, speed +1 and attack +1. Hunter’s Eye, luck +2. Vampiric Sigil, attack +1 and maximum health +1, and a heal on every fifth kill.
+Iron Heart, maximum health +2; it is the gold heart, never the pale one. At the eight-heart limit it mends two health instead, or waits on the floor if you are already full. Speed Ring, speed +1 (speed stops at 12). Power Stone, attack +1. Tough Skin, defense +1. Lucky Coin, luck +1. Mana Gem, maximum magic +2. Ward Charm, defense +1 and luck +1, and it is a real ward: a curse from a monster is stopped, and a curse you accept from a Wildcard is softened. Swift Fang, speed +1 and attack +1. Hunter’s Eye, luck +2. Vampiric Sigil, attack +1, and a heal on every fifth kill. It does not raise maximum health.
 
 ## Farfold relics
 
@@ -33,7 +34,7 @@ The guarded orb in each dungeon's Farfold Cache is that stage's own relic, not a
 
 Rift Bomb, Echo Chime, and Mirror Shard are single uses. The chime stills bullets and shows a secret and the nearby paths. In a Riftwild field, it marks a hidden den on the Compass. The shard turns hostile shots back on whoever fired them.
 
-The Antidote is the green vial with the amber cross. It cures Poison, Burn and Bleed; the counter lists it as PSN BURN BLEED. Mire Spores and Bramble Sprites carry it, so Toxic Mire, Shadow Keep and the Riftwild that leads to them are where you want one. You can hold three. Open the pack while poisoned, burning or bleeding and the TOOL row is already on it: press A. It will not waste itself on a healthy body. None of the three can take your last half-heart, but sitting at half a heart is no place to stay: when a tick reaches that floor and you carry a vial, it breaks on its own and the window says CURED. Spores and Bramble drop one now and then, and while one of the three is on you and your pouch is empty, any kill might.
+The Antidote is the green vial with the amber cross. The window calls a newly carried vial CURE+1. The Pack calls it ANTIDOTE. It cures Poison, Burn and Bleed, and it ends Tired. It does not restore hearts. The counter lists it as PSN BURN BLEED. Mire Spores and Bramble Sprites carry it, so Toxic Mire, Shadow Keep and the Riftwild that leads to them are where you want one. You can hold three. Open the pack while poisoned, burning or bleeding and the TOOL row is already on it: press A. It will not waste itself on a healthy body. Burn never takes your last half-heart. Poison can, and so can Bleed from Ember Depths onward. When a tick would take that last half-heart and you carry a vial, it breaks on its own and the window says CURED. Spores and Bramble drop one now and then, and while one of the three is on you and your pouch is empty, any kill might.
 
 Blast Seed makes the first impact of a shot bloom. Rift Lens makes every third primary attack a heavy beam. Both are found in Hollow Riftwild caches, not in an ordinary shop, and the cartridge tells you they belong to Hollow.
 
@@ -41,13 +42,19 @@ The shop also names wares beyond that list. Read the shelf. The words on the gla
 
 Weapon Surge is a temporary burst of the primary, on the order of fifteen seconds, not a new weapon.
 
+## Mend and the other power-ups
+
+A Mend is a timed power-up, not a status. The window says MEND, then REGEN. While it lasts, half a heart returns every twelve beats, a little over a second and a half, unless Hunger or a curse is stopping your healing. In a Colossus or mini-boss room the same mend waits eighteen beats. It lasts about twelve seconds on Normal, a quarter longer on Easy. A second Mend refreshes the timer. It does not stack a second heal.
+
+Other capsules exist: a short shield, free magic for Oaths and bombs, extra shots, and stranger gifts. The window names each one when you take it. One power-up runs at a time.
+
 ## Waygear
 
 Owned gear is always on. You do not equip one and silence the others.
 
 - Titan Glove. Pass rune boulders. Sauran can already do this.
 - Tide Raft. Cross rivers and lakes. Picsean can already swim.
-- Rift Hook. Cross holes and gaps. Corvin can already. On a collapsing floor, anyone else drops to zero health. Corvin, or a champion with the Hook, stumbles off instead.
+- Rift Hook. Cross holes and gaps. Corvin can already. On a collapsing floor, anyone else drops to zero health. Corvin, or a hero with the Hook, stumbles off instead.
 - Worldglass. SELECT+B in Riftwild shears you between Waking and Hollow. The same cell reforms around you. If the new ground would occupy your body, the cartridge looks for the nearest safe tile.
 
 The Glove, the Raft, and the Hook are also the three Will-tier discoveries.
