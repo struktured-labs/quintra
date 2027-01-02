@@ -84,6 +84,7 @@ scripts/test_rush_select_swap.py
 scripts/test_boss_shot_facing.py
 scripts/test_boss_summons.py
 scripts/test_boss_threshold.py
+scripts/test_boss_puzzle_gate.py
 scripts/test_boss_voices.py
 scripts/test_boss_volley_patterns.py
 scripts/test_boulder_passable.py

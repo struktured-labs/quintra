@@ -49,7 +49,10 @@ static void quad(u8 x, u8 y, u8 tile, u8 attr) {
 }
 
 // Every eighth frame: retint the turn mark after a shove's redraw or a
-// return from the Pack, and blink the crate once a reset is near.
+// return from the Pack, and keep the crate in the turn mark's crystal colour
+// (#2066: room cover crates and hidden cairns share its stone, and none of
+// them gates the Colossus; this one does). Once a reset is near it blinks
+// amber instead.
 void push_seal_hint(const u8 *route, u8 bx, u8 by) BANKED {
     u8 i, x, y, attr;
     u8 low = (u8)(PUSH_SEAL_SHOVES + PUSH_WARN) >= (u8)(route_length(route) << 1);
@@ -61,12 +64,10 @@ void push_seal_hint(const u8 *route, u8 bx, u8 by) BANKED {
             attr = BGPAL_CRYSTAL;
             set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &attr);
         }
-        if (low) {
-            attr = (entity_anim_counter & 8) ? BGPAL_CRACK : BGPAL_WALL;
-            x = bx + (i & 1);
-            y = by + (i >> 1);
-            set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &attr);
-        }
+        attr = (low && (entity_anim_counter & 8)) ? BGPAL_CRACK : BGPAL_CRYSTAL;
+        x = bx + (i & 1);
+        y = by + (i >> 1);
+        set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &attr);
     }
     VBK_REG = 0;
 }
@@ -119,6 +120,7 @@ u8 push_seal_step(u8 *route, u8 *bx, u8 *by) BANKED {
     if (on_route(route, (u8)(route[4] + 1), x, y)) {
         if (++route[4] == length) {
             sfx_play_rune_final(3);
+            quad(x, y, 0, BGPAL_WALL);   // seated: plain stone again
             return 1;
         }
         sfx_play_rune(tune[(u8)(route[4] - 1)]);
@@ -133,12 +135,16 @@ u8 push_seal_step(u8 *route, u8 *bx, u8 *by) BANKED {
         room_shake(1, 14);
         clear_start(route[0], route[1]);
         quad(x, y, BGT_FLOOR, BGPAL_FLOOR);
-        quad(route[0], route[1], 0, BGPAL_WALL);
+        quad(route[0], route[1], 0, BGPAL_CRYSTAL);
         *bx = route[0];
         *by = route[1];
         route[4] = 0;
         PUSH_SEAL_SHOVES = 0;
-    } else if (left <= PUSH_WARN && !i) sfx_play(SFX_TICK);
+    } else {
+        // room.c drew the moved crate as plain stone: tint it at once.
+        quad(x, y, 0, BGPAL_CRYSTAL);
+        if (left <= PUSH_WARN && !i) sfx_play(SFX_TICK);
+    }
     // room.c left plain floor behind the crate: lay the marks again.
     for (i = 0; i < 4; ++i) {
         x = route[2] + (i & 1);
