@@ -72,6 +72,16 @@ if [ "$total" -ne "${#TESTS[@]}" ]; then
 fi
 failed=$(awk '$2 != 0' "$OUT/results.txt" | sort)
 echo "[pyboy-suite] $((total - $(printf '%s' "$failed" | awk 'NF' | wc -l)))/$total passed"
+# A passing mGBA contract's verdict carries its margin (holds kept of holds
+# run, #1780); CI uploads the logs only on failure, so print it here.
+for line in "${TESTS[@]}"; do
+  set -- $line
+  case "$1" in *.sh) ;; *) continue ;; esac
+  name=$(basename "$1"); name=${name%.*}
+  awk -v n="$name" '$1 == n && $2 == 0 { ok = 1 } END { exit !ok }' "$OUT/results.txt" || continue
+  verdict=$(command grep -a -E '\] PASS' "$OUT/$name.log" | tail -1 | cut -c1-240)
+  [ -n "$verdict" ] && echo "  $verdict"
+done
 if [ -n "$failed" ]; then
   status=1
   while read -r name rc secs cap; do
