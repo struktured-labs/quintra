@@ -167,4 +167,14 @@ void music_adaptive_prepare_section(u8 base, u8 base_wave,
         else if (form >= 16) music_mix_harmony_envelope += 0x10;
     } else if (form < 2) music_mix_harmony_envelope = 0x32;
     else if (form >= 28) music_mix_harmony_envelope += 0x20;
+    // #2085: out in the Riftwild field a Warden or an elite turns the mix
+    // cool, not frantic. The miniboss harmony struck a new chord tone on six
+    // sixteenths of every eight (a running arpeggio at 0x72); here CH1 lays
+    // one soft, slow-fading chord tone on each half bar instead, under the
+    // lead. The dense kit stays. Dungeon minibosses keep the fight mix.
+    if (music_context == MUSIC_CONTEXT_MINIBOSS
+        && MUSIC_IS_FIELD(music_track_id)) {
+        music_mix_harmony_mask = 0x01;
+        music_mix_harmony_envelope = 0x45;
+    }
 }
