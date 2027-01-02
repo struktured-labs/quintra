@@ -50,4 +50,17 @@ void puzzle_spawner_resume_art(void) BANKED;
 u8 puzzle_spawner_send(u8 x, u8 y, u8 dry) BANKED;
 void puzzle_spawner_seal(u8 x, u8 y) BANKED;
 
+// #2102 (puzzle_spawner_rules.c, numbers in stat_curve.h), for both kinds of
+// source. 1 while the stage's SPAWN_LIVE_CAP of their bodies is alive.
+u8 puzzle_spawner_live_full(void) BANKED;
+// Every clock step: 1 while the clock waits (switch work, a kill, or the
+// part of a long period the clock byte cannot hold).
+u8 puzzle_spawner_resting(void) BANKED;
+// Make the clock wait at least this many 4-frame steps (switch work).
+void puzzle_spawner_hold(u8 steps) BANKED;
+// The clock steps until the next body (prism: a chamber's burrows). first:
+// the room's first body, which also clears any rest left from another room.
+u8 puzzle_spawner_period(u8 prism, u8 first) BANKED;
+extern u8 puzzle_spawner_rest;
+
 #endif

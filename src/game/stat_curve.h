@@ -93,11 +93,12 @@
 
 // Puzzle-room spawn sources (#1280, #1771, puzzle_spawner.c), by stage index.
 // Every unsolved Trial, Waystone and switch-row room has them, stage 1 too.
-// SPAWNER_PERIOD frames after the last body the next one comes, while fewer
+// SPAWNER_PERIOD frames after the last body the next one comes (#2102 roughly
+// doubled them, and see SPAWN_LIVE_CAP below), while fewer
 // than SPAWNER_CAP enemies stand within SPAWNER_NEAR px of the hero and the
 // room holds fewer than SPAWNER_FAR more: a pack at the far end of a court
 // does not quiet it. Easy: half again the period and one fewer of both.
-#define SPAWNER_PERIOD   { 330, 300, 280, 260, 245, 230, 205, 185, 165 }
+#define SPAWNER_PERIOD   { 720, 660, 600, 480, 440, 400, 360, 330, 300 }
 #define SPAWNER_CAP      { 2, 2, 3, 3, 3, 3, 4, 4, 4 }
 #define SPAWNER_NEAR     64
 #define SPAWNER_FAR      3
@@ -109,8 +110,23 @@
 // the next one comes up beside the hero's own path while fewer than
 // PRISM_SPAWN_CAP bodies stand where the hero can walk and the room holds
 // fewer than PRISM_SPAWN_ROOM_CAP. Easy: half again the period, one fewer.
-#define PRISM_SPAWN_PERIOD { 390, 350, 330, 300, 280, 260, 235, 210, 190 }
+#define PRISM_SPAWN_PERIOD { 780, 720, 660, 540, 500, 460, 420, 390, 360 }
 #define PRISM_SPAWN_CAP    { 2, 2, 3, 3, 3, 4, 4, 5, 5 }
 #define PRISM_SPAWN_ROOM_CAP 10
+
+// #2102: switch rooms stay dangerous until solved, but a player who knows
+// the solution clears them before the first body or two. Both kinds of
+// source above obey these too (puzzle_spawner_rules.c):
+// - no more than SPAWN_LIVE_CAP of their bodies alive at once;
+// - the first body only after a whole period (it was half);
+// - the clock rests while the hero does switch work: SPAWN_WORK_FRAMES after
+//   each push of a seal crate or turn of a sun vane, while the hero stands
+//   within SPAWN_WORK_NEAR px of a rune or switch-row plate, and for the
+//   whole of a Prism chamber's strike clock;
+// - it rests SPAWN_KILL_FRAMES after the hero kills one of its bodies.
+#define SPAWN_LIVE_CAP     { 1, 1, 1, 2, 2, 2, 2, 3, 3 }
+#define SPAWN_WORK_FRAMES  180
+#define SPAWN_WORK_NEAR    24
+#define SPAWN_KILL_FRAMES  180
 
 #endif

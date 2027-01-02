@@ -16,6 +16,7 @@
 #include "game/puzzle.h"
 #include "game/glitch_tiles.h"
 #include "game/puzzle_spawner.h"
+#include "game/stat_curve.h"
 #include "game/rime_room.h"
 #include "game/kite_room.h"
 #include "game/secret_merchant.h"
@@ -508,6 +509,7 @@ u8 puzzle_on_block_moved(u8 old_x, u8 old_y) BANKED {
     }
     if (room_puzzle_kind != PUZZLE_PUSH_SEAL || !room_puzzle_locked) return 0;
     if (old_x != puzzle_block_x || old_y != puzzle_block_y) return 0;
+    puzzle_spawner_hold(SPAWN_WORK_FRAMES >> 2);   // switch work (#2102)
     if (!push_seal_step(rune_order, &puzzle_block_x, &puzzle_block_y)) return 0;
     mark_puzzle_solved(1);
     return 1;

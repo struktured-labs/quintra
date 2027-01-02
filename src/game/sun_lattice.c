@@ -9,6 +9,8 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/puzzle_spawner.h"
+#include "game/stat_curve.h"
 #include "game/puzzle.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -222,6 +224,7 @@ static u8 spin(u8 i) {
     if (sl_kind[i] != SLK_VANE || !room_puzzle_locked) return 0;
     if (sl_deb[i]) return 1;
     sl_deb[i] = SL_DEBOUNCE;
+    puzzle_spawner_hold(SPAWN_WORK_FRAMES >> 2);   // switch work (#2102)
     sl_ang[i] = SL_NEXT_ANG(sl_ang[i]);
     paint_fixture(i);
     sun_lattice_retrace();

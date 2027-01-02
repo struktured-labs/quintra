@@ -101,19 +101,9 @@ static void tile_set(u8 x, u8 y, u8 tile) {
     } else room_world_bottom[y - ROOM_H][x] = tile;
 }
 
-static u8 stage_index(void) {
-    u8 s = run_state.bosses_beaten;
-    return (s > 8) ? 8 : s;
-}
-
-// The stage's period in 4-frame steps (Easy: half again).
-static u8 period_steps(void) {
-    static const u16 period[9] = SPAWNER_PERIOD;
-    u16 f = period[stage_index()];
-    if (RUN_IS_EASY()) f = (u16)(f + (f >> 1));
-    f >>= 2;
-    return (f > 127) ? 127 : (u8)f;     // bit 7 of the clock names the source
-}
+// The stage's period in 4-frame steps (Easy: half again); past what the
+// clock byte holds, the rest waits in puzzle_spawner_rest (#2102).
+#define period_steps() puzzle_spawner_period(0, 0)
 
 static u8 puzzle_open(void) {
     u8 k = room_puzzle_kind;
@@ -294,8 +284,9 @@ void puzzle_spawner_prepare(void) BANKED {
     if (!n) { puzzle_spawner_state = 0; return; }
     load_art();
     puzzle_spawner_state |= (u8)(n << 6);
-    // The first body comes after half a period: time to read the room.
-    puzzle_spawner_clock = (u8)(period_steps() >> 1);
+    // The first body comes after a whole period: a player who knows the
+    // solution is done before it (#2102).
+    puzzle_spawner_clock = puzzle_spawner_period(0, 1);
 }
 
 // The whole court fits the 32x32 BG map (law_lock.c writes it the same way).
@@ -419,6 +410,7 @@ void puzzle_spawner_tick(void) BANKED {
     if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) { prism_spawner_tick(); return; }
     if (!puzzle_open()) { go_dormant(); return; }
     if ((u8)sys_time & 3) return;      // the clock steps every 4th frame
+    if (puzzle_spawner_resting()) return;
     if (CLOCK_STEPS() <= SPAWN_TELL + 1
         && puzzle_spawner_full()) {
         // Full: wait with the next body untold.
