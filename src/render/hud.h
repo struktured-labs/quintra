@@ -171,6 +171,12 @@ void hud_notice_pair(u8 kind, u8 amount) BANKED;
 // Bank 17 (pickup_notice.c): fill six word cells, return its palette code.
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED;
 void hud_show_word(u8 word) BANKED;       // 0xFF / out of range: no-op
+// #2077: FOESnn in HUD red, the hostiles a combat seal still waits on. It
+// rides the word card: word ids from NW_FOES_BASE carry the count.
+// Both live in game/seal_rouse.c (bank 17 is nearly full).
+#define NW_FOES_BASE 0xC0
+void hud_show_foes(u8 n) BANKED;          // n clamps to 63
+u8 hud_foes_fill(u8 word, u8 *row) BANKED;   // hud_notice_word_fill's half
 // Low-priority word (NW_MAXA): idle lane only, replaced by any real notice.
 void hud_show_hint(u8 word) BANKED;
 void hud_show_heal(u8 n) BANKED;          // HEAL+n (refill, not max HP)

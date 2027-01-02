@@ -64,6 +64,7 @@ void secondary_cooldown_tick(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/seal_rouse.h"
 #include "game/boss_wreck.h"
 #include "game/room_sweep.h"
 #include "game/exit_confirm.h"
@@ -2523,6 +2524,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     // the legal room edge while combat keeps it locked;
                     // otherwise repeated input can drift to -8/152 offscreen
                     // and leave every remaining enemy impossible to hit.
+                    // #2077: say how many are left, and bring out the ones
+                    // frozen out of sight in a scrolling room.
+                    seal_door_bump(hostiles_now);
                     room_hold_at_door(dir, SFX_HIT, 4);
                     return SCREEN_SELF;
                 }

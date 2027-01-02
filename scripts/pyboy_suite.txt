@@ -205,6 +205,7 @@ scripts/test_dungeon_districts.py
 scripts/test_dungeon_law.py
 scripts/test_dungeon_tools.py
 scripts/test_dungeon_topology.py
+scripts/test_objective_reachability.py
 scripts/test_dusk_midge.py
 scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
@@ -243,6 +244,7 @@ scripts/test_balance_arena_wardens.py
 scripts/test_cinder_peel_holds.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
+scripts/test_sealed_room_cue.py
 scripts/test_cache_court.py
 scripts/test_finale_acts.py
 scripts/test_frost_lancer.py
