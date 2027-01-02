@@ -610,8 +610,12 @@
 // combat and peaceful fields. It steps in place: its lower tiles are swapped.
 // Upper OBJ slots are safe: text screens hide sprites before loading fonts.
 #define SPR_COMPANION_WALK_A  224 // 224..227
+// 16x16 pickups (the residents and the Road Echo) end here: the clones icon
+// after them is one 8x8 tile, and a roulette showing it drew 228..231 as a
+// garbled hero (#2080). entity_draw_run.c's pickup path compares the same
+// range in assembly.
+#define SPR_BIG_ACTOR_END     228
 #define SPR_HERO_CLONES_ICON  228 // 8x8, the hero in play; 229..231 are free
-#define SPR_BIG_ACTOR_END     232
 // High OBJ range used only while the room renderer is active. Text screens
 // hide OAM before replacing this VRAM, and room_enter restores it afterward.
 // Convergence needs only a two-tile lower-half strip per class: the opposite

@@ -28,6 +28,12 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/entity_draw_run.h"
+#include "render/tiles.h"
+
+// The pickup path's 16x16 range, written as literals in the assembly below
+// (sub #208, cp #20): keep them in step with tiles.h (#2080).
+typedef char big_actor_range_matches_asm[
+    (SPR_TOWN_RESIDENT_BIG == 208 && SPR_BIG_ACTOR_END - SPR_TOWN_RESIDENT_BIG == 20) ? 1 : -1];
 
 u8 edr_i, edr_rot, edr_oam;
 
@@ -374,7 +380,7 @@ void entity_draw_run(void) BANKED __naked {
         add hl, de
         ld  a, (hl)
         sub a, #208                 ; SPR_TOWN_RESIDENT_BIG
-        cp  a, #24                  ; .. SPR_BIG_ACTOR_END: 16x16 resident
+        cp  a, #20                  ; .. SPR_BIG_ACTOR_END: 16x16 resident
         jr  c, 11151$
         ld  hl, #17                 ; ai_data[0] = pickup kind
         add hl, de

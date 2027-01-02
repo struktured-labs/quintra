@@ -318,6 +318,8 @@ scripts/test_hero_claim_pose.py
 scripts/test_hero_helper.py
 scripts/test_hero_clones.py
 scripts/test_powerup_roulette.py
+scripts/test_clones_face_one_tile.py
+scripts/test_helper_colour_in_arena.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
 scripts/test_max_spares_switches.py
