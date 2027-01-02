@@ -385,6 +385,11 @@ void vignette_enter(void) {
     u8 entry = vig_table[vig_id];
     vig_file = (u8)(entry >> 4);
     vig_io(VIG_OP_META, (u8)(entry & 0x0F), vig_meta);
+    // Room entry already started the stage track; a dungeon picture's ditty
+    // goes first and the track then plays once from its top (#2095). The
+    // foyer has no room yet: its track starts after the picture.
+    if (vig_meta[VM_SFX] && vig_id > VIG_RIFT_HOLLOW && !vig_fresh)
+        jingle_arm();
     // The door path may have queued room palette heals; they must not
     // repaint the vignette mid-play.
     palette_bg_pending_commit = 0;
