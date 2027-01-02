@@ -1,6 +1,7 @@
 #pragma bank 3
 #include <stddef.h>
 #include "audio/sfx.h"
+#include "game/boss_doom_harass.h"
 #include "game/boss_fall.h"
 #include "game/bomber_burst.h"
 #include "game/briar_crown.h"
@@ -1116,6 +1117,10 @@ u8 combat_resolve(void) BANKED {
                     // source, one wall-checked pixel at a time (Zelda feel +
                     // breaks contact so iframes aren't instantly re-spent).
                     if (body) boss_touch_throw_from(hostile_entity);
+                    // #2083: the Doom omen's harassment stings but never
+                    // throws the hero off the safe cell into the strike.
+                    else if (hostile_entity->type == ENT_PROJECTILE
+                             && hostile_entity->ai_data[5] == DOOM_HARASS_TAG) { }
                     else {
                         i16 sx = FIX8_TO_INT(hostile_entity->x);
                         i16 sy = FIX8_TO_INT(hostile_entity->y);

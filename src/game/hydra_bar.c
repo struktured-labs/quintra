@@ -7,6 +7,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
+#include "game/boss_doom_harass.h"
 #include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
@@ -190,7 +191,8 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         for (i = 0; i < MAX_ENTITIES; ++i)
             if (entities[i].type == ENT_PROJECTILE
                 && (entities[i].flags & EF_ACTIVE)
-                && !(entities[i].flags & EF_PLAYER_PROJ))
+                && !(entities[i].flags & EF_PLAYER_PROJ)
+                && entities[i].ai_data[5] != DOOM_HARASS_TAG)   // #2083
                 entity_kill(i);
         // A tenth of its health torn away in the omen: the tide breaks.
         if (core->hp < hb_hp0 && (u8)(hb_hp0 - core->hp) >= (u8)(core->ai_data[6] / 10u + 1)) {

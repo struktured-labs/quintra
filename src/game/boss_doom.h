@@ -75,5 +75,8 @@ u8 boss_doom_live(void) BANKED;
 u8 boss_doom_left(void) BANKED;
 // 1 if the hero's feet are on a safe cell now (tests, pilots).
 u8 boss_doom_hero_safe(void) BANKED;
+// The safe cell under the hero's feet, if any: its tx, ty, w, h replace the
+// caller's (left as they were when the hero is in the open).
+void boss_doom_hero_cell(u8 *tx, u8 *ty, u8 *w, u8 *h) BANKED;
 
 #endif

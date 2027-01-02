@@ -126,6 +126,7 @@ scripts/test_white_screen.py
 scripts/test_menu_no_white.py
 scripts/test_doom_safe_pulse.py
 scripts/test_doom_tiles.py
+scripts/test_doom_harass.py
 scripts/test_late_pass_blink.py
 scripts/test_golem_fists.py
 scripts/test_golem_sweep_warning.py

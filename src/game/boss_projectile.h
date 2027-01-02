@@ -17,6 +17,8 @@
 #define BOSS_SHOT_BOLT 5
 #define BOSS_SHOT_LANE 6
 u8 boss_projectile_has_room(u8 cost) BANKED;
+// 1 if a boss shot dies on this BG tile (the shots' own wall table).
+u8 boss_shot_solid(u8 tile) BANKED;
 /* #527: a volley spawns 6-9 shots and each has_room() rescanned all 32
  * entities (about one frame for Mire's burst). Between batch(1) and
  * batch(0) the counts come from one sweep and are kept current by the

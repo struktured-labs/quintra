@@ -43,6 +43,8 @@ WM_CHOKE = const(HDR, "WM_CHOKE")
 WM_IDLE = const(HDR, "WM_IDLE")
 SW, SH = const(HDR, "WY_DOOM_W"), const(HDR, "WY_DOOM_H")
 OMEN = const(DOOM_H, "DOOM_OMEN_TICKS")
+DOOM_HARASS_TAG = int(re.search(r"#define DOOM_HARASS_TAG +(0x[0-9A-Fa-f]+)",
+                                (ROOT / "src/game/boss_doom_harass.h").read_text()).group(1), 16)
 DOOM = addr("_reach_queue") + 614
 HP, IFRAMES, SHIELD = PL + 2, PL + 15, PL + 20
 DASH = addr("_room_dash_timer")
@@ -169,8 +171,11 @@ def main():
     assert [palette_word(pb, 0, k) for k in range(4)] != floor, "the floor never turned amber"
     assert all(a == CRYSTAL_PAL for a in shelter_attrs(pb)), (
         f"shelter cells not calm: {shelter_attrs(pb)}")
+    # Only the omen's own harassment flies (#2083, test_doom_harass.py):
+    # the boss's shots are cleared and its attacks wait.
     assert not any(pb.memory[EN + i * 28] == 1 and not pb.memory[EN + i * 28 + 1] & 0x10
-                   for i in range(32)), "a hostile shot flies in the omen"
+                   and pb.memory[EN + i * 28 + 22] != DOOM_HARASS_TAG
+                   for i in range(32)), "a boss shot flies in the omen"
     assert pb.memory[WY["mode"]] == WM_DOOM, "the wyrm left the omen early"
     pb.screen.image.save(SHOTS / "boss-doom-omen.png")
 
@@ -301,7 +306,7 @@ def main():
     settle(pb, 90)
 
     pb.stop(save=False)
-    print(f"[boss-doom] PASS omen (amber floor, calm shelters, no shots), spared in shelter, "
+    print(f"[boss-doom] PASS omen (amber floor, calm shelters, no boss shots), spared in shelter, "
           f"10->2 in the open over {OMEN} frames, dash and ward, choke cancel, one-heart fall, "
           f"Easy keeps one heart; Rimelings; Thin Ice slows and closes; worst shelter walk {worst} px")
 

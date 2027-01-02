@@ -6,6 +6,7 @@
 #include "audio/floor_sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_doom_harass.h"
 #include "game/boss_phase.h"
 #include "game/bullet_kit.h"
 #include "game/entity.h"
@@ -165,6 +166,7 @@ void finale_quiet(void) BANKED {
     kit_stream.left = 0;
     for (i = 0; i < MAX_ENTITIES; ++i, ++o)
         if (o->type == ENT_PROJECTILE && (o->flags & EF_ACTIVE)
-            && !(o->flags & EF_PLAYER_PROJ))
+            && !(o->flags & EF_PLAYER_PROJ)
+            && o->ai_data[5] != DOOM_HARASS_TAG)   // the omen's own (#2083)
             entity_kill(i);
 }

@@ -8,6 +8,7 @@
 #include "audio/floor_sfx.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
+#include "game/boss_doom_harass.h"
 #include "game/combat.h"
 #include "game/doom_tiles.h"
 #include "game/entity.h"
@@ -75,6 +76,16 @@ u8 boss_doom_hero_safe(void) BANKED {
     for (i = 0; i < D_N; ++i)
         if (in_rect(i, x, y)) return 1;
     return 0;
+}
+
+void boss_doom_hero_cell(u8 *tx, u8 *ty, u8 *w, u8 *h) BANKED {
+    u8 i, x = hero_tx(), y = hero_ty();
+    for (i = 0; i < D_N; ++i)
+        if (in_rect(i, x, y)) {
+            const u8 *r = D_RECT(i);
+            *tx = r[0]; *ty = r[1]; *w = r[2]; *h = r[3];
+            return;
+        }
 }
 
 u8 boss_doom_live(void) BANKED { return D_STATE == DOOM_OMEN; }
@@ -287,6 +298,7 @@ void boss_doom_begin_len(u8 ticks) BANKED {
     }
     D_LEN = ticks;
     D_T = D_LEN;
+    boss_doom_harass_reset();
     D_FLAGS = 0;
     SET_STEP(1);
     D_FLASH = 0;
@@ -365,6 +377,7 @@ u8 boss_doom_tick(void) BANKED {
     } else {
         if (!((u8)(D_LEN - D_T) & 3)) floor_blink(D_STEP, 0);  // the throb
     }
+    boss_doom_harass_tick((u8)(D_LEN - D_T), D_T);   // #2083
     if (--D_T) return DOOM_OMEN;
     // The strike.
     {
