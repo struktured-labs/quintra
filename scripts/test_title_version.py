@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
-"""The rendered cartridge title and README expose the same release version."""
+"""The rendered cartridge title shows the release the ROM was built from.
 
+#2082: the footer is the git tag (git describe), with version.h as the
+fallback when no tag is reachable; README names the fallback version.
+"""
+
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_vram import vram, vram_write
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quintra_version  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom" / "working" / "quintra.gbc"
@@ -43,12 +53,47 @@ def font_tiles(text):
     return result
 
 
+def describe_parts():
+    """(tag, commits past it) straight from git, or None without a tag."""
+    def git(*args):
+        out = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True,
+                             text=True, check=False)
+        return out.stdout.strip() if out.returncode == 0 else ""
+    tag = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*")
+    if not quintra_version.TAG_RE.match(tag):
+        return None
+    return tag, int(git("rev-list", "--count", f"{tag}..HEAD") or 0)
+
+
+def expected_version():
+    """#2082: the footer is the git tag the ROM was built from. Checked
+    against git itself, not only quintra_version.py's own answer."""
+    version = quintra_version.version()
+    override = os.environ.get("QUINTRA_VERSION_TAG") or os.environ.get("GITHUB_REF_TYPE") == "tag"
+    parts = None if override else describe_parts()
+    if parts:
+        tag, past = parts
+        want = tag + (f"+{past}" if past else "")
+        if len(want) > quintra_version.TITLE_MAX:
+            want = want.replace("-beta", "b")
+        assert version == want, f"footer {version!r}, git describe says {want!r}"
+    elif not override:
+        assert version == quintra_version.header_version(), (
+            f"no release tag reachable, yet the footer is {version!r}")
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        # release.yml: the cart being cut must name the tag it is cut from.
+        tag = os.environ.get("GITHUB_REF_NAME", "")
+        assert version == tag, f"release {tag}: the footer would read {version!r}"
+    return version
+
+
 def main():
-    match = re.search(r'#define QUINTRA_VERSION "([^"]+)"', HEADER.read_text())
-    assert match, "missing QUINTRA_VERSION"
-    version = match.group(1)
-    assert len(version) <= 8, f"title version exceeds title-footer space: {version}"
-    assert version in README.read_text(), "README latest version drifted from cartridge"
+    fallback = quintra_version.header_version()
+    assert len(fallback) <= 8, f"version.h fallback exceeds title-footer space: {fallback}"
+    assert fallback in README.read_text(), "README latest version drifted from cartridge"
+    version = expected_version()
+    assert len(version) <= quintra_version.TITLE_MAX, f"title version too long: {version}"
+    col = (20 - len(version)) // 2
 
     pb = PyBoy(str(ROM), window="null", cgb=True)
     # Give the LCD several complete frames after title VRAM/font setup so the
@@ -56,10 +101,9 @@ def main():
     for _ in range(240):
         pb.tick()
 
-    # font_min maps digits 0..9 to tiles 1..10, text_glyph draws ".",
-    # and lowercase 'v' to its compact-font V glyph at tile 32.
-    expected = [32 if char == "v" else TEXT_MARKS[char] if char == "." else int(char) + 1
-                for char in version]
+    # The compact font draws lowercase as capitals (v -> V, beta -> BETA);
+    # text_glyph draws ".", "-" and "+".
+    expected = font_tiles(version.upper())
     records_row = 0x9800 + 16 * 32
     title_row = 0x9800 + 17 * 32
     prompt = font_tiles("SELECT RECORDS+HELP")
@@ -67,12 +111,13 @@ def main():
         "title SELECT prompt drifted"
     )
     assert pb.memory[records_row] == 0, "title records prompt lost its left gutter"
-    rendered = list(pb.memory[title_row + 6:title_row + 6 + len(version)])
+    row = list(pb.memory[title_row:title_row + 20])
+    rendered = row[col:col + len(version)]
     assert rendered == expected, (
-        f"rendered title version drifted: expected {expected}, got {rendered}"
+        f"title footer is not {version!r} (git describe): expected {expected} "
+        f"at column {col}, row is {row}"
     )
-    assert all(pb.memory[title_row + col] == 0
-               for col in (*range(6), *range(6 + len(version), 20))), \
+    assert all(row[c] == 0 for c in (*range(col), *range(col + len(version), 20))), \
         "title footer left stale version glyphs in its gutter"
     assert pb.memory[title_row + 19] == 0, "title footer touched scrolling corner"
 

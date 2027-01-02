@@ -165,7 +165,10 @@ static void render_title(void) {
     // would wrap and scroll.
     gotoxy(4, 15); text_write("B  BOSS RUSH");
     gotoxy(1, 16); text_write("SELECT RECORDS+HELP");
-    gotoxy(6, 17); text_write(QUINTRA_VERSION);
+    // Centred; scripts/quintra_version.py keeps it to 18 characters, so it
+    // never reaches column 19 (#2082).
+    gotoxy((u8)((20u - (sizeof(QUINTRA_VERSION) - 1u)) >> 1), 17);
+    text_write(QUINTRA_VERSION);
     // Personal score belongs on SELECT → Records. Keeping it off the title
     // preserves the lore tableau instead of leaving a bare persistent number
     // stranded in the lower middle of the screen.

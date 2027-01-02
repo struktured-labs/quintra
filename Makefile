@@ -111,8 +111,8 @@ gen:
 # so use a coarse dependency for ordinary headers. version.h is deliberately
 # title-only; keeping it in this global list makes a one-character release
 # footer bump rebuild the entire ROM even though no other translation unit can
-# observe it.
-HDRS = $(filter-out $(SRCDIR)/game/version.h,$(shell find $(SRCDIR) -name '*.h' 2>/dev/null))
+# observe it. The same goes for its generated title_version.h (#2082).
+HDRS = $(filter-out $(SRCDIR)/game/version.h $(GENDIR)/title_version.h,$(shell find $(SRCDIR) -name '*.h' 2>/dev/null))
 
 # Compile each .c under any subdir of src/
 $(OBJDIR)/src/render/gear_art.o: src/render/gear_tiles.inc
@@ -130,6 +130,17 @@ $(OBJDIR)/%.o: %.c $(HDRS)
 force-title:
 
 $(OBJDIR)/src/game/title.o: force-title $(SRCDIR)/game/version.h
+
+# #2082: the footer shows the git tag this ROM was built from, not whatever
+# version.h was last bumped to (it read v0.20.57 through the v0.20.59 betas).
+# scripts/quintra_version.py falls back to version.h when no tag is reachable.
+# It writes $(GENDIR)/title_version.h (only when the string changes); lcc
+# drops the quotes of a -D string, so the define travels in a header.
+$(GENDIR)/title_version.h: force-title
+	@mkdir -p $(GENDIR)
+	@python3 scripts/quintra_version.py --header $@
+$(OBJDIR)/src/game/title.o: $(GENDIR)/title_version.h
+$(OBJDIR)/src/game/title.o: LCCFLAGS += -DQUINTRA_VERSION_GEN=1
 
 # Link to ROM, then verify the memory layout. The layout check exists
 # because the linker SILENTLY placed init code past 0x8000 when the flat
@@ -645,6 +656,7 @@ preflight: all repro-check
 
 demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_quest_guidance.py
+	python3 scripts/quintra_version.py --self-test
 	$(PYBOY_RUN) scripts/test_title_version.py
 	$(PYBOY_RUN) scripts/test_shop_surge.py
 	$(PYBOY_RUN) scripts/test_magic.py
