@@ -47,7 +47,9 @@ static u8 puzzle_block_y;
 static u8 puzzle_contact;
 static u8 rune_progress;
 static u8 rune_count;
-static u8 rune_order[5];
+// Not static: in a Push Seal it holds the route (push_seal.c), which the
+// gameplay smoke reads to solve one.
+u8 rune_order[5];
 static u8 rune_x[5];
 static u8 rune_y[5];
 static u8 rune_descending;
@@ -152,38 +154,26 @@ static void floor_rect(u8 x0, u8 y0, u8 w, u8 h) {
             room_tilemap[y][x] = BGT_FLOOR;
 }
 
-// Push Seal (push_seal.c has the rules): the core cleared to floor, the crate,
-// the pebbled turn mark and the gold socket. The Rust mirror
-// (quintra-procgen push_seal.rs) proves every variant solvable. State shares
-// rune_order's five bytes: start x, y, the turn mark's x, y, notes played.
+// Push Seal (push_seal.c has the rules and picks the route, #2065): the core
+// cleared to floor, the crate at the route's start and the gold socket at
+// its end. The Rust mirror (quintra-procgen push_seal.rs) proves every route
+// solvable. State shares rune_order's five bytes (push_seal.c names them).
 static void prepare_push(u8 s) {
-    // The crate starts by one corner of its field, the socket lies 5-6 tiles
-    // across and 3-4 up or down from it.
-    u8 x = 4 + ((s >> 4) & 1), y = 4 + ((s >> 5) & 1);
-    u8 sx = x + 5 + ((s >> 2) & 1), sy = y + 3 + ((s >> 3) & 1);
-    u8 i, j, t;
-    if (!(s & 1)) { x = 18 - x; sx = 18 - sx; }
-    if (!(s & 2)) { y = 15 - y; sy = 15 - sy; }
+    u8 i, j, t, x, y;
+    push_seal_prepare(s, rune_order);
+    x = puzzle_block_x = rune_order[0];
+    y = puzzle_block_y = rune_order[1];
     for (j = 1; j < ROOM_H - 1; ++j)
         for (i = 1; i < ROOM_W - 1; ++i) {
             t = room_tilemap[j][i] & 0x7F;
             if (t != BGT_FLOOR && t != BGT_FLOOR2) room_tilemap[j][i] = BGT_FLOOR;
         }
-    room_socket_x = sx;
-    room_socket_y = sy;
-    rune_order[0] = puzzle_block_x = x;
-    rune_order[1] = puzzle_block_y = y;
-    rune_order[2] = (s & 64) ? x : sx;
-    rune_order[3] = (s & 64) ? sy : y;
-    rune_order[4] = 0;
-    PUSH_SEAL_SHOVES = 0;
-    room_puzzle_locked = 1;
     for (i = 0; i < 4; ++i) {
         // Plain stone under the gold: a pebbled FLOOR2 reads as sand.
-        room_tilemap[sy + (i >> 1)][sx + (i & 1)] = BGT_FLOOR;
-        room_tilemap[rune_order[3] + (i >> 1)][rune_order[2] + (i & 1)] = BGT_FLOOR3;
+        room_tilemap[room_socket_y + (i >> 1)][room_socket_x + (i & 1)] = BGT_FLOOR;
         room_tilemap[y + (i >> 1)][x + (i & 1)] = i ? (u8)(BGT_BLOCK_TR - 1 + i) : BGT_BLOCK;
     }
+    room_puzzle_locked = 1;
 }
 
 // Rune Sequence courts are mirrored left-right and top-bottom by two seed
