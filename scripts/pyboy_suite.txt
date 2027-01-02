@@ -359,6 +359,7 @@ scripts/test_resume_sprite_palette.py
 scripts/test_return_echo.py
 scripts/test_return_miniboss.py
 scripts/test_hunt_dash.py
+scripts/test_eye_ring.py
 scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
