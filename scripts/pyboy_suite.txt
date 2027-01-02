@@ -280,6 +280,7 @@ scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_net.py
 scripts/test_miniboss_spawn_reach.py
+scripts/test_miniboss_variety.py
 scripts/test_spawn_reachable_scan.py
 scripts/test_mission_graph.py
 scripts/test_music.py
