@@ -156,7 +156,8 @@ OWNERS = {
     "PRISM": ("game/prism_toggle", "game/prism_layout", "game/prism_flavor", "game/prism_spawner",
               "game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art",
               "game/fold_bloom", "game/fold_laser", "game/room_render", "render/tiles_area",
-              "game/room_breakables", "game/sword_touch_tiles"),
+              "game/room_breakables", "game/sword_touch_tiles",
+              "game/strike_guard"),
     "LATTICE": ("game/sun_lattice_gen", "game/sun_lattice", "game/sun_lattice_art"),
     "BROOD": ("game/hexa_brood_art",),
     # #1915: duel_tick and duel_draw, only for his core, while duel_on.

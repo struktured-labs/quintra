@@ -185,6 +185,9 @@ u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED {
     // weapon: a merchant trade or floor swap must not steal Murderstorm,
     // Tide Vortex, or the other authored signatures.
     if (will_maxfx_locked()) return 0;
+    // A at a puzzle switch strikes it and keeps the tier (#2063): the MAX
+    // arts skip those tiles, so it was spent and the switch never flipped.
+    if (will_strike_target_near(dir)) return 0;
 
     // Wolfkin's MAX splits by input (#438). A alone is the held Whirlwind;
     // with a direction it is the Sword Dive: the Moonfang lanes and the Will
