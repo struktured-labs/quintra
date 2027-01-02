@@ -10,6 +10,7 @@
 #include "game/projectile.h"
 #include "game/will.h"
 #include "render/tiles.h"
+#include "game/tool_fx.h"
 #include "game/tool_rider.h"
 
 // Outbound frames at 3 px/tick for will_b_tier 0..3: 84 / 108 / 132 / 168 px.
@@ -85,6 +86,7 @@ void projectile_update_boomerang(entity_t *e, u8 idx) BANKED {
         e->vy = dy > 4 ? 4 : dy < -4 ? -4 : (i8)dy;
     }
     e->ai_data[7]++;
+    tool_fx_trail(e);   // #2059: the hero's element
     // Mid and max Will leave a short afterimage trail (existing impact FX).
     if (e->ai_data[1] && (e->ai_data[7] & (u8)(4 - e->ai_data[1])) == 0)
         fx_spawn(SPR_FX_IMPACT, 6,

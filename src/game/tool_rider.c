@@ -9,6 +9,7 @@
 #include "game/projectile.h"
 #include "game/rare_enemy.h"
 #include "game/status.h"
+#include "game/tool_fx.h"
 #include "game/tool_rider.h"
 #include "content.h"
 
@@ -58,6 +59,7 @@ static u8 roll(u8 j) {
 static u8 apply_now(u8 j) {
     u8 kind = roll(j);
     if (kind == QSTATUS_NONE) return 0;
+    tool_fx_proc(j, kind, 0);   // #2059: the burst on the hit frame
     status_enemy_apply(j, kind, 0);
     return 1;
 }
@@ -67,8 +69,10 @@ static void queue(u8 j) {
     u8 kind;
     if (enemy_status_kind[j] != QSTATUS_STOP) return;
     kind = roll(j);
-    if (kind != QSTATUS_NONE)
+    if (kind != QSTATUS_NONE) {
         enemy_status_aux[j] = (u8)(TOOL_RIDER_PENDING | kind);
+        tool_fx_proc(j, kind, 1);   // #2059: seen now, lands after the Stop
+    }
 }
 
 u8 tool_rider_hit(u8 j, u8 i) BANKED {
