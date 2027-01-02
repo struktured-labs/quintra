@@ -140,6 +140,8 @@ jobs:
           # The link recipe runs the #553 decl-after-statement lint; prove the
           # lint itself still catches the miscompile shape before trusting it.
           python3 scripts/check_decl_after_stmt.py --self-test
+          # #2082: the title footer's git-tag version string and its fallback.
+          python3 scripts/quintra_version.py --self-test
           make gen
           make -j"$(nproc)" rom/working/quintra.gbc
           python3 scripts/check_cartridge.py rom/working/quintra.gbc
