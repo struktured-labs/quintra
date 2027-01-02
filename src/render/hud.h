@@ -74,6 +74,9 @@ void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED;
 // The common step, and a third of the work: the bar on the glass has fill - 1
 // pixels, no glint and look 0 or HUD_BAR_LOCKED, and gains one.
 void hud_will_bar_step(u8 fill, u8 look) BANKED;
+// The ready cue's ting, as the MAX recast lock ends with a tier stored
+// (#2060, hud_will_ready.c; hud_will.c finds the beat).
+void hud_will_ready_ting(void) BANKED;
 void hud_will_reset(void) BANKED;     // hud_init
 void hud_will_lane(u8 cur) BANKED;    // draw; the lane is ours this tick
 // Notices borrow BG palette 5: set to NONE and the lane reloads its own.
@@ -168,6 +171,12 @@ void hud_notice_pair(u8 kind, u8 amount) BANKED;
 // Bank 17 (pickup_notice.c): fill six word cells, return its palette code.
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED;
 void hud_show_word(u8 word) BANKED;       // 0xFF / out of range: no-op
+// #2077: FOESnn in HUD red, the hostiles a combat seal still waits on. It
+// rides the word card: word ids from NW_FOES_BASE carry the count.
+// Both live in game/seal_rouse.c (bank 17 is nearly full).
+#define NW_FOES_BASE 0xC0
+void hud_show_foes(u8 n) BANKED;          // n clamps to 63
+u8 hud_foes_fill(u8 word, u8 *row) BANKED;   // hud_notice_word_fill's half
 // Low-priority word (NW_MAXA): idle lane only, replaced by any real notice.
 void hud_show_hint(u8 word) BANKED;
 void hud_show_heal(u8 n) BANKED;          // HEAL+n (refill, not max HP)

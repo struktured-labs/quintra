@@ -48,7 +48,7 @@ def main():
         before["cells"] = {k: tuple(m[SHADOW + k * 4 + i] for i in range(4)) for k in range(24, min(36, n))}
     pb.hook_register(DRAW >> 16, DRAW & 0xFFFF, snap, None)
     frames = shown = arms = lost = 0
-    for _ in range(60):
+    for _ in range(90):
         if not m[TICKS]:
             break
         m[TICKS] = max(m[TICKS], 40)

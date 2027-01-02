@@ -19,8 +19,10 @@
 //! * a strike that would raise a gate under the hero does nothing, as on the
 //!   cart (`strike_blocked`);
 //! * the solid spawn burrows (`BURROWS`) are walls in every one of these;
-//! * the longest walk between two strikes of the shortest solution takes the
-//!   slowest hero at most 60% of the strike clock (`walks_fit_the_strike_clock`).
+//! * the strike clock is at least twice the longest leg of the shortest
+//!   solution, three times on Stage 1; a leg is the slowest hero's walk to the
+//!   next switch (or the seal) plus the strike and the gates' pulse
+//!   (`walks_fit_the_strike_clock`, #2071).
 
 use std::collections::VecDeque;
 
@@ -612,18 +614,45 @@ mod tests {
         }
     }
 
+    /// Frames one leg of a solution takes a comfortable player: the walk at
+    /// the slowest hero's base speed (SPD 4, 0.8 px a frame; measured on the
+    /// cart at 0.84 along the live path, #2071), then the turn and swing at
+    /// the next switch (30 frames) and the 64-frame pulse that shows which
+    /// gates it moved (`PRISM_PULSE` in prism_toggle.c).
+    pub(crate) fn leg_frames(tiles: u32) -> f32 {
+        tiles as f32 * 8.0 / 0.8 + 30.0 + 64.0
+    }
+
+    /// The clock a template's stage band gets, in frames (Normal), and the
+    /// margin it owes its longest leg.
+    pub(crate) fn clock_and_margin(tier: u8) -> (f32, f32) {
+        let secs = match tier {
+            0 => header("PRISM_SECONDS_STAGE1"),
+            1 => header("PRISM_SECONDS_EARLY"),
+            _ => header("PRISM_SECONDS_LATE"),
+        };
+        (secs as f32 * 60.0, if tier == 0 { 3.0 } else { 2.0 })
+    }
+
     #[test]
     fn walks_fit_the_strike_clock() {
-        // The slowest hero moves 0.8 px a frame (SPD 4). The rest of the
-        // clock is for the swing, the turns and whatever stands in the way.
-        let secs = [header("PRISM_SECONDS_EARLY"), header("PRISM_SECONDS_LATE")];
+        // #2071: a clock that only fit a known route at full speed felt like
+        // a sprint in play. The margin is for finding the way across the wide
+        // court and for the ring guards. Every seed of a stage band lands on
+        // one of these variants (template x mirror; the colour swap moves
+        // nothing), so this covers every chamber the cart can build.
+        let mut short = Vec::new();
         for (i, t, mirror, m) in variants() {
             let longest = m.solutions().iter().map(|s| s.1).max().unwrap();
-            let frames = longest as f32 * 8.0 / 0.8;
-            let clock = secs[usize::from(t.tier >= 2)] as f32 * 60.0;
-            assert!(frames <= clock * 0.6,
-                "template {i} mirror {mirror}: {longest} tiles take {frames} of {clock} frames");
+            let (clock, margin) = clock_and_margin(t.tier);
+            let need = leg_frames(longest) * margin;
+            if need > clock {
+                short.push(format!(
+                    "template {i} (tier {}) mirror {mirror}: longest leg {longest} tiles \
+                     needs {need:.0} frames ({margin}x), clock {clock:.0}", t.tier));
+            }
         }
+        assert!(short.is_empty(), "strike clocks too short:\n{}", short.join("\n"));
     }
 
     #[test]

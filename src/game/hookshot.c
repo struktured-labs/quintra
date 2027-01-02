@@ -21,6 +21,7 @@
 #include "game/sun_lattice.h"
 #include "game/will.h"
 #include "render/tiles.h"
+#include "game/tool_fx.h"
 #include "game/tool_rider.h"
 
 void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED {
@@ -155,6 +156,7 @@ void projectile_update_hookshot(entity_t *e, u8 idx) BANKED {
     u8 i, step, tile;
     i16 dx,dy,nx,ny;
     if (!e->state_timer--) { entity_kill(idx); return; }
+    tool_fx_trail(e);   // #2059: the hero's element
     if (e->ai_data[1] && (e->state_timer & 1)==0)
         fx_spawn(SPR_FX_IMPACT, 6, e->x, e->y, (u8)(3 + e->ai_data[1]));
     if (!e->state) {

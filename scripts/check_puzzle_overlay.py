@@ -45,7 +45,7 @@ SUN = "PUZZLE_SUN_LATTICE"
 # Modules outside the puzzles that read prism_class, all through a guarded
 # macro (2 verifies the guard in their source).
 READERS = ("game/fold_bloom", "game/fold_laser", "game/room_render", "render/tiles_area",
-           "game/room_breakables", "game/sword_touch_tiles")
+           "game/room_breakables", "game/sword_touch_tiles", "game/strike_guard")
 ACCESSORS = re.compile(r"\b(prism_class|PRISM_CLASS|PRISM_ATTR_AT|PRISM_IS_ORB)\b")
 # Inside the puzzles, the overlay is also reached through these names.
 BODY_ACCESSORS = re.compile(r"\b(prism_class|PRISM_CLASS|PRISM_ATTR_AT|PRISM_IS_ORB|"

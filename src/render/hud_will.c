@@ -17,7 +17,10 @@
 //              once and the digit alone blinks on (WILL_POP beats)
 //   stored     a glint runs along the fill and the digit hops, both faster
 //              per tier
-//   MAX lock   a padlock replaces the digit and the trough empties
+//   MAX lock   a padlock replaces the digit and the trough empties; no
+//              "A MAX" under it (#2060). It ends with a tier stored: the
+//              digit blinks back and a ting plays (hud_will_ready.c), then
+//              "A MAX" shows.
 //
 // Runs on every second room tick (a beat, hud.c), and under the padlock only
 // when the fill has a pixel to move: it is on in every fight, and Briar
@@ -65,6 +68,7 @@ static u8 bar_px;          // fill shown, 0..HUD_BAR_STEPS
 static u16 up_sum;         // (bar_px + 1) * bar_step + 255
 static u8 was_full;
 static u8 pop;
+static u8 lock_seen;       // the MAX lock as the last beat saw it (#2060)
 static u8 glint_t, hop_t;
 static u8 bar_drawn[3];    // fill, glint and look now on the glass
 
@@ -141,6 +145,17 @@ void hud_will_lane(u8 cur) BANKED {
     // The far call runs only while a lock is armed; will_maxfx_locked disarms
     // it on expiry.
     if (picsean_vortex_slow_charge && will_maxfx_locked()) locked = 1;
+    // The lock ended with a tier stored: the digit's blink, without the
+    // bank's solid bar, and the ting. Found here, so the far call is made
+    // on that one beat only (the vortex's frames are full, #1965).
+    if (locked) lock_seen = 1;
+    else if (lock_seen) {
+        lock_seen = 0;
+        if (level) {
+            pop = WILL_POP - WILL_FLASH;
+            hud_will_ready_ting();
+        }
+    }
 
     // Waygear can raise the cap while the gauge is full.
     if (level != seen_level || full != was_full) {
@@ -180,7 +195,7 @@ void hud_will_lane(u8 cur) BANKED {
     } else {
         // The words take the whole lane, so they wait until the gauge is
         // full and has nothing left to show. A MAX already fired needs none.
-        if (hud_will_hint_owed && (full || !level)) {
+        if (hud_will_hint_owed && !locked && (full || !level)) {
             hud_will_hint_owed = 0;
             if (level) {
                 hud_show_hint(NW_MAXA);

@@ -329,9 +329,15 @@ void music_tick(void) {
         // #1501: a miniboss fight plays the stage theme as a boss theme does:
         // CH1 taps the chord, the kit drums dense. Not over the intro or
         // the bridge, which stay bare; a stage form has no FX bits of its own.
+        // #2084: the Riftwild field keeps the dense kit but not the tap. A
+        // Warden can stay on screen for minutes out there, and the tap (CH1
+        // re-struck every third frame) was heard as a buzzing bee; CH1 plays
+        // the miniboss mix's harmony instead.
         if (music_context == MUSIC_CONTEXT_MINIBOSS && music_form_step >= 2
-            && music_form_step != 12)
-            music_section_fx |= FX_TAP | FX_DENSE;
+            && music_form_step != 12) {
+            music_section_fx |= FX_DENSE;
+            if (!MUSIC_IS_FIELD(music_track_id)) music_section_fx |= FX_TAP;
+        }
     }
 
     if (music_layers & LAYER_LONG) {

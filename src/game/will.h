@@ -54,6 +54,10 @@ u8 will_b_tier(void) BANKED;
 // hitbox could be allocated, so a saturated entity table never silently
 // steals the charge.
 u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED;
+// 1 when the ordinary A strike would flip a puzzle target (a Prism Toggle
+// orb, a Helio Vane; Law switches and phase plates for a lightning shot):
+// will_fire_max then leaves A to it (#2063, strike_guard.c).
+u8 will_strike_target_near(u8 dir) BANKED;
 // Invoke the active champion's distinct B verb. Returns nonzero when the
 // signature committed a real defensive, marked-target, or swarm effect.
 u8 will_fire_signature(u8 dir, u8 damage) BANKED;

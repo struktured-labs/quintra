@@ -205,6 +205,7 @@ scripts/test_dungeon_districts.py
 scripts/test_dungeon_law.py
 scripts/test_dungeon_tools.py
 scripts/test_dungeon_topology.py
+scripts/test_objective_reachability.py
 scripts/test_dusk_midge.py
 scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
@@ -243,6 +244,7 @@ scripts/test_balance_arena_wardens.py
 scripts/test_cinder_peel_holds.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
+scripts/test_sealed_room_cue.py
 scripts/test_cache_court.py
 scripts/test_finale_acts.py
 scripts/test_frost_lancer.py
@@ -316,6 +318,7 @@ scripts/test_hero_clones.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
+scripts/test_max_spares_switches.py
 scripts/test_prism_gate_enemy.py
 scripts/test_prism_burrows.py
 scripts/test_puzzle_overlay.py
@@ -359,6 +362,7 @@ scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
 scripts/test_riftwild_secret_rocks.py
 scripts/test_riftwild_landmarks.py
+scripts/test_riftwild_warden_tap.py
 scripts/test_riftwild_label.py
 scripts/test_riftwild_oath_sfx.py
 scripts/test_riftwild_phase.py
@@ -489,6 +493,7 @@ scripts/test_unnamer_leaves_enemies.py
 scripts/test_will_bar.py
 scripts/test_will_bar_linear.py
 scripts/test_will_mastery_hud.py
+scripts/test_will_max_lock_hud.py
 scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py
 scripts/test_floor_cues.py
@@ -563,6 +568,7 @@ scripts/test_riftwild_frame_time.py
 scripts/test_void_lord_blink_visible.py
 scripts/test_hookshot_strike.py
 scripts/test_tool_riders.py
+scripts/test_tool_fx.py
 scripts/test_morningstar_damage.py
 scripts/test_splash_credits.py
 scripts/test_boss_arena_camera.py

@@ -6,8 +6,10 @@
 
 #include "core/types.h"
 #include "game/curse.h"
+#include "game/picsean_vortex.h"
 #include "game/player.h"
 #include "game/status.h"
+#include "game/will_maxfx.h"
 #include "render/hud.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -518,7 +520,15 @@ void hud_tick_notice(void) BANKED {
     if (exit_confirm_state) exit_confirm_tick();
     if (!hud_notice_ticks) return;
     // The MAX it names has been fired: the lane is wanted for the refill.
-    if (NOTICE_IS_HINT() && !player.will_level) hud_notice_ticks = 1;
+    // Under the recast lock A is an ordinary attack, so the words would lie
+    // (#2060): owe them until the lock is over, when the lane says them.
+    if (NOTICE_IS_HINT()) {
+        if (!player.will_level) hud_notice_ticks = 1;
+        else if (picsean_vortex_slow_charge && will_maxfx_locked()) {
+            hud_notice_ticks = 1;
+            hud_will_hint_owed = 1;
+        }
+    }
     if (--hud_notice_ticks) return;
     if (queue_count) {
         u8 kind = queued_kind[queue_head];
