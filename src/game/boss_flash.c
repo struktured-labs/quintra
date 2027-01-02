@@ -87,7 +87,9 @@ static u8 body_bg_slots(const entity_t *e) {
     // which has BG 6 to itself since #1765.
     if (hexa_boss_active) return 0x40;
     switch (e->ai_data[2]) {
-        case 0:  return HK_LIVE() ? BODY_BG : 0;
+        // #2081: in the Choir the echoes are all BG 6 (harkstone.c): the
+        // struck stone's armour (BG 5) alone goes white.
+        case 0:  return HK_LIVE() ? (hk_choir ? 0x20 : BODY_BG) : 0;
         case 1:  return 0x40;                    // Briar Crown's hedge
         case 3:  return WYRM_LIVE() ? BODY_BG : 0;
         case 4:  return BOG_LIVE() ? BODY_BG : 0;

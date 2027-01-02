@@ -141,6 +141,7 @@ extern u8 hk_window;         // ticks the core stays open
 extern u8 hk_dead;           // 1 after the kill: the wreck stands
 extern u8 hk_noise;          // the hearing meter, 0..HK_NOISE_MAX
 extern u8 hk_dark;           // Act IV: the room palettes are dimmed
+extern u8 hk_choir;          // Act III's Choir: 0 off, 1 the stunner, 2 live
 extern u8 hk_pylon[3];       // PYLON_* (harkstone.c)
 
 // procgen: reset the stone for a new fight (the core already sits at well B).
