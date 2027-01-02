@@ -14,6 +14,7 @@
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
+#include "core/rng.h"
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_new_draw.h"
@@ -79,12 +80,18 @@ static const late_mb_type_t late_mb_types[] = {
         GLOAM_TILE_IDLE, GLOAM_TILE_TELL, GLOAM_TILE_STRIKE,
         GLOAM_TILE_FLAP,        // wingbeat while resting
         50,                     // first wind-up starts 50 frames after spawn
-        3, 0, 6,                // three patterns, no second phase
+        // #2100: a second phase like the later Reavers': from half HP the
+        // same three, quicker and a shot wider, resting in red.
+        3, 3, 4,
         {
             //  kind             windup active cooldown shots speed tell_pal
             { LATE_MB_PAT_DASH,   36,    28,    70,      0,    3,    4 },  // red
             { LATE_MB_PAT_RING,   40,    14,    80,      8,    2,    5 },  // gold
             { LATE_MB_PAT_FAN,    32,    14,    60,      3,    2,    3 },  // ice
+            // enraged
+            { LATE_MB_PAT_DASH,   32,    28,    52,      0,    3,    4 },
+            { LATE_MB_PAT_RING,   36,    14,    60,     10,    2,    5 },
+            { LATE_MB_PAT_FAN,    30,    14,    46,      5,    2,    3 },
         },
     },
     // Stages 7-9 (#1282): the Bellwarden, a 39-47 HP Dread Bell, was a
@@ -191,6 +198,17 @@ static void fire(const entity_t *e, u8 dir, u8 speed, u8 dmg) {
         (i8)((i16)dir16_y[dir] * speed / 2), dmg);
 }
 
+// #2100: the next pattern in the loop [first, end): any but the one just run,
+// at random, so a Reaver no longer plays its three in the same order.
+#define LATE_MB_DASH_HIT (RUN_IS_EASY() ? 1 : 2)
+static u8 late_mb_next(u8 pi, u8 first, u8 end) {
+    u8 n = (u8)(end - first), k;
+    if (n < 2) return first;
+    k = (u8)(pi - first + 1 + ((n > 2) ? (rng_next_u8() >> 7) : 0));
+    if (k >= n) k = (u8)(k - n);
+    return (u8)(first + k);
+}
+
 void late_miniboss_tick(entity_t *e) BANKED {
     const late_mb_type_t *t = &late_mb_types[e->ai_data[2] & 0x0F];
     u8 pi = (u8)(e->ai_data[4] >> 2);
@@ -212,6 +230,11 @@ void late_miniboss_tick(entity_t *e) BANKED {
         sfx_play(SFX_ROAR);
     }
 
+    // #2100: the dash is the heavy blow. Its committed lane is told for the
+    // whole wind-up; touching the body while it dashes costs LATE_MB_DASH_HIT
+    // (2, 1 on Easy) more than its resting contact.
+    e->damage = (phase == LATE_MB_PHASE_ACTIVE && p->kind == LATE_MB_PAT_DASH)
+        ? (u8)(t->contact_dmg + LATE_MB_DASH_HIT) : t->contact_dmg;
     if (phase == LATE_MB_PHASE_REST) {
         boss_motion_tick(e);            // the Sentinel's own pursuit walk
         if (TIMER) TIMER--;
@@ -259,7 +282,7 @@ void late_miniboss_tick(entity_t *e) BANKED {
         if (!TIMER || done) {
             phase = LATE_MB_PHASE_REST;
             TIMER = p->cooldown;
-            if (++pi >= end) pi = first;
+            pi = late_mb_next(pi, first, end);
         }
     }
     e->ai_data[4] = (u8)((pi << 2) | phase);
