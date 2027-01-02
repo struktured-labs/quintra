@@ -21,6 +21,10 @@ enemies until the puzzle is solved, on every stage (#1771):
   palette, bank 1), clears the state, and no further body arrives;
 * a Trial already solved when the room is entered never has one.
 
+* #2102 (calm_rules): a cap on live spawned bodies, the first body after a
+  whole period, and a clock that rests during switch work (by a rune plate,
+  or a Prism chamber's strike clock).
+
 Run: uv run --with pyboy python scripts/test_puzzle_spawner.py
 """
 import os
@@ -55,6 +59,8 @@ def curve(name):
 
 
 CAP, PERIOD = curve("SPAWNER_CAP"), curve("SPAWNER_PERIOD")
+LIVE_CAP, WORK = curve("SPAWN_LIVE_CAP"), curve("SPAWN_WORK_FRAMES")
+PRISM_PERIOD = curve("PRISM_SPAWN_PERIOD")
 NEAR, FAR = curve("SPAWNER_NEAR"), curve("SPAWNER_FAR")
 # puzzle_spawner.c site_x / site_y: one screen, then a 31x31 court (outer
 # strips, each apron touching a cardinal lane).
@@ -279,9 +285,11 @@ def live_stage5():
                 sent.append(frame)
                 if len(sent) == 1:
                     shot(pb, "before_solve_first_body")
-            # The hero kills the oldest body once the cap is round them, so
-            # the source has to keep the room topped up.
-            if len(close_by(pb)) >= cap or len(live) >= cap + FAR:
+            # The hero kills the oldest body once the cap is round them (or
+            # the source's own live cap is out, #2102), so the source has to
+            # keep the room topped up.
+            if len(close_by(pb)) >= cap or len(live) >= cap + FAR \
+                    or sum(1 for e in live if e[1]) >= LIVE_CAP[4]:
                 kill(pb, live[0][0])
                 seen.discard(live[0][0])
         assert len(sent) >= 6, f"only {len(sent)} bodies in {frame} frames: {sent}"
@@ -411,8 +419,16 @@ def pressure(stage, kind, name, easy=False, frames=3600, need_source=True, phase
             kill(pb, slot)
         sent = reached = peak = busy = 0
         alive = set()
+        # Standing at the plates is switch work, which rests the source
+        # (#2102): the hero waits across the room instead.
+        away = away_stand(pb) if kind in (RUNES, SWITCH_ROW) else None
         for frame in range(frames):
-            park(pb)
+            if away:
+                m[tp.PL + 2] = 14
+                tp.put16(pb, tp.PL + 9, away[0] * 8)
+                tp.put16(pb, tp.PL + 11, away[1] * 8)
+            else:
+                park(pb)
             m[tp.PL + 15] = 60
             pb.tick()
             hx, hy = hero_px(pb)
@@ -437,7 +453,9 @@ def pressure(stage, kind, name, easy=False, frames=3600, need_source=True, phase
 
 
 PUSH, RUNES, SWITCH_ROW, LATTICE = 1, 2, 3, 5
-BUSY_FLOOR = 25         # % of a minute with a body within SPAWNER_NEAR px
+# % of a minute with a body within SPAWNER_NEAR px. #2102 halved the rate
+# and capped the live bodies: still dangerous, no longer a stream.
+BUSY_FLOOR = 10
 
 
 def every_kind():
@@ -454,15 +472,24 @@ def every_kind():
         if runs[0][2] < BUSY_FLOOR:
             runs += [pressure(stage, kind, name, phase=p) for p in (4, 8)]
         sent, reached, busy = sorted(runs, key=lambda r: r[2])[len(runs) // 2]
-        want = 5
+        # Stages 1-3 allow one live body (SPAWN_LIVE_CAP): one that never
+        # reaches the hero holds the source, as it should (#2102).
+        want = 1
         print(f"  stage {stage + 1} {name}: {sent} bodies a minute, {reached} touched the hero, "
               f"one within {NEAR} px {busy}% of the time (median of {len(runs)})",
               flush=True)
         assert sent >= want, f"stage {stage + 1} {name}: only {sent} bodies a minute"
-        assert busy >= BUSY_FLOOR, f"stage {stage + 1} {name}: a body near the hero {busy}% of the time"
-    normal, easy = pressure(0, PUSH, "push seal"), pressure(0, PUSH, "push seal", easy=True)
+        # Dangerous still: bodies keep coming near the hero, or reach them
+        # (the test kills what reaches it, so few bodies can read as "rarely
+        # near" while every one of them got there).
+        assert busy >= BUSY_FLOOR or reached, (
+            f"stage {stage + 1} {name}: a body near the hero {busy}% of the time, none reached")
+    # Where the period, not the live cap, sets the rate (stage 1's one live
+    # body hides the Easy period, #2102): stage 5's runes, over two minutes.
+    normal = pressure(4, RUNES, "runes", frames=7200)
+    easy = pressure(4, RUNES, "runes", easy=True, frames=7200)
     assert 0 < easy[0] < normal[0], f"Easy {easy} is no slower than Normal {normal}"
-    print(f"  stage 1 push seal, Easy: {easy[0]} bodies a minute (Normal {normal[0]})")
+    print(f"  stage 5 runes, Easy: {easy[0]} bodies in two minutes (Normal {normal[0]})")
 
 
 # Rooms the first table of cells left without a source: stage index, kind,
@@ -554,7 +581,119 @@ def art_fresh():
     print("  art: puzzle_spawner_art.inc matches assets/spawn_source")
 
 
+def away_stand(pb):
+    """The open 2x2 stand (tile corner) farthest from every rune or switch-row
+    plate: no switch work there (#2102)."""
+    m = pb.memory
+    plates = [(m[tp.addr("_room_rune_x") + i], m[tp.addr("_room_rune_y") + i])
+              for i in range(m[tp.addr("_room_rune_count")])]
+    stands = [(x, y) for y in range(2, 15) for x in range(2, 17)
+              if all(tile(pb, x + i, y + j) == 1 for i in range(2) for j in range(2))]
+    return max(stands, key=lambda c: min(max(abs(c[0] - px), abs(c[1] - py))
+                                         for px, py in plates))
+
+
+def calm_rules():
+    """#2102: switch rooms stay dangerous, but calmer.
+
+    * left alone (room guards gone, bodies never killed), no more than the
+      stage's SPAWN_LIVE_CAP spawned bodies are ever alive, the cap is
+      reached, and the first body waits a whole period;
+    * standing by a rune plate (switch work) holds the clock: nothing is
+      told or sent for two periods; stepping away lets the next one come;
+    * a Prism chamber's burrows hold still while the strike clock runs.
+    """
+    for stage, kind, name in ((0, PUSH, "push seal"), (8, LATTICE, "lattice")):
+        pb = enter_kind(stage, kind)
+        try:
+            m = pb.memory
+            assert m[ST] >> 6 in (1, 2), f"{name}: no source"
+            for slot, *_ in enemies(pb):
+                kill(pb, slot)
+            peak = first = 0
+            for frame in range(4 * PERIOD[stage] + 600):
+                park(pb)
+                m[tp.PL + 2] = 14
+                m[tp.PL + 15] = 60
+                pb.tick()
+                n = sum(1 for e in enemies(pb) if e[1])
+                if n and not first:
+                    first = frame
+                peak = max(peak, n)
+            cap = LIVE_CAP[stage]
+            assert peak <= cap, f"stage {stage + 1} {name}: {peak} spawned alive, cap {cap}"
+            assert peak == cap, f"stage {stage + 1} {name}: only {peak} of {cap} ever came"
+            # enter_kind already ran 90 frames of the room, and the room is
+            # prepared a little before those: allow a quarter period. Before
+            # #2102 the first body came at half a period.
+            first += 90
+            assert first >= PERIOD[stage] * 3 // 4, (
+                f"stage {stage + 1} {name}: the first body {first} frames in, "
+                f"before a whole period ({PERIOD[stage]})")
+            print(f"  stage {stage + 1} {name}: first body at frame {first}, "
+                  f"at most {peak} alive (cap {cap})")
+        finally:
+            pb.stop(save=False)
+
+    pb = enter_kind(0, RUNES)
+    try:
+        m = pb.memory
+        assert m[ST] >> 6 in (1, 2), "runes: no source"
+        for slot, *_ in enemies(pb):
+            kill(pb, slot)
+        rx, ry = m[tp.addr("_room_rune_x")], m[tp.addr("_room_rune_y")]
+        # Feet 16 px beside plate 0: by it, not on it (no note is played).
+        spot = (rx * 8 + 4 + 16 - 8, ry * 8 + 4 - 12)
+        if spot[0] + 8 > 150:
+            spot = (rx * 8 + 4 - 16 - 8, spot[1])
+
+        def stand(at):
+            m[tp.PL + 2] = 14
+            tp.put16(pb, tp.PL + 9, at[0])
+            tp.put16(pb, tp.PL + 11, at[1])
+        clock = m[CL]
+        for _ in range(2 * PERIOD[0]):
+            stand(spot)
+            pb.tick()
+            assert not [e for e in enemies(pb) if e[1]], "a body came during switch work"
+            assert not muzzles(pb), "a body was told during switch work"
+        assert m[CL] == clock, f"the clock moved during switch work ({clock} -> {m[CL]})"
+        ax, ay = away_stand(pb)
+        for frame in range(PERIOD[0] + WORK + 600):
+            stand((ax * 8, ay * 8))
+            pb.tick()
+            if [e for e in enemies(pb) if e[1]]:
+                break
+        else:
+            raise AssertionError("no body came once the hero left the plates")
+        print(f"  stage 1 runes: quiet for {2 * PERIOD[0]} frames by a plate, "
+              f"a body {frame} frames after stepping away")
+    finally:
+        pb.stop(save=False)
+
+    import test_prism_toggle as tpt
+    seed, _role, cell = tpt.find_case(3)
+    pb = tpt.generated_room(3, seed, local_room=cell, keep_running=True)
+    try:
+        m = pb.memory
+        secs = tp.addr("_prism_seconds")
+        pb.tick(60)
+        assert m[ST], "the stage 4 chamber has no burrows"
+        before = m[CL]
+        for _ in range(PRISM_PERIOD[3] + 200):
+            m[secs] = 9            # the strike clock runs
+            pb.tick()
+        assert m[CL] == before, f"burrows counted during the strike clock ({before} -> {m[CL]})"
+        m[secs] = 0
+        pb.tick(80)
+        assert m[CL] != before, "the burrow clock never moved again"
+        print(f"  stage 4 prism: burrow clock held at {before} through the strike clock")
+    finally:
+        pb.stop(save=False)
+
+
 def main():
+    calm_rules()
     art_fresh()
     attr_tables()
     live_stage5()

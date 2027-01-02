@@ -6,7 +6,8 @@
 * bodies keep coming to the zone the hero is in: with the hero in the switch
   pocket, or out in the ring by switch 1, every body lands where the hero can
   walk to, was told by a muzzle flash, and never lands on the hero;
-* they stop at the stage's cap, come back when the hero kills them, and the
+* they stop at the stage's cap (and never pass SPAWN_LIVE_CAP of their own
+  alive, #2102), come back when the hero kills them, and the
   room never holds more than PRISM_SPAWN_ROOM_CAP bodies;
 * switches and the seal draw their own bank-1 art, also after the Pack;
 * the solve turns every burrow dormant and no further body comes;
@@ -40,6 +41,7 @@ def curve(name):
 
 CAP = curve("PRISM_SPAWN_CAP")
 PERIOD = curve("PRISM_SPAWN_PERIOD")
+LIVE_CAP = curve("SPAWN_LIVE_CAP")   # #2102: the burrows' own bodies alive at once
 ROOM_CAP = int(re.search(r"#define PRISM_SPAWN_ROOM_CAP\s+(\d+)", CURVE).group(1))
 
 
@@ -124,9 +126,13 @@ def pressure(pb, stage, stand, want, label):
                 pb.screen.image.save(Path(SHOTS) / f"burrow-s{stage + 1}-{label}.png")
         if len(sent) >= want:
             break
-        if len(live) >= CAP[stage]:
-            kill(pb, live[0][0])
-            seen.discard(live[0][0])
+        spawned = [e for e in live if e[1]]
+        assert len(spawned) <= LIVE_CAP[stage], (
+            f"{label}: {len(spawned)} burrow bodies alive, cap {LIVE_CAP[stage]}")
+        if len(live) >= CAP[stage] or len(spawned) >= LIVE_CAP[stage]:
+            victim = (spawned or live)[0][0]
+            kill(pb, victim)
+            seen.discard(victim)
     assert len(sent) >= want, f"{label}: only {len(sent)} bodies in {limit} frames: {sent}"
     assert peak <= CAP[stage], f"{label}: {peak} reachable bodies over the cap {CAP[stage]}"
     return sent

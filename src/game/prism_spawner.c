@@ -74,13 +74,7 @@ static u8 stage_index(void) {
     return (s > 8) ? 8 : s;
 }
 
-static u8 period_steps(void) {
-    static const u16 period[9] = PRISM_SPAWN_PERIOD;
-    u16 f = period[stage_index()];
-    if (RUN_IS_EASY()) f = (u16)(f + (f >> 1));
-    f >>= 2;
-    return (f > 127) ? 127 : (u8)f;
-}
+#define period_steps() puzzle_spawner_period(1, 0)
 
 static u8 zone_cap(void) {
     static const u8 cap[9] = PRISM_SPAWN_CAP;
@@ -194,8 +188,8 @@ void prism_spawner_prepare(void) BANKED {
     }
     if (!mask) return;
     puzzle_spawner_state = (u8)(PRISM_SPAWNER_TAG | mask);
-    // The first body comes after half a period: time to read the room.
-    puzzle_spawner_clock = (u8)(period_steps() >> 1);
+    // The first body comes after a whole period (#2102).
+    puzzle_spawner_clock = puzzle_spawner_period(1, 1);
 }
 
 static u8 in_zone(u8 tx, u8 ty) {
@@ -263,6 +257,9 @@ void prism_spawner_tick(void) BANKED {
         return;
     }
     if ((u8)sys_time & 3) return;      // the clock steps every 4th frame
+    // No bodies while the strike clock runs, after a kill, or past the
+    // clock byte in a long period (#2102).
+    if (puzzle_spawner_resting()) return;
     if (puzzle_spawner_clock) puzzle_spawner_clock--;
     if (puzzle_spawner_clock >= SPAWN_TELL
         && puzzle_spawner_clock <= SPAWN_TELL + SEARCH_STEPS) {
@@ -276,7 +273,8 @@ void prism_spawner_tick(void) BANKED {
             return;
         }
         if (puzzle_spawner_clock == SPAWN_TELL + 1) {
-            if (entity_enemy_count < PRISM_SPAWN_ROOM_CAP && zone_has_room())
+            if (entity_enemy_count < PRISM_SPAWN_ROOM_CAP
+                && !puzzle_spawner_live_full() && zone_has_room())
                 return;
         } else {
             burrow = choose();

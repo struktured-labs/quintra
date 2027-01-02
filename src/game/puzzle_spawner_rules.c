@@ -16,11 +16,16 @@
 #include "game/stat_curve.h"
 #include "generated/enemies.h"
 
+static u8 stage_i(void) {
+    return (run_state.bosses_beaten > 8) ? 8 : run_state.bosses_beaten;
+}
+
 // The room is full, or the stage's cap of bodies (Easy: one fewer) is close
 // enough to bother the hero already.
 u8 puzzle_spawner_full(void) BANKED {
     static const u8 caps[9] = SPAWNER_CAP;
-    u8 i, cap = caps[(run_state.bosses_beaten > 8) ? 8 : run_state.bosses_beaten];
+    u8 i, cap = caps[stage_i()];
+    if (puzzle_spawner_live_full()) return 1;
     if (RUN_IS_EASY() && cap > 1) cap--;
     if (entity_enemy_count >= (u8)(cap + SPAWNER_FAR)) return 1;
     for (i = 0; i < MAX_ENTITIES; ++i) {
@@ -40,6 +45,9 @@ void puzzle_spawner_kill_drop(u8 j, u8 eid) BANKED {
     fix8_t x = entities[j].x, y = entities[j].y;
     if (entities[j].x_frac == PUZZLE_SPAWN_TAG
         || entities[j].x_frac == SUMMON_COIN_TAG) {
+        // Its source rests a while after the kill (#2102).
+        if (entities[j].x_frac == PUZZLE_SPAWN_TAG)
+            puzzle_spawner_hold(SPAWN_KILL_FRAMES >> 2);
         // At most a single coin; never a heart, item or tool.
         if ((rng_next_u8() & (SPAWNER_COIN_IN - 1)) == 0) pickup_spawn(PICKUP_COIN_1, x, y);
         return;
