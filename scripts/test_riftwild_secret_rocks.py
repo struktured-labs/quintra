@@ -38,6 +38,7 @@ from pyboy import PyBoy
 import test_riftwild_dens as D
 import test_riftwild_fairy_ring as R
 import test_riftwild_secrets as S
+from quintra_sfx_hooks import listen, sfx_id
 from test_riftwild_dens import (
     DOOR, ECHO_CHIME_ID, EN, ENT_ENEMY, GLOVE, PILLAR, PL, PL_WAYGEAR, PORTAL,
     RIFT_BOMB_ID, ROM, RS, RS_WRET, addr, at, calm, entities, feet_on, hold,
@@ -327,21 +328,42 @@ def layout(pb):
 
 
 def solve_plates(pb):
+    heard = listen(pb, addr)
+    refuse, clear = sfx_id("SFX_REFUSE"), sfx_id("SFX_CLEAR")
     counts = [sum(room_tile(pb, px - 1 + i, py - 2) == STONE for i in range(3))
               for px, py in PLATES]
     assert sorted(counts) == [1, 2, 3], f"plate crystal counts {counts}"
     order = sorted(range(3), key=lambda i: counts[i])
-    # The wrong plate second lifts the first.
+    # #2092: a wrong first plate refuses, once, however long the hero stands
+    # on it (it used to be silent).
+    feet_on(pb, 10, 9); tick(pb, 4)
+    done = len(heard)
+    feet_on(pb, *PLATES[order[2]]); tick(pb, 40)
+    assert heard[done:].count(("sfx", refuse)) == 1, \
+        f"a wrong first plate did not refuse exactly once: {heard[done:]}"
+    assert all(room_tile(pb, *p) == SWITCH for p in PLATES), "a wrong first plate sank"
+    # The first plate plays the pads' first step: C5 with the sparkle.
+    done = len(heard)
     feet_on(pb, *PLATES[order[0]]); tick(pb, 10)
     assert room_tile(pb, *PLATES[order[0]]) == SWITCH_PRESSED, "the first plate did not sink"
+    assert ("step", None) in heard[done:] and ("rune", 0) in heard[done:], \
+        f"the first plate did not play the first step: {heard[done:]}"
+    # The wrong plate second lifts the first, with the refusal.
+    done = len(heard)
     feet_on(pb, *PLATES[order[2]]); tick(pb, 10)
     assert all(room_tile(pb, *p) == SWITCH for p in PLATES), "a wrong plate did not lift the rest"
+    assert ("sfx", refuse) in heard[done:], f"a wrong plate did not refuse: {heard[done:]}"
     assert room_tile(pb, 19, 8) == PILLAR, "a wrong order opened the gate"
+    done = len(heard)
     for i in order:
         feet_on(pb, 10, 9); tick(pb, 4)
         feet_on(pb, *PLATES[i]); tick(pb, 10)
     shot(pb, "rock_b_plates")
     assert room_tile(pb, 19, 8) == DOOR, "the right plate order did not open the gate"
+    # Rising steps C5, E5, then the gate's sting (the clear, from G5).
+    notes = [d for t, d in heard[done:] if t == "rune"]
+    assert notes == [0, 2] and ("sfx", clear) in heard[done:], \
+        f"the right order did not rise C5, E5, then the sting: {heard[done:]}"
 
 
 def walk_in(pb, k, field, rock, first):

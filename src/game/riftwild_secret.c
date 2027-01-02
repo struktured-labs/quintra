@@ -193,6 +193,22 @@ static const u8 *seq_counts(void) {
     return seq_perm[plan(cur_i, PLAN_SEQ)];
 }
 
+// #2092: a stepped pad's marks glint gold while the count runs; a wrong pad
+// puts them all out. Only the palette changes, so the pads keep their look.
+// Callers wait for VBlank once before a batch.
+static void seq_glint(u8 pad, u8 lit) {
+    u8 y, attr = BGPAL_DOOR, x = (u8)(cur_ax + 1 + (pad << 1));
+    const u8 *c = seq_counts();
+    if (!lit)   // the marks' own palette: flowers and snow crystal, mud floor
+        attr = (RUN_RIFTWILD_IS_HOLLOW() && field_floor() == BGT_WILD_SNOW)
+            ? BGPAL_FLOOR : BGPAL_CRYSTAL;
+    VBK_REG = 1;
+    for (y = 0; y < c[pad]; ++y)
+        set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y((u8)(cur_ay + 4 - y)),
+            1, 1, &attr);
+    VBK_REG = 0;
+}
+
 // Lap sectors for the CIRCLE secret, local (1..5, 1..5); 8 = the stone.
 static const u8 lap_sector[25] = {
     7, 0, 0, 0, 1,
@@ -484,12 +500,20 @@ void riftwild_secret_tick(void) BANKED {
         if (s == 0xFF) break;
         d = seq_counts()[s >> 1];
         if (d == (u8)(cur_count + 1)) {
+            // #2092: each step a rising note with a sparkle (C5, E5), and
+            // the third the clear sting that starts on G5, with its reward.
             cur_count = d;
+            wait_vbl_done();
+            seq_glint(s >> 1, 1);
             if (d == 3) solve();
-            else sfx_play(SFX_TICK);
+            else sfx_play_step(d == 1 ? 0 : 2);
         } else {
-            // A wrong pad restarts the count (pad one starts it again).
+            // A wrong pad restarts the count (pad one starts it again): the
+            // refusal, and every glint goes out but pad one's.
             cur_count = d == 1 ? 1 : 0;
+            wait_vbl_done();
+            for (d = 0; d < 3; ++d)
+                seq_glint(d, (u8)(cur_count && seq_counts()[d] == 1));
             sfx_play(SFX_REFUSE);
         }
         break;

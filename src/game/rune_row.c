@@ -219,8 +219,7 @@ void rune_row_tick(u8 tx, u8 ty) BANKED {
     if (touched != room_row_phrase[room_row_progress]) {
         room_row_progress = 0;
         row_paint_solved(0);
-        voice_plate(touched);
-        sfx_play(SFX_HIT);
+        voice_wrong_plate(touched);
         room_shake(1, 6);
         row_echo_start(40);
         return;

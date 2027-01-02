@@ -597,10 +597,9 @@ static u8 update_sequence(u8 tx, u8 ty) {
         if (player.hp) player.hp--;
         if (player.iframes < 30) player.iframes = 30;
         hud_redraw_hp();
-        // Noise carries the hit while CH1 remains free to voice the wrong
-        // plate. Muting that note removed the puzzle's best learnable clue.
-        sfx_play(SFX_HIT);
-        voice_plate(touched);
+        // The music puzzles' one "wrong" sound, then the wrong plate's own
+        // note: muting that note removed the puzzle's best learnable clue.
+        voice_wrong_plate(touched);
         room_shake(1, 6);
         return 0;
     }

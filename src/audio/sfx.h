@@ -61,6 +61,9 @@ enum {
 void sfx_play(u8 id);
 void sfx_play_gear(void);
 void sfx_play_cue(u8 kind) BANKED;
+// A correct step of a walk-sequence secret (#2092): the music tiles' note
+// for degree `step` (sfx_play_rune) with a bright CH4 sparkle over it.
+void sfx_play_step(u8 step) BANKED;
 // An item pickup: SFX_CUE_HEART_UP, SFX_CUE_KEY, else the relic voice.
 void sfx_play_item(u8 item_index) BANKED;
 // Banked, low-frequency variants keep weapon/equipment identity out of the
