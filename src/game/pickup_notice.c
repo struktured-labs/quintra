@@ -159,6 +159,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
     u8 i;
+    if (word >= NW_FOES_BASE) return hud_foes_fill(word, row);   // #2077
     if (word >= NW_COUNT) word = NW_NOROOM;
     for (i = 0; i < 6; ++i) row[i] = notice_words[word][i];
     return notice_word_pal[word];
