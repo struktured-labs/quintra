@@ -9,7 +9,9 @@ reads QuintraPyBoyEnv observations of the cart and its pad drives the cart.
      floor 7+ cells from every safe cell. Control: a hero standing there is
      struck (10 -> 2 HP). Pilot: it reaches a safe cell, stands on one of the
      deepest cells it can reach in time (not an edge: #1622), and is spared.
-  2. Bramble Creep (Briar, Act IV). The band starts on the hero in a corner
+  2. Absolute Zero on Rimeweaver. All five heroes reach shelter from the
+     far corner after a Slow request, including immune Picsean.
+  3. Bramble Creep (Briar, Act IV). The band starts on the hero in a corner
      (BRAMBLE_SPOTS). Control: a hero standing there has its feet on live
      thorn. Pilot: its feet are never on a live thorn cell (the thorn-blind
      pilot was, 167 and 95 frames).
@@ -22,6 +24,7 @@ usage: PYTHONPATH=scripts/quintra_sitecustomize \\
 """
 import re
 import sys
+from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -173,6 +176,44 @@ def omen_case(name, setup, keep):
             check(depth_of(feet, rects) >= min(deepest, 1),
                   f"{name}: it stands in from the edge at {feet} "
                   f"(depth {depth_of(feet, rects)}, deepest {deepest})")
+        finally:
+            pb.stop(save=False)
+
+
+def absolute_zero():
+    """The southwest corner is nine cardinal steps from a pillar (#1581)."""
+    import test_boss_doom as wyrm
+    for hero, name in enumerate(("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")):
+        pb, boss = enter_boss(3, keep_open=True, hero=hero)
+        try:
+            wyrm.settle(pb, 10)
+            pb.memory[boss + 14] = pb.memory[boss + 23] * 3 // 4 - 1
+            wyrm.settle(pb, 60)
+            # Request the breath's condition through the game's immunity check.
+            pb.memory[addr("_status_apply_req")] = wyrm.QSTATUS_SLOW
+            pb.tick(8)
+            slowed = pb.memory[wyrm.STATUS_KIND] == wyrm.QSTATUS_SLOW
+            check(slowed == (hero != 3), f"{name} before Absolute Zero: Slow={slowed}")
+            wyrm.start_doom(pb)
+            env = env_for(pb)
+            hero_at_cell(pb, (1, 15))
+            if hero == 2:
+                # With a wall on that diagonal, follow the cardinal route.
+                rpc.reset_pilot()
+                blocked = dict(env.observe(), statue_box=(2, 14, 1, 1))
+                check(rpc.doom_action(blocked) in (rpc.ACTION_UP, rpc.ACTION_RIGHT),
+                      "Corvin walks around a blocked corner")
+            state = BytesIO()
+            pb.save_state(state)
+            # From the east the routing grid can reach the target column
+            # before the feet enter it. Test both directions of approach.
+            for start in ((1, 15), (25, 15)):
+                state.seek(0)
+                pb.load_state(state)
+                hero_at_cell(pb, start)
+                hp, feet, rects = run_omen(env, Pad(pb), True, lambda p: None)
+                check(hp == 10 and depth_of(feet, rects) >= 0,
+                      f"{name}: {start} to shelter at {feet} before Absolute Zero (hp {hp})")
         finally:
             pb.stop(save=False)
 
@@ -333,6 +374,7 @@ def observation_gates():
 
 def main():
     observation_gates()
+    absolute_zero()
     omen_case("Harkstone", harkstone, harkstone_keep)
     omen_case("Kiln King", kiln, kiln_keep)
     omen_case("Briar Crown", briar, briar_keep)
