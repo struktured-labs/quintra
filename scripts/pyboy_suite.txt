@@ -170,6 +170,7 @@ scripts/test_fold_star_unpin.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
 scripts/test_compass_map.py
+scripts/test_map_route.py
 scripts/test_compass_rift_link.py
 scripts/test_confusion.py
 scripts/test_continuous_districts.py

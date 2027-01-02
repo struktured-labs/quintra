@@ -339,9 +339,14 @@ def main() -> None:
         link_x, link_y, link_tile = min(GX[1], GX[step]) + 2, GY[1], BGT_MAP_PATH_H
     # The view follows the hero (#328): move fixed grid positions with it.
     link_x, link_y = quintra_map_view.shifted(pb, link_x, link_y)
-    assert map_tile(pb, link_x, link_y) == BGT_VOID, (
-        f"Compass highlighted an unwalked Sigil route via {step}: "
+    # The hero stands in room one and can see that door (#2073): the route
+    # lights it in the ! colour and stops there; the room past it stays blank.
+    assert map_tile(pb, link_x, link_y) == link_tile and \
+        vram(pb, 1, 0x9800 + link_y * 32 + link_x) & 7 == 2, (
+        f"Compass did not light the door toward the Sigil via {step}: "
         f"{map_tile(pb, link_x, link_y)}")
+    assert step == graph0["sigil"] or node_tile(pb, step) == BGT_VOID, \
+        f"Compass drew unwalked room {step} past the lit door"
     # Explored rooms keep a filled interior. Unvisited rooms are blank, the
     # same color as the empty margin, not a dashed ghost of the maze.
     junction_image = pb.screen.image
