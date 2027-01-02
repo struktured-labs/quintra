@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Thorn blooms (#1383): a solid 2x2 seed pod that pulses as a warning,
-then grows one ring of thorns outward a step at a time (radius 1, 2, 3),
-holds it and draws it back in (2, 1), with a 2-tile gap that turns a
-quarter every bloom.
+then grows a band of thorns outward a step at a time (radius 1, 2, 3),
+holds it and draws it back in (2, 1), with a gap in line with the pod.
+The stage tier (#2101, test_trap_thorn_tiers.py) sets the band's
+thickness, the gap's width and the beat, and the gap opens away from the
+hero: Verdant Hollow (tier 0) is two rings thick with a 2-tile gap, the
+Toxic Mire (tier 1) two rings thick with a 1-tile gap.
 
 The bloom is BG tiles only: the pod is BGT_THORN_POD (99) and the thorns
 BGT_THORN (107). Its state lives at _reach_queue + 608 when byte + 667 is
@@ -55,7 +58,15 @@ def pod(pb):
     m = pb.memory
     assert m[MARK] == THORN_MARK, f"no thorn bloom (byte 667 = {m[MARK]:#x})"
     return dict(px=m[TS], py=m[TS + 1], step=m[TS + 2], timer=m[TS + 3],
-                radius=m[TS + 4], gap=m[TS + 5], job=m[TS + 6], reach=m[TS + 8])
+                radius=m[TS + 4], gap=m[TS + 5], job=m[TS + 6], reach=m[TS + 8],
+                tier=m[TS + 9], late=m[TS + 10])
+
+
+THICK = [2, 2, 3]            # rings per band, by tier (trap_thorn.c)
+
+
+def gap_width(tier):
+    return 1 if tier else 2
 
 
 def pod_cells(p):
@@ -67,16 +78,26 @@ def sweep(p):
     return [(p["px"] + i, p["py"] + j) for j in range(-r, r + 2) for i in range(-r, r + 2)]
 
 
-def ring(p, d, gap):
-    """(cells of the ring at radius d less its gap, the gap's 2 cells)."""
+def ring(p, d, gap, width=2):
+    """(cells of the ring at radius d less its gap, the gap's cells)."""
     x0, x1, y0, y1 = p["px"] - d, p["px"] + 1 + d, p["py"] - d, p["py"] + 1 + d
     band = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
             if x in (x0, x1) or y in (y0, y1)]
     holes = {0: [(p["px"], y0), (p["px"] + 1, y0)],
              1: [(x1, p["py"]), (x1, p["py"] + 1)],
              2: [(p["px"], y1), (p["px"] + 1, y1)],
-             3: [(x0, p["py"]), (x0, p["py"] + 1)]}[gap]
+             3: [(x0, p["py"]), (x0, p["py"] + 1)]}[gap][:width]
     return [c for c in band if c not in holes], holes
+
+
+def band(p, d, gap, tier):
+    """(thorn cells of the band at outer radius d, its gap cells)."""
+    cells, holes = [], []
+    for r in range(max(1, d - THICK[tier] + 1), d + 1):
+        c, h = ring(p, r, gap, gap_width(tier))
+        cells += c
+        holes += h
+    return cells, holes
 
 
 def thorns_in_sweep(pb, p):
@@ -157,7 +178,7 @@ def bloom(fixture, label, cycles=2, gif=False):
             st = pod(pb)
             if st["job"] == 0:
                 d = st["radius"]
-                want, holes = ring(p, d, st["gap"]) if d else ([], [])
+                want, holes = band(p, d, st["gap"], st["tier"]) if d else ([], [])
                 got = thorns_in_sweep(pb, p)
                 assert got == sorted(want), (label, d, got, want)
                 assert all(world_tile(pb, *c) == BGT_FLOOR for c in holes), (label, holes)
@@ -170,12 +191,14 @@ def bloom(fixture, label, cycles=2, gif=False):
                    gap_sides=gaps, frames=frames)
         records.append(rec)
         assert len(pulses) == cycles, rec
-        assert min(pulses) >= 48, rec
+        # The room's first bloom pulses in full; later ones at least 24.
+        assert pulses[0] >= 48 and min(pulses) >= 24, rec
         # Out one step at a time and back, every bloom: 1 2 3 2 1 0, or
         # 1 2 1 0 for a bloom of reach 2.
         out_back = list(range(1, p["reach"] + 1)) + list(range(p["reach"] - 1, -1, -1))
         assert seen == out_back * cycles, rec
-        assert all(b == (a + 1) % 4 for a, b in zip(gaps, gaps[1:])), rec
+        # The hero waits west of the pod: every gap opens east.
+        assert gaps == [1] * cycles, rec
     generated_room(fixture[0], seed=fixture[1], local_room=fixture[2], probe=probe)
 
 
@@ -309,9 +332,9 @@ try:
     hurt()
     never(FROST, "frost")
     never(DESCENT_FROST, "descent-frost")
-    print("[trap-thorn] PASS pods clear of doors and the arrival point, pulse "
-          "48+ frames before any thorn, one ring out and back a step at a time "
-          "with a turning gap, a thorn costs a heart, the gap and the pod don't; "
+    print("[trap-thorn] PASS pods clear of doors and the arrival point, first pulse "
+          "48+ frames before any thorn, a band out and back a step at a time "
+          "with its tier's gap, a thorn costs a heart, the gap and the pod don't; "
           "none in Frost Vault, descent included")
 finally:
     (out / "capture.json").write_text(json.dumps(
