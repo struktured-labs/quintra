@@ -395,7 +395,16 @@ u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED {
     u8 d, base;
     u16 ramped;
     if (rush_active) return rush_hp(stage, hp);
-    if (stage < DESCENT_STAGE) return hp;
+    if (stage < DESCENT_STAGE) {
+        // The Easy campaign gives these three more than procgen's share (its
+        // bank is full), so a player sees their acts; Easy's rush keeps it.
+        if (RUN_IS_EASY()) {
+            if (stage == 5) hp = (u8)((u16)hp * 56u / 40u);         // Duskharrow
+            else if (stage == 6) hp = (u8)((u16)hp * 58u / 40u);    // the Sun Golem
+            else if (stage == 8) hp = (u8)((u16)hp * 45u / 30u);    // The Unnamer
+        }
+        return hp;
+    }
     d = (u8)(stage - DESCENT_STAGE);
     base = stage_boss_descent_hp[(u8)(stage % N_STAGES)];
     ramped = (u16)base + (u16)((u16)base * d / DESCENT_HP_RAMP_DIV);

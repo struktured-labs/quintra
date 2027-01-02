@@ -9,6 +9,9 @@
 # on main 57b24601f both holds pass with either one put back. The Rope's lane is
 # test_bot_fang_lane.py's (run below).
 #
+# 14,400 frames, 12,000 before Easy gave Harkstone 136 HP for 36: he lasts about
+# 40 seconds longer, and the rooms after him are the subject.
+#
 # A hold passes when the pilot is alive at the end, never fought 3,600 frames
 # without a hit, and saw at least 10 rooms. Without the room count, a pilot
 # that stood in one spot from Harkstone on would pass.
@@ -39,7 +42,7 @@ NEED="${QUINTRA_STAGE1_NEED:-22}"
 
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=11 QUINTRA_BALANCE_CLASSES=0 \
-  QUINTRA_BALANCE_FRAMES=12000 QUINTRA_BALANCE_HOST_TIMEOUT=900 \
+  QUINTRA_BALANCE_FRAMES=14400 QUINTRA_BALANCE_HOST_TIMEOUT=900 \
   bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$OUT" "${HOLDS[@]}"
 
 awk -F, -v want="${#HOLDS[@]}" -v need="$NEED" '

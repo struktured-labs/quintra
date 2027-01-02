@@ -13,7 +13,7 @@ Spec: docs/superpowers/specs/2026-12-17-frost-wyrm-overhaul.md
     surfaces, cracked, with its head open;
   - the kill leaves the ice-block wreck (its own tiles, not the floor), which
     survives a redraw and lets the hero through;
-  - Easy keeps 30% of the HP.
+  - Easy keeps WYRM_EASY_HP_PCT of the HP.
 """
 import re
 from pathlib import Path
@@ -404,12 +404,14 @@ def main():
     assert not body_at(pb, WRECK_MAP, wreck=True), "the wreck did not survive the redraw"
     pb.stop(save=False)
 
-    # 8. Easy keeps 30% of the HP.
+    # 8. Easy keeps WYRM_EASY_HP_PCT of the HP.
     pb, boss = enter_boss(3, keep_open=True, easy=True)
     for _ in range(4):
         pb.tick()
     easy = pb.memory[boss + 14]
-    assert easy == max_hp * 30 // 100, f"Easy HP {easy}, want {max_hp * 30 // 100}"
+    share = int(re.search(r"#define WYRM_EASY_HP_PCT +(\d+)u",
+                          (ROOT / "src/game/frost_wyrm.h").read_text()).group(1))
+    assert easy == max_hp * share // 100, f"Easy HP {easy}, want {max_hp * share // 100}"
     assert pb.memory[boss + 23] == easy, "Easy max HP latch drifted"
     pb.stop(save=False)
     print(f"[frost-wyrm] PASS body, wall, armour, {hp0 - hp1} open-head damage, throat choke, "

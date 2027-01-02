@@ -27,7 +27,7 @@
 #define HY_HP 255
 #endif
 #ifndef HY_EASY_HP_PCT
-#define HY_EASY_HP_PCT 30u
+#define HY_EASY_HP_PCT 85u        // 30 was 24 s; now 57
 #endif
 // Normal campaign: HP the core regains at each act, up to its latched max
 // (the length knob; boss-length rule: phase HP, never hero damage).

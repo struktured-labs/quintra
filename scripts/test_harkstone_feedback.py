@@ -433,7 +433,9 @@ def react_after_cue(easy):
     pb, boss = enter_boss(0, keep_open=True, easy=easy)
     try:
         hp = pb.memory[boss + 14]
-        assert hp == (36 if easy else 190), f"unexpected starting HP {hp}"
+        share = int(re.search(r"#define HK_EASY_HP_PCT (\d+)u",
+                              (ROOT / "src/game/harkstone.h").read_text()).group(1))
+        assert hp == (190 * share // 100 if easy else 190), f"unexpected starting HP {hp}"
         for _ in range(10):
             wait_landing(pb, boss)
             if pb.memory[HK_WINDOW] and pb.memory[HK_WELL] != 0:

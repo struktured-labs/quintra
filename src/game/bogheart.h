@@ -46,7 +46,7 @@
 #define BOG_ROOT_EARLY 2         // a root's raw damage, Acts I-II (#1905)
 #define BOG_ROOT_LATE 4          // and Acts III-IV
 #define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
-#define BOG_EASY_HP_PCT 30u
+#define BOG_EASY_HP_PCT 65u       // 30 was 35 s; now 76
 // Swallow, the heart's Doom Strike (#1639, boss bar v2): once in each of
 // Acts II-IV, from the act's BOG_DOOM_BEAT-th beat, never within
 // BOG_DOOM_GAP ticks (20 s) of the last. The root islands are safe; two

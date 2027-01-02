@@ -16,7 +16,7 @@
 #define KILN_H 6
 #define KILN_PAL_BODY 5
 #define KILN_PAL_GLOW 6
-#define KILN_EASY_HP_PCT 30      /* Easy keeps this share of the HP */
+#define KILN_EASY_HP_PCT 42      /* Easy keeps this share of the HP (30: 53 s, now 68) */
 
 /* kiln_mode */
 #define KM_IDLE      0

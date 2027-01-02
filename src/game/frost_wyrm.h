@@ -41,7 +41,7 @@
 // #1823: 192, a full bar at every act and the most it can do. At 80 the average
 // tier won 55 of 80 fights in a median 2.8 minutes.
 #define WY_PHASE_HP 192
-#define WYRM_EASY_HP_PCT 30u
+#define WYRM_EASY_HP_PCT 80u      // 30 was a fight of 24 s; now 69, every act seen
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
 // head, WYRM_SHOT_ARMOUR the coil (or a shut head, a throat choke, an eye)
