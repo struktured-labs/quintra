@@ -1,4 +1,4 @@
-#pragma bank 44   // pinned: beside class_select.c
+#pragma bank 18   // moved from bank 44 (beside class_select.c) to make room for #2101
 // CHOOSE YOUR VESSEL's page (#1748), in the Boss Rush build screen's frames
 // (page_panel.h): the hero list with win counts and the mode on its edge, the
 // portrait over five stats with icons, and the kit panel in the hero's own

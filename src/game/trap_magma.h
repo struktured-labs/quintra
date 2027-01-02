@@ -72,10 +72,11 @@ typedef struct {
 // A thorn bloom (trap_thorn.c, #1383) takes the same bytes in a room with
 // neither; magma_count == THORN_MARK says so. Playtest contract
 // (scripts/test_trap_thorn.py): the pod's top-left tile, the step of the
-// beat (THORN_REST ..), passes left in it, the ring's radius as drawn
+// beat (THORN_REST ..), passes left in it, the band's outer radius as drawn
 // (0 = none), the side of its gap (0 north, 1 east, 2 south, 3 west), the
-// repaint job in hand (THORN_JOB_*), the radius that job is drawing and
-// the bloom's reach (3, or 2 in a room with no 8x8 open square).
+// repaint job in hand (THORN_JOB_*), the radius that job is drawing, the
+// bloom's reach (3, or 2 in a room with no 8x8 open square), its stage tier
+// (0..2, #2101) and whether the room's first bloom has been shown.
 typedef struct {
     u8 px, py;
     u8 step;
@@ -85,6 +86,8 @@ typedef struct {
     u8 job;
     u8 want;
     u8 reach;
+    u8 tier;
+    u8 late;
 } thorn_state_t;
 #define THORN_MARK 0x81
 #define THORN_S ((thorn_state_t *)((u8 *)reach_queue + MAGMA_SCRATCH_OFS))

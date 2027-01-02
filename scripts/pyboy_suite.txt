@@ -466,6 +466,8 @@ scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
 scripts/test_trap_guardians.py timeout=900
+# #2101: the Thorn Bloom's stage tiers, its way through and its harmless pulse.
+scripts/test_trap_thorn_tiers.py
 scripts/test_guardian_pilots.py
 scripts/test_guardian_sounds.py
 scripts/test_sentry_turret.py
