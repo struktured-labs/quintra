@@ -299,7 +299,8 @@ def main() -> int:
                     fails.append(f"{tag}: bodies carried {sorted(riders)}, want {sorted(want)}")
                 if worst > n:
                     fails.append(f"{tag}: {worst} rolls in one use on {n} bodies")
-                if w.palettes - {FUSE_FLASH} != {1}:
+                # 6: the Morningstar's max-Will gold flicker (kept, #2053).
+                if w.palettes - {FUSE_FLASH, 6} != {1}:
                     fails.append(f"{tag}: tool palette {sorted(w.palettes)}, want OBJ 1")
                 if 1 not in w.oam or w.oam - {1, 6, FUSE_FLASH}:
                     fails.append(f"{tag}: tool OAM palettes {sorted(w.oam)}, want OBJ 1")

@@ -19,6 +19,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/status.h"
+#include "game/tool_fx.h"
 
 #define STATUS_ICON_COUNT 16      // kinds 1..15, then Tired
 #define STATUS_ICON_TIRED 16
@@ -223,7 +224,9 @@ void status_effect(u8 kind, u8 palette, i16 x, i16 y) BANKED {
     if (!kind || kind >= QSTATUS_COUNT) return;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         if (!(entities[i].flags & EF_ACTIVE)) free++;
-        else if (entities[i].type == ENT_FX && (entities[i].palette & 8)) count++;
+        // A B tool's element spark is bank-1 art too, not an icon (#2059).
+        else if (entities[i].type == ENT_FX && (entities[i].palette & 8)
+                 && entities[i].ai_data[5] != TOOL_FX_TAG) count++;
     }
     if (free <= 6 || count >= 3) return;
     i = fx_spawn(icon_tile(kind), status_icon_pal[kind - 1] | 8, x, y - 8, 12);

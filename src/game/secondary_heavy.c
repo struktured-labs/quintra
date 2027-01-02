@@ -16,6 +16,7 @@
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "content.h"
+#include "game/tool_fx.h"
 #include "game/tool_rider.h"
 
 /* 2 MP: trickle regen (25/min, 37.5 Picsean) plus a mid-run pool
@@ -255,6 +256,7 @@ u8 secondary_heavy_fire(u8 dir,u8 moving) BANKED {
 void secondary_heavy_update(entity_t *e,u8 idx) BANKED {
     u8 a,t,tier;
     if (!e->state_timer--) { entity_kill(idx); return; }
+    tool_fx_trail(e);   // #2059: the hero's element (head or bag)
     if (e->ai_data[6]==PROJ_AUX_MORNINGSTAR) {
         tier=e->ai_data[7]&3;
         a=(++e->ai_data[0]>>1)&15;
