@@ -4,6 +4,7 @@
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/eye_ring.h"
 #include "game/hunt_threat.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -37,6 +38,9 @@ u8 enemy_return_variant(entity_t *e) BANKED {
     i8 dx = player.x > e->x ? 1 : -1;
     i8 dy = player.y > e->y ? 1 : -1;
     if (!variant || room_return_echo_kind < 4) return 0;
+    // #2099: the eye's circle holds its own cycle while it is up.
+    if (variant == 1
+        && eye_ring_tick(e, e->ai_data[2] == 0 || e->ai_data[2] == 3)) return 1;
     if (e->ai_data[3]) e->ai_data[3]--;
     if (e->ai_data[2] == 0) {
         if ((++e->ai_data[1] & 3) == 0) {
