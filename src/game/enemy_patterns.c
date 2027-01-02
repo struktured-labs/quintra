@@ -8,6 +8,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
+#include "game/boss_unstick.h"
 #include "game/procgen.h"
 #include "game/run_state.h"
 
@@ -39,10 +40,18 @@ u8 enemy_return_variant(entity_t *e) BANKED {
     if (!variant || room_return_echo_kind < 4) return 0;
     if (e->ai_data[3]) e->ai_data[3]--;
     if (e->ai_data[2] == 0) {
-        if ((++e->ai_data[1] & 3) == 0) {
+        // #2096: variant 1 circles the hero, but only once it is within
+        // 56 px; farther off it closes in first. Variant 2 stalks on both
+        // axes. Both slide along a wall in the way (boss_close_in); the
+        // old strafe-only and x-only steps let a hedge stop them for good.
+        // A step every other tick, not every fourth: with the tell, the
+        // volley and the rest standing still, the old pace covered about
+        // 24 px a 256-tick cycle, and the stage-2 eye "barely moved".
+        if ((++e->ai_data[1] & 1) == 0) {
             if (variant == 1) {
-                if (!enemy_try_step(e, dy, -dx)) enemy_try_step(e, -dy, dx);
-            } else enemy_try_step(e, dx, 0);
+                if (!boss_close_in(e, 56) && !enemy_try_step(e, dy, -dx))
+                    enemy_try_step(e, -dy, dx);
+            } else boss_close_in(e, 0);
         }
         if (!e->ai_data[3]) {
             e->ai_data[4] = (player.x - e->x > 0) ? 2 : 6;
@@ -86,9 +95,15 @@ u8 enemy_return_variant(entity_t *e) BANKED {
             }
         }
         if (!e->ai_data[3]) { e->ai_data[2] = 3; e->ai_data[3] = 64; }
-    } else if (!e->ai_data[3]) {
-        e->ai_data[2] = 0;
-        e->ai_data[3] = 96;
+    } else {
+        // The rest: the first half still (the hero's opening), then it
+        // starts to move again (#2096).
+        if (e->ai_data[3] < 32 && !(e->ai_data[3] & 3))
+            boss_close_in(e, variant == 1 ? 56 : 0);
+        if (!e->ai_data[3]) {
+            e->ai_data[2] = 0;
+            e->ai_data[3] = 96;
+        }
     }
     return 1;
 }
