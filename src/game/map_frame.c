@@ -7,6 +7,7 @@
 #include "game/law_lock.h"
 #include "game/map_frame.h"
 #include "game/map_marks.h"
+#include "game/map_route.h"
 #include "game/map_slides.h"
 #include "game/run_state.h"
 #include "game/secret_merchant.h"
@@ -46,6 +47,50 @@ static void map_big_node(u8 x, u8 y, u8 base) {
     map_put((u8)(x + 1), (u8)(y + 1), (u8)(base + 3));
 }
 
+static const u8 gx[MAX_DUNGEON_CELLS] = {
+    1, 4, 7, 10, 13, 16,
+    16, 13, 10, 7, 4, 1,
+    1, 4, 7, 10, 13, 16,
+    16, 13, 10, 7, 4, 1,
+    1, 4, 7, 10, 13, 16
+};
+static const u8 gy[MAX_DUNGEON_CELLS] = {
+    2, 2, 2, 2, 2, 2,
+    5, 5, 5, 5, 5, 5,
+    8, 8, 8, 8, 8, 8,
+    11, 11, 11, 11, 11, 11,
+    14, 14, 14, 14, 14, 14
+};
+
+// The corridor between neighbouring rooms i and j, in palette pal (0xFF: the
+// grid's own). Drawn only with both rooms' places on screen, as always (an
+// unseen room's place says nothing: its node is not drawn).
+static void corridor(u8 i, u8 j, u8 pal) {
+    u8 x0, y0, x1, y1, t;
+    u8 dx = map_view_dx, dy = map_view_dy;
+    if ((u8)(gx[i] + dx) > MAP_VIEW_MAX_X || (u8)(gx[j] + dx) > MAP_VIEW_MAX_X
+        || (u8)(gy[i] + dy) > MAP_VIEW_MAX_Y || (u8)(gy[j] + dy) > MAP_VIEW_MAX_Y)
+        return;
+    if (gy[i] == gy[j]) {
+        x0 = x1 = (u8)((gx[i] < gx[j] ? gx[i] : gx[j]) + dx + 2);
+        y0 = (u8)(gy[i] + dy);
+        y1 = (u8)(y0 + 1);
+        t = BGT_MAP_PATH_H;
+    } else {
+        x0 = (u8)(gx[i] + dx);
+        x1 = (u8)(x0 + 1);
+        y0 = y1 = (u8)((gy[i] < gy[j] ? gy[i] : gy[j]) + dy + 2);
+        t = BGT_MAP_PATH_V;
+    }
+    if (pal == 0xFF) {
+        map_put(x0, y0, t);
+        map_put(x1, y1, t);
+    } else {
+        map_put_attr(x0, y0, t, pal);
+        map_put_attr(x1, y1, t, pal);
+    }
+}
+
 void map_draw_dungeon_grid(void) BANKED {
     //  0 - 1 - 2 - 3 - 4 - 5
     //                      |
@@ -63,28 +108,16 @@ void map_draw_dungeon_grid(void) BANKED {
     // These are the positions with no shift. The screen is a 6x5 window
     // that follows the hero (map_frame.h), so every node is drawn dx, dy
     // tiles away and skipped when that lands outside the window (#328).
-    static const u8 gx[MAX_DUNGEON_CELLS] = {
-        1, 4, 7, 10, 13, 16,
-        16, 13, 10, 7, 4, 1,
-        1, 4, 7, 10, 13, 16,
-        16, 13, 10, 7, 4, 1,
-        1, 4, 7, 10, 13, 16
-    };
-    static const u8 gy[MAX_DUNGEON_CELLS] = {
-        2, 2, 2, 2, 2, 2,
-        5, 5, 5, 5, 5, 5,
-        8, 8, 8, 8, 8, 8,
-        11, 11, 11, 11, 11, 11,
-        14, 14, 14, 14, 14, 14
-    };
     u8 i, j;
     u8 dx, dy;
     u8 size = run_state_dungeon_size();
     u8 here = run_state_dungeon_cell();
     u8 next_trial = map_goal_cell();
-    u8 route_dir = dungeon_director_direction_from(here);
-    u8 route_next = (route_dir == DIR_NONE) ? 0xFF
-        : run_state_dungeon_cell_neighbor(here, route_dir);
+    // The way to the ! (#2073): the director's route while its rooms are
+    // known, ending at the first unseen room (map_route.h).
+    u8 route[MAX_DUNGEON_CELLS];
+    u8 route_n = map_route_build(next_trial, route);
+    u8 route_next = route_n > 1 ? route[1] : 0xFF;
     u8 law = law_lock_active();
     u8 cache_cell = run_state_dungeon_cache_cell();
     u8 cache_done = (run_state.dungeon_phase
@@ -114,6 +147,14 @@ void map_draw_dungeon_grid(void) BANKED {
                 | ((seen && i == cache_cell && !cache_done) ? 4 : 0)),
             x, y);
         map_big_node(x, y, icon);
+        // The next room on the route wears the ! colour, so the way reads
+        // from the hero's node: this room, then the lit corridors on.
+        if (i == route_next && seen && icon == BGT_MAP_BIG_ROOM) {
+            map_put_attr(x, y, icon, BGPAL_CRYSTAL);
+            map_put_attr((u8)(x + 1), y, (u8)(icon + 1), BGPAL_CRYSTAL);
+            map_put_attr(x, (u8)(y + 1), (u8)(icon + 2), BGPAL_CRYSTAL);
+            map_put_attr((u8)(x + 1), (u8)(y + 1), (u8)(icon + 3), BGPAL_CRYSTAL);
+        }
         // A charted altar wears the current Law colour in its lower half.
         if (law && seen && icon == BGT_MAP_BIG_ROOM)
             law_lock_map_altar(x, y, i);
@@ -146,7 +187,8 @@ void map_draw_dungeon_grid(void) BANKED {
             map_put(19, (u8)(gy[base] + dy), (u8)(HUD_DIGIT_0 + map_frame_oy + i + 1));
     }
     // A corridor exists on the compass only after both rooms it joins have
-    // been entered or charted. The goal marker does not leak the path.
+    // been entered or charted. The route below lights known corridors and
+    // at most one door out of the known rooms, so it leaks no more.
     for (i = 0; i < size; ++i) {
         u8 a_seen = run_state_dungeon_cell_seen(i);
         for (j = (u8)(i + 1); j < size; ++j) {
@@ -157,43 +199,19 @@ void map_draw_dungeon_grid(void) BANKED {
                 || (gx[i] == gx[j]
                     && (gy[i] + 3 == gy[j] || gy[j] + 3 == gy[i]));
             if (!a_seen || !b_seen) continue;
-            // A corridor is drawn only with both of its rooms on screen.
-            if ((u8)(gx[i] + dx) > MAP_VIEW_MAX_X
-                || (u8)(gx[j] + dx) > MAP_VIEW_MAX_X
-                || (u8)(gy[i] + dy) > MAP_VIEW_MAX_Y
-                || (u8)(gy[j] + dy) > MAP_VIEW_MAX_Y) continue;
             if (!adjacent || !run_state_dungeon_cells_connected(i, j))
                 continue;
             gate = law ? law_lock_edge_attr(i, j) : 0xFF;
-            {
-                u8 x0, y0, x1, y1, t, pal;
-                u8 route_edge = ((i == here && j == route_next)
-                    || (j == here && i == route_next));
-                // Route edge glows cyan; a Law Lock corridor wears the
-                // colour of the state that opens it; others stay plain.
-                pal = route_edge ? BGPAL_CRYSTAL
-                    : gate;
-                if (gy[i] == gy[j]) {
-                    x0 = x1 = (u8)((gx[i] < gx[j] ? gx[i] : gx[j]) + dx + 2);
-                    y0 = (u8)(gy[i] + dy);
-                    y1 = (u8)(y0 + 1);
-                    t = BGT_MAP_PATH_H;
-                } else {
-                    x0 = (u8)(gx[i] + dx);
-                    x1 = (u8)(x0 + 1);
-                    y0 = y1 = (u8)((gy[i] < gy[j] ? gy[i] : gy[j]) + dy + 2);
-                    t = BGT_MAP_PATH_V;
-                }
-                if (pal == 0xFF) {
-                    map_put(x0, y0, t);
-                    map_put(x1, y1, t);
-                } else {
-                    map_put_attr(x0, y0, t, pal);
-                    map_put_attr(x1, y1, t, pal);
-                }
-            }
+            // A Law Lock corridor wears the colour of the state that opens
+            // it; others stay plain.
+            corridor(i, j, gate);
         }
     }
+    // The route's corridors glow in the ! colour over them: every step
+    // between known rooms, and the door out of the last known room toward
+    // the first unseen one, whose node stays undrawn (map_route.h).
+    for (i = 1; i < route_n; ++i)
+        corridor(route[(u8)(i - 1)], route[i], BGPAL_CRYSTAL);
     // The rift-well link between local rooms 2 and 8 (map_marks.c).
     if (run_state.bosses_beaten > 0 && size > 8) map_draw_rift_link(here);
     map_draw_dungeon_legend();

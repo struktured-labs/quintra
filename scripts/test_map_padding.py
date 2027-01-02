@@ -25,7 +25,7 @@ from pathlib import Path
 import quintra_map_view as mv
 from quintra_topology import STAGE_START, dungeon_size
 from test_compass_map import (
-    BGT_AREA_A, BGT_AREA_M, BGT_MAP_BIG_GOAL, BGT_MAP_BIG_HERE,
+    BGT_AREA_A, BGT_AREA_M, BGT_MAP_BIG_GOAL, BGT_MAP_BIG_HERE, BGT_MAP_BIG_ROOM,
     BGT_MAP_CACHE, BGT_MAP_HERE, BGT_MAP_BOSS, BGT_MAP_LABEL_P,
     BGT_MAP_LABEL_S, BGT_MAP_PATH_H, BGT_MAP_PATH_V, BGT_MAP_SIGIL,
     BGT_VOID, HUD_DIGIT_0, close_compass, open_compass,
@@ -179,17 +179,39 @@ def check_unknown(fx, seed, here, ox, oy):
     # may show on a map with nothing else explored.
     assert here in drawn and len(drawn) <= 3, (
         f"{tag}: unexplored map shows rooms {drawn}")
-    # Same tile and palette, hence the same pixels, corridors included.
-    looks = {block(image, xy) for xy in outside + unexplored}
-    assert len(looks) <= 1, (
-        f"{tag}: blank cells do not all look alike ({len(looks)} looks)")
-    # Nothing between the nodes either: no corridor, no frame, no border.
+    # Nothing between the nodes either: no corridor, no frame, no border,
+    # but the one door the route lights out of the hero's room (#2073), a
+    # door the hero can see, in the ! colour.
+    hx, hy = where[here]
+    doors = {((hx + 2, hy), (BGT_MAP_PATH_H, 2)), ((hx + 2, hy + 1), (BGT_MAP_PATH_H, 2)),
+             ((hx - 1, hy), (BGT_MAP_PATH_H, 2)), ((hx - 1, hy + 1), (BGT_MAP_PATH_H, 2)),
+             ((hx, hy + 2), (BGT_MAP_PATH_V, 2)), ((hx + 1, hy + 2), (BGT_MAP_PATH_V, 2)),
+             ((hx, hy - 1), (BGT_MAP_PATH_V, 2)), ((hx + 1, hy - 1), (BGT_MAP_PATH_V, 2))}
+    door = []
     for (x, y), got in tiles.items():
         if 1 <= y <= 15 and x < 19 and got != BLANK:
             owner = [c for c in drawn
                      if where[c][0] <= x <= where[c][0] + 1
                      and where[c][1] <= y <= where[c][1] + 1]
+            if not owner and ((x, y), tuple(got)) in doors:
+                door.append((x, y))
+                continue
             assert owner, f"{tag}: stray tile {got} at {(x, y)}"
+    assert len(door) in (0, 2), f"{tag}: a broken route door at {door}"
+    if door:
+        (ax, ay), (bx, by) = sorted(door)
+        assert abs(ax - bx) + abs(ay - by) == 1, f"{tag}: two route doors {door}"
+    # Same tile and palette, hence the same pixels, corridors included; the
+    # route door is the hero's, not the blank cell's, so it is painted out.
+    if door:
+        image = image.copy()
+        assert tiles[(0, 1)] == BLANK, f"{tag}: no blank tile to paint with"
+        blank = image.crop((0, 8, 8, 16))
+        for x, y in door:
+            image.paste(blank, (x * 8, y * 8))
+    looks = {block(image, xy) for xy in outside + unexplored}
+    assert len(looks) <= 1, (
+        f"{tag}: blank cells do not all look alike ({len(looks)} looks)")
     return len(outside), len(unexplored)
 
 
@@ -214,6 +236,7 @@ def check_revealed(fx, seed, here, canon):
         assert digit == want, (
             f"{tag}: depth mark beside view row {vr} is {digit}, not {want}")
     on_screen = {xy: cell for cell, xy in where.items() if xy is not None}
+    lit_rooms = []
     for vc, vr in view_cells():
         xy = (mv.BASE_GX[vc], mv.BASE_GY[vr])
         got = node(tiles, xy)
@@ -228,9 +251,15 @@ def check_revealed(fx, seed, here, canon):
         # A room that holds two marks takes turns, and the GOAL is routed
         # from the hero's cell, so those two are not fixed properties of a
         # room. Everything else about a room must not depend on the view.
+        # The next room on the route to the ! wears its colour (#2073): a
+        # mark of the hero's cell too, and only ever one room.
+        nxt = got[0][0] == BGT_MAP_BIG_ROOM and all(pal == 2 for _t, pal in got)
+        if nxt:
+            lit_rooms.append(cell)
         seen_as = canon.setdefault(("room", cell), {})
-        moving = shared or got[0][0] == BGT_MAP_BIG_GOAL
+        moving = shared or got[0][0] == BGT_MAP_BIG_GOAL or nxt
         seen_as.setdefault("moving" if moving else got, here)
+    assert len(lit_rooms) <= 1, f"{tag}: rooms {lit_rooms} all lit as the next room"
     # Corridors between two rooms that are both on screen.
     for a in range(fx.size):
         for b in range(a + 1, fx.size):
