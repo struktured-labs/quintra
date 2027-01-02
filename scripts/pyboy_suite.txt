@@ -56,6 +56,7 @@ scripts/test_briar_crown.py
 scripts/test_briar_reach.py
 scripts/test_briar_open.py
 scripts/test_briar_snake.py
+scripts/test_briar_minis.py
 scripts/test_briar_rose_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
