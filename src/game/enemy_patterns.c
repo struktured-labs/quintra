@@ -38,6 +38,8 @@ u8 enemy_return_variant(entity_t *e) BANKED {
     i8 dx = player.x > e->x ? 1 : -1;
     i8 dy = player.y > e->y ? 1 : -1;
     if (!variant || room_return_echo_kind < 4) return 0;
+    // #2096: a body pinned in its stalk blinks out (boss_unstick.c).
+    boss_unstick_tick(e);
     if (e->ai_data[3]) e->ai_data[3]--;
     if (e->ai_data[2] == 0) {
         // #2096: variant 1 circles the hero, but only once it is within

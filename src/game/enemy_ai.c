@@ -1,7 +1,6 @@
 #pragma bank 2
 #include "game/rime_room.h"
 #include "game/basilisk_place.h"
-#include "game/boss_unstick.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
 #include "game/kite_room.h"
@@ -717,8 +716,6 @@ void enemy_update(entity_t *e, u8 idx) BANKED {
     // Continue holds the resumed room the same way for 1.5 s (#472).
     if (room_freeze_beats || room_continue_hold) return;
     if ((e->flags & EF_RARE) && rare_enemy_tick(e)) return;
-    // #2096: a trap mini-boss pinned in its stalk blinks out (boss_unstick.c).
-    if (e->flags & EF_ELITE) boss_unstick_tick(e, idx);
     if (id == ENEMY_STONE_SENTINEL) { boss_tick(e); return; }
     // Return-echo elites are 24x24 Reaper/Weaver/Maw. Weaver and Maw take
     // over movement here; Reaper (variant 0) falls through to native AI plus

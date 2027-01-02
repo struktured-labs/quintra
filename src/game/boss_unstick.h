@@ -12,8 +12,10 @@
 // (the sum of the two axes); keep 0 always steps. 1 when it moved.
 u8 boss_close_in(entity_t *e, u8 keep) BANKED;
 
-// Every frame, for every body: a no-op unless e is the room's hunt target
-// or a return elite that the return variants move. A body that stays within
+// Once an update, from the two movers only (enemy_return_variant and
+// stage_reaper_update), so the every-body hot path in enemy_update is not
+// touched: a no-op unless e is the room's hunt target or a return elite
+// that the return variants move. A body that stays within
 // 8 px for UNSTICK_TICKS of its stalk phase (pinned), or that is short of
 // the hero (58 px for variant 1, which circles at 56; 24 for the chasers)
 // without getting 8 px nearer for UNSTICK_PROGRESS of them (pacing in a
@@ -21,7 +23,7 @@ u8 boss_close_in(entity_t *e, u8 keep) BANKED;
 // shows a warning puff on an open floor tile near the hero for
 // UNSTICK_WARN ticks, then blinks there. The tell, cast, volley and rest
 // phases pause both counts.
-void boss_unstick_tick(entity_t *e, u8 idx) BANKED;
+void boss_unstick_tick(entity_t *e) BANKED;
 
 #define UNSTICK_TICKS    40
 #define UNSTICK_PROGRESS 160

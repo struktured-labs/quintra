@@ -134,10 +134,11 @@ static u8 pick(entity_t *e) {
     return 0;
 }
 
-static u8 watched(entity_t *e, u8 idx) {
+static u8 watched(entity_t *e) {
     if (!(e->flags & EF_ELITE)) return 0;
     if (room_encounter_kind == ENCOUNTER_HUNT)
-        return idx == room_encounter_target;
+        return room_encounter_target < MAX_ENTITIES
+            && e == &entities[room_encounter_target];
     // A return elite only when the return variants move it; variant 0 keeps
     // its own walker, which turns at walls.
     return room_return_echo_kind == 4 && run_state.bosses_beaten % 3;
@@ -161,10 +162,10 @@ static void blink(entity_t *e, i16 x, i16 y) {
     sfx_play(SFX_PORTAL);
 }
 
-void boss_unstick_tick(entity_t *e, u8 idx) BANKED {
+void boss_unstick_tick(entity_t *e) BANKED {
     i16 x, y, d, reach;
     u8 moved;
-    if (!watched(e, idx)) return;
+    if (!watched(e)) return;
     own(e);
     x = FIX8_TO_INT(e->x);
     y = FIX8_TO_INT(e->y);

@@ -329,6 +329,8 @@ void stage_reaper_update(entity_t *e) BANKED {
         return;
     }
     if (enemy_return_variant(e)) return;
+    // #2096: variant 0's hunt Reaper; the variants tick in the call above.
+    boss_unstick_tick(e);
     if (phase == 0) {
         // #2096: the shared step slides along a wall square to the hero
         // instead of standing against it.
