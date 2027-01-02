@@ -6,7 +6,7 @@ nine-stage action roguelike for Game Boy Color, five monster-human champions, pr
 
 Status: In development.
 
-Cartridge title: v0.20.57.
+Edition: v0.20.59-beta262. The title footer still prints v0.20.57.
 
 struktured labs.
 

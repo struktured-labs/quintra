@@ -1,6 +1,8 @@
 # Controls
 
-The pad moves. It also aims.
+The pad moves. It also aims. The short form is in [Quick Reference](quick-reference.html).
+
+> ! Hold Aim: the last direction stays after you let go. Set it in the doorway.
 
 ## Hold Aim
 

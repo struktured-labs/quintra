@@ -68,12 +68,33 @@ def parse_md(text: str, source: str) -> list:
             blocks.append(("h", level, line[level:].strip()))
             i += 1
             continue
+        if line.startswith("> !"):
+            note = []
+            while i < len(lines) and lines[i].startswith("> !"):
+                note.append(lines[i][3:].strip())
+                i += 1
+            blocks.append(("callout", " ".join(note)))
+            continue
         if line.startswith("> "):
             quote = []
             while i < len(lines) and lines[i].startswith("> "):
                 quote.append(lines[i][2:].strip())
                 i += 1
             blocks.append(("quote", " ".join(quote)))
+            continue
+        if line.startswith("|"):
+            rows = []
+            while i < len(lines) and lines[i].startswith("|"):
+                cells = [cell.strip() for cell in lines[i].strip().strip("|").split("|")]
+                if not all(re.fullmatch(r":?-{3,}:?", cell or "") for cell in cells):
+                    rows.append(cells)
+                i += 1
+            if len(rows) < 2:
+                die(f"{source}: table needs a header and at least one row")
+            width = len(rows[0])
+            if any(len(row) != width for row in rows):
+                die(f"{source}: table rows have different widths")
+            blocks.append(("table", rows))
             continue
         if line.startswith("- "):
             items = []
@@ -91,7 +112,7 @@ def parse_md(text: str, source: str) -> list:
             continue
         para = [line.strip()]
         i += 1
-        while i < len(lines) and lines[i].strip() and not lines[i].startswith(("#", ">", "- ", "![")):
+        while i < len(lines) and lines[i].strip() and not lines[i].startswith(("#", ">", "- ", "![", "|")):
             para.append(lines[i].strip())
             i += 1
         blocks.append(("p", " ".join(para)))
@@ -127,7 +148,21 @@ def typst_text(value: str) -> str:
     return "".join("\\" + ch if ch in "\\#$*_`@<>[]" else ch for ch in value)
 
 
+LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+
+
 def typst_inline(value: str) -> str:
+    chunks = []
+    cursor = 0
+    for match in LINK.finditer(value):
+        chunks.append(typst_styled(value[cursor:match.start()]))
+        chunks.append(typst_styled(match.group(1)))
+        cursor = match.end()
+    chunks.append(typst_styled(value[cursor:]))
+    return "".join(chunks)
+
+
+def typst_styled(value: str) -> str:
     parts = re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*)", value)
     chunks = []
     for part in parts:
@@ -142,6 +177,12 @@ def typst_inline(value: str) -> str:
 
 def html_inline(value: str) -> str:
     escaped = html.escape(value)
+
+    def link(match: re.Match) -> str:
+        href = html.escape(match.group(2), quote=True)
+        return f'<a href="{href}">{match.group(1)}</a>'
+
+    escaped = LINK.sub(link, escaped)
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
     escaped = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", escaped)
     return escaped
@@ -186,6 +227,30 @@ def render_body(blocks, image_mm: dict, skip_lists: bool = False) -> str:
                 "stroke: (left: 1.4pt + rgb(\"#b4532a\")))["
                 f"#emph[{typst_inline(block[1])}]]\n"
             )
+        elif kind == "callout":
+            parts.append(
+                "#block(width: 100%, inset: 1.6mm, fill: rgb(\"#efe4d0\"), "
+                "stroke: 0.4pt + rgb(\"#b4532a\"), radius: 1pt)["
+                f"#text(font: \"Noto Sans\", size: 7.6pt)[{typst_inline(block[1])}]]\n"
+            )
+        elif kind == "table":
+            rows = block[1]
+            cols = len(rows[0])
+            cells = []
+            for r, row in enumerate(rows):
+                for cell in row:
+                    body = typst_inline(cell)
+                    if r == 0:
+                        body = f"#strong[{body}]"
+                    cells.append(f"[{body}]")
+            parts.append(
+                "#block(breakable: false)[#table(columns: "
+                + str(cols)
+                + ", inset: 1.1mm, stroke: 0.3pt + rgb(\"#ddcbb0\"), "
+                "fill: (x, y) => if y == 0 { rgb(\"#efe4d0\") },\n"
+                + ",\n".join(cells)
+                + ",\n)]\n"
+            )
         elif kind == "ul":
             if skip_lists:
                 continue
@@ -206,9 +271,10 @@ def render_body(blocks, image_mm: dict, skip_lists: bool = False) -> str:
     return "\n".join(parts)
 
 
-def cover_page(blocks, bleed: float, plate_mm: float) -> str:
+def cover_page(blocks, bleed: float, plate_mm: float, version: str) -> str:
     title = next(b[2] for b in blocks if b[0] == "h")
     subtitle = next(b[1] for b in blocks if b[0] == "p" and not b[1].startswith("Caption:"))
+    edition = typst_text(version.upper())
     page_w = TRIM_W + bleed * 2
     page_h = TRIM_H + bleed * 2
     return f"""
@@ -222,7 +288,7 @@ def cover_page(blocks, bleed: float, plate_mm: float) -> str:
     #v(3mm)
     #image("images/cover-plate.png", width: {plate_mm:.2f}mm, alt: "Five sparks under the rift")
     #v(2mm)
-    #text(font: "Noto Sans", size: 7pt, fill: rgb("#e6c27a"), tracking: 0.08em)[V0.20.20  ·  IN DEVELOPMENT]
+    #text(font: "Noto Sans", size: 7pt, fill: rgb("#e6c27a"), tracking: 0.08em)[{edition}  ·  IN DEVELOPMENT]
   ]
 ]
 """
@@ -321,7 +387,7 @@ def pad_page() -> str:
 def document(manifest, sections, image_mm, bleed: float, pads: int) -> str:
     chunks = [
         '#let current = state("sec", "")',
-        cover_page(sections["cover.md"], bleed, image_mm["images/cover-plate.png"]),
+        cover_page(sections["cover.md"], bleed, image_mm["images/cover-plate.png"], manifest["version_label"]),
         preamble(bleed),
     ]
     for section in manifest["sections"]:
@@ -343,7 +409,7 @@ def write_document(manifest, parsed, image_mm, bleed, pads, dest: Path) -> None:
     by_source = parsed
     chunks = [
         '#let current = state("sec", "")',
-        cover_page(by_source["cover.md"], bleed, image_mm["images/cover-plate.png"]),
+        cover_page(by_source["cover.md"], bleed, image_mm["images/cover-plate.png"], manifest["version_label"]),
         preamble(bleed),
     ]
     for section in manifest["sections"]:
@@ -543,6 +609,16 @@ def html_blocks(blocks) -> str:
             parts.append(f"<p>{html_inline(block[1])}</p>")
         elif kind == "quote":
             parts.append(f"<blockquote><p>{html_inline(block[1])}</p></blockquote>")
+        elif kind == "callout":
+            parts.append(f"<aside class=\"callout\"><p>{html_inline(block[1])}</p></aside>")
+        elif kind == "table":
+            rows = block[1]
+            head = "".join(f"<th>{html_inline(cell)}</th>" for cell in rows[0])
+            body = "".join(
+                "<tr>" + "".join(f"<td>{html_inline(cell)}</td>" for cell in row) + "</tr>"
+                for row in rows[1:]
+            )
+            parts.append(f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
         elif kind == "ul":
             items = "".join(f"<li>{html_inline(item)}</li>" for item in block[1])
             parts.append(f"<ul>{items}</ul>")

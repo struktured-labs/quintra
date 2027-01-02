@@ -34,7 +34,7 @@ The deep switch row is a different music room. On entry it plays the phrase once
 
 ## The Stage Reaper
 
-Each dungeon authors one Dread Reaper, apart from the ordinary mix. Its scythe takes at most half your maximum health. If that cut would leave you above one heart, you keep what remains. If it would leave you at one heart or less, you fall to one heart, unless you were already at one heart or less. On Normal, that last case kills. On Easy, the scythe never kills, and you keep the health you had. A second scythe can land after the safety time, which is shorter on Normal than on Easy.
+Each dungeon authors one Dread Reaper, apart from the ordinary mix. Walking into the Reaper is ordinary contact, not the Colossus table. Its scythe takes at most half your maximum health. If that cut would leave you above one heart, you keep what remains. If it would leave you at one heart or less, you fall to one heart, unless you were already at one heart or less. On Normal, that last case kills. On Easy, the scythe never kills, and you keep the health you had. A second scythe can land after the safety time, which is shorter on Normal than on Easy.
 
 Riftwild is thirty-six screens, six by six. Waking Riftwild is the living country. Hollow Riftwild is the same geography with the life pulled back: the ground breaks, and the water thins. Routes you remember become puzzles because the ground changed and the exits did not. Worldglass is the verb that flips them.
 

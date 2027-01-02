@@ -29,10 +29,11 @@ Three conditions drain hearts.
 
 The Antidote cures all three, from the Pack or on its own when a tick would take the last half-heart. It also ends Tired, and it does not heal. The town healer and the Riftwell cure any condition.
 
+> ! Bleed: stand still. The eight seconds still run out. Walking is what spends the hearts.
+
 ## Quick conditions
 
 - Poison: keep moving if you must, but watch the last half-heart. An Antidote is the clean answer.
 - Burn: the drain is faster, and your attack is weaker. It will not kill you by itself.
-- Bleed: stand still. The eight seconds still run out. Walking is what spends the hearts.
 
 The rest cost you control, not hearts, and simply run out. Slow halves your step for a few seconds. Stop freezes you for well under a second, and a hit breaks the freeze. Blind darkens the room. Confuse turns the pad and changes the turn when you adapt. Mute stops your power. Brittle makes every hit one worse. Invert swaps your best stat with your worst. Tired slows Will. Easy halves every hostile condition’s length.

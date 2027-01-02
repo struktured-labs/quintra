@@ -1,10 +1,10 @@
 # Getting Started
 
-The title shows QUINTRA, the line THE ROGUELIKE, and the five spirits. Under them a lore line turns. The footer reads B BOSS RUSH, then SELECT RECORDS+HELP, and under that the version, v0.20.57. The title font draws the plus.
+The title shows QUINTRA, the line THE ROGUELIKE, and the five spirits. Under them a lore line turns. The footer reads B BOSS RUSH, then SELECT RECORDS+HELP, and under that the version. That footer string is still v0.20.57. This booklet’s edition is v0.20.59-beta262. The title font draws the plus.
 
 ![The title screen: five spirits, QUINTRA, THE ROGUELIKE, WHEN THE SKY TORE, FIVE SPIRITS WOKE, PRESS START, and an earlier version line](images/screen-title.png)
 
-Caption: Title, captured headless from an earlier cartridge. Nearest-neighbor. The lore line changes while you wait. The live footer now also offers B BOSS RUSH, and the version line reads v0.20.57.
+Caption: Title, captured headless from an earlier cartridge. Nearest-neighbor. The lore line changes while you wait. The live footer now also offers B BOSS RUSH, and the version line still reads v0.20.57.
 
 ![Vessel select on Wolfkin, with the blade-fighter lines](images/screen-classes.png)
 
@@ -35,7 +35,7 @@ Nine dungeons, three to a region. A village sits between regions. After a dungeo
 
 Each dungeon asks for two puzzle rooms, a Trial and a Waystone, besides the sigil, the wardens, and the Colossus. The Compass marks the next of those with a goal mark. The game’s own journey page says: find the sigil key, clear the colossus, cross Riftwild. Secrets hide echoes. The map, then A, asks your echo.
 
-Clearing the ninth colossus records a win.
+Clearing the ninth colossus records a win. The short form of the buttons, the window, and the counters is in [Quick Reference](quick-reference.html).
 
 ## If you fall
 

@@ -1,6 +1,6 @@
 # The Window
 
-The strip along the bottom is a window, not part of the room. It sits on the last eight scanlines.
+The strip along the bottom is a window, not part of the room. It sits on the last eight scanlines. The short form is in [Quick Reference](quick-reference.html).
 
 Health is counted in half-hearts. Two points of health are one full heart. A heart can show full, half, or empty. Wolfkin begins at 8, which is four hearts. Vespine begins at 8 as well, four hearts. A heart container is an Iron Heart found in secrets, not a Colossus spoil: one more full heart, up to eight. A Boss Rush still leaves a heart container with each fallen Colossus. Easy raises the maximum to at least 16, eight hearts, if the hero had fewer.
 

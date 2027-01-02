@@ -96,6 +96,6 @@ Two statues that stand in the way and never move. Nothing you carry breaks them,
 ## On the roster, off the ordinary mix
 
 - **S.Sentinel.** Health 50 in the table. Walks. The same enemy id, when flagged as a giant, is how a colossus is marked. Killing the giant advances the stage. Killing a mini-boss does not. A tool rider never lands on a Stone Sentinel.
-- **Dread Reaper.** Health 30. The Stage Reaper. One is authored into each dungeon, outside the random pool. Its scythe is the threat: see The Road. Ordinary contact is modest. A tool rider never lands on it.
+- **Dread Reaper.** Health 30. The Stage Reaper. One is authored into each dungeon, outside the random pool. Its body deals ordinary contact, 2 before defense. Its scythe is the threat: see The Road. A tool rider never lands on it.
 
 Elites and the occasional empowered body hit harder and pay better. The alpha rule is in The Road. Learn silhouettes. The game is short on names once the shooting starts, and the wrong target is how runs end.

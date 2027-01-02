@@ -2,7 +2,18 @@
 
 Each dungeon ends in one. The window grows a bar. The floor of the arena is kept quiet so the body can be read. You cannot hurt them the way you hurt a crawler and then walk away: they have phases, and the last quarter of the bar is a crisis. A mini-boss earlier in the dungeon is not this fight.
 
-Walking into a Colossus is expensive. On Normal, most bodies cost two hearts. Harkstone costs one and a half. Briar Crown and the Kiln King cost one heart, because their bodies fill the room. On Easy, every touch costs one heart. A few signature blows cost more than a plain touch. During the fight, heart drops stop after two half-hearts. If you fall while the Colossus still lives, CONTINUE retries from the arena door.
+Walking into a Colossus is expensive, and the cost is not always one heart.
+
+| Colossus | Normal touch | Easy touch |
+|---|---|---|
+| Harkstone | One and a half hearts | One heart |
+| Briar Crown | One heart | One heart |
+| Kiln King | One heart | One heart |
+| Rimeweaver through The Unnamer | Two hearts | One heart |
+
+A hero at full health keeps at least half a heart after a touch. A few signature blows cost more than a plain touch. A mini-boss and the Stage Reaper’s body use ordinary contact, soaked by defense, not this table. On Easy, ordinary contact costs half a heart. The Reaper’s scythe is its own hit: see [The Road](the-road.html). During the fight, heart drops stop after two half-hearts. If you fall while the Colossus still lives, CONTINUE retries from the arena door.
+
+> ! Do not walk into the body. On Easy a touch costs one heart. On Normal the later Colossi cost two.
 
 The advice in quotes is what wayfarers will tell you. Take it. They have died of the alternative.
 

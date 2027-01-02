@@ -24,7 +24,7 @@ A wrong music plate costs half a heart and starts the phrase over. Listen. The l
 
 The Stage Reaper’s scythe is not a scratch. It takes up to half your health and will not leave a healthy hero untouched. On Normal, meet it with more than one heart. On Easy it never kills.
 
-Do not walk into a Colossus. On Normal that touch is a heart or two, and the fight will not rain hearts on you: two half-hearts is the whole allowance until the body falls. If you die there, CONTINUE is the retry, from the gate.
+Do not walk into a Colossus. On Easy that touch costs one heart. On Normal it costs one heart against Briar Crown and the Kiln King, one and a half against Harkstone, and two against the later six. The fight will not rain hearts on you: two half-hearts is the whole allowance until the body falls. If you die there, CONTINUE is the retry, from the gate. A mini-boss touch is ordinary contact. The Reaper’s body is ordinary contact; the scythe is not.
 
 The village is part of combat. Fill health and magic before north. Thirty coins on a Boomerang will save more runs than thirty coins on a luck relic you do not understand yet. The chart is for when the Compass is a rumor. The forge’s attack is permanent for the run and boring and correct.
 

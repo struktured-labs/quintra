@@ -12,4 +12,4 @@ No seal of any console company appears in this book. The words “Game Boy Color
 
 Status: In development.
 
-Cartridge title: v0.20.57.
+Edition: v0.20.59-beta262. The title footer still prints v0.20.57.

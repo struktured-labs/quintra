@@ -1,6 +1,8 @@
 # Contents
 
-The sections follow the road, from the first warning to the last colossus.
+The sections follow the road, from the first warning to the last colossus. The Quick Reference is the short form of the controls, the window, the conditions, and the tools.
+
+Quick Reference
 
 Before You Play
 
