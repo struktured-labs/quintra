@@ -491,6 +491,8 @@ static const u8 plate_perm[6][3] = {
 static const u8 *plate_counts(void) {
     return plate_perm[rng_mod8((u8)(seed_hash() ^ 0x29u), 6)];
 }
+// The plate that last refused the hero, so standing on it refuses once.
+static u8 plate_refused = 0xFF;
 
 static void paint_room(u8 d, u8 room) {
     u8 x, y, t;
@@ -585,20 +587,26 @@ static void plates(void) {
     fy = (u8)((player.y + 12) >> 3);
     for (i = 0; i < 3; ++i)
         if (fx == plate_x[i] && fy == plate_y[i]) break;
-    if (i == 3 || room_tilemap[fy][fx] != BGT_SWITCH) return;
+    if (i == 3) { plate_refused = 0xFF; return; }
+    if (room_tilemap[fy][fx] != BGT_SWITCH || plate_refused == i) return;
     for (k = 0; k < 3; ++k)
         if (room_tilemap[plate_y[k]][plate_x[k]] == BGT_SWITCH_PRESSED)
             pressed++;
     n = plate_counts();
     if (n[i] == (u8)(pressed + 1)) {
+        // #2092: the pads' rising step (C5, E5), then the gate's sting.
+        plate_refused = 0xFF;    // a pressed plate ends the last refusal
         live_set(fx, fy, BGT_SWITCH_PRESSED, BGPAL_DOOR);
         if (pressed + 1 == 3) open_gate();
-        else sfx_play(SFX_PUZZLE);
+        else sfx_play_step(pressed ? 2 : 0);
         return;
     }
-    if (!pressed) return;
+    // A wrong plate refuses even as the first one (it used to be silent),
+    // and lifts every pressed plate.
+    plate_refused = i;
     for (k = 0; k < 3; ++k)
-        live_set(plate_x[k], plate_y[k], BGT_SWITCH, BGPAL_DOOR);
+        if (room_tilemap[plate_y[k]][plate_x[k]] == BGT_SWITCH_PRESSED)
+            live_set(plate_x[k], plate_y[k], BGT_SWITCH, BGPAL_DOOR);
     sfx_play(SFX_REFUSE);
 }
 

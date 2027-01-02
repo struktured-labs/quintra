@@ -137,6 +137,9 @@ void rune_start_flash(u8 plate) BANKED;
 void tick_rune_flash(void) BANKED;
 void rune_paint_all(void) BANKED;
 void voice_plate(u8 plate) BANKED;
+// A wrong plate (#2067): the Push Seal's wrong-tune buzz now, then the
+// plate's own note as the clue once the buzz has spoken.
+void voice_wrong_plate(u8 plate) BANKED;
 u8 puzzle_rune_attr(u8 tile) BANKED;
 #define puzzle_plate_is_lit(plate) ((u8)(room_rune_lit_mask & (u8)(1u << (plate))))
 

@@ -51,6 +51,9 @@ static const u16 prism_pal[3][4] = {
 
 static u8 rune_flash_index = 0xFF;
 static u8 rune_flash_frames;
+// voice_wrong_plate's clue: the plate whose note follows the buzz, and when.
+static u8 wrong_plate = 0xFF;
+static u8 wrong_frames;
 // Set while the crystal and door slots hold the packed note colours (1) or
 // those and the crack slot a prism chamber's switch colours (2).
 static u8 note_palettes_live;
@@ -181,6 +184,10 @@ void rune_start_flash(u8 plate) BANKED {
 }
 
 void tick_rune_flash(void) BANKED {
+    if (wrong_plate != 0xFF && !--wrong_frames) {
+        sfx_play_rune(room_rune_pitch[wrong_plate]);
+        wrong_plate = 0xFF;
+    }
     if (rune_flash_index == 0xFF) return;
     if (--rune_flash_frames) return;
     rune_paint_plate(rune_flash_index);
@@ -190,6 +197,7 @@ void tick_rune_flash(void) BANKED {
 void rune_paint_all(void) BANKED {
     u8 i;
     rune_cancel_flash();
+    wrong_plate = 0xFF;          // a new room never hears the last one's clue
     puzzle_apply_note_palettes(0);
     for (i = 0; i < room_rune_count; ++i)
         rune_paint_plate(i);
@@ -199,6 +207,18 @@ void voice_plate(u8 plate) BANKED {
     sfx_play_rune(room_rune_pitch[plate]);
     puzzle_apply_note_palettes(0);
     rune_start_flash(plate);
+}
+
+// #2067: the same buzz as a Push Seal seated with the wrong tune, so the
+// music puzzles share one "wrong" sound, not the generic hit. The buzz
+// takes CH1 as well as CH4, so the plate's note, the routing clue, follows
+// 24 frames later, once the noise is done.
+void voice_wrong_plate(u8 plate) BANKED {
+    sfx_play_buzz();
+    puzzle_apply_note_palettes(0);
+    rune_start_flash(plate);
+    wrong_plate = plate;
+    wrong_frames = 24;
 }
 
 void voice_plate_final(u8 plate) BANKED {

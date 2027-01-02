@@ -32,6 +32,14 @@ static void cue_ch4(u8 claim, u8 nr43, u8 nr42) {
     NR44_REG = 0x80;
 }
 
+void sfx_play_step(u8 step) BANKED {
+    // The note is player input, so it answers even under a melody lock, as
+    // a music tile does. The sparkle is the ding: the highest, shortest
+    // noise, quieter than the note.
+    sfx_play_rune(step);
+    cue_ch4(6, 0x00, 0x61);
+}
+
 void sfx_play_cue(u8 kind) BANKED {
     // Discovery, clear and Sigil figures keep the bus, as reward voices do.
     if (sfx_melody_locked()) return;

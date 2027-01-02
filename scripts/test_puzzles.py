@@ -30,6 +30,8 @@ RUNE_ENV = 0xF3
 # through the 40-frame delay before the reveal jingle takes CH1.
 RUNE_ENV_FINAL = 0xF7
 RUNE_ENV_ECHO = 0xF2
+# sfx_play_buzz (sfx_rune.c): CH1 envelope and CH4 envelope; SFX_HIT's CH4.
+BUZZ_CH1, BUZZ_CH4, HIT_CH4 = 0xF4, 0x93, 0xC1
 
 
 def addr(name):
@@ -566,11 +568,24 @@ def solve_runes(pb, runes):
             assert pb.memory[PL + 2] == hp_before - 1, (
                 "wrong rune did not charge exactly one half-heart"
             )
+            # #2067: the Push Seal's wrong-tune buzz (CH1 0xF4 sweep over
+            # CH4 0x93 noise), not the generic hit, then the plate's own
+            # note 24 frames on as the routing clue.
+            for _ in range(40):
+                if RUNE_ENV in heard_ch1:
+                    break
+                pb.tick()
+                heard_ch1.add(pb.memory[0xFF12])
+                heard_ch4.add(pb.memory[0xFF21])
+            assert BUZZ_CH1 in heard_ch1 and BUZZ_CH4 in heard_ch4, (
+                f"wrong rune did not play the puzzles' buzz: ch1={sorted(heard_ch1)} "
+                f"ch4={sorted(heard_ch4)}"
+            )
+            assert HIT_CH4 not in heard_ch4, (
+                f"wrong rune still plays the generic hit: heard={sorted(heard_ch4)}"
+            )
             assert RUNE_ENV in heard_ch1, (
                 f"wrong rune muted its pitched sequence hint: heard={sorted(heard_ch1)}"
-            )
-            assert 0xC1 in heard_ch4, (
-                f"wrong rune lost its separate impact voice: heard={sorted(heard_ch4)}"
             )
             # This routine intentionally discovers the hidden order through
             # mistakes. Refill only its test vessel so later candidates can
@@ -603,8 +618,13 @@ def rune_scale_source_contract():
     notes_c = (ROOT / "src/game/rune_notes.c").read_text()
     assert "sfx_play_rune(room_rune_pitch[plate]);" in notes_c, \
         "voiced plates no longer play their bound pitch"
-    assert puzzle.count("voice_plate(touched);") >= 3, \
-        "walk/wrong/revisit paths no longer voice the touched plate"
+    assert puzzle.count("voice_plate(touched);") >= 2, \
+        "walk/revisit paths no longer voice the touched plate"
+    assert "voice_wrong_plate(touched);" in puzzle, \
+        "a wrong plate no longer voices the buzz and its own note (#2067)"
+    wrong = notes_c.split("void voice_wrong_plate", 1)[1].split("\n}", 1)[0]
+    assert "sfx_play_buzz();" in wrong and "wrong_plate = plate;" in wrong, \
+        "the wrong-plate voice lost the buzz or its delayed clue note"
     rune = sfx.split("void sfx_play_rune", 1)[1].split("void sfx_tick", 1)[0]
     assert "ch1(0x00, 0x80, 0xF3, notes[step])" in rune, \
         "rune envelope is no longer volume 15 / decay period 3"
@@ -627,7 +647,8 @@ def rune_scale_source_contract():
         "echo notes no longer use the softer 0xF2 envelope"
     row = (ROOT / "src/game/rune_row.c").read_text()
     assert "row_echo_start(20)" in row, "Aether Lattice no longer echoes on entry"
-    assert "sfx_play(SFX_HIT)" in row, "wrong row step no longer buzzes on CH4"
+    assert "voice_wrong_plate(touched)" in row, \
+        "a wrong row step no longer plays the puzzles' buzz (#2067)"
     assert "voice_plate_final(touched)" in row, "row solve no longer holds the last note"
     assert "voice_plate_final" in puzzle, "rune solve no longer holds the last note"
 
@@ -1018,15 +1039,24 @@ def deep_phase_contract():
             # Park off any plate so the next contact can arm.
             step_off(pb)
 
-        # A deliberate wrong first step voices the plate, buzzes CH4, and re-echoes.
+        # A deliberate wrong first step plays the puzzles' buzz (#2067), then
+        # the plate's own note 24 frames on, and re-echoes.
         wait_echo_idle()
         wrong = next(i for i in range(4) if i != phrase[0])
         heard_ch1, heard_ch4 = step_plate(wrong)
+        for _ in range(40):
+            if RUNE_ENV in heard_ch1:
+                break
+            pb.tick()
+            heard_ch1.add(pb.memory[0xFF12])
+            heard_ch4.add(pb.memory[0xFF21])
         assert RUNE_ENV in heard_ch1, (
             f"wrong step muted its pitch: heard={sorted(heard_ch1)}")
-        # SFX_HIT writes NR42=0xC1; a slightly later tick may already decay it.
-        assert 0xC1 in heard_ch4 or any(v & 0xF0 == 0xC0 for v in heard_ch4), (
-            f"wrong step lost its CH4 buzz: heard={sorted(heard_ch4)}")
+        assert BUZZ_CH1 in heard_ch1 and BUZZ_CH4 in heard_ch4, (
+            f"wrong step lost the puzzles' buzz: ch1={sorted(heard_ch1)} "
+            f"ch4={sorted(heard_ch4)}")
+        assert HIT_CH4 not in heard_ch4, (
+            f"wrong step still plays the generic hit: heard={sorted(heard_ch4)}")
         assert pb.memory[addrs["_room_row_progress"]] == 0
         wait_plates_idle()
         step_off(pb)
