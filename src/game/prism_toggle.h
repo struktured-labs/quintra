@@ -17,11 +17,15 @@
 #define PRISM_GATES 5
 #define PRISM_SWITCHES 3
 
-// Seconds a strike lasts before the chamber sets itself back (Stages 1-3,
-// then 4-9; Easy gets PRISM_SECONDS_EASY more). The Rust mirror checks them
-// against the longest walk between two strikes.
-#define PRISM_SECONDS_EARLY 14
-#define PRISM_SECONDS_LATE 16
+// Seconds a strike lasts before the chamber sets itself back: Stage 1, then
+// Stages 2-3, then 4-9; Easy gets PRISM_SECONDS_EASY more. The Rust mirror
+// (walks_fit_the_strike_clock) asks each clock for twice the longest leg of
+// the solution, three times on Stage 1: a leg is the walk at the slowest
+// hero's base speed plus the strike and the gates' pulse. The margin is for
+// finding the way and the ring guards, not for a sprint (#2071).
+#define PRISM_SECONDS_STAGE1 24
+#define PRISM_SECONDS_EARLY 20
+#define PRISM_SECONDS_LATE 22
 #define PRISM_SECONDS_EASY 6
 
 // One class per 2x2 cell, written by prism_prepare: palette in bits 5-7,

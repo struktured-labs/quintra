@@ -217,8 +217,9 @@ u8 prism_strike(u8 tx, u8 ty) BANKED {
     }
     prism_pulse_sw = PRISM_INDEX(cls);
     prism_raised ^= prism_flips[prism_pulse_sw];
-    prism_seconds = (u8)((run_state.bosses_beaten < 3
-            ? PRISM_SECONDS_EARLY : PRISM_SECONDS_LATE)
+    prism_seconds = (u8)((!run_state.bosses_beaten ? PRISM_SECONDS_STAGE1
+            : run_state.bosses_beaten < 3 ? PRISM_SECONDS_EARLY
+            : PRISM_SECONDS_LATE)
         + (RUN_IS_EASY() ? PRISM_SECONDS_EASY : 0));
     prism_subtick = 60;
     prism_paint_gates(0);

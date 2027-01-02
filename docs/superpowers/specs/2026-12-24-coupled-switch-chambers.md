@@ -20,8 +20,12 @@ good as any other, so nothing ever had to be struck twice on purpose.
 - A strike that would raise a gate under the hero is refused (dull "nuh-uh").
   Letting the gate wait for the hero to step off gave shooters a shortcut:
   strike from a gateway and leave by its far side.
-- A strike starts the chamber's clock (14 s in Stages 1-3, 16 s later, Easy
-  +6 s). At zero the chamber sets itself back and the hero returns to switch 1.
+- A strike starts the chamber's clock (24 s in Stage 1, 20 s in Stages 2-3,
+  22 s later, Easy +6 s; #2071 raised them from 14 and 16, which asked for a
+  sprint). At zero the chamber sets itself back and the hero returns to
+  switch 1. Each clock is at least twice the longest leg of the solution
+  (three times in Stage 1), a leg being the slowest hero's walk plus the
+  strike and the gates' pulse.
 
 ## Reading the wiring
 

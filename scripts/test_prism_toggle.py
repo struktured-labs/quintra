@@ -8,6 +8,8 @@ Toggle (Stages 1, 2, 4 and 7 here, one for each template tier):
   (`prism-dump`), tile by tile;
 * a raised gate is solid pillars, a lowered one tinted floor, and either way
   its two posts carry the colours of the switches that move it;
+* a strike starts the stage's clock: 24 s on Stage 1, 20 s on Stages 2-3,
+  22 s later (#2071);
 * a melee strike on a switch flips exactly that switch's gates, and so does
   Wolfkin's standing spin (once per swing); the switch never shatters;
 * the gates a strike flipped, and the switch, pulse and settle back in their
@@ -513,9 +515,14 @@ def run_stage(stage, frames, refused):
         frames.append(pb.screen.image.copy())
         save_scaled(pb.screen.image, f"prism-stage{stage + 1}-flipped.png")
         clock = addr("_prism_seconds")
-        assert pb.memory[clock] > 0
+        # #2071: the clock a strike starts, in seconds, on Normal: Stage 1
+        # gets the most slack (prism_toggle.h; the Rust mirror sizes them).
+        # The strike and settle above take about two seconds of it.
+        want = 24 if stage == 0 else 20 if stage < 3 else 22
+        assert want - 2 <= pb.memory[clock] <= want, (
+            f"stage {stage + 1} clock {pb.memory[clock]} s, want {want}")
         assert pb.memory[0, 0x9C0F] == 9 + pb.memory[clock] % 10, "clock hidden"
-        for _ in range(1600):
+        for _ in range(3000):
             if not pb.memory[clock]:
                 break
             pb.tick()
@@ -547,7 +554,7 @@ def run_stage(stage, frames, refused):
                 assert pb.memory[RAISED] == before ^ r["flips"][n], (
                     stage, x, y, key)
         # Let the clock set the chamber back, then play it as designed.
-        for _ in range(1600):
+        for _ in range(3000):
             if not pb.memory[clock]:
                 break
             pb.tick()
@@ -555,7 +562,7 @@ def run_stage(stage, frames, refused):
         assert pb.memory[RAISED] == raised
         if r["flips"][0] & ~raised:
             check_refusal(pb, r, orbs[0])
-            for _ in range(1600):
+            for _ in range(3000):
                 if not pb.memory[clock]:
                     break
                 pb.tick()
