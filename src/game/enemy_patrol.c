@@ -202,8 +202,9 @@ void enemy_special_reject_hit(u8 shot_idx, u8 enemy_idx) BANKED {
     }
 }
 
-void stage_reaper_mortal_hit(u8 projectile_idx) BANKED {
-    special_projectile_idx = projectile_idx;
+// The scythe's rule itself, shared with the Watcher ring (#2099), so the
+// two stay one rule whatever #2069 decides.
+void reaper_mortal_apply(void) BANKED {
     // #1089: the scythe takes the hero down to one heart, never from full,
     // but at one heart or less it is lethal on Normal. hp 0 falls through to
     // combat_resolve's death check, so Phoenix Thread, Last Light and the
@@ -225,6 +226,11 @@ void stage_reaper_mortal_hit(u8 projectile_idx) BANKED {
     room_shake(2, 14);
     hud_redraw_hp();
     sfx_play(SFX_HURT);
+}
+
+void stage_reaper_mortal_hit(u8 projectile_idx) BANKED {
+    special_projectile_idx = projectile_idx;
+    reaper_mortal_apply();
     retire_special_projectile();
 }
 

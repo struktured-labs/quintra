@@ -349,7 +349,10 @@ def noi_symbols(rom: Path) -> dict[str, int]:
 
 
 MINIBOSS_KINDS = ("warden", "deep_warden")
-KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa", "duel")
+# The trap hunt (#2070): a return court, not a mission-graph cell, but a room
+# that is clear only once its mini-boss is down, like a Warden's.
+FIGHT_ROOM_KINDS = MINIBOSS_KINDS + ("hunt",)
+KINDS = ("boss", "entry") + FIGHT_ROOM_KINDS + ("hexa", "duel")
 
 # Per-kind slice caps when --boss-frames is not given (#1473). A slice that
 # reaches its cap ends as "timeout", which says nothing about the fight, so
@@ -365,7 +368,8 @@ BOSS_FRAMES_DEFAULT = 32400           # 9 minutes, over 2x BOSS_KILL_FRAMES_MAX
 BOSS_KILL_FRAMES_MAX = 15322          # quintra-artifacts/stage3-timeout (#1477)
 HEXA_STEP7_KILL_FRAMES_MAX = 19142    # quintra-artifacts/hexa-tuning, sweep H3
 KIND_FRAMES_DEFAULT = {"boss": BOSS_FRAMES_DEFAULT, "warden": MINIBOSS_FRAMES_DEFAULT,
-                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hexa": 43200, "duel": 28800}
+                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hunt": MINIBOSS_FRAMES_DEFAULT,
+                       "hexa": 43200, "duel": 28800}
 
 
 def slice_cap(kind: str, boss_frames, room_frames: int) -> int:
@@ -454,6 +458,51 @@ def enter_miniboss(env, stage: int, kind: str) -> dict:
     return env.observe()
 
 
+def enter_hunt(env, stage: int, state) -> dict:
+    """Walk the checkpoint's hero into an ordinary court the trap hunt claims
+    (#2070): the stage Sigil and the cell's visit bit make the return leg
+    spring the hunt (dungeon_director_choose_return), so the Stage Reaper
+    body runs its stage's variant (bosses_beaten % 3) with its escorts.
+
+    The hunt also needs a large court that is no puzzle room, which the seed
+    decides, so each candidate cell is tried from a fresh load of the
+    checkpoint until one springs it."""
+    os.environ["QUINTRA_TEST_ROM"] = str(env.rom)
+    import test_stage_archetypes as tsa
+    from quintra_topology import dungeon_entry_cell, dungeon_size, mission_graph
+    from test_return_miniboss import WAYPOINTS
+    rs = env.addrs["_run_state"]
+    mem = env.pb.memory
+    seed = int.from_bytes(bytes(mem[rs + 2 + i] for i in range(4)), "little")
+    size = dungeon_size(stage - 1)
+    roles = set(mission_graph(size, seed, stage - 1)["sequence"])
+    entry = dungeon_entry_cell(size, seed, stage - 1)
+    cells = [c for c in (4, 7, 2, 6, 3, 1, 5, 0)
+             if c not in roles and c != entry and c not in WAYPOINTS]
+    for n, cell in enumerate(cells):
+        if n:
+            env.load_state(state)
+
+        def spring(pb, _addrs, cell=cell):
+            sigils = (pb.memory[rs + 23] | pb.memory[rs + 24] << 8) | (1 << (stage - 1))
+            pb.memory[rs + 23], pb.memory[rs + 24] = sigils & 0xFF, sigils >> 8
+            pb.memory[rs + 53] |= 1 << cell      # dungeon_visited: a return leg
+
+        env.pb.button_release("a")
+        tsa.enter_cell(env.pb, tsa.symbol_addresses(env.rom), stage - 1, seed, cell,
+                       pre_cross=spring)
+        env._held = 0
+        assert mem[rs + 1] == tsa.STAGE_START[stage - 1] + cell, f"not in hunt cell {cell}"
+        # A live hunt: the room chose it (echo kind 5) and its target slot
+        # holds an active Stage Reaper. A stale slot can keep the id 34.
+        target = mem[tsa.addr("_room_encounter_target")]
+        body = env.addrs["_entities"] + target * 28
+        if (mem[tsa.addr("_room_return_echo_kind")] == 5 and target < 32
+                and mem[body] == 2 and mem[body + 1] & 1 and mem[body + 17] == 34):
+            return env.observe()
+    raise AssertionError(f"stage {stage}: no cell of {cells} springs the trap hunt")
+
+
 def input_mode(action: int) -> str:
     """Pad and A on the observed frame (#1437). B is independent of both."""
     if action & DIRMASK:
@@ -474,7 +523,9 @@ def run_slice(task: dict) -> dict:
         # The duel has a door of its own, on the title: no checkpoint.
         obs = None if task["kind"] == "duel" else env.load_state(task["state"])
         mem = env.pb.memory
-        if task["kind"] in MINIBOSS_KINDS:
+        if task["kind"] == "hunt":
+            obs = enter_hunt(env, task["stage"], task["state"])
+        elif task["kind"] in MINIBOSS_KINDS:
             obs = enter_miniboss(env, task["stage"], task["kind"])
         if task["kind"] == "hexa":
             obs = enter_hexa(env)
@@ -545,7 +596,7 @@ def run_slice(task: dict) -> dict:
                 max(abs(e["x"] - obs["x"]), abs(e["y"] - obs["y"])) <= 40
                 for e in obs["hostiles"])
             action = human.apply(controller_action(human.sight(view, frame), frame), threatened)
-            if (kind in MINIBOSS_KINDS and obs["hostiles"]
+            if (kind in FIGHT_ROOM_KINDS and obs["hostiles"]
                     and steps_out_door(obs, action & 0x0F)):
                 # The pilot's own door guard keeps it in a live room, but a
                 # lapse or a slipped aim replays a stale step past it. A
@@ -626,10 +677,10 @@ def run_slice(task: dict) -> dict:
                 if kind == "hexa" and outcome == "won":
                     outcome = "cleared"
                 break
-            if kind == "entry" or kind in MINIBOSS_KINDS:
+            if kind == "entry" or kind in FIGHT_ROOM_KINDS:
                 # A mini-boss room is clear only once its Warden is down too.
                 live = [e for e in obs["hostiles"]
-                        if kind in MINIBOSS_KINDS or not e["giant"]]
+                        if kind in FIGHT_ROOM_KINDS or not e["giant"]]
                 seen_hostile |= bool(live)
                 clear_frames = clear_frames + 1 if (seen_hostile and not live) else 0
                 if clear_frames >= 30:
@@ -710,7 +761,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     ap = build_parser()
     args = ap.parse_args()
-    if args.input_stats and any(k in MINIBOSS_KINDS or k == "entry" for k in args.kinds):
+    if args.input_stats and any(k in FIGHT_ROOM_KINDS or k == "entry" for k in args.kinds):
         ap.error("--input-stats requires --kinds boss, hexa or duel")
     if args.jitter_span < 1:
         ap.error("--jitter-span must be at least 1")
@@ -720,7 +771,7 @@ def main() -> int:
         for hero in args.heroes:
             for stage in parse_stages(args.stages):
                 for kind in args.kinds:
-                    src = ("entry" if kind in MINIBOSS_KINDS
+                    src = ("entry" if kind in FIGHT_ROOM_KINDS
                            else "boss" if kind == "hexa" else kind)
                     if kind == "hexa" and stage != 9:
                         continue  # Hexa follows the Void Lord: stage-9 heroes only

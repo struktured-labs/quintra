@@ -526,6 +526,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_dungeon_director.py
 	$(PYBOY_RUN) scripts/test_return_echo.py
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
+	$(PYBOY_RUN) scripts/test_hunt_dash.py
 	$(PYBOY_RUN) scripts/test_reaper_respec.py
 	$(PYBOY_RUN) scripts/test_reaper_scythe_lethal.py
 	$(PYBOY_RUN) scripts/test_boss_bar.py

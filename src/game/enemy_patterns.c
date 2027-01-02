@@ -4,6 +4,7 @@
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/hunt_threat.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
@@ -47,12 +48,15 @@ u8 enemy_return_variant(entity_t *e) BANKED {
             e->ai_data[4] = (player.x - e->x > 0) ? 2 : 6;
             if ((player.y - e->y > 32) || (e->y - player.y > 32))
                 e->ai_data[4] = player.y > e->y ? 4 : 0;
+            if (variant == 2) e->ai_data[4] = hunt_dash_aim(e);   // #2070
             e->ai_data[2] = 1;
-            e->ai_data[3] = 32;
+            // The mortal dash tells as long as the Reaper's scythe (#2070).
+            e->ai_data[3] = variant == 2 ? 42 : 32;
             e->ai_data[7] = 16;
             sfx_play(SFX_TICK);
         }
     } else if (e->ai_data[2] == 1) {
+        if (variant == 2) hunt_dash_tell(e);
         if (!e->ai_data[3]) {
             e->ai_data[2] = 2;
             e->ai_data[3] = variant == 1 ? 64 : 24;
@@ -70,6 +74,7 @@ u8 enemy_return_variant(entity_t *e) BANKED {
             u8 d = e->ai_data[4];
             enemy_try_step(e, dir8_dx[d], dir8_dy[d]);
             enemy_try_step(e, dir8_dx[d], dir8_dy[d]);
+            hunt_dash_strike(e);                 // #2070: the dash is mortal
             if (!(e->ai_data[3] & 7)) {
                 if (RUN_IS_EASY()) {
                     enemy_pattern_emit(e, (u8)(d + 2), 4);
