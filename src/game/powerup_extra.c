@@ -18,6 +18,7 @@
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/stat_curve.h"
 #include "game/status.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -389,6 +390,7 @@ void pickup_roll_elite_bonus(fix8_t x, fix8_t y) BANKED {
     }
     idmix = (u8)(r * 37u + (u8)(run_state.run_seed >> 11));
     if (idmix < 115) r = (u8)(POWERUP_AEGIS + (idmix % 3));
+    else if (idmix < 115 + FORMATION_ELITE_PICK) r = POWERUP_FORMATION;  // #2087
     else if (idmix < 230) r = (u8)(POWERUP_FORMATION + ((u8)(idmix >> 2) & 3));
     else r = idmix < 243 ? POWERUP_WINGMATES : POWERUP_CLONES;
     powerup_try_spawn_capsule(r, x, y);

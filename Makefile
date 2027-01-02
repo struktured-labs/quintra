@@ -594,6 +594,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_cinder_peel_holds.py
 	$(PYBOY_RUN) scripts/test_powerup_ceremony.py
 	$(PYBOY_RUN) scripts/test_powerup_phase2.py
+	$(PYBOY_RUN) scripts/test_formation_uptime.py
 	$(PYBOY_RUN) scripts/test_powerup_roulette.py
 	$(PYBOY_RUN) scripts/test_powerup_shrine.py
 	$(PYBOY_RUN) scripts/test_no_roulette_in_merchant_rooms.py
