@@ -522,12 +522,15 @@ def check_enrage_switch(pb, e, ti):
     assert pb.memory[e + 21] >> 2 < t["n"], "enraged above half HP"
     pb.memory[e + 14] = half
     before = enemy_shots(pb)
-    # The body's next update switches it. One emulator frame can end before
-    # that update runs (#1759 moved the phase), so allow a second.
-    for waited in range(1, 3):
+    # The body's next update switches it. Emulator frames can end before
+    # that update runs (#1759 moved the phase; the HUD bar's redraw at a pip
+    # costs more when the room is busy, which #2100's shuffled order varies),
+    # so wait for the body's own next update: its timer or phase moves.
+    mark = (pb.memory[e + 18], pb.memory[e + 21])
+    for waited in range(1, 11):
         pb.tick(1)
         pat, phase = pb.memory[e + 21] >> 2, pb.memory[e + 21] & 3
-        if pat == t["n"]:
+        if (pb.memory[e + 18], pb.memory[e + 21]) != mark:
             break
     assert pat == t["n"] and phase == REST, (
         f"half HP did not start the enraged loop: pattern {pat} phase {phase}")
@@ -608,8 +611,7 @@ def main():
             kinds = sorted(p["kind"] for p in t["patterns"][lo:hi])
             assert kinds in ([], ["DASH", "FAN", "RING"]), (
                 f"type {ti} loop {lo}..{hi}: {kinds}")
-    assert [p["kind"] for p in TYPES[0]["patterns"]] == ["DASH", "RING", "FAN"]
-    assert len(TYPES[0]["patterns"]) == 3, "the Gloam Reaver grew an enrage"
+    assert [p["kind"] for p in TYPES[0]["patterns"][:TYPES[0]["n"]]] == ["DASH", "RING", "FAN"]
 
     assert len(STAGE_TYPE) == 9, STAGE_TYPE
     if not ENABLED:
@@ -617,8 +619,8 @@ def main():
         print("[late-minibosses] PASS framework linked, no stage enabled: "
               "all nine stages keep their Warden in both Warden cells")
         return
-    # #1282: Shadow Keep and every stage after it field a 32x32 body; the
-    # last three also change pattern loop at half HP.
+    # #1282: Shadow Keep and every stage after it field a 32x32 body; all
+    # four change pattern loop at half HP (Shadow Keep's since #2100).
     assert ENABLED == [5, 6, 7, 8], f"test covers stages 6-9, table has {ENABLED}"
     assert STAGE_TYPE[5:] == [0, 1, 2, 3], STAGE_TYPE
     for later in (6, 7, 8):
@@ -626,7 +628,8 @@ def main():
         assert b["hp"] >= a["hp"], f"stage {later + 1} body has less HP"
         assert len(b["patterns"]) >= len(a["patterns"]), (
             f"stage {later + 1} has fewer patterns than stage {later}")
-    for ti in (1, 2, 3):
+    # #2100: every mini-boss escalates at half HP, the Gloam Reaver too.
+    for ti in (0, 1, 2, 3):
         assert len(TYPES[ti]["patterns"]) > TYPES[ti]["n"], (
             f"type {ti} has no half-HP phase")
 
