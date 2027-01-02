@@ -7,6 +7,7 @@
 #include "game/boss_doom.h"
 #include "game/boss_phase.h"
 #include "game/briar_crown.h"
+#include "game/briar_minis.h"
 #include "game/briar_snake.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
@@ -96,6 +97,7 @@ void briar_fx_load(void) BANKED {
     VBK_REG = 1;
     set_sprite_data(SPR_BRIAR_FOOD, 2, fx_food_tiles);
     VBK_REG = 0;
+    briar_minis_load();                            // #2061: their beads
 }
 
 static u8 food_fx;
@@ -191,6 +193,7 @@ static void brood_tick(u8 beat) {
         m->hp = 1;                                 // any hit: they press, never wall
         m->damage = BR_HIT;
         m->x_frac = SUMMON_COIN_TAG;               // a coin at most, no hearts
+        briar_minis_adopt(idx);                    // #2061: its beads
         set_sprite_data(SPR_BRIAR_SNAKELET, 1, fx_snakelet_tiles);
         briar_sparks(x, y, 4, SPR_FX_IMPACT, BR_FX_PAL);
         brood_t = EASY ? 30 : 20;                  // in 8-tick beats
@@ -202,6 +205,7 @@ void briar_fx_tick(entity_t *e) BANKED {
     u8 beat = (entity_anim_counter & 8) ? 1 : 0;
     (void)e;
     food_tick(beat);
+    briar_minis_tick();                            // #2061
     if ((entity_anim_counter & 7) == 0) bud_pulse(beat);
     else if ((entity_anim_counter & 7) == 4)
         brood_tick((entity_anim_counter & 16) ? 1 : 0);
