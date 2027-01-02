@@ -73,11 +73,29 @@ def main() -> int:
                   f"{row['frames']} frames, dealt {row['dmg_dealt']}", flush=True)
             if row["outcome"] not in ("cleared", "died"):
                 bad.append(f"stage {stage} {kind}: slice ended {row['outcome']}")
+    # #2070: the trap hunt kind springs the Stage Reaper hunt (its variant
+    # by stage) in an ordinary return court of the checkpoint's own seed.
+    for stage in (1, 2, 3):
+        state = STATES / f"quintra-stage-{stage:02d}-entry-{HERO}.pyboy"
+        env = QuintraPyBoyEnv(ROM)
+        try:
+            env.load_state(state)
+            ba.enter_hunt(env, stage, state)   # asserts a live hunt body
+        finally:
+            env.close()
+        row = ba.run_slice(dict(rom=str(ROM), state=str(state), skill="average",
+                                cls=ba.CHAMPIONS.index(HERO), stage=stage, kind="hunt",
+                                seed=1, frames=10800, will_cap=None, start="jitter",
+                                jitter_span=ba.DEFAULT_JITTER_SPAN))
+        print(f"[arena-wardens] stage {stage} hunt: slice {row['outcome']} in "
+              f"{row['frames']} frames, dealt {row['dmg_dealt']}", flush=True)
+        if row["outcome"] not in ("cleared", "died"):
+            bad.append(f"stage {stage} hunt: slice ended {row['outcome']}")
     if bad:
         print(f"[arena-wardens] FAIL {bad}")
         return 1
     print("[arena-wardens] PASS stages 1-7: warden and deep_warden slices enter the run's "
-          "own Warden room and end cleared or died")
+          "own Warden room and end cleared or died; hunt slices spring the trap hunt")
     return 0
 
 
