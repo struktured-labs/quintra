@@ -638,3 +638,5 @@ scripts/test_enemy_grid.py
 scripts/test_boss_touch.py
 scripts/test_bot_void_collapse.py
 scripts/test_unnamer_sky.py
+# #1780: the suite prints a passing mGBA contract's PASS verdict (its margin).
+scripts/test_suite_prints_contract_verdict.py
