@@ -80,6 +80,10 @@ def expected_version():
     elif not override:
         assert version == quintra_version.header_version(), (
             f"no release tag reachable, yet the footer is {version!r}")
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        # release.yml: the cart being cut must name the tag it is cut from.
+        tag = os.environ.get("GITHUB_REF_NAME", "")
+        assert version == tag, f"release {tag}: the footer would read {version!r}"
     return version
 
 
