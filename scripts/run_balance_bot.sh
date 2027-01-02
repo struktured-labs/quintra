@@ -75,6 +75,7 @@ PUZZLE_LOCKED=$(awk '/DEF _room_puzzle_locked / {print $3}' "$NOI")
 PUZZLE_PHASE_BIT=$(awk '/DEF _room_puzzle_phase_bit / {print $3}' "$NOI")
 SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
 SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
+PUSH_ROUTE=$(awk '/DEF _rune_order / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
 WY_MODE=$(awk '/DEF _wy_mode / {print $3}' "$NOI")
 WY_OPEN=$(awk '/DEF _wy_open / {print $3}' "$NOI")
@@ -254,6 +255,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_PUZZLE_LOCKED_ADDR="$PUZZLE_LOCKED" \
         QUINTRA_PUZZLE_PHASE_BIT_ADDR="$PUZZLE_PHASE_BIT" \
         QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
+        QUINTRA_ROUTE_ADDR="$PUSH_ROUTE" QUINTRA_PUSH_SEAL_C="$ROOT/src/game/push_seal.c" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
         QUINTRA_KILN_ON_ADDR="$KILN_ON" QUINTRA_KILN_DOOR_ADDR="$KILN_DOOR" \
         QUINTRA_KILN_MODE_ADDR="$KILN_MODE" QUINTRA_KILN_TX_ADDR="$KILN_TX" QUINTRA_KILN_TY_ADDR="$KILN_TY" \

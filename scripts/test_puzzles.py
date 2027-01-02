@@ -379,7 +379,7 @@ def push_seal_contract():
     assert all(pb.memory[TM + (sy + dy) * 20 + sx + dx] == 1
                for dy in (0, 1) for dx in (0, 1)), "socket is not a 2x2 gold plate"
     assert blocks[0][0] != sx and blocks[0][1] != sy, (
-        "socket must sit on an L route, not a straight shove")
+        "the socket must not sit on a straight shove")
 
     def cairn():
         # A shove clears the old 2x2 and draws the new one inside room_tick.
@@ -411,28 +411,25 @@ def push_seal_contract():
             pb.tick()
         assert cairn() != (bx, by), f"cairn at {bx},{by} would not move {direction}"
 
-    bx, by = cairn()
-    horizontal = ["right" if bx < sx else "left"] * abs(bx - sx)
-    vertical = ["down" if by < sy else "up"] * abs(by - sy)
-    if pb.memory[TM + by * 20 + sx] == 20:
-        first, second = horizontal, vertical
-    else:
-        assert pb.memory[TM + sy * 20 + bx] == 20, "missing turn cue"
-        first, second = vertical, horizontal
-
-    # Turning early is allowed, and pays nothing (#1770, test_push_seal_free).
-    shove(first[0])
-    corner = cairn()
-    shove(second[0])
-    assert cairn() not in (corner, (bx, by)) and pb.memory[LOCKED], "a detour was refused"
+    # The route is push_seal.c's shape for this room (#2065): long, and the
+    # wrong way first. test_push_seal_free covers its tune in detail.
+    import quintra_push_seal as qps
+    start, legs, tiles = qps.live(pb, RS, 1)
+    assert cairn() == start and tiles[-1] == (sx, sy), (start, tiles[-1], sx, sy)
+    back = {"right": "left", "left": "right", "up": "down", "down": "up"}
+    # Stepping off the route is allowed, and pays nothing (#1770).
+    detour = next(w for w in ("up", "down", "left", "right")
+                  if w not in (legs[0], back[legs[0]]))
+    shove(detour)
+    assert cairn() != start and pb.memory[LOCKED], "a detour was refused"
     assert not pb.memory[RS + 27] & 1, "wrong path paid the reward"
-    shove({"right": "left", "left": "right", "up": "down", "down": "up"}[second[0]])
-    assert cairn() == corner
-    shoves = 1
-    for direction in first[1:] + second:
+    shove(back[detour])
+    assert cairn() == start
+    shoves = 0
+    for direction in legs:
         shove(direction)
         shoves += 1
-        if shoves < len(first + second):
+        if shoves < len(legs):
             assert pb.memory[LOCKED], "a partial melody released the seal"
         if shoves == 2:
             frames.append(pb.screen.image.copy())
@@ -440,7 +437,7 @@ def push_seal_contract():
     assert cairn() == (sx, sy)
     for _ in range(30):
         pb.tick()
-    assert shoves >= 8, f"socket route was trivial ({shoves} shoves)"
+    assert shoves >= 14, f"socket route was trivial ({shoves} shoves)"
     assert pb.memory[LOCKED] == 0, "seating the cairn on the socket did not release seal"
     frames.append(pb.screen.image.copy())
     frames[-1].save(out / "push-seal-solved.png")

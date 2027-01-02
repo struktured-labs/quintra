@@ -33,8 +33,6 @@ PK_ADDR=$(grep 'DEF _room_puzzle_kind ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{pr
 PLK_ADDR=$(grep 'DEF _room_puzzle_locked ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 WW_ADDR=$(grep 'DEF _room_world_width ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 WH_ADDR=$(grep 'DEF _room_world_height ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
-SX_ADDR=$(grep 'DEF _room_socket_x ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
-SY_ADDR=$(grep 'DEF _room_socket_y ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 MUTE_ADDR=$(grep 'DEF _attract_mute ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 HK_WINDOW_ADDR=$(grep 'DEF _hk_window ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RLEN_ADDR=$(grep 'DEF _room_row_len ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
@@ -46,6 +44,7 @@ RC_ADDR=$(grep 'DEF _room_rune_count ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{pri
 RX_ADDR=$(grep 'DEF _room_rune_x ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RY_ADDR=$(grep 'DEF _room_rune_y ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RP_ADDR=$(grep 'DEF _room_rune_pitch ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+ROUTE_ADDR=$(grep 'DEF _rune_order ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 # #1029: room rebuilds keep the LCD on behind a black palette veil.
 VEIL_ADDR=$(grep 'DEF _palette_veil ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 
@@ -57,7 +56,6 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_VEIL_ADDR="$VEIL_ADDR" \
     QUINTRA_PUZZLE_KIND_ADDR="$PK_ADDR" QUINTRA_PUZZLE_LOCK_ADDR="$PLK_ADDR" \
     QUINTRA_WORLD_WIDTH_ADDR="$WW_ADDR" QUINTRA_WORLD_HEIGHT_ADDR="$WH_ADDR" \
-    QUINTRA_SOCKET_X_ADDR="$SX_ADDR" QUINTRA_SOCKET_Y_ADDR="$SY_ADDR" \
     QUINTRA_ATTRACT_MUTE_ADDR="$MUTE_ADDR" \
     QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW_ADDR" \
     QUINTRA_ROW_LEN_ADDR="$RLEN_ADDR" QUINTRA_ROW_PHRASE_ADDR="$RPH_ADDR" \
@@ -65,6 +63,7 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" QUINTRA_LFC_ADDR="$LFC_ADDR" \
     QUINTRA_RUNE_COUNT_ADDR="$RC_ADDR" QUINTRA_RUNE_X_ADDR="$RX_ADDR" \
     QUINTRA_RUNE_Y_ADDR="$RY_ADDR" QUINTRA_RUNE_PITCH_ADDR="$RP_ADDR" \
+    QUINTRA_ROUTE_ADDR="$ROUTE_ADDR" QUINTRA_PUSH_SEAL_C="$SCRIPT_DIR/../src/game/push_seal.c" \
     setsid timeout "$BUDGET" xvfb-run -a mgba-qt "$ROM" \
         --script "$SCRIPT_DIR/quintra_smoketest.lua" \
         -l 0 >"$OUT_DIR/emulator.log" 2>&1 &

@@ -52,8 +52,10 @@ local PK_ADDR = tonumber(os.getenv("QUINTRA_PUZZLE_KIND_ADDR") or "0") or 0
 local PLK_ADDR = tonumber(os.getenv("QUINTRA_PUZZLE_LOCK_ADDR") or "0") or 0
 local WW_ADDR = tonumber(os.getenv("QUINTRA_WORLD_WIDTH_ADDR") or "0") or 0
 local WH_ADDR = tonumber(os.getenv("QUINTRA_WORLD_HEIGHT_ADDR") or "0") or 0
-local SX_ADDR = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
-local SY_ADDR = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
+-- The Push Seal's route bytes (puzzle.c rune_order) and push_seal.c, whose
+-- shape table the solver reads rather than copies (#2065).
+local ROUTE_ADDR = tonumber(os.getenv("QUINTRA_ROUTE_ADDR") or "0") or 0
+local PUSH_SEAL_C = os.getenv("QUINTRA_PUSH_SEAL_C") or ""
 local MUTE_ADDR = tonumber(os.getenv("QUINTRA_ATTRACT_MUTE_ADDR") or "0") or 0
 -- Harkstone's punish window (#1445). Its core is armoured on six landings in
 -- seven, so a fair kill takes minutes; the smoke holds the core open instead,
@@ -519,29 +521,50 @@ local function shove_cairn(key)
     return nx ~= bx or ny ~= by
 end
 
--- Push Seal: seat the cairn on its 2x2 gold socket with real shoves along
--- the marked L route, as scripts/test_puzzles.py.
+-- Push Seal (#2065): seat the cairn on its gold socket with real shoves
+-- along the room's route, as scripts/test_puzzles.py. route bytes: start x,
+-- start y, shape (bits 0-3 row, bit 6 mirror x, bit 7 mirror y).
+local function push_seal_shape(row)
+    local f = io.open(PUSH_SEAL_C, "r")
+    if not f then return nil end
+    local text = f:read("*a")
+    f:close()
+    local body = text:match("PUSH_SEAL_SHAPES_BEGIN(.-)PUSH_SEAL_SHAPES_END")
+    if not body then return nil end
+    local i = 0
+    for line in body:gmatch("[^\n]+") do
+        local code = line:gsub("//.*", "")
+        if code:find("{") then
+            if i == row then
+                local nums = {}
+                for t in code:gmatch("0x%x+") do nums[#nums + 1] = tonumber(t) end
+                local n = tonumber(code:match("{%s*(%d+)"))
+                return n, nums
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+
 local function solve_push_seal()
     if TM_ADDR == 0 or PL_ADDR == 0 or PLK_ADDR == 0 then return false end
     if rd8(PLK_ADDR) == 0 then return true end
-    if SX_ADDR == 0 or SY_ADDR == 0 then return false end
-    local sx, sy = rd8(SX_ADDR), rd8(SY_ADDR)
-    if sx == 0xFF then return false end
-    -- A pebbled square (BGT_FLOOR3) marks the turn; the other leg first
-    -- rewinds the cairn.
-    local x0 = find_cairn()
-    if not x0 then return false end
-    local vertical_first = rd8(TM_ADDR + sy * 20 + x0) == 20
-    for leg = 1, 2 do
-        local vertical = (leg == 1) == vertical_first
-        for _ = 1, 8 do
-            if rd8(PLK_ADDR) == 0 then break end
-            local bx, by = find_cairn()
-            if not bx or (vertical and by == sy) or (not vertical and bx == sx) then break end
-            local key = vertical and (by < sy and KEY_DOWN or KEY_UP)
-                or (bx < sx and KEY_RIGHT or KEY_LEFT)
-            if not shove_cairn(key) then break end
+    if ROUTE_ADDR == 0 then return false end
+    -- Plain arithmetic, no bit operators: any Lua version reads it.
+    local shape = rd8(ROUTE_ADDR + 2)
+    local mirror_x = math.floor(shape / 64) % 2 == 1
+    local mirror_y = math.floor(shape / 128) % 2 == 1
+    local n, ways = push_seal_shape(shape % 16)
+    if not n then return false end
+    local keys = { KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP }
+    for k = 0, n - 1 do
+        if rd8(PLK_ADDR) == 0 then break end
+        local w = math.floor(ways[math.floor(k / 4) + 1] / 4 ^ (k % 4)) % 4
+        if (w < 2 and mirror_x) or (w >= 2 and mirror_y) then
+            w = w + ((w % 2 == 0) and 1 or -1)
         end
+        if not shove_cairn(keys[w + 1]) then break end
     end
     tick(30)
     return rd8(PLK_ADDR) == 0

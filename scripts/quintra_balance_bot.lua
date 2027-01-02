@@ -333,6 +333,11 @@ MAGIC_WARD_CD = law_addr("MAGIC_WARD_CD")
 -- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
 SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
+-- #2065: the Push Seal's route bytes (puzzle.c rune_order: start x, start y,
+-- shape, preview clock, notes played) and push_seal.c, whose shape table the
+-- solver reads rather than copies.
+PUSH_ROUTE = tonumber(os.getenv("QUINTRA_ROUTE_ADDR") or "0") or 0
+PUSH_SEAL_C = os.getenv("QUINTRA_PUSH_SEAL_C") or ""
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 PRISM_FLIPS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_FLIPS_ADDR") or "0") or 0
@@ -4235,6 +4240,68 @@ function note_crawler_evade(px, py, keys, frame)
     return best
 end
 
+-- #2065: push_seal.c's route shapes, read once: {len, ways...} per row, the
+-- ways packed two bits each (0 right, 1 left, 2 down, 3 up), first lowest.
+push_seal_shapes = nil
+function push_seal_shape(row)
+    if not push_seal_shapes then
+        push_seal_shapes = {}
+        local f = PUSH_SEAL_C ~= "" and io.open(PUSH_SEAL_C, "r")
+        if f then
+            local text = f:read("*a")
+            f:close()
+            local body = text:match("PUSH_SEAL_SHAPES_BEGIN(.-)PUSH_SEAL_SHAPES_END") or ""
+            for line in body:gmatch("[^\n]+") do
+                local code = line:gsub("//.*", "")
+                if code:find("{") then
+                    local ways = {}
+                    for t in code:gmatch("0x%x+") do ways[#ways + 1] = tonumber(t) end
+                    push_seal_shapes[#push_seal_shapes + 1] =
+                        { n = tonumber(code:match("{%s*(%d+)")), ways = ways }
+                end
+            end
+        end
+    end
+    return push_seal_shapes[row + 1]
+end
+
+-- #2065: the key for the crate's next shove along the room's route, from the
+-- cart's route bytes: the next way when the crate stands where the notes
+-- played so far put it, else the way back toward that tile. Plain
+-- arithmetic, no bit operators, so any Lua reads it.
+function push_seal_route_key(bx, by)
+    if PUSH_ROUTE == 0 then return nil end
+    local shape = emu:read8(PUSH_ROUTE + 2)
+    local sh = push_seal_shape(shape % 16)
+    if not sh or not sh.n then return nil end
+    local mirror_x = math.floor(shape / 64) % 2 == 1
+    local mirror_y = math.floor(shape / 128) % 2 == 1
+    local notes = emu:read8(PUSH_ROUTE + 4)
+    local function way(k)
+        local w = math.floor(sh.ways[math.floor(k / 4) + 1] / 4 ^ (k % 4)) % 4
+        if (w < 2 and mirror_x) or (w >= 2 and mirror_y) then
+            w = w + ((w % 2 == 0) and 1 or -1)
+        end
+        return w
+    end
+    local tx, ty = emu:read8(PUSH_ROUTE), emu:read8(PUSH_ROUTE + 1)
+    for k = 0, notes - 1 do
+        local w = way(k)
+        if w == 0 then tx = tx + 1 elseif w == 1 then tx = tx - 1
+        elseif w == 2 then ty = ty + 1 else ty = ty - 1 end
+    end
+    local w
+    if bx == tx and by == ty then
+        if notes >= sh.n then return nil end
+        w = way(notes)
+    elseif bx ~= tx then
+        w = tx > bx and 0 or 1
+    else
+        w = ty > by and 2 or 3
+    end
+    return ({ KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP })[w + 1]
+end
+
 -- Solve every authored non-combat room from its visible fixture. The policy
 -- has no puzzle-state shortcut: it walks to the cairn and pushes it, follows
 -- the seed-stable stage-length rune order one tile at a time, and touches the phase
@@ -4276,43 +4343,20 @@ function puzzle_controller_step(room, px, py, frame)
         -- instead of maintaining the ten consecutive contact frames.
         local goal_x, goal_y = bx * 8 - 14, by * 8 - 8
         local push_key = KEY_RIGHT
-        -- Push Seal (#203): the crate rides an L route (one horizontal and
-        -- one vertical leg) onto the visible gold socket. Ten frames of
-        -- flush contact on one axis slide it one tile (room.c). Push along
-        -- whichever leg is still open from the opposite face; if the crate
-        -- has not moved for 15 s, try the other leg first.
+        -- Push Seal (#2065): the crate follows the room's long route (see
+        -- push_seal_route_key). Ten frames of flush contact on one axis slide
+        -- it one tile (room.c); stand at the face opposite the shove.
         local sx = SOCKET_X ~= 0 and emu:read8(SOCKET_X) or 255
         local sy = SOCKET_Y ~= 0 and emu:read8(SOCKET_Y) or 255
-        if sx ~= 255 and sy ~= 255 then
-            if bx ~= push_last_x or by ~= push_last_y then
-                push_last_x, push_last_y, push_since = bx, by, frame
-            elseif frame - push_since > 900 then
-                push_vertical_first = not push_vertical_first
-                push_since = frame
-            end
-            -- A pebbled square marks the turn, and a shove off that route
-            -- rewinds the crate: take the leg that leads to it first.
-            if emu:read8(TM + sy * 20 + bx) == 20 then
-                push_vertical_first = true
-            elseif emu:read8(TM + by * 20 + sx) == 20 then
-                push_vertical_first = false
-            end
-            local need_h, need_v = bx ~= sx, by ~= sy
-            if need_h and (not push_vertical_first or not need_v) then
-                goal_y = by * 8 - 8
-                if sx > bx then
-                    goal_x, push_key = bx * 8 - 14, KEY_RIGHT
-                else
-                    goal_x, push_key = bx * 8 + 14, KEY_LEFT
-                end
-            elseif need_v then
-                goal_x = bx * 8
-                if sy > by then
-                    goal_y, push_key = by * 8 - 16, KEY_DOWN
-                else
-                    goal_y, push_key = by * 8 + 16, KEY_UP
-                end
-            end
+        local want = push_seal_route_key(bx, by)
+        if want == KEY_RIGHT then
+            goal_x, goal_y, push_key = bx * 8 - 14, by * 8 - 8, KEY_RIGHT
+        elseif want == KEY_LEFT then
+            goal_x, goal_y, push_key = bx * 8 + 14, by * 8 - 8, KEY_LEFT
+        elseif want == KEY_DOWN then
+            goal_x, goal_y, push_key = bx * 8, by * 8 - 16, KEY_DOWN
+        elseif want == KEY_UP then
+            goal_x, goal_y, push_key = bx * 8, by * 8 + 16, KEY_UP
         end
         if DEBUG and frame % 120 == 0 then
             debug_log(string.format(

@@ -370,17 +370,27 @@ def solve_entry_puzzle(pyboy: PyBoy, addrs: dict[str, int]) -> None:
                   if pyboy.memory[tilemap + y * ROOM_W + x] == 25]
         if len(blocks) != 1:
             raise RuntimeError(f"push puzzle expected one cairn, got {blocks}")
-        bx, by = blocks[0]
-        put16(pyboy, player + 9, bx * 8 - 16)
-        put16(pyboy, player + 11, by * 8 - 8)
-        pyboy.button_press("right")
-        try:
-            for _ in range(120):
+        # Shove along the room's route (#2065, quintra_push_seal.py).
+        import quintra_push_seal as qps
+        rs = addrs["_run_state"]
+        _start, legs, _tiles = qps.live(pyboy, rs, 2 if pyboy.memory[rs + 11] else 1)
+        for way in legs:
+            bx, by = [(x, y) for y in range(1, ROOM_H - 1) for x in range(1, ROOM_W - 1)
+                      if pyboy.memory[tilemap + y * ROOM_W + x] == 25][0]
+            put16(pyboy, player + 9, {"right": bx * 8 - 20, "left": (bx + 2) * 8 + 4}.get(way, bx * 8))
+            put16(pyboy, player + 11, {"down": by * 8 - 20, "up": (by + 2) * 8 + 4}.get(way, by * 8 - 8))
+            pyboy.button_press(way)
+            try:
+                for _ in range(120):
+                    pyboy.tick()
+                    if pyboy.memory[tilemap + by * ROOM_W + bx] != 25 or not pyboy.memory[locked]:
+                        break
+            finally:
+                pyboy.button_release(way)
+            for _ in range(30):
                 pyboy.tick()
-                if not pyboy.memory[locked]:
-                    return
-        finally:
-            pyboy.button_release("right")
+        if not pyboy.memory[locked]:
+            return
     elif kind == 2:  # PUZZLE_RUNE_SEQUENCE
         runes = [(x, y) for y in range(1, ROOM_H - 1)
                  for x in range(1, ROOM_W - 1)

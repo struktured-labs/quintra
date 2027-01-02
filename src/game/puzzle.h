@@ -57,7 +57,8 @@ extern u8 room_socket_y;
 #define PUSH_WARN        4      // the shoves before a reset that warn of it
 // Shoves since the last reset. A Push Seal has no rune plates.
 #define PUSH_SEAL_SHOVES (room_rune_pitch[0])
-void push_seal_hint(const u8 *route, u8 bx, u8 by) BANKED;
+void push_seal_prepare(u8 s, u8 *route) BANKED;
+void push_seal_hint(u8 *route, u8 bx, u8 by) BANKED;
 u8 push_seal_step(u8 *route, u8 *bx, u8 *by) BANKED;
 
 // Deterministically layer this dungeon's puzzle fixture over procgen.
