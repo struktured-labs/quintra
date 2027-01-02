@@ -136,7 +136,14 @@ static void hollow_world_apply(u8 base) {
     for (y = 1; y < ROOM_WIDE_H_TILES - 1; ++y) {
         for (x = 1; x < ROOM_WIDE_W_TILES - 1; ++x) {
             u8 tile = world_tile(x, y);
-            if (tile == BGT_WILD_FLOWER) world_put(x, y, BGT_WILD_HOLE);
+            // #2089: the fairy ring keeps its meadow, so its heart can be
+            // stood in and swung from in the Hollow too (the only flowers
+            // left there). force_ring() rings are stamped after this pass.
+            if (tile == BGT_WILD_FLOWER
+                && (riftwild_setpiece_id != RIFT_RING_PIECE
+                    || (u8)(x - riftwild_setpiece_x) >= RIFT_RING_SIZE
+                    || (u8)(y - riftwild_setpiece_y) >= RIFT_RING_SIZE))
+                world_put(x, y, BGT_WILD_HOLE);
             // Shoreline reeds: riftwild_hollow_reeds() below (a coherent
             // fringe, not the old water/reed checkerboard).
             else if ((tile == BGT_GRASS || tile == base)

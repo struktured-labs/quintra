@@ -90,16 +90,17 @@ static const char *const piece_rows[PIECE_COUNT] = {
     ".PFFFFF.."
     "..rFFF.P."
     ".......P.",
-    // 4 Standing ring: stones around a rune obelisk.
-    "...S.S..."
+    // 4 Stone avenue: two files of standing stones up to a rune obelisk.
+    // #2089: it was a ring of stones, which players took for the fairy ring.
     ".S.....S."
     "........."
-    "S...O...S"
-    "....+...."
-    "S..f$f..S"
-    "........."
     ".S.....S."
-    "...S.S...",
+    "....O...."
+    ".S..+..S."
+    "...f$f..."
+    ".S.....S."
+    "........."
+    ".S.....S.",
     // 5 Rock teeth: a crag cluster with a sheltered nook.
     "mm..mm.."
     "mm..mm.."
@@ -847,12 +848,16 @@ void riftwild_setpiece_apply(u8 base) BANKED {
     id = (u8)((next_hash() + run_state.world_screen * 3u) % PIECE_LARGE);
     // #1274: this region's ring field takes only the fairy ring, by the
     // exhaustive lattice below; a field too tight for it gets none here and
-    // riftwild_ring_stamp_field carves one. Any fairy ring elsewhere stays
-    // decoration.
+    // riftwild_ring_stamp_field carves one. No other field takes it (#2089).
     ring = riftwild_ring_field() == run_state.world_screen;
     for (k = ring ? PIECE_LARGE : 0;
          k < PIECE_LARGE && riftwild_setpiece_id == RW_SETPIECE_NONE; ++k) {
-        u8 w = piece_w[id], h = piece_h[id];
+        u8 w, h;
+        // #2089: no fairy ring outside the ring field. A ring that never
+        // opens punished the right idea (Carmelo, beta261).
+        if (id == RIFT_RING_PIECE) id = 0;
+        w = piece_w[id];
+        h = piece_h[id];
         // The shard meadow scatters eight lone glass shards: the busiest
         // piece in the library, retired by the tiles pass.
         if (id == PIECE_SHARDS) tries = 10;

@@ -365,6 +365,7 @@ scripts/test_riftwild_arch_ring.py
 scripts/test_riftwild_arrival.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
+scripts/test_riftwild_ring_interior.py timeout=1500
 scripts/test_riftwild_secret_rocks.py
 scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_warden_tap.py
