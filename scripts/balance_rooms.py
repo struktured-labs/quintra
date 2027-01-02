@@ -90,7 +90,8 @@ DAMAGE_LABELS = {
     "enemy_boss_volley": {"boss_volley_tick": "boss_volley"},
     "enemy_cinder": {"cinder_hurt_player": "cinder_fire"},
     "enemy_new_ai": {"fuse_hurt_at": "fuse_blast", "leybeam_tick": "leybeam"},
-    "enemy_patrol": {"stage_reaper_mortal_hit": "reaper_mortal"},
+    # #2070: the scythe rule itself, shared with the trap dasher (and #2099's ring)
+    "enemy_patrol": {"reaper_mortal_apply": "reaper_mortal"},
     "enemy_serpent": {"serpent_motion_tick": "serpent_bite"},
     "fold_bloom": {"fold_bloom_tick": "fold_bloom"},
     "fold_laser": {"fold_laser_tick": "fold_laser"},
