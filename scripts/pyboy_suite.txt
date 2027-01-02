@@ -316,6 +316,7 @@ scripts/test_hero_clones.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
+scripts/test_max_spares_switches.py
 scripts/test_prism_gate_enemy.py
 scripts/test_prism_burrows.py
 scripts/test_puzzle_overlay.py
@@ -489,6 +490,7 @@ scripts/test_unnamer_leaves_enemies.py
 scripts/test_will_bar.py
 scripts/test_will_bar_linear.py
 scripts/test_will_mastery_hud.py
+scripts/test_will_max_lock_hud.py
 scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py
 scripts/test_floor_cues.py

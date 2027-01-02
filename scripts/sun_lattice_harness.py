@@ -177,9 +177,14 @@ def strike(pb, player, tilemap, x, y, changed, frames=40, hold=True):
     def splash(button):
         # Cells the melee arc can reach besides the target: the body is two
         # tiles wide, so its arc also covers the neighbour beside the target.
+        # Wolfkin's long stab (a held direction) also runs on past the target
+        # for three more tiles: a vane there turns too, and a replanning
+        # solver can chase the pair round forever.
+        dx, dy = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}[button]
+        lane = tuple((x + dx * k, y + dy * k) for k in (1, 2, 3))
         if button in ("right", "left"):
-            return ((x, y - 1),)
-        return ((x - 1, y),)
+            return ((x, y - 1),) + lane
+        return ((x - 1, y),) + lane
 
     def clean(side):
         return not any(0 <= cx < W and 0 <= cy < H and tiles[cy * W + cx] == PILLAR
