@@ -12,7 +12,11 @@ over several seeds:
 - twice the route's shoves put it back too. The last four tick or sing, and
   the crate blinks amber;
 - leaving the room and coming back starts it afresh;
-- the whole tune opens the room.
+- the whole tune opens the room;
+- the crate wears the turn mark's crystal colour (BGPAL_CRYSTAL) until the
+  solve, never plain stone, not even in the frames after a shove, and is
+  plain stone again once seated (#2066: cover crates and hidden cairns share
+  its stone and gate nothing).
 
 QUINTRA_PUSH_SHOTS=dir saves pictures.
 """
@@ -39,7 +43,11 @@ BACK = {"right": "left", "left": "right", "up": "down", "down": "up"}
 
 def palettes():
     text = (tp.ROOT / "src/render/tiles.h").read_text()
-    return [int(re.search(rf"#define BGPAL_{n}\s+(\d+)", text).group(1)) for n in ("CRACK", "WALL")]
+    return [int(re.search(rf"#define BGPAL_{n}\s+(\d+)", text).group(1))
+            for n in ("CRACK", "WALL", "CRYSTAL")]
+
+
+CRACK, WALL, CRYSTAL = palettes()
 
 
 def room(seed):
@@ -63,6 +71,7 @@ class Seal:
         self.quiet()
         self.read()
         self.heard = []
+        self.stone = []         # (shove, from) where a locked crate showed plain stone
         for name in ("sfx_play_rune", "sfx_play_buzz", "sfx_play_tone_miss", "sfx_play_rune_final"):
             at = tp.addr(f"_{name}")
             self.pb.hook_register(at >> 16, at & 0xFFFF, self.heard.append, name[9:])
@@ -122,7 +131,10 @@ class Seal:
             if self.m[SHOVES] != shoves or not self.m[tp.LOCKED]:
                 break
         self.pb.button_release(way)
-        self.tick(14)
+        for _ in range(14):
+            self.tick()
+            if self.m[tp.LOCKED] and self.crate_colour() == WALL:
+                self.stone.append((way, at))
         moved = self.m[SHOVES] != shoves or not self.m[tp.LOCKED]
         assert moved == moves, f"{way} from {at}: moved {moved} (crate {self.crate()})"
         return self.heard[done:]
@@ -165,6 +177,8 @@ def far_start(s):
     assert (s.start, s.turn, s.gold) in want, (s.start, s.turn, s.gold)
     assert abs(s.start[0] - s.gold[0]) >= 5 and abs(s.start[1] - s.gold[1]) >= 3
     assert 8 <= s.n <= 10
+    s.tick(10)
+    assert s.crate_colour() == CRYSTAL, f"the crate is not in the crystal colour: {s.crate_colour()}"
     s.shot(f"stage{s.stage}-start")
 
 
@@ -193,6 +207,9 @@ def free(s):
         if i == 3:
             s.shot(f"stage{s.stage}-tune")
     assert s.crate() == s.gold and not s.m[tp.LOCKED], "the whole tune did not open the room"
+    assert not s.stone, f"the locked crate showed plain stone after shoves {s.stone}"
+    s.tick(20)
+    assert s.crate_colour() == WALL, f"the seated crate kept the crystal colour: {s.crate_colour()}"
     s.shot(f"stage{s.stage}-solved")
 
 
@@ -209,12 +226,12 @@ def wrong_tune(s):
     assert [vram(s.pb, 0, 0x9800 + (s.start[1] + d // 2) * 32 + s.start[0] + d % 2)
             for d in range(4)] == [25, 28, 29, 30], "the crate is not drawn at its start"
     assert vram(s.pb, 0, 0x9800 + s.gold[1] * 32 + s.gold[0]) == 1, "a ghost crate on the gold"
+    assert s.crate_colour() == CRYSTAL, f"the reset crate lost the crystal colour: {s.crate_colour()}"
 
 
 def budget(s):
     """Back and forth beside the start: the 2n-th shove resets."""
     way = side_step(s)
-    crack, wall = palettes()
     for i in range(2 * s.n):
         heard = s.shove(way if i % 2 == 0 else BACK[way])
         left = 2 * s.n - 1 - i
@@ -225,9 +242,10 @@ def budget(s):
             for _ in range(20):
                 s.tick()
                 seen.add(s.crate_colour())
-            assert (crack in seen) == (left <= WARN) and wall in seen, (left, seen)
+            assert (CRACK in seen) == (left <= WARN) and CRYSTAL in seen \
+                and WALL not in seen, (left, seen)
             if left == WARN - 1 and SHOTS:
-                while s.crate_colour() != crack:
+                while s.crate_colour() != CRACK:
                     s.tick()
                 s.tick(3)                     # the change is on the screen too
                 s.shot(f"stage{s.stage}-warning")
