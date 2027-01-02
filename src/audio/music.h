@@ -31,6 +31,9 @@
 // drums from the first bar and arranges the sections as a fight for these.
 #define MUSIC_IS_BOSS(id) ((u8)((id) - MUSIC_BOSS_BASE) < MUSIC_STAGE_COUNT \
     || (id) == MUSIC_HEXA)
+// The two Riftwild field themes, Waking and Hollow (#2084). Not the den,
+// whose keeper fight is a closed room, as a dungeon miniboss is.
+#define MUSIC_IS_FIELD(id) ((u8)((id) - MUSIC_RIFTWILD) < 2)
 
 enum {
     MUSIC_CONTEXT_EXPLORE = 0,
