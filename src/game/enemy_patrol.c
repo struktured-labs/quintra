@@ -21,6 +21,7 @@
 #include "game/enemy_def.h"
 #include "game/reaper_cast.h"
 #include "game/hue_mimic.h"
+#include "game/boss_unstick.h"
 
 // SDCC's banked argument window is not stable across a nested banked/FX call.
 // Preserve the one projectile slot these cold rejection transactions retire
@@ -328,18 +329,14 @@ void stage_reaper_update(entity_t *e) BANKED {
         return;
     }
     if (enemy_return_variant(e)) return;
+    // #2096: variant 0's hunt Reaper; the variants tick in the call above.
+    boss_unstick_tick(e);
     if (phase == 0) {
+        // #2096: the shared step slides along a wall square to the hero
+        // instead of standing against it.
         if (++e->ai_data[1] >= 3) {
-            i16 ex = FIX8_TO_INT(e->x), ey = FIX8_TO_INT(e->y);
-            i16 dx = (i16)player.x - ex, dy = (i16)player.y - ey;
-            i16 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
             e->ai_data[1] = 0;
-            if (ax >= ay) {
-                if (!enemy_try_step(e, dx >= 0 ? 1 : -1, 0) && dy)
-                    enemy_try_step(e, 0, dy >= 0 ? 1 : -1);
-            } else if (!enemy_try_step(e, 0, dy >= 0 ? 1 : -1) && dx) {
-                enemy_try_step(e, dx >= 0 ? 1 : -1, 0);
-            }
+            boss_close_in(e, 0);
         }
         if (e->ai_data[3]) e->ai_data[3]--;
         if (e->ai_data[3] == 0) {

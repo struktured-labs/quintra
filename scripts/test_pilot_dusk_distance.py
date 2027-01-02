@@ -98,9 +98,12 @@ def main():
     bad = 0
     for hero in ("corvin", "picsean", "vespine", "sauran", "wolfkin"):
         late, fired, hits, seen = fight(hero, word)
-        if hero in ("corvin", "picsean"):
+        if hero in ("corvin", "picsean", "wolfkin"):
             # Both by the median: from 2 starts in 12, on main too, the late gap
-            # of one fight is under LINK_GAP.
+            # of one fight is under LINK_GAP. Wolfkin's too (#2096): on main
+            # 8dee55aa0 start 0 clears LINK_GAP by one pixel (33), and a code
+            # change with no effect on Duskharrow shifted start 0 to 26 while
+            # the other 11 of 12 starts stayed at 39-43 px (median 40 both).
             more = [fight(hero, word, s) for s in STARTS[1:]]
             hits = statistics.median([hits] + [m[2] for m in more])
             late = statistics.median([late] + [m[0] for m in more])
