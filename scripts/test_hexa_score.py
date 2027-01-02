@@ -1,4 +1,4 @@
-"""Compare both speeds of the whole Last Testament score with the render ROM.
+"""Compare both HP states of the whole Last Testament score with the render ROM.
 
 Run after make music-render. Check the coda's bank transition, every row,
 the tempo knots and the first full beat after wrapping.
@@ -71,7 +71,9 @@ def run(low):
                 step = pickup if not i else tempo[i//8]
                 assert actual_step == step, (low, i, step)
                 assert abs((ticks-2)*4096-elapsed) <= 2048, (low, i, frame)
-                elapsed += step - (step//8 if low else 0)
+                # #1827 adds the heartbeat at low HP without moving the tempo.
+                assert bool(m[symbols['_music_layers']] & 0x80) == low, (low, i)
+                elapsed += step
                 played += 1
                 if played == n+4:
                     return
@@ -84,4 +86,4 @@ def run(low):
 if __name__ == '__main__':
     run(False)
     run(True)
-    print('Hexa score passed at both speeds including the coda and loop.')
+    print('Hexa score passed at both HP levels including the coda and loop.')

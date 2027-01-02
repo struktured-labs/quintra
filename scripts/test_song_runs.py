@@ -4,7 +4,8 @@ import unittest
 
 from song_expression import pack_expression
 from check_song_runs import (REFERENCE, SONGS, check, check_counter,
-                             check_counter_gaps, read_pulses, read_rows)
+                             check_counter_gaps, check_steady_attacks,
+                             check_wave_shapes, read_pulses, read_rows)
 
 
 class TestExpression(unittest.TestCase):
@@ -35,6 +36,34 @@ class TestExpression(unittest.TestCase):
 
 
 class TestRuns(unittest.TestCase):
+    def test_attack_duty_bits(self):
+        lead = [60] * 8
+        for row in range(8):
+            ref = {'steady_attacks': [row]}
+            def check_flag(fx):
+                _, pairs = pack_expression([1]*8, fx, 8)
+                text = 'song_sample_fxs[6] = {' + ','.join(f'0x{b:02x}' for b in pairs) + '};'
+                return list(check_steady_attacks(text, lead, ref))
+
+            flags = [1] * 8
+            flags[row] = 2  # retain pitch scoop and adjacent duty changes
+            self.assertFalse(check_flag(flags))
+            flags[row] |= 1
+            self.assertTrue(check_flag(flags))
+
+    def test_missing_attack(self):
+        ref = {'steady_attacks': [0]}
+        self.assertTrue(list(check_steady_attacks('', [60], ref)))
+        self.assertTrue(list(check_steady_attacks('song_fxs[2] = {0x00,0x00};', [None], ref)))
+
+    def test_missing_bass_shape(self):
+        index = (SONGS / 'song_index.h').read_text()
+        driver = (SONGS.parent / 'music_data.c').read_text()
+        self.assertFalse(list(check_wave_shapes(index, driver)))
+        truncated = driver.replace('#define MUSIC_WAVE_COUNT 8', '#define MUSIC_WAVE_COUNT 6')
+        errors = list(check_wave_shapes(index, truncated))
+        self.assertTrue(any('requests missing CH3 wave' in e for e in errors))
+
     def test_reviewed_counter_gaps(self):
         refs = json.loads(REFERENCE.read_text())
         for slug in ('frost_wyrm', 'shadow_reaper', 'void_lord'):
