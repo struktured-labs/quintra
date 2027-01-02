@@ -174,6 +174,17 @@ void jingle_queue(void) BANKED {
     wait_for_room();
 }
 
+void jingle_arm(void) BANKED {
+    u8 track = music_track_id;
+    if (track >= MUSIC_STAGE_COUNT) return;
+    // music_stop silences what the early rows left sounding (CH2, CH3);
+    // the restart puts the sequencer back on row 0 of the same track.
+    music_stop();
+    music_stage_number = track;
+    music_play_stage();
+    jingle_state = JINGLE_PENDING;
+}
+
 void jingle_carry(void) BANKED {
     if (jingle_state == JINGLE_PLAYING) jingle_from = jingle_t;
     else if (jingle_state != JINGLE_HOLD) return;   // over, or never begun
@@ -192,6 +203,8 @@ void jingle_tick(void) BANKED {
         jingle_state = JINGLE_IDLE;
         return;
     }
+    // Held at the top of the stage track until the picture plays the ditty.
+    if (jingle_state == JINGLE_PENDING) return;
     if (jingle_state == JINGLE_WAITING) {
         // Start on the room reveal: room screen, LCD back on after the load.
         if ((loop_current_screen == SCREEN_ROOM && (LCDC_REG & LCDCF_ON))
