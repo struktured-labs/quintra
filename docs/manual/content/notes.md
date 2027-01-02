@@ -1,6 +1,6 @@
 # Notes
 
-This page is for the champion’s own marks. Seeds, deaths, the shelf that was a mistake, the diagonal that was not.
+This page is for the hero’s own marks. Seeds, deaths, the shelf that was a mistake, the diagonal that was not.
 
 ![A tan frame lettered RESERVED, PAINTED COVER, NOT FINAL ART](images/placeholder-painted-cover.png)
 

@@ -11,12 +11,14 @@ On that counter, where the room still has them: a heart refill for 10 coins, a c
 - Vampiric Sigil, 70.
 - War Drum or Ricochet, 28.
 - Boomerang, 30.
-- Blast Seed, 32.
-- Hookshot, Phoenix thread, Iron Heart, or Thorn Crown, 35.
+- Hookshot or Phoenix thread, 35.
+- Thorn Crown, 35.
 - Morningstar and the Bomb Bag, 30.
 - Antidote, 12, on every counter, every visit.
 
-The village is three screens of civic ground, not a second dungeon. The market’s heart refill is 5 coins, and its weapon trade is 30. The forge sells Power Stone, attack +1, for 95. The smith’s line, if you ask: “Power raises attack. Weapons change A. Gold means strong.” Beside that quarter, the Vampiric Sigil is 99 and the apothecary’s Mana Gem is 60, and an Antidote there is 12. The arrival square sells the cartographer’s chart for 15.
+The dungeon’s two featured shelves are a build ware and a tactic ware. The build shelf can offer the Vampiric Sigil, an alternate A weapon, the Glass Fang pact, the Echo Prism, the Ricochet Rune, or the Thorn Crown. The tactic shelf can offer a Surge, a Chart, a Phoenix Thread, a Spirit draught, a War Drum, a Moon Flask, a Boomerang, a Hookshot, a Morningstar, or the Bomb Bag. Iron Hearts are not sold.
+
+The village is three screens of civic ground, not a second dungeon. The market’s heart refill is 5 coins, its weapon trade is 30, its Phoenix Thread is 35, and its Surge is 20. The forge sells Power Stone, attack +1, for 95. The smith’s line, if you ask: “Power raises attack. Weapons change A. Gold means strong.” Beside that quarter, the Vampiric Sigil is 99 and the apothecary’s Mana Gem is 60, and an Antidote there is 12. The arrival square sells the cartographer’s chart for 15.
 
 In the Riftwild, a wayside trader waits at the Riftwell crossing, just north of the trail, with Antidotes at 12. Walking the trail past the trader buys nothing. Step onto the vial to buy.
 

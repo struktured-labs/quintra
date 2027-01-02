@@ -12,4 +12,4 @@ Caption: Wolfkin, Sauran, Corvin, Picsean, Vespine.
 
 struktured labs.
 
-Cartridge title v0.20.20.
+Edition v0.20.59-beta262. Title footer v0.20.57.
