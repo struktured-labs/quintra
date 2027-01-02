@@ -71,12 +71,49 @@ def check(lead, ref):
             yield f'row {row} lost rapid lead motion'
 
 
+def check_steady_attacks(expression, lead, ref):
+    """Each four-row group has an index and a byte with two FX bits per row."""
+    if not ref.get('steady_attacks'):
+        return
+    if '_fxs[' not in expression:
+        yield 'missing expression FX table'
+        return
+    data = expression.split('_fxs[', 1)[1].split('};', 1)[0]
+    pairs = bytes(int(v, 16) for v in re.findall(r'0x([0-9a-fA-F]{2})', data))
+    for row in ref['steady_attacks']:
+        index = row // 4 * 2 + 1
+        if row < 0 or row >= len(lead) or index >= len(pairs) or lead[row] is None:
+            yield f'row {row} missing reviewed lead attack or FX byte'
+        elif pairs[index] & (1 << (2 * (row % 4))):
+            yield f'row {row} restored the narrow pulse start on a reviewed lead attack'
+
+
+def check_wave_shapes(index, driver):
+    """A missing shape silently falls back to the full-scale triangle on CH3."""
+    count = int(re.search(r'#define\s+MUSIC_WAVE_COUNT\s+(\d+)', driver).group(1))
+    table = driver.split('wave_shape[MUSIC_WAVE_COUNT][16]', 1)[1].split('};', 1)[0]
+    waves = re.findall(r'\{([^{}]*)\}', table)
+    if len(waves) != count or any(len(re.findall(r'0x[0-9A-Fa-f]{2}', w)) != 16 for w in waves):
+        yield 'wave_shape must define a full 16-byte waveform for each instrument'
+    entries = dict(re.findall(r'static const music_song_t song_(\w+)\s*=\s*\{([^}]+)\}', index))
+    for slug in re.findall(r'&song_(\w+)', index):
+        if slug not in entries:
+            yield f'{slug} has no readable song header'
+            continue
+        shape = int(entries[slug].split(',')[10], 0)  # music_song_t.wave_shape
+        if not 0 <= shape < count:
+            yield f'{slug} requests missing CH3 wave {shape} (driver has {count})'
+
+
 def main():
     refs = json.loads(REFERENCE.read_text())
-    failures = []
+    failures = list(check_wave_shapes((SONGS / 'song_index.h').read_text(),
+                                      (SONGS.parent / 'music_data.c').read_text()))
     for slug, ref in refs.items():
         path = SONGS / f'song_{slug}.c'
         lead, counter = read_pulses(path)
+        expression = (SONGS / f'expression_{slug}.c').read_text()
+        failures.extend(f'{slug} {issue}' for issue in check_steady_attacks(expression, lead, ref))
         if ref.get('counter_gaps'):
             failures.extend(f'{slug} {issue}' for issue in check_counter_gaps(read_rows(path)[1::4], ref))
         failures.extend(f'{slug} {issue}' for issue in check_counter(counter, ref))
@@ -85,6 +122,7 @@ def main():
         raise SystemExit('\n'.join(failures))
     print(f'[song-runs] OK {len(refs)} songs, '
           f'{sum(len(r["phrases"]) for r in refs.values())} reviewed phrases, '
+          f'{sum(len(r.get("steady_attacks", [])) for r in refs.values())} steady attacks, '
           f'{sum(len(r["moving"]) for r in refs.values())} rapid windows, '
           f'{sum(len(r.get("counter", [])) for r in refs.values())} second pulse notes, '
           f'{sum(len(r.get("counter_gaps", [])) for r in refs.values())} reviewed rests/holds')
