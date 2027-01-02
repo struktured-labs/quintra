@@ -54,11 +54,12 @@ static u8 powerup_last_mp;
 
 // Normal durations in beats (8 frames).
 static const u8 pu_duration[POWERUP_COUNT] = {
-    0, 90, 112, 90, 90, 75, 75, 90, 150, 160   // clones: 21 s, Easy 27 s
+    0, 90, 112, 90, 180, 75, 75, 90, 150, 160  // clones: 21 s, Easy 27 s
 };
+// #2087: Formation (the triple shot) 180 beats, 24 s (was 90, 12 s).
 // Colossus / mini-boss rooms clip (never extend) on entry.
 static const u8 pu_boss_duration[POWERUP_COUNT] = {
-    0, 60, 75, 90, 60, 45, 45, 60, 90, 90
+    0, 60, 75, 90, 75, 45, 45, 60, 90, 90     // Formation 10 s (#2087: was 8)
 };
 static const u8 pu_tile[POWERUP_COUNT] = {
     0, SPR_ITEM_WARD_CHARM, SPR_ITEM_MANA_GEM, SPR_HEART,
@@ -145,10 +146,17 @@ u8 powerup_spawn(u8 id, fix8_t x, fix8_t y) BANKED {
 
 // Common 45 / uncommon 45 / rare 10, rolled when the Capsule spawns. It was
 // 70 / 25 / 5, so most Capsules were one of the same three (#1744).
+// Formation takes more of the uncommon band (#2087, stat_curve.h).
 static u8 pu_roll_id(void) {
     u8 r = rng_percent();
     if (r < 45) return (u8)(POWERUP_AEGIS + rng_range(3));
-    if (r < 90) return (u8)(POWERUP_FORMATION + rng_range(4));
+    if (r < 90) {
+        // #2087: the band's first FORMATION_CAPSULE_PCT is Formation. The
+        // face byte is drawn either way, so the run's stream does not move.
+        u8 f = rng_range(4);
+        return (u8)(POWERUP_FORMATION
+            + ((r < 45 + FORMATION_CAPSULE_PCT) ? 0 : f));
+    }
     // Clones (#1743) share the rare band with Wingmates.
     return r < 95 ? POWERUP_WINGMATES : POWERUP_CLONES;
 }
@@ -213,10 +221,12 @@ void powerup_try_spawn_capsule(u8 id, fix8_t x, fix8_t y) BANKED {
 }
 
 static u8 pu_base_duration(u8 id) {
-    u8 d = (procgen_current_room_is_boss || run_state_is_miniboss())
+    u16 d = (procgen_current_room_is_boss || run_state_is_miniboss())
         ? pu_boss_duration[id] : pu_duration[id];
-    if (RUN_IS_EASY()) d = (u8)(d + (d >> 2));
-    return STAGE_PERK_SUN_STRETCH(d);   // Sun Censer (#256); max 234
+    if (RUN_IS_EASY()) d += d >> 2;
+    // Sun Censer (#256). Formation's 180 on Easy with it is 281: hold 255.
+    if (STAGE_PERK_HAS(STAGE_PERK_SUN)) d += d >> 2;
+    return (d > 255) ? 255 : (u8)d;
 }
 
 static void pu_announce(u8 id) {

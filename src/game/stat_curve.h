@@ -37,6 +37,14 @@
 #define DROP_CAPSULE_END_EASY  (DROP_WILDCARD_END_EASY + CAPSULE_DROP_EASY)
 #define DROP_ROULETTE_END_EASY (DROP_CAPSULE_END_EASY + ROULETTE_DROP_EASY)
 
+// #2087: Formation (the triple shot) is the first FORMATION_CAPSULE_PCT of a
+// Capsule's uncommon band outright, then a quarter of the rest, so 26% of
+// Capsule rolls (was 11%); the never-twice-running rule leaves about 21% of
+// the Capsules monsters pay. An elite's bonus Capsule id byte below
+// 115 + FORMATION_ELITE_PICK is Formation too: 20% of them (was 11%).
+#define FORMATION_CAPSULE_PCT 20
+#define FORMATION_ELITE_PICK  29
+
 // Seconds between Capsule or Roulette drops (#1744: was 20).
 #define DROP_COOL_SECONDS     10
 
