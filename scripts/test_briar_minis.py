@@ -22,6 +22,7 @@ from test_briar_snake import SNAKELET, obj_load
 
 BEAD = (142, 143)
 COIL, REST, MAX, SEGS, CAP = 2, 4, 7, 2, 3
+LEAD = 4
 HEAD, GAP = addr("_mini_head"), addr("_mini_gap")
 
 
@@ -53,14 +54,18 @@ def chain(m, k):
 
 
 def linked(m, k, gap):
+    """Each bead within gap of the one before it. The chain moves every other
+    tick and the head every tick, so the head may lead its first bead by up
+    to LEAD more: two ticks of a dart's 2-px steps."""
     h, segs = chain(m, k)
     x, y = pos(m, h)
+    reach = gap + LEAD
     for s in segs:
         assert s < 32 and s in beads(m), f"snake {k}: bead slot {s} is not a bead"
         bx, by = pos(m, s)
-        assert abs(bx - x) <= gap and abs(by - y) <= gap, \
-            f"snake {k}: bead at {(bx, by)} is {(bx - x, by - y)} from the one before"
-        x, y = bx, by
+        assert abs(bx - x) <= reach and abs(by - y) <= reach, \
+            f"snake {k}: bead at {(bx, by)} is {(bx - x, by - y)} from the one before (gap {gap})"
+        x, y, reach = bx, by, gap
     return segs
 
 

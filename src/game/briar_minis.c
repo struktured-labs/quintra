@@ -17,6 +17,9 @@
 u8 mini_head[BR_SNAKELETS];                 // entity index, 0xFF none
 u8 mini_seg[BR_SNAKELETS][MINI_SEGS];       // the beads' FX slots
 u8 mini_gap[BR_SNAKELETS];
+// The same slots as pointers: SDCC multiplies for every entities[i].
+static entity_t *mini_hp[BR_SNAKELETS];
+static entity_t *mini_bp[BR_SNAKELETS][MINI_SEGS];
 
 // The charger's modes (enemy_ai.c): wander, wind-up, dash, recover.
 #define CHG_TELEGRAPH 1
@@ -37,31 +40,40 @@ void briar_minis_load(void) BANKED {
     for (k = 0; k < BR_SNAKELETS; ++k) mini_head[k] = 0xFF;
 }
 
-static u8 is_head(u8 i) {
-    const entity_t *m = &entities[i];
+// Its slot is a snake's head while it still wears the snakelet's tile.
+static u8 is_head(const entity_t *m) {
     return m->type == ENT_ENEMY && (m->flags & EF_ACTIVE)
         && m->sprite_tile == SPR_BRIAR_SNAKELET;
 }
 
-static u8 is_bead(u8 i) {
-    const entity_t *f = &entities[i];
-    return i < MAX_ENTITIES && f->type == ENT_FX && (f->flags & EF_ACTIVE)
-        && (f->sprite_tile & 0xFE) == SPR_BRIAR_BEAD;
+void briar_minis_adopt(u8 idx) BANKED {
+    u8 k, s;
+    for (k = 0; k < BR_SNAKELETS; ++k) {
+        s = mini_head[k];
+        // A live snake keeps its slot; one whose slot this hatch reuses does not.
+        if (s != idx && s < MAX_ENTITIES && is_head(&entities[s])) continue;
+        mini_head[k] = idx;
+        mini_hp[k] = &entities[idx];
+        mini_gap[k] = MINI_GAP_COIL;
+        for (s = 0; s < MINI_SEGS; ++s) {
+            mini_seg[k][s] = 0xFF;
+            mini_bp[k][s] = 0;
+        }
+        return;
+    }
 }
 
-// One step of the chain: the bead keeps within `gap` of (px, py) on each axis.
-static i16 follow(i16 v, i16 p, u8 gap) {
-    if (v > p + gap) return p + gap;
-    if (v < p - gap) return p - gap;
-    return v;
-}
+// One link of the chain, in room pixels (a room is at most 255 wide): the
+// bead keeps within `gap` of p.
+#define FOLLOW(v, p, gap) do {                                       \
+        if ((v) > (u8)((p) + (gap))) (v) = (u8)((p) + (gap));        \
+        else if ((p) >= (gap) && (v) < (u8)((p) - (gap))) (v) = (u8)((p) - (gap)); \
+    } while (0)
 
 static void mini_tick(u8 k) {
-    u8 s, f, h = mini_head[k], gap = mini_gap[k], mode;
-    i16 px, py;
-    entity_t *e, *b;
-    if (h >= MAX_ENTITIES || !is_head(h)) { mini_head[k] = 0xFF; return; }
-    e = &entities[h];
+    u8 s, f, gap = mini_gap[k], mode, px, py, bx, by, tile;
+    entity_t *e = mini_hp[k], *b, **bp = mini_bp[k];
+    if (!is_head(e)) { mini_head[k] = 0xFF; return; }
     mode = e->ai_data[2];
     // Coiled for the wind-up, pulled out on the dash, closing up after.
     if (mode == CHG_TELEGRAPH) { if (gap > MINI_GAP_COIL) gap--; }
@@ -69,41 +81,34 @@ static void mini_tick(u8 k) {
     else if (gap > MINI_GAP_REST) gap--;
     else if (gap < MINI_GAP_REST) gap++;
     mini_gap[k] = gap;
-    px = e->x;
-    py = e->y;
-    for (s = 0; s < MINI_SEGS; ++s) {
-        f = mini_seg[k][s];
-        if (!is_bead(f)) {
+    tile = gap > MINI_GAP_REST ? SPR_BRIAR_BEAD + 1 : SPR_BRIAR_BEAD;
+    px = (u8)e->x;
+    py = (u8)e->y;
+    for (s = 0; s < MINI_SEGS; ++s, ++bp) {
+        b = *bp;
+        if (!b || b->type != ENT_FX || !(b->flags & EF_ACTIVE)
+            || (b->sprite_tile & 0xFE) != SPR_BRIAR_BEAD) {
             // Laid where the one before is: the chain opens from there.
             f = fx_spawn(SPR_BRIAR_BEAD, 6 | 0x08, px, py, MINI_HOLD);
             mini_seg[k][s] = f;
-            if (f == 0xFF) return;                 // no room: it shows shorter
+            if (f == 0xFF) { *bp = 0; return; }    // no room: it shows shorter
+            *bp = b = &entities[f];
         }
-        b = &entities[f];
-        b->x = follow(b->x, px, gap);
-        b->y = follow(b->y, py, gap);
+        bx = (u8)b->x;
+        by = (u8)b->y;
+        FOLLOW(bx, px, gap);
+        FOLLOW(by, py, gap);
+        b->x = bx;
+        b->y = by;
         b->state_timer = MINI_HOLD;                // it runs out by itself
-        b->sprite_tile = gap > MINI_GAP_REST ? SPR_BRIAR_BEAD + 1 : SPR_BRIAR_BEAD;
-        px = b->x;
-        py = b->y;
+        b->sprite_tile = tile;
+        px = bx;
+        py = by;
     }
 }
 
 void briar_minis_tick(void) BANKED {
-    u8 i, k, free_k;
-    // Adopt a newly hatched head.
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        if (!is_head(i)) continue;
-        free_k = 0xFF;
-        for (k = 0; k < BR_SNAKELETS; ++k) {
-            if (mini_head[k] == i) break;
-            if (mini_head[k] >= MAX_ENTITIES || !is_head(mini_head[k])) free_k = k;
-        }
-        if (k < BR_SNAKELETS || free_k == 0xFF) continue;
-        mini_head[free_k] = i;
-        mini_gap[free_k] = MINI_GAP_COIL;
-        for (k = 0; k < MINI_SEGS; ++k) mini_seg[free_k][k] = 0xFF;
-    }
+    u8 k;
     for (k = 0; k < BR_SNAKELETS; ++k)
         if (mini_head[k] < MAX_ENTITIES) mini_tick(k);
 }

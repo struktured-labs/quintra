@@ -16,6 +16,8 @@ extern u8 mini_head[];          // per snakelet: its head's slot, 0xFF none
 extern u8 mini_gap[];
 
 void briar_minis_load(void) BANKED;
+// A snakelet just hatched in slot idx: it takes a free snake.
+void briar_minis_adopt(u8 idx) BANKED;
 // Every other crown tick, from briar_fx_tick.
 void briar_minis_tick(void) BANKED;
 #endif
