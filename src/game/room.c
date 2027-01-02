@@ -11,6 +11,7 @@
 #include "render/obj_band.h"
 #include "audio/audio.h"
 #include "audio/music.h"
+#include "audio/music_fx.h"
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
 #include "core/types.h"
@@ -1541,7 +1542,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             // The wrap clears the counter, not the warning. Gating the
             // restore on the counter left a white HUD when that wrap and a
             // heal landed together.
-            if (lowhp_t >= 96) { lowhp_t = 0; sfx_play(SFX_LOWHP); }
+            if (lowhp_t >= 96) {
+                lowhp_t = 0;
+                sfx_play(SFX_LOWHP);
+                music_duck_for(12);
+            }
         } else if (lowhp_active) {
             lowhp_active = 0;
             lowhp_t = 0;

@@ -8,6 +8,7 @@
 #include "audio/music.h"
 #include "audio/music_data.h"
 #include "audio/music_song.h"
+#include "audio/sfx.h"
 #include "audio/songs/song_index.h"
 
 u8 music_song_select(u8 track_id) BANKED {
@@ -34,6 +35,7 @@ u8 music_song_select(u8 track_id) BANKED {
         music_song_arps = song->bar_arp;
         music_song_fxs = song->row_fx;
         music_load_wave(song->wave_shape);
+        sfx_tick_env = SFX_TICK_BOSS;       // after the wave: every start loads one, which quiets it
         // #1557: keep the wave as loaded; the player scales it per bar.
         NR30_REG = 0x00;
         for (k = 0; k < 16; ++k)

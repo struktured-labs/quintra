@@ -4,6 +4,7 @@
 
 #include "audio/boss_voice.h"
 #include "audio/floor_sfx.h"
+#include "audio/music_fx.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/magic.h"
@@ -26,6 +27,9 @@ static u8 floor_next;        // frames to the next pulse
 static u8 floor_n;           // small: pulses played
 static u8 floor_room;        // the room it is for: a fight left in mid-attack
 
+// Full volume, and the song at half while they run (music_duck_for): they are
+// too low for a small speaker, which keeps a fifth of them, and louder is the
+// cure that leaves their pitch alone.
 static void pulse(u8 step, u8 env) {
     u16 f = step_freq[step];
     sfx_claim_channels(5, 0);
@@ -74,8 +78,9 @@ void sfx_floor_tick(void) BANKED {
     if (floor_next) --floor_next;
     if (!floor_next && !ch1_taken(2)) {
         if (!floor_big) {
-            if (floor_n < 3) pulse((u8)(3 + floor_n++), 0x81);
+            if (floor_n < 3) pulse((u8)(3 + floor_n++), 0xF1);
             floor_next = 6;
+            music_duck_for(14);
         } else {
             // How far the warning has run, in eighths.
             step = (u8)(((u16)(u8)(floor_len - sfx_floor_left) << 3) / floor_len);
@@ -84,7 +89,8 @@ void sfx_floor_tick(void) BANKED {
             if (floor_next > 18) floor_next = 18;
             if (floor_next < 8) floor_next = 8;
             // The quick ones ring shorter, or they run into one drone.
-            pulse(step, step < 3 ? 0x82 : floor_next > 12 ? 0xA2 : 0xA1);
+            pulse(step, floor_next > 12 ? 0xF2 : 0xF1);
+            music_duck_for(floor_next + 6);
         }
     } else if (!floor_next && !floor_big && floor_n < 3) {
         return;                          // a pulse is owed: the end waits too
@@ -96,6 +102,7 @@ static void strike(u8 big) {
     sfx_floor_left = 0;
     floor_room = magic_room_serial;
     if (sfx_melody_locked()) return;
+    if (big) music_duck_for(48);         // as long as it rings
     sfx_floor_hold = big ? FLOOR_BIG_HOLD : FLOOR_SMALL_HOLD;
     // The boom: low 15-bit noise. Its claim ends before the ring does, so the
     // drums and the heartbeat are back within half a second.

@@ -77,6 +77,10 @@ void sfx_play_will_bank(void) BANKED;
 // The magic pickup (reward_sfx.c calls it): two notes in the same slot.
 void sfx_play_magic(void) BANKED;
 extern u8 sfx_will_pending;
+// The tick's envelope: it plays all over the game, so only a boss's song lifts it.
+#define SFX_TICK_QUIET 0x51
+#define SFX_TICK_BOSS  0xA1
+extern u8 sfx_tick_env;
 #define SFX_PEND_DEATH_BUMP 3
 void sfx_tick_will(void) BANKED;
 extern u8 sfx_will_active;
