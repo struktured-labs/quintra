@@ -11,7 +11,9 @@ her neck does:
    the dash pulls them out to MINI_GAP_MAX in the thin tile, and after it
    they close up to MINI_GAP_REST again.
 3. A bead is no body: it bites nothing, and it goes when its snake does.
-4. OBJs: never more than 40, or 10 on one line, over a sample of the fight.
+4. While her mouth is open (the wreath's lines and slots) the beads lapse and
+   the heads go on; once she shuts, they come back from the coil.
+5. OBJs: never more than 40, or 10 on one line, over a sample of the fight.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
        uv run --with pyboy python scripts/test_briar_minis.py
@@ -23,7 +25,7 @@ from test_briar_snake import SNAKELET, obj_load
 BEAD = (142, 143)
 COIL, REST, MAX, SEGS, CAP = 2, 4, 7, 2, 3
 LEAD = 4
-HEAD, GAP = addr("_mini_head"), addr("_mini_gap")
+HEAD, GAP, BLOOM = addr("_mini_head"), addr("_mini_gap"), addr("_br_bloom")
 
 
 def g16(m, a):
@@ -104,6 +106,7 @@ def main():
                 raise AssertionError(f"snake {k} died while held in mode {mode}")
             m[e + 19], m[e + 20] = mode, 40       # the charger's mode and its timer
             m[e + 14] = 8                          # no stray hit ends the check
+            m[BLOOM] = 0                           # she stays shut (part 4)
             f.tick()
             if m[GAP + k] == want:
                 return
@@ -120,6 +123,23 @@ def main():
     f.tick(2)
     linked(m, k, REST)
 
+    # 4. While her mouth is open the beads lapse and the heads go on; once
+    # she shuts they open out again from the coil.
+    heads_then = heads(m)
+    for _ in range(30):
+        m[BLOOM] = 60
+        f.tick()
+    assert not beads(m), f"beads {beads(m)} still out while she is open"
+    assert heads(m), "the heads went with the beads"
+    assert all(m[GAP + j] == COIL for j in range(CAP)), "an open mouth did not coil them"
+    for _ in range(60):
+        m[BLOOM] = 0
+        f.tick()
+        if len(beads(m)) >= SEGS:
+            break
+    assert len(beads(m)) >= SEGS, f"no beads came back after she shut ({len(beads(m))})"
+    assert m[e] == 2 and m[e + 12] == SNAKELET, f"snake {k} died: {heads_then} to {heads(m)}"
+
     # 3. No body: a bead is an effect (no collision), with no hitbox and no
     # damage, and it goes when its snake does.
     segs = chain(m, k)[1]
@@ -135,7 +155,7 @@ def main():
     assert worst[0] <= 40 and worst[1] <= 10, f"OBJs {worst}"
     pb.stop(save=False)
     print(f"[briar-minis] PASS {most} snakes of {SEGS} beads each, gaps {COIL}/{REST}/{MAX} "
-          f"on wind-up, rest and dash, beads harmless and gone with their snake, "
+          f"on wind-up, rest and dash, beads harmless, lapsed while she is open and gone with their snake, "
           f"OBJs {worst[0]}, line {worst[1]}")
 
 

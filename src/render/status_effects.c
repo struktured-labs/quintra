@@ -15,6 +15,7 @@
 // quintra-artifacts/status-fx/gen_icons.py.
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include "game/briar_minis.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -224,9 +225,11 @@ void status_effect(u8 kind, u8 palette, i16 x, i16 y) BANKED {
     if (!kind || kind >= QSTATUS_COUNT) return;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         if (!(entities[i].flags & EF_ACTIVE)) free++;
-        // A B tool's element spark is bank-1 art too, not an icon (#2059).
+        // A B tool's element spark (#2059) and a mini Briar's bead (#2061)
+        // are bank-1 art too, not icons.
         else if (entities[i].type == ENT_FX && (entities[i].palette & 8)
-                 && entities[i].ai_data[5] != TOOL_FX_TAG) count++;
+                 && entities[i].ai_data[5] != TOOL_FX_TAG
+                 && (entities[i].sprite_tile & 0xFE) != SPR_BRIAR_BEAD) count++;
     }
     if (free <= 6 || count >= 3) return;
     i = fx_spawn(icon_tile(kind), status_icon_pal[kind - 1] | 8, x, y - 8, 12);

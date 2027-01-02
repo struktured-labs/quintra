@@ -13,6 +13,9 @@ ART = Path("/opt/cursor/artifacts")
 VERDANT = bytes([0x00, 0x00, 0x02, 0x19, 0xE5, 0x2E, 0x5F, 0x23])
 
 
+BEADS = bytes.fromhex("00003c00423c5a245a24423c3c000000000000003c00423c423c3c0000000000")  # briar_minis.c bead_tiles
+
+
 def hood(pb):
     found = []
     for i in range(4, 16):
@@ -76,13 +79,15 @@ def main():
     jaw = bytes(vram(pb, 1, 0x8000 + 128 * 16, 0x8000 + 140 * 16))
     forbidden = bytes(vram(pb, 1, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
     food = bytes(vram(pb, 1, 0x8000 + 140 * 16, 0x8000 + 142 * 16))
-    empty = bytes(vram(pb, 1, 0x8000 + 142 * 16, 0x8000 + 144 * 16))
+    beads = bytes(vram(pb, 1, 0x8000 + 142 * 16, 0x8000 + 144 * 16))   # #2061's minis
     differ = sum(a != b for a, b in zip(idle, jaw))
     pb.stop(save=False)
     assert differ > 8, f"the bloom matches the shut crown ({differ} bytes)"
     assert forbidden != jaw[: len(forbidden)], "jaw was uploaded over bank-1 tiles 40..55"
     assert any(food[:16]) and any(food[16:]), "the food's two frames (140, 141) are missing"
-    assert empty == bytes(32), "tiles 142..143 were not left empty"
+    # Tiles 142..143 are the minis' beads (#2061): intact, so neither upload
+    # ran past the food.
+    assert beads == BEADS, "tiles 142..143 are not the minis' beads: an upload ran past 141"
     print(f"serpent jaw ok, vram bytes differ {differ}")
 
 

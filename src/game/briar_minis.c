@@ -9,6 +9,7 @@
 // as being walked over by hers is (#1857).
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/briar_crown.h"
 #include "game/briar_minis.h"
 #include "game/briar_snake.h"
 #include "game/entity.h"
@@ -109,6 +110,13 @@ static void mini_tick(u8 k) {
 
 void briar_minis_tick(void) BANKED {
     u8 k;
+    // While her mouth is open they coil in and let their beads lapse: the
+    // wreath owns those lines and slots (#1968's frame budget), and they
+    // open out again, from the coil, once she shuts.
+    if (br_bloom) {
+        for (k = 0; k < BR_SNAKELETS; ++k) mini_gap[k] = MINI_GAP_COIL;
+        return;
+    }
     for (k = 0; k < BR_SNAKELETS; ++k)
         if (mini_head[k] < MAX_ENTITIES) mini_tick(k);
 }

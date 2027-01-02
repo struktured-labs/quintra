@@ -16,7 +16,11 @@ frames, with a level banked and the health held:
   * the body is shut long enough to tempt it: over 200 frames, The Unnamer over
     400 across three starts (how fast the pilot breaks his ring is chance: 151
     to 423 frames over six starts on one cart);
-  * the body opens in that time, and the beat comes then. Not at Blood Hydra:
+  * the body opens in that time, and the beat comes then (Briar Crown over the
+    Unnamer's three starts: where she opens, against where the pilot stands,
+    is chance too; #2061's minis moved one start to 394 frames open, all on
+    the far wall, and the four others to 1,036-1,324 frames and 304-398
+    beats). Not at Blood Hydra:
     the beat aims at the core in the coil, where no lane leads, so his level
     goes with an ordinary press;
   * control: the Kiln King turns no MAX away, and never reads as shut;
@@ -96,7 +100,7 @@ def main():
 
     report = []
     for stage, name in BOSSES.items():
-        runs = [play(stage, idle) for idle in (UNNAMER_STARTS if stage == 9 else (0,))]
+        runs = [play(stage, idle) for idle in (UNNAMER_STARTS if stage in (2, 9) else (0,))]
         shut, opened, bad, good = (sum(r[k] for r in runs) for k in range(4))
         assert shut > (400 if stage == 9 else 200), f"{name} was shut for only {[r[0] for r in runs]} frames"
         assert not bad, f"{name}: the pilot tried a MAX on the shut body {bad} times in {shut} frames"
