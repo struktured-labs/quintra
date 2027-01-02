@@ -20,8 +20,17 @@ fairy ring.
   (12, 12):
   - this is south-east of the trail cross and clear of every edge mouth;
   - it is clear of all four field-secret anchors (x 2..8 or 21..27).
-- Fairy rings in other fields stay decoration, so the formation is worth
-  noticing but gives nothing away. Nothing is signposted.
+- No other field holds a fairy ring (#2089). Fairy rings in other fields
+  used to be decoration. Carmelo (beta261) found that a ring that never
+  opens punishes the right idea, and he took set piece 4, then a ring of
+  standing stones, for the fairy ring. Set piece 4 is now a stone avenue:
+  two files of stones up to the obelisk. So a ring of stumps around a meadow
+  always means the secret. Nothing is signposted.
+- **The Hollow.** The ring works there too (#2089). The Hollow pass turns
+  every meadow flower into a solid sinkhole, except the flowers inside the
+  ring. So the 5x5 inside stays standable, and the ring's flowers are the
+  only ones left in the Hollow. A ring carved by `force_ring()` is stamped
+  after that pass, so it was never eroded.
 - **Hint:** the Echo Chime makes the ring's heart glint and shows SCOUT,
   as field secrets do. The flag is noted in the Pack (bit 0x08 of
   `riftwild_den_armed`) and shown on the next field frame.
@@ -102,6 +111,14 @@ secret uses:
 - `secret_merchant_room_ready` now clears only its own `riftwild_den_armed` bit.
 
 ## Test
+
+`scripts/test_riftwild_ring_interior.py` (#2089) covers the following:
+- no ordinary field but the ring field holds the ring, over two seeds;
+- piece 4's stones stand in two files;
+- with a ring stamped by the set-piece pass and one carved by `force_ring()`,
+  in the Waking and in the Hollow, every non-stump tile of the inside 5x5 is
+  standable, and a Morningstar swing from each one opens the ring.
+
 
 `scripts/test_riftwild_fairy_ring.py` (PyBoy suite) checks, over four seeds
 and two regions:
