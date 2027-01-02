@@ -74,9 +74,9 @@ void hud_will_bar(u8 fill, u8 glint, u8 look, u8 all) BANKED;
 // The common step, and a third of the work: the bar on the glass has fill - 1
 // pixels, no glint and look 0 or HUD_BAR_LOCKED, and gains one.
 void hud_will_bar_step(u8 fill, u8 look) BANKED;
-// 1 on the beat the MAX recast lock ends with a tier stored, with the ready
-// ting played (#2060, hud_will_ready.c); `locked` is the lock this beat.
-u8 hud_will_lock_ended(u8 locked) BANKED;
+// The ready cue's ting, as the MAX recast lock ends with a tier stored
+// (#2060, hud_will_ready.c; hud_will.c finds the beat).
+void hud_will_ready_ting(void) BANKED;
 void hud_will_reset(void) BANKED;     // hud_init
 void hud_will_lane(u8 cur) BANKED;    // draw; the lane is ours this tick
 // Notices borrow BG palette 5: set to NONE and the lane reloads its own.

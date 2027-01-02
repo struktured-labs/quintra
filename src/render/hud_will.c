@@ -68,6 +68,7 @@ static u8 bar_px;          // fill shown, 0..HUD_BAR_STEPS
 static u16 up_sum;         // (bar_px + 1) * bar_step + 255
 static u8 was_full;
 static u8 pop;
+static u8 lock_seen;       // the MAX lock as the last beat saw it (#2060)
 static u8 glint_t, hop_t;
 static u8 bar_drawn[3];    // fill, glint and look now on the glass
 
@@ -144,9 +145,17 @@ void hud_will_lane(u8 cur) BANKED {
     // The far call runs only while a lock is armed; will_maxfx_locked disarms
     // it on expiry.
     if (picsean_vortex_slow_charge && will_maxfx_locked()) locked = 1;
-    // The stored tier came free: the digit's blink, without the bank's
-    // solid bar.
-    if (hud_will_lock_ended(locked)) pop = WILL_POP - WILL_FLASH;
+    // The lock ended with a tier stored: the digit's blink, without the
+    // bank's solid bar, and the ting. Found here, so the far call is made
+    // on that one beat only (the vortex's frames are full, #1965).
+    if (locked) lock_seen = 1;
+    else if (lock_seen) {
+        lock_seen = 0;
+        if (level) {
+            pop = WILL_POP - WILL_FLASH;
+            hud_will_ready_ting();
+        }
+    }
 
     // Waygear can raise the cap while the gauge is full.
     if (level != seen_level || full != was_full) {
