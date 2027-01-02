@@ -40,7 +40,13 @@ u8 hero_helper_who(void) BANKED {
 // Corvin: it is shaded the other way round, a dark body in a bright outline.
 u8 hero_helper_palette(void) BANKED {
     static const u8 pal[5] = { 5, 7, 3, 3, 5 };
-    return pal[hero_helper_who()];
+    u8 p = pal[hero_helper_who()];
+    // A Colossus room, live or cleared, lends OBJ 3 to the boss shots' violet
+    // (room_music.c): the blue helpers and their shots turned purple and read
+    // as the boss's own (#2080). There they wear 0, the bone whites.
+    if (p == 3 && !run_state.world_mode
+        && (run_state_is_boss_room() || run_state_was_cleared_boss())) p = 0;
+    return p;
 }
 
 void hero_helper_step(u8 beat) BANKED {
