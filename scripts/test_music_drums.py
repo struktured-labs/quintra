@@ -193,9 +193,11 @@ def main() -> int:
     tail = ENGINE.split("music_row++; // 8-bit position telemetry")[1][:300]
     check("music_fx_home_drums();" in tail, "music_tick plays a home cue's row of drums")
     check("music_context == MUSIC_CONTEXT_MINIBOSS && music_form_step >= 2\n"
-          "            && music_form_step != 12)\n"
-          "            music_section_fx |= FX_TAP | FX_DENSE;" in ENGINE,
-          "a miniboss fight taps and drums dense over the stage theme (past the intro, not the bridge)")
+          "            && music_form_step != 12) {\n"
+          "            music_section_fx |= FX_DENSE;\n"
+          "            if (!MUSIC_IS_FIELD(music_track_id)) music_section_fx |= FX_TAP;" in ENGINE,
+          "a miniboss fight drums dense over the stage theme (past the intro, not the bridge), "
+          "and taps everywhere but the Riftwild field (#2084)")
     check("NR42_REG = 0x08;" in FX and "NR42_REG = 0x00;" not in FX,
           "a cut is volume 0 with the DAC on, never a DAC switch-off")
     check("if (music_drum_hold) music_fx_drum_frame();" in ENGINE,

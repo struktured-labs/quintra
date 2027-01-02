@@ -358,6 +358,7 @@ scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
 scripts/test_riftwild_secret_rocks.py
 scripts/test_riftwild_landmarks.py
+scripts/test_riftwild_warden_tap.py
 scripts/test_riftwild_label.py
 scripts/test_riftwild_oath_sfx.py
 scripts/test_riftwild_phase.py
