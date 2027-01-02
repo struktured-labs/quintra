@@ -83,7 +83,7 @@ static u8 hk_rip_t;        // ticks since its landing
 u8 hk_dark;                // Act IV: the room palettes are dimmed
 extern u16 hk_bright[3][4];   // #1499: in boss_overlay (boss_overlay.h);// the room's own floor, wall and door colours
 // Act III, the Choir: 0 off, 1 the stunner (in the act's stagger), 2 live.
-static u8 hk_choir;
+u8 hk_choir;               // harkstone.h: boss_flash.c reads it (#2081)
 static u8 hk_choir_t;      // stunner ticks
 static u8 hk_choir_rows;   // rows of the three bodies drawn since a landing
 static u8 hk_choir_fire;   // landings: odd ones the echoes fire on
@@ -121,29 +121,29 @@ static u8 choir_role(u8 k, u8 w);
 // Colour 0 is the live floor's main shade, so the stone's open pixels read
 // as floor (as the Golem's), in Act IV's darkness and under an omen too. The whole silhouette changes value and hue
 // on opening, so the player can watch incoming attacks and still see it.
+// Colour 1 by state (shut, open, blink, closing pulse): the armour in BG 5
+// and the visor in BG 6. Open is gold armour with a bright visor, pulsing to
+// lighter gold near the end to keep the warm cue for every damageable tick;
+// the blink (ai_data[7]'s odd counts: the attack tells) turns the stone pale
+// for a beat; shut is steel blue. A hit's white is boss_flash.c's (#1738).
+static const u16 hk_armour[4] = { 0x51C9, 0x069F, 0x7FFF, 0x37BF };
+static const u16 hk_visor[4]  = { 0x51C9, 0x17DF, 0x7FFF, 0x7FFF };
 static void load_palettes(u8 lit) {
-    u16 body[4], glow[4];
+    u16 c[4];
     const u16 *pal = boss_stage_pal[HARK_SKIN];
-    body[0] = glow[0] = palette_bg_shadow[BGPAL_FLOOR][2];
-    if (lit == 2) {
-        // The hit flash: the whole stone goes pale for a beat.
-        body[1] = glow[1] = 0x7FFF;
-        body[2] = glow[2] = pal[2];
-        body[3] = glow[3] = 0x7FFF;
-    } else if (lit) {
-        // Gold armour, bright visor. Pulse to lighter gold near the end,
-        // keeping the warm cue for every remaining damageable tick.
-        body[1] = lit == 3 ? 0x37BF : 0x069F;
-        glow[1] = lit == 3 ? 0x7FFF : 0x17DF;
-        body[2] = glow[2] = 0x2007;
-        body[3] = glow[3] = 0x7FFF;
-    } else {
-        body[1] = glow[1] = 0x51C9;  // steel blue
-        body[2] = glow[2] = pal[1];
-        body[3] = glow[3] = 0x7F34;
-    }
-    palette_bg_load(5, body);
-    palette_bg_load(6, glow);
+    c[0] = palette_bg_shadow[BGPAL_FLOOR][2];
+    c[1] = hk_armour[lit];
+    c[2] = lit == 0 ? pal[1] : lit == 2 ? pal[2] : 0x2007;
+    c[3] = lit ? 0x7FFF : 0x7F34;
+    palette_bg_load(5, c);
+    // #2081: in the Choir the echoes draw every cell in BG 6 (draw_row),
+    // and so does the real stone's visor. BG 6 takes the armour's colours,
+    // so the window's gold and the attack tells light all three alike and
+    // colour never tells which stone is real; a hit's white (boss_flash.c)
+    // goes to BG 5 alone, so only the stone that was struck goes pale
+    // (Carmelo, beta261: "they all turn yellow sometimes").
+    if (!hk_choir) c[1] = hk_visor[lit];
+    palette_bg_load(6, c);
     hk_lit = lit;
 }
 
@@ -225,6 +225,9 @@ static void draw_row(u8 w, u8 r, u8 mode) {
         if (mode == DRAW_ECHO && t == HK_EAR_ID) t = HK_EAR_STILL;
         tile[x] = t;
         at[x] = attr[x];
+        // #2081: an echo draws every cell in BG 6, which sits out the hit
+        // flash (load_palettes); the real stone keeps its art (BG 5 armour).
+        if (mode == DRAW_ECHO) at[x] = (u8)((at[x] & 0xFC) | 2);
     }
     VBK_REG = 0; set_bkg_tiles(tx, ty, HK_W, 1, tile);
     VBK_REG = 1; set_bkg_tiles(tx, ty, HK_W, 1, at);
@@ -729,6 +732,7 @@ static void choir_clear(u8 w) {
         for (r = 0; r < HK_H; ++r) restore_row(well_tx[k], (u8)(well_ty[k] + r));
     }
     hk_choir = 0;
+    hk_lit = 0xFF;                  // BG 6 is the visor's glow again (#2081)
 }
 
 // An echo's box, in tiles, against a shot (world px).
@@ -1091,6 +1095,7 @@ static void act_begin(u8 act) {
     if (act >= 1 && !hk_pylons_up) pylons_raise();
     if (act == 2 && !hk_choir) {
         hk_choir = 1;
+        hk_lit = 0xFF;              // the Choir's own palettes (#2081)
         hk_choir_t = 0;
         hk_choir_fire = 0;
         hk_echo_wait = 0;

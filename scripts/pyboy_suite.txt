@@ -635,6 +635,7 @@ scripts/test_bot_puzzle_exits.py
 scripts/test_gear_art.py
 scripts/test_harkstone_feedback.py
 scripts/test_harkstone_crack_warning.py
+scripts/test_harkstone_choir_flash.py
 scripts/test_boss_hit_flash.py
 scripts/test_rush_practice.py
 scripts/test_solmar_rush.py
